@@ -3,7 +3,18 @@ import { VaultRouter } from '../vault-router';
 import type { ClipPayload, ClipContext, VaultConfig } from '../../shared/types';
 import type { RestOptions } from '../../shared/types/options';
 import { tryParseUrl } from '../../shared/url';
-import { parseExportDestinationMetadata } from '../../shared/exportDestination';
+import {
+  DEFAULT_VAULT_DESTINATION_ID,
+  parseExportDestinationMetadata
+} from '../../shared/exportDestination';
+
+export class VaultDestinationUnavailableError extends Error {
+  readonly failureCategory = 'validation';
+  constructor() {
+    super('VAULT_DESTINATION_UNAVAILABLE');
+    this.name = 'VaultDestinationUnavailableError';
+  }
+}
 
 export interface VaultSelectionResult {
   vault: VaultConfig | null;
@@ -24,18 +35,24 @@ export function buildClipContext(payload: ClipPayload): ClipContext {
 export function selectVaultForClip(options: Options, payload: ClipPayload): VaultSelectionResult {
   const context = buildClipContext(payload);
   const defaultRest = options.rest;
+  const requestedDestination = parseExportDestinationMetadata(payload.meta?.exportDestination);
+  const requestedId =
+    requestedDestination?.kind === 'vault' && requestedDestination.vaultId
+      ? requestedDestination.vaultId
+      : undefined;
+  const requestedVault = options.vaultRouter?.vaults.find((vault) => vault.id === requestedId);
+  if (requestedId) {
+    if (!requestedVault && requestedId === DEFAULT_VAULT_DESTINATION_ID) {
+      return { vault: null, restConfig: defaultRest, context };
+    }
+    if (!requestedVault || requestedVault.enabled === false) {
+      throw new VaultDestinationUnavailableError();
+    }
+  }
 
   if (!options.vaultRouter || options.vaultRouter.vaults.length === 0) {
     return { vault: null, restConfig: defaultRest, context };
   }
-
-  const requestedDestination = parseExportDestinationMetadata(payload.meta?.exportDestination);
-  const requestedVault =
-    requestedDestination?.kind === 'vault' && requestedDestination.vaultId
-      ? options.vaultRouter.vaults.find(
-          (vault) => vault.enabled !== false && vault.id === requestedDestination.vaultId
-        )
-      : undefined;
 
   const router = new VaultRouter(options.vaultRouter);
   const selectedVault = requestedVault ?? router.selectVault(context) ?? router.getDefaultVault();

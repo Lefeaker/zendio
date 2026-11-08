@@ -33,6 +33,8 @@ node scripts/run-bounded-command.mjs --profile node-script-standard-v1 -- tools/
 
 `quality` 与 `verify:preflight` 失败时输出首个根因任务、固定 profile/参数、终止原因、退出码/信号及该任务 stdout/stderr 的有限摘要（每路最多 8 KiB）。被中止的并行任务和未启动任务单独列为 cancelled，不计为新的根因；保留原有 drain、超时和退出状态。输出裁剪不改变 runner 的捕获上限。
 
+Locale source alignment仅忽略常规`.DS_Store`文件；同名目录、未知locale及其他异常条目仍失败。命令边界的CI单元夹具提供独立的根目录视图，避免开发者本地`.env.production.local`干扰模拟CI；真实CI根目录的`.env*`禁令不变。SIGTERM忽略场景的取消回归等待fixture确认处理器已安装，再检查SIGTERM至SIGKILL及pipe drain，不依赖固定50ms启动延时。
+
 - `npm run quality`
   - 由 `scripts/quality-check.mjs` 的 dependency-aware task graph 执行；`quality-v1` 并发固定为 `3`，拒绝 `QUALITY_CONCURRENCY` 等环境覆盖
   - 显式包含 `verify:runtime`，运行 `scripts/verify-runtime.mjs` 校验当前 Node.js 满足 `package.json` 的 `engines.node`

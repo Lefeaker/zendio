@@ -141,21 +141,15 @@ export class ContentExportDestinationState {
 
       try {
         const requestedSelection = this.selectionIsExplicit ? this.selection : null;
-        let preview = buildExportDestinationPreview({
+        const preview = buildExportDestinationPreview({
           options,
           payload: this.createPayload(),
           selection: requestedSelection,
+          ...(this.preview && this.preview.id === requestedSelection?.vaultId
+            ? { selectionLabel: this.preview.label }
+            : {}),
           ...(this.setupUrl ? { setupUrl: this.setupUrl } : {})
         });
-        if (requestedSelection?.kind === 'vault' && preview.kind === 'downloads') {
-          preview = buildExportDestinationPreview({
-            options,
-            payload: this.createPayload(),
-            selection: null,
-            ...(this.setupUrl ? { setupUrl: this.setupUrl } : {})
-          });
-          this.selectionIsExplicit = false;
-        }
         this.preview = preview;
         this.selection = parseExportDestinationId(preview.id);
         return {

@@ -143,7 +143,35 @@ export async function configureSink(page: Page, destination: Destination, output
   );
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('Browser.setDownloadBehavior', { behavior: 'default' });
+  const list = async (directory: string): Promise<string[]> => {
+    if (destination === 'downloads') return fs.readdir(outputDirectory);
+    if (destination === 'rest')
+      return [...received.keys()]
+        .filter((name) => name.startsWith(`/vault/${directory}/`))
+        .map((name) => path.posix.basename(name));
+    return page.evaluate(
+      async ({ id, directory }) => {
+        try {
+          let folder = await (await navigator.storage.getDirectory()).getDirectoryHandle(id);
+          for (const part of directory.split('/')) folder = await folder.getDirectoryHandle(part);
+          const result: string[] = [];
+          const hasKeys = (
+            handle: FileSystemDirectoryHandle
+          ): handle is FileSystemDirectoryHandle & {
+            keys(): AsyncIterableIterator<string>;
+          } => 'keys' in handle && typeof handle.keys === 'function';
+          if (!hasKeys(folder)) throw new Error('Native directory iteration unavailable');
+          for await (const key of folder.keys()) result.push(key);
+          return result;
+        } catch {
+          return [];
+        }
+      },
+      { id: folderId, directory }
+    );
+  };
   return {
+    list,
     setWriteStatus(status: number) {
       writeStatus = status;
     },
@@ -158,34 +186,7 @@ export async function configureSink(page: Page, destination: Destination, output
         const directory = path.posix.dirname(relativePath);
         const stem = path.posix.basename(relativePath, '.md');
         const pattern = new RegExp(`^${stem}-\\d{4}-\\d{2}-\\d{2}t\\d{2}_\\d{2}_\\d{2}\\.md$`);
-        const names = async (): Promise<string[]> => {
-          if (destination === 'downloads') return fs.readdir(outputDirectory);
-          if (destination === 'rest')
-            return [...received.keys()]
-              .filter((name) => name.startsWith(`/vault/${directory}/`))
-              .map((name) => path.posix.basename(name));
-          return page.evaluate(
-            async ({ id, directory }) => {
-              try {
-                let folder = await (await navigator.storage.getDirectory()).getDirectoryHandle(id);
-                for (const part of directory.split('/'))
-                  folder = await folder.getDirectoryHandle(part);
-                const result: string[] = [];
-                const hasKeys = (
-                  handle: FileSystemDirectoryHandle
-                ): handle is FileSystemDirectoryHandle & {
-                  keys(): AsyncIterableIterator<string>;
-                } => 'keys' in handle && typeof handle.keys === 'function';
-                if (!hasKeys(folder)) throw new Error('Native directory iteration unavailable');
-                for await (const key of folder.keys()) result.push(key);
-                return result;
-              } catch {
-                return [];
-              }
-            },
-            { id: folderId, directory }
-          );
-        };
+        const names = () => list(directory);
         await expect.poll(names).toEqual([expect.stringMatching(pattern)]);
         const filename = (await names()).find((name) => pattern.test(name));
         if (!filename) throw new Error('Missing timestamped title');

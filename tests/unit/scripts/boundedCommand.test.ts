@@ -243,6 +243,12 @@ function temporaryRoot(): string {
   return root;
 }
 
+// CI fixtures model a clean checkout, independently of the developer's local .env files.
+// Other directories still use the real private attempt roots created by each fixture.
+function readCiFixtureDirectory(path: string): string[] {
+  return path === resolve('.') ? ['package.json', 'package-lock.json'] : readdirSync(path);
+}
+
 function ciInstallFixture(jobClass = 'generic-v1', timeout = '30', job = 'unit-contract') {
   const runnerTemp = realpathSync(temporaryRoot());
   const output = join(runnerTemp, 'github-output');
@@ -286,7 +292,10 @@ function ciInstallFixture(jobClass = 'generic-v1', timeout = '30', job = 'unit-c
     environment,
     output,
     runnerTemp,
-    operations: { readUptimeCentiseconds: () => 100010 }
+    operations: {
+      readUptimeCentiseconds: () => 100010,
+      readDirectoryOperation: readCiFixtureDirectory
+    }
   };
 }
 
@@ -920,10 +929,15 @@ function pendingFirefoxStoreLeafSpec(
   };
 }
 
-function spawnAfter(action: () => void, afterClose?: () => void): typeof spawn {
+function spawnAfter(
+  action: () => void,
+  afterClose?: () => void,
+  onSpawn?: (child: ReturnType<typeof spawn>) => void
+): typeof spawn {
   const operation = (command: string, args: readonly string[], options: SpawnOptions) => {
     action();
     const child = spawn(command, args, options);
+    onSpawn?.(child);
     if (afterClose) child.once('close', afterClose);
     return child;
   };
@@ -992,7 +1006,10 @@ function protectedCiInstallFixture(browser: 'chrome' | 'edge' | 'firefox') {
       ZENDIO_JOB_TIMEOUT_MINUTES: timeout,
       ZENDIO_RUNNER_ENVIRONMENT: 'github-hosted'
     }),
-    operations: { readUptimeCentiseconds: () => 200010 }
+    operations: {
+      readUptimeCentiseconds: () => 200010,
+      readDirectoryOperation: readCiFixtureDirectory
+    }
   };
 }
 
@@ -1043,7 +1060,10 @@ function prepareCiInstallFixture(browser: 'chrome' | 'firefox') {
       ZENDIO_JOB_TIMEOUT_MINUTES: timeout,
       ZENDIO_RUNNER_ENVIRONMENT: 'github-hosted'
     }),
-    operations: { readUptimeCentiseconds: () => 300010 }
+    operations: {
+      readUptimeCentiseconds: () => 300010,
+      readDirectoryOperation: readCiFixtureDirectory
+    }
   };
 }
 
@@ -2060,20 +2080,23 @@ describe('bounded command ownership', () => {
     ).toThrow('STORE_CREDENTIAL_FORBIDDEN');
   });
 
-  it('blocks every root .env-prefixed entry before creating a CI attempt or invoking npm', () => {
-    const fixture = ciInstallFixture('generic-v1', '30');
-    const attemptRoot = join(
-      fixture.runnerTemp,
-      `zendio-ci-node-${fixture.environment.GITHUB_RUN_ID}-${fixture.environment.GITHUB_RUN_ATTEMPT}-${fixture.environment.GITHUB_JOB}`
-    );
-    expect(() =>
-      resolveCommandProfile('github-ci-install-v1', [], {
-        environment: fixture.environment,
-        operations: { ...fixture.operations, readDirectoryOperation: () => ['.env.dangling'] }
-      })
-    ).toThrow('CI_ENV_FILE_FORBIDDEN');
-    expect(existsSync(attemptRoot)).toBe(false);
-  });
+  it.each(['.env', '.env.production.local', '.env.dangling'])(
+    'blocks root %s before creating a CI attempt or invoking npm',
+    (entry) => {
+      const fixture = ciInstallFixture('generic-v1', '30');
+      const attemptRoot = join(
+        fixture.runnerTemp,
+        `zendio-ci-node-${fixture.environment.GITHUB_RUN_ID}-${fixture.environment.GITHUB_RUN_ATTEMPT}-${fixture.environment.GITHUB_JOB}`
+      );
+      expect(() =>
+        resolveCommandProfile('github-ci-install-v1', [], {
+          environment: fixture.environment,
+          operations: { ...fixture.operations, readDirectoryOperation: () => [entry] }
+        })
+      ).toThrow('CI_ENV_FILE_FORBIDDEN');
+      expect(existsSync(attemptRoot)).toBe(false);
+    }
+  );
 
   it('routes active R03 fixed files through owned profiles and blocks generic bypasses', () => {
     const root = realpathSync(temporaryRoot());
@@ -5137,10 +5160,25 @@ describe('bounded command ownership', () => {
     const leafSpec = resolveCommandProfile('fixture-v1', ['success', 'leaf-must-not-start'], {
       environment
     });
+    let signalReady = () => {};
+    const guardReady = new Promise<void>((resolveReady) => {
+      signalReady = resolveReady;
+    });
     const handle = startBoundedCommand(
       { profileId: 'vitest-v1', arguments: ['run'] },
       {
         environment,
+        spawnOperation: spawnAfter(
+          () => {},
+          undefined,
+          (child) => {
+            let output = '';
+            child.stdout?.on('data', (chunk: Buffer) => {
+              output += chunk.toString();
+              if (output.includes('term-handler-ready\n')) signalReady();
+            });
+          }
+        ),
         resolveProfile(profileId) {
           return {
             ...(profileId === 'vitest-v1' ? leafSpec : guardSpec),
@@ -5151,7 +5189,12 @@ describe('bounded command ownership', () => {
     );
 
     const guardChild = await waitForActiveChild(handle);
-    await new Promise((resolvePromise) => setTimeout(resolvePromise, 50));
+    await Promise.race([
+      guardReady,
+      handle.completion.then(() => {
+        throw new Error('TEST_GUARD_EXITED_BEFORE_READY');
+      })
+    ]);
     expect(handle.cancel('cancelled')).toBe(true);
     const result = await handle.completion;
 

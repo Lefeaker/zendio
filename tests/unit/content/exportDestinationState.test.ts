@@ -360,7 +360,7 @@ describe('ContentExportDestinationState live runtime projection', () => {
     });
   });
 
-  it('selects a valid fallback and restores summary focus when a focused vault is removed', async () => {
+  it('preserves an explicit target and restores summary focus when a focused vault is removed', async () => {
     const fixture = createRepository(createOptions([createVault('vault-a', 'Vault A')]));
     const state = new ContentExportDestinationState(fixture.repository, createPayload);
     state.select('vault-a');
@@ -386,12 +386,17 @@ describe('ContentExportDestinationState live runtime projection', () => {
     fixture.emit(createOptions([]));
 
     await vi.waitFor(() => {
-      expect(state.metadata).toEqual({ kind: 'downloads' });
+      expect(state.metadata).toEqual({ kind: 'vault', vaultId: 'vault-a' });
+      expect(state.currentPreview).toMatchObject({ id: 'vault-a', label: 'Vault A' });
+      expect(state.hasExplicitSelection).toBe(true);
       expect(root.querySelector('[data-destination-id="vault-a"]')).toBeNull();
     });
     expect(root.querySelector('.export-destination-row')).toBe(row);
     expect(details.open).toBe(false);
     expect(document.activeElement).toBe(summary);
+    state.select('downloads');
+    await state.refresh();
+    expect(state.metadata).toEqual({ kind: 'downloads' });
   });
 
   it.each([

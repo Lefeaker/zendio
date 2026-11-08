@@ -5,7 +5,10 @@ import type {
   LocalVaultPermissionPromptRequest,
   LocalVaultPermissionPromptResult
 } from '../services/obsidianWriter';
-import { selectVaultForClip } from '../services/vaultRouterService';
+import {
+  selectVaultForClip,
+  VaultDestinationUnavailableError
+} from '../services/vaultRouterService';
 import type { ClassificationResult } from '../services/classificationService';
 import type { Options } from '../store';
 import {
@@ -64,6 +67,9 @@ export async function resolveClipRoute({
 
   const { vault, restConfig } = selectVaultForClip(options, payload);
   if (!isWritableVaultRestConfig(restConfig)) {
+    if (exportDestination?.kind === 'vault' && exportDestination.vaultId) {
+      throw new VaultDestinationUnavailableError();
+    }
     return createDownloadsRoute();
   }
 

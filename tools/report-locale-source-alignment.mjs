@@ -68,7 +68,7 @@ const [
   collectCatalogSourceCodes('static.json'),
   collectCatalogSourceCodes('schema.json'),
   readdir(generatedLocalesDir),
-  readdir(publicLocalesDir)
+  readdir(publicLocalesDir, { withFileTypes: true })
 ]);
 
 const configuredCodes = new Set(configModule.getConfiguredLanguageCodes());
@@ -89,7 +89,11 @@ const catalogSchemaSourceCodes = new Set(catalogSchemaSourceEntries);
 const expectedPublicLocaleFolders = new Set(
   [...configuredCodes].map((code) => configModule.getWebExtensionLocaleFolder(code))
 );
-const publicLocaleFolders = new Set(publicLocaleEntries);
+const publicLocaleFolders = new Set(
+  publicLocaleEntries
+    .filter((entry) => entry.name !== '.DS_Store' || !entry.isFile())
+    .map((entry) => entry.name)
+);
 
 const missingInLocaleLoaders = difference(configuredCodes, localeLoaderCodes);
 const missingInConfig = difference(localeLoaderCodes, configuredCodes);

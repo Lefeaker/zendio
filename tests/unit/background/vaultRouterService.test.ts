@@ -35,6 +35,98 @@ function createBaseOptions(): Options {
 }
 
 describe('vaultRouterService', () => {
+  it.each(['missing', 'disabled', 'empty', 'absent'])(
+    'rejects an explicit %s vault before selecting a different target',
+    (state) => {
+      const options = createBaseOptions();
+      options.vaultRouter =
+        state === 'absent'
+          ? undefined
+          : {
+              defaultVaultId: 'fallback',
+              vaults:
+                state === 'empty'
+                  ? []
+                  : [
+                      {
+                        id: 'fallback',
+                        name: 'Fallback',
+                        vault: 'Fallback',
+                        httpsUrl: '',
+                        httpUrl: '',
+                        apiKey: 'fixture-key'
+                      },
+                      ...(state === 'disabled'
+                        ? [
+                            {
+                              id: 'requested',
+                              name: 'Requested',
+                              vault: 'Requested',
+                              httpsUrl: '',
+                              httpUrl: '',
+                              apiKey: '',
+                              enabled: false
+                            }
+                          ]
+                        : [])
+                    ]
+            };
+      expect(() =>
+        selectVaultForClip(options, {
+          type: 'clipper',
+          markdown: 'private content',
+          meta: { exportDestination: { kind: 'vault', vaultId: 'requested' } }
+        })
+      ).toThrow('VAULT_DESTINATION_UNAVAILABLE');
+    }
+  );
+
+  it('keeps the primary REST selection independent of later routing rows', () => {
+    const options = createBaseOptions();
+    options.vaultRouter = {
+      defaultVaultId: 'other',
+      vaults: [
+        {
+          id: 'other',
+          name: 'Other',
+          vault: 'Other',
+          httpsUrl: '',
+          httpUrl: '',
+          apiKey: 'fixture-key'
+        }
+      ]
+    };
+    const result = selectVaultForClip(options, {
+      markdown: 'body',
+      meta: { exportDestination: { kind: 'vault', vaultId: 'default-vault' } }
+    });
+    expect(result.vault).toBeNull();
+    expect(result.restConfig).toBe(options.rest);
+  });
+
+  it('does not confuse a disabled real default-vault row with the primary REST alias', () => {
+    const options = createBaseOptions();
+    options.vaultRouter = {
+      vaults: [
+        {
+          id: 'default-vault',
+          name: 'Old target',
+          vault: 'Old',
+          enabled: false,
+          apiKey: '',
+          httpsUrl: '',
+          httpUrl: ''
+        }
+      ]
+    };
+    expect(() =>
+      selectVaultForClip(options, {
+        markdown: 'body',
+        meta: { exportDestination: { kind: 'vault', vaultId: 'default-vault' } }
+      })
+    ).toThrow('VAULT_DESTINATION_UNAVAILABLE');
+  });
+
   it('falls back to default rest config when no router is configured', () => {
     const options = createBaseOptions();
     const payload: ClipPayload = {

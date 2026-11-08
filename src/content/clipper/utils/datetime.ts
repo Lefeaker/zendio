@@ -1,3 +1,5 @@
+import { NOTE_TITLE_LIMIT, truncateFileNamePart } from '../../../shared/paths/fileName';
+
 export function generateClipperTitle(pageTitle: string, now: Date): string {
   const yyyy = now.getFullYear();
   const mm = String(now.getMonth() + 1).padStart(2, '0');
@@ -6,7 +8,8 @@ export function generateClipperTitle(pageTitle: string, now: Date): string {
   const min = String(now.getMinutes()).padStart(2, '0');
   const ss = String(now.getSeconds()).padStart(2, '0');
 
-  return `${pageTitle} ${yyyy}-${mm}-${dd}T${hh}:${min}:${ss}`;
+  const suffix = ` ${yyyy}-${mm}-${dd}T${hh}:${min}:${ss}`;
+  return `${truncateFileNamePart(pageTitle, NOTE_TITLE_LIMIT - suffix.length)}${suffix}`;
 }
 
 export function formatDateTime(date: Date): string {
