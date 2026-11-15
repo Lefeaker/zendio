@@ -122,7 +122,9 @@ describe('report-performance-hotspots', () => {
     // One new preparation error key extends the generated catalog, not runtime source budgets.
     expect(registeredBudgets.get('src/i18n/generated/messages.generated.ts')).toBe(1371);
     registeredBudgets.set('src/i18n/generated/messages.generated.ts', 1370);
-    expect(registeredBudgets.get('src/content/reader/sessionOperations.ts')).toBe(823);
+    expect(registeredBudgets.get('src/content/reader/sessionOperations.ts')).toBe(824);
+    expect(registeredBudgets.get('src/content/reader/utils/markdownBuilder.ts')).toBe(297);
+    registeredBudgets.set('src/content/reader/utils/markdownBuilder.ts', 288);
     registeredBudgets.set('src/content/reader/sessionOperations.ts', 819);
     expect(registeredBudgets.get('src/content/video/videoSessionExporter.ts')).toBe(275);
     registeredBudgets.set('src/content/video/videoSessionExporter.ts', 274);

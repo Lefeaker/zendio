@@ -1,7 +1,12 @@
 import type { FragmentClipperOptions } from '../../shared/types/options';
 import { DEFAULT_FRAGMENT_CONFIG } from '../clipper/services/fragmentConfig';
 import { generateTextFragmentUrl } from '../clipper/utils/textFragment';
-import { generateClipperTitle, formatDateTime } from '../clipper/utils/datetime';
+import {
+  generateClipperTitle,
+  formatDateTime,
+  createClipperExportIdentity,
+  type ClipperExportIdentity
+} from '../clipper/utils/datetime';
 import { extractContextFromRange } from '../clipper/services/contextCapture';
 import { resolveContextRange, collectListPath } from '../clipper/shared/contextDom';
 import { buildAncestorListMarkdown } from '../clipper/shared/contextSerialization';
@@ -22,6 +27,7 @@ export interface SelectionClipParams {
   commentHeading?: string;
   config: FragmentClipperOptions;
   selectionRange?: Selection | Range | null;
+  exportIdentity?: ClipperExportIdentity;
 }
 
 export interface SelectionClipResult {
@@ -39,6 +45,8 @@ export interface SelectionClipResult {
     sourceUrl: string;
     resolvedUrl: string;
     exportDestination?: ExportDestinationMetadata;
+    operationId: string;
+    exportStartedAt: number;
   };
 }
 
@@ -66,8 +74,9 @@ export function extractSelectionClip(params: SelectionClipParams): Promise<Selec
   const turndown = createClipperTurndown(url);
 
   const pageTitle = doc.title || parsedUrl?.hostname || 'Untitled';
-  const now = new Date();
-  const clipTitle = generateClipperTitle(pageTitle, now);
+  const identity = params.exportIdentity ?? createClipperExportIdentity();
+  const now = new Date(identity.exportStartedAt);
+  const clipTitle = generateClipperTitle(pageTitle, now, identity.operationId);
   const clippedAt = formatDateTime(now);
   const fragmentUrl = generateTextFragmentUrl(resolvedUrl, selectedText);
 
@@ -102,6 +111,7 @@ export function extractSelectionClip(params: SelectionClipParams): Promise<Selec
     pageTitle,
     markdown,
     meta: {
+      ...identity,
       url: resolvedUrl,
       fragmentUrl,
       domain: parsedUrl?.hostname ?? '',

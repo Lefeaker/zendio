@@ -72,7 +72,7 @@ describe('ReaderSession', () => {
     });
     expect(context.view.updateDestination).toHaveBeenCalledWith(
       expect.objectContaining({
-        id: 'research',
+        id: 'vault:research',
         kind: 'vault',
         label: 'Research Vault'
       })

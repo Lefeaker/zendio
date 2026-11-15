@@ -1,18 +1,14 @@
-import type { ReaderHighlightInput, ReaderMarkdownPayload } from '../utils/markdownBuilder';
+import type {
+  ReaderHighlightInput,
+  ReaderMarkdownPayload,
+  ReaderMarkdownParams,
+  ReaderFullMarkdownParams
+} from '../utils/markdownBuilder';
 import type { ReaderHighlightRecord, ReaderHighlightManager } from './highlightManager';
 
 export interface ReaderMarkdownBuilders {
-  buildHighlightsMarkdown: (input: {
-    pageTitle: string;
-    pageUrl: string;
-    highlights: ReaderHighlightInput[];
-  }) => ReaderMarkdownPayload;
-  buildFullMarkdown: (input: {
-    pageTitle: string;
-    pageUrl: string;
-    highlights: ReaderHighlightInput[];
-    documentClone: Document;
-  }) => ReaderMarkdownPayload;
+  buildHighlightsMarkdown: (input: ReaderMarkdownParams) => ReaderMarkdownPayload;
+  buildFullMarkdown: (input: ReaderFullMarkdownParams) => ReaderMarkdownPayload;
 }
 
 export interface ReaderExporterDependencies extends Partial<ReaderMarkdownBuilders> {
@@ -21,11 +17,8 @@ export interface ReaderExporterDependencies extends Partial<ReaderMarkdownBuilde
 
 export type ReaderExportMode = 'highlights' | 'full';
 
-export interface BuildMarkdownOptions {
+export interface BuildMarkdownOptions extends ReaderMarkdownParams {
   mode: ReaderExportMode;
-  pageTitle: string;
-  pageUrl: string;
-  highlights: ReaderHighlightInput[];
   documentClone?: Document;
 }
 
@@ -79,6 +72,7 @@ export class ReaderSessionExporter {
         throw new Error('[ReaderSessionExporter] documentClone is required for full export mode.');
       }
       return builders.buildFullMarkdown({
+        ...(options.exportIdentity ? { exportIdentity: options.exportIdentity } : {}),
         pageTitle: options.pageTitle,
         pageUrl: options.pageUrl,
         highlights: options.highlights,
@@ -87,6 +81,7 @@ export class ReaderSessionExporter {
     }
 
     return builders.buildHighlightsMarkdown({
+      ...(options.exportIdentity ? { exportIdentity: options.exportIdentity } : {}),
       pageTitle: options.pageTitle,
       pageUrl: options.pageUrl,
       highlights: options.highlights

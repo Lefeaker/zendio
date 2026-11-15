@@ -5,7 +5,8 @@ import type { ErrorHandler } from '@shared/errors';
 import type { IClipRepository } from '@shared/repositories/IClipRepository';
 import type { IOptionsRepository } from '@shared/repositories/IOptionsRepository';
 import type { ClipPayload } from '@shared/types';
-import { DEFAULT_SETUP_URL, type ExportDestinationMetadata } from '@shared/exportDestination';
+import { DEFAULT_SETUP_URL } from '@shared/exportDestination';
+import type { ClipPromptResponse } from '../application/clipPromptGateway';
 import { ensureContentI18n, getContentI18nBinder } from '../../i18n/context';
 import {
   createClipperDialogDependencies,
@@ -21,6 +22,7 @@ import {
 import { updateDialogPosition } from './dialogPresenter';
 import { restoreContentDialogFocus } from '@ui/hosts/content/contentDialogFocus';
 import { ContentExportDestinationState } from '@content/shared/exportDestinationState';
+import { createClipperExportIdentity, type ClipperExportIdentity } from '../utils/datetime';
 import { reconcileLiveExportDestinationRow } from '@content/shared/exportDestinationState';
 import { DialogSessionState } from './dialogSessionState';
 import {
@@ -66,12 +68,7 @@ import {
   syncClipperTextareaHeight
 } from './clipperDialogShortcutPresentation';
 export type ClipperDialogAction = 'clip' | 'cancel' | 'reader' | 'video';
-export interface ClipperDialogResult {
-  action: ClipperDialogAction;
-  comment: string;
-  destination?: ExportDestinationMetadata;
-  destinationSelectionIsExplicit?: boolean;
-}
+export type ClipperDialogResult = ClipPromptResponse;
 export interface ClipperDialogOptions {
   allowReaderMode?: boolean;
   readerModeBehavior?: ReaderModeBehavior;
@@ -103,6 +100,7 @@ export class ClipperDialog {
   private optionsRepository: IOptionsRepository;
   private destinationState: ContentExportDestinationState | null = null;
   private selectedText = '';
+  private exportIdentity: ClipperExportIdentity | undefined;
   private unsubscribeFragmentConfig: (() => void) | null = null;
   private hostMountToken: HostMountToken | null = null;
   private readonly lifecycleListeners: ClipperDialogLifecycleListeners;
@@ -154,6 +152,7 @@ export class ClipperDialog {
     this.sessionState.applyOptions(options);
     this.dialogRegistry = options?.dialogRegistry ?? null;
     this.selectedText = selectedText;
+    this.exportIdentity = createClipperExportIdentity();
     this.destinationState = new ContentExportDestinationState(
       this.optionsRepository,
       () => this.createDestinationPayload(),
@@ -413,6 +412,7 @@ export class ClipperDialog {
     const result: ClipperDialogResult = {
       action,
       comment,
+      ...(action === 'clip' && this.exportIdentity ? { exportIdentity: this.exportIdentity } : {}),
       ...(destination ? { destination } : {})
     };
     if (destination && action !== 'clip' && action !== 'cancel')
@@ -432,7 +432,7 @@ export class ClipperDialog {
   }
 
   private createDestinationPayload(): ClipPayload {
-    return createClipperDestinationPayload(document, this.selectedText);
+    return createClipperDestinationPayload(document, this.selectedText, this.exportIdentity);
   }
 
   private updatePosition(deltaX: number, deltaY: number, relative = false): void {

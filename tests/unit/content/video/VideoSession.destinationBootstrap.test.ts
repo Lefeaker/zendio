@@ -159,7 +159,7 @@ describe('VideoSession destination bootstrap', () => {
         [createVault('default', 'Default Vault'), createVault('selected', 'Selected Vault')],
         'default'
       ),
-      expected: { kind: 'vault', id: 'selected' }
+      expected: { kind: 'vault', id: 'vault:selected' }
     }
   ];
   it.each(explicitCases)(
@@ -215,7 +215,7 @@ describe('VideoSession destination bootstrap', () => {
     repository.emit(createOptions([createVault('live', 'Live Vault')], 'live'));
     await vi.waitFor(() => {
       expect(updateDestination).toHaveBeenLastCalledWith(
-        expect.objectContaining({ kind: 'vault', id: 'live', label: 'Live Vault' })
+        expect.objectContaining({ kind: 'vault', id: 'vault:live', label: 'Live Vault' })
       );
     });
     session.ingestTextCapture('<p>Selected</p>', 'Selected', 'note');
@@ -280,7 +280,7 @@ describe('VideoSession destination bootstrap', () => {
 
     await vi.waitFor(() => {
       expect(updateDestination).toHaveBeenLastCalledWith(
-        expect.objectContaining({ id: 'selected', label: 'Renamed Vault' })
+        expect.objectContaining({ id: 'vault:selected', label: 'Renamed Vault' })
       );
     });
     session.ingestTextCapture('<p>Selected</p>', 'Selected', 'note');
@@ -307,7 +307,7 @@ describe('VideoSession destination bootstrap', () => {
     await session.start();
 
     expect(updateDestination).toHaveBeenLastCalledWith(
-      expect.objectContaining({ kind: 'vault', id: 'restored' })
+      expect.objectContaining({ kind: 'vault', id: 'vault:restored' })
     );
     session.ingestTextCapture('<p>Selected</p>', 'Selected', 'note');
     await toDraftControllerTestApi(session).flushNow('active');

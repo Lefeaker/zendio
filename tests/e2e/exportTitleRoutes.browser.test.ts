@@ -1,7 +1,7 @@
 import type { ClipResultResponse, VaultRouterConfig } from '../../src/shared/types';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
-import { test, configureSink, type Destination } from './utils/exportTitleSinks';
+import { test, configureSink, patchSinkOptions, type Destination } from './utils/exportTitleSinks';
 import { expect } from '@playwright/test';
 import {
   openFixtureWithRuntime,
@@ -26,7 +26,7 @@ const modes: Array<'article' | 'reading-full' | 'reading-highlights' | 'fragment
 ];
 
 destinations.forEach((destination) => {
-  test(`long literal title retains both fragments in ${destination}`, async ({
+  test(`same-second long literal title and custom template retain both fragments in ${destination}`, async ({
     context,
     extensionPage
   }, testInfo) => {
@@ -44,16 +44,14 @@ destinations.forEach((destination) => {
     );
     const sink = await configureSink(extensionPage, destination, testInfo.outputPath('downloads'));
     try {
+      await patchSinkOptions(extensionPage, [
+        { path: ['templates', 'fragment'], value: 'Fragments/prefix-{slug}-{HHmmss}.md' }
+      ]);
       await page.reload();
+      // Fix Date only: real timers and production save/confirmation paths continue to run.
+      await page.clock.setFixedTime(new Date());
       await injectContentRuntime(extensionPage, tabId);
       for (const [index, id] of ['first', 'second'].entries()) {
-        if (index > 0) {
-          const second = await page.evaluate(() => Math.floor(Date.now() / 1000));
-          await page.waitForFunction(
-            (previous) => Math.floor(Date.now() / 1000) > previous,
-            second
-          );
-        }
         await page.locator(`#${id}`).evaluate((element) => {
           const range = document.createRange();
           range.selectNodeContents(element);
@@ -65,15 +63,19 @@ destinations.forEach((destination) => {
           tabId
         );
         const clipper = page.locator('[data-stitch-surface="clipper"]');
+        const preview = await clipper.locator('.export-destination-path').first().textContent();
         await clipper.locator('[data-action-id="clip"]').click();
         await expect.poll(() => sink.list('Fragments')).toHaveLength(index + 1);
+        expect(await sink.list('Fragments')).toContain(path.posix.basename(preview ?? ''));
         await expect(clipper).not.toBeVisible();
       }
       const filenames = await sink.list('Fragments');
       const bodies: string[] = [];
       for (const filename of filenames) {
         expect(filename).toContain('$&-{yyyy}');
-        expect(filename).toMatch(/-\d{4}-\d{2}-\d{2}t\d{2}_\d{2}_\d{2}\.md$/u);
+        expect(filename).toMatch(
+          /^prefix-.*-\d{4}-\d{2}-\d{2}t\d{2}_\d{2}_\d{2}-op_[a-z0-9]{6,24}-\d{6}\.md$/u
+        );
         expect(filename.length).toBeLessThanOrEqual(180);
         const body = await sink.read(`Fragments/${filename}`);
         expect(body).toContain(title);
@@ -87,77 +89,89 @@ destinations.forEach((destination) => {
   });
 });
 
-test('removed explicit Reader vault writes nowhere until the user reselects', async ({
-  context,
-  extensionPage
-}, testInfo) => {
-  const { page, tabId } = await openFixtureWithRuntime(
+for (const vaultId of ['default', 'default-vault', 'downloads', 'primary-vault']) {
+  test(`removed explicit Reader vault ${vaultId} writes nowhere until the user reselects`, async ({
     context,
-    extensionPage,
-    'https://example.com/explicit-target',
-    '<html><head><title>Explicit target</title></head><body><p id="selected">Keep this reading highlight after the selected vault disappears.</p></body></html>',
-    createOptionsFixture({ selectionTriggerMode: 'disabled' })
-  );
-  const sink = await configureSink(extensionPage, 'rest', testInfo.outputPath('downloads'));
-  try {
-    await page.reload();
-    await injectContentRuntime(extensionPage, tabId);
-    await page.locator('#selected').evaluate((element) => {
-      const range = document.createRange();
-      range.selectNodeContents(element);
-      window.getSelection()?.removeAllRanges();
-      window.getSelection()?.addRange(range);
-    });
-    await extensionPage.evaluate(
-      (id) => chrome.tabs.sendMessage(id, { action: 'clipSelection' }),
-      tabId
+    extensionPage
+  }, testInfo) => {
+    const { page, tabId } = await openFixtureWithRuntime(
+      context,
+      extensionPage,
+      'https://example.com/explicit-target',
+      '<html><head><title>Explicit target</title></head><body><p id="selected">Keep this reading highlight after the selected vault disappears.</p></body></html>',
+      createOptionsFixture({ selectionTriggerMode: 'disabled' })
     );
-    await page.locator('[data-stitch-surface="clipper"] [data-action-id="reader"]').click();
-    await page.locator('.export-destination-summary').click();
-    await page.locator('[data-destination-id="default"]').click();
-    await extensionPage.evaluate(async () => {
-      const stored = await chrome.storage.sync.get<{
-        options: StoredOptionsFixture & { vaultRouter: VaultRouterConfig };
-      }>('options');
-      const options = stored.options;
-      await chrome.storage.sync.set({
-        options: {
-          ...options,
-          vaultRouter: {
-            ...options.vaultRouter,
+    const sink = await configureSink(extensionPage, 'rest', testInfo.outputPath('downloads'));
+    try {
+      const router = await extensionPage.evaluate(async () => {
+        const { options } = await chrome.storage.sync.get<{
+          options: StoredOptionsFixture & { vaultRouter: VaultRouterConfig };
+        }>('options');
+        return options.vaultRouter;
+      });
+      await patchSinkOptions(extensionPage, [
+        {
+          path: ['vaultRouter'],
+          value: {
+            ...router,
+            defaultVaultId: vaultId,
+            vaults: router.vaults.map((vault) => ({ ...vault, id: vaultId }))
+          }
+        }
+      ]);
+      await page.reload();
+      await injectContentRuntime(extensionPage, tabId);
+      await page.locator('#selected').evaluate((element) => {
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        window.getSelection()?.removeAllRanges();
+        window.getSelection()?.addRange(range);
+      });
+      await extensionPage.evaluate(
+        (id) => chrome.tabs.sendMessage(id, { action: 'clipSelection' }),
+        tabId
+      );
+      await page.locator('[data-stitch-surface="clipper"] [data-action-id="reader"]').click();
+      await page.locator('.export-destination-summary').click();
+      await page.locator(`[data-destination-id="vault:${encodeURIComponent(vaultId)}"]`).click();
+      await patchSinkOptions(extensionPage, [
+        {
+          path: ['vaultRouter'],
+          value: {
+            ...router,
             defaultVaultId: 'replacement',
-            vaults: options.vaultRouter.vaults.map((vault) => ({
+            vaults: router.vaults.map((vault) => ({
               ...vault,
               id: 'replacement',
               name: 'Replacement'
             }))
           }
         }
-      });
-    });
-    await expect(page.locator('[data-destination-id="replacement"]')).toHaveCount(1);
-    await expect(page.locator('.export-destination-label')).toHaveText('Title Test');
-    await page.locator('[data-role="export-btn"]').click();
-    await expect(
-      page.getByText('Check the content and save destination, then try again.', { exact: true })
-    ).toBeVisible();
-    expect(sink.writeAttempts).toBe(0);
-    await expect(page.locator('[data-role="highlight-item"]')).toHaveCount(1);
-    await page
-      .locator('#aiob-support-prompt .resource-modal-overlay')
-      .click({ position: { x: 3, y: 3 } });
-    await expect(page.locator('#aiob-support-prompt')).toHaveCount(0);
-    await page.locator('.export-destination-summary').click();
-    await page.locator('[data-destination-id="replacement"]').click();
-    await page.locator('[data-role="export-btn"]').click();
-    expect(await sink.read('Reading/explicit-target.md', true)).toContain(
-      'Keep this reading highlight'
-    );
-    expect(sink.writeAttempts).toBe(1);
-  } finally {
-    await sink.close();
-  }
-});
+      ]);
+      await expect(page.locator('[data-destination-id="vault:replacement"]')).toHaveCount(1);
+      await expect(page.locator('.export-destination-label')).toHaveText('Title Test');
+      await page.locator('[data-role="export-btn"]').click();
+      await expect(
+        page.getByText('Check the content and save destination, then try again.', { exact: true })
+      ).toBeVisible();
+      expect(sink.writeAttempts).toBe(0);
+      await expect(page.locator('[data-role="highlight-item"]')).toHaveCount(1);
+      await page
+        .locator('#aiob-support-prompt .resource-modal-overlay')
+        .click({ position: { x: 3, y: 3 } });
+      await expect(page.locator('#aiob-support-prompt')).toHaveCount(0);
+      await page.locator('.export-destination-summary').click();
+      await page.locator('[data-destination-id="vault:replacement"]').click();
+      await page.locator('[data-role="export-btn"]').click();
+      expect(await sink.read('Reading/explicit-target.md', true)).toContain(
+        'Keep this reading highlight'
+      );
+      expect(sink.writeAttempts).toBe(1);
+    } finally {
+      await sink.close();
+    }
+  });
+}
 
 platforms.forEach((platform) => {
   destinations.forEach((destination) => {

@@ -67,7 +67,10 @@ export async function resolveClipRoute({
 
   const { vault, restConfig } = selectVaultForClip(options, payload);
   if (!isWritableVaultRestConfig(restConfig)) {
-    if (exportDestination?.kind === 'vault' && exportDestination.vaultId) {
+    if (
+      exportDestination?.kind === 'primary-vault' ||
+      (exportDestination?.kind === 'vault' && exportDestination.vaultId)
+    ) {
       throw new VaultDestinationUnavailableError();
     }
     return createDownloadsRoute();

@@ -1,5 +1,11 @@
 # 性能优化与热点基线
 
+2026-11-15 导出边界修复让 Clipper 预览/提交共享操作身份，Reader 使用已有 attempt
+生成正文与文件名；完整模板段预算由共享路径 owner 计算。Reader 的 sessionOperations /
+markdownBuilder 因身份传递分别从 823 / 288 行增至 824 / 297 行，只同步这两个现有 owner
+的精确源码登记。Exporter 和 Clipper dialog 复用已有输入/响应类型，去除重复字段定义。
+此登记不是性能提升证据；构建字节、chunk、覆盖率、类型、warning、时限和并发预算均不变。
+
 2026-11-01 的 v0.3.5 更新日志增加 6 个本地化 schema 键，由既有 catalog generator
 生成声明。`schemaCore.generated.ts` 精确行数为 483（原 477），
 `messages.generated.ts` 为 1378（原 1372）；只同步这两个生成字典的登记，

@@ -431,7 +431,9 @@ export async function finishReaderSession(
             fallback: 'Generating reader note'
           }
         });
+        attempt = createSessionExportAttempt(snapshotId, exportTarget);
         payload = await context.dependencies.exporter.buildMarkdown({
+          exportIdentity: { operationId: attempt.operationId, exportStartedAt: attempt.startedAt },
           mode: context.state.readingConfig.exportMode,
           pageTitle,
           pageUrl: context.url,
@@ -452,7 +454,6 @@ export async function finishReaderSession(
             fallback: 'Sending to Obsidian'
           }
         });
-        attempt = createSessionExportAttempt(snapshotId, exportTarget);
         context.state.exportAttempt = attempt;
         payload.meta = {
           ...payload.meta,

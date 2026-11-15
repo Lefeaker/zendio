@@ -2,7 +2,11 @@ import type { Messages } from '@i18n';
 import type { ClipPayload } from '@shared/types';
 import type { BuildClipperSurfaceOptions } from './clipperDialogSurfaceAdapter';
 import { resolveSelectionPreviewLabel } from './clipperDialogSurfaceAdapter';
-import { generateClipperTitle } from '../utils/datetime';
+import {
+  generateClipperTitle,
+  createClipperExportIdentity,
+  type ClipperExportIdentity
+} from '../utils/datetime';
 import type { ReaderModeBehavior } from './dialogTypes';
 
 type SurfaceAction = BuildClipperSurfaceOptions['actions'][number];
@@ -48,15 +52,24 @@ export function createClipperDialogSourceContext(
   };
 }
 
-export function createClipperDestinationPayload(doc: Document, selectedText: string): ClipPayload {
+export function createClipperDestinationPayload(
+  doc: Document,
+  selectedText: string,
+  identity: ClipperExportIdentity = createClipperExportIdentity()
+): ClipPayload {
   const url = doc.location.href;
   const parsedDomain = doc.location.hostname || undefined;
   const pageTitle = doc.title || parsedDomain || 'Untitled';
   return {
     markdown: selectedText || pageTitle,
-    title: generateClipperTitle(pageTitle, new Date()),
+    title: generateClipperTitle(
+      pageTitle,
+      new Date(identity.exportStartedAt),
+      identity.operationId
+    ),
     type: 'clipper',
     meta: {
+      ...identity,
       url,
       sourceUrl: url,
       resolvedUrl: url,

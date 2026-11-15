@@ -78,7 +78,7 @@ describe.each(resolvers)('$name export paths', ({ resolve }) => {
           markdown: body
         });
         const filename = toDownloadsFilename(path);
-        expect(filename).toMatch(/2026-11-08[Tt]\d{2}_\d{2}_\d{2}\.md$/u);
+        expect(filename).toMatch(/2026-11-08[Tt]\d{2}_\d{2}_\d{2}-op_[a-z0-9]{6,24}\.md$/u);
         expect(filename).toBe(path.split('/').at(-1));
         expect(() => encodeURI(filename)).not.toThrow();
         await writeIntoDirectory(root, path, body);

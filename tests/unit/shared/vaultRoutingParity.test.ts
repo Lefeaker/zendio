@@ -56,7 +56,7 @@ function checkParity(args: {
     payload,
     ...(selection ? { selection } : {})
   });
-  expect(preview.id).toBe(args.expectedId);
+  expect(preview.id).toBe(`vault:${args.expectedId}`);
   const directPayload = selection
     ? { ...payload, meta: { ...payload.meta, exportDestination: selection } }
     : payload;

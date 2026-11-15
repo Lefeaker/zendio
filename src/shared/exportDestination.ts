@@ -6,12 +6,13 @@ import type { ClipContext, VaultConfig } from './types/vault';
 import { getDefaultRoutingVault, selectMatchingVault } from './vaultRouting';
 import { toDownloadsFilename } from './downloadsFilename';
 import { tryParseUrl } from './url';
-import { NOTE_TITLE_LIMIT, truncateFileNamePart } from './paths/fileName';
+import { truncateFileNamePart } from './paths/fileName';
+import { populateNotePathTemplate } from './paths/notePathTemplate';
 
 export type ExportDestinationKind = 'vault' | 'downloads';
 
 export interface ExportDestinationSelection {
-  kind: ExportDestinationKind;
+  kind: ExportDestinationKind | 'primary-vault';
   vaultId?: string;
 }
 
@@ -33,17 +34,14 @@ export interface ExportDestinationPreview {
   options: ExportDestinationOption[];
 }
 
-export interface ExportDestinationMetadata {
-  kind: ExportDestinationKind;
-  vaultId?: string;
-}
+export type ExportDestinationMetadata = ExportDestinationSelection;
 
 export type TemplateKey = 'article' | 'video' | 'fragment' | 'reading' | 'ai';
 
 const TEMPLATE_DEFAULTS = configProvider.getTemplates();
 
 export const DOWNLOADS_DESTINATION_ID = 'downloads';
-export const DEFAULT_VAULT_DESTINATION_ID = 'default-vault';
+export const PRIMARY_VAULT_DESTINATION_ID = 'primary-vault';
 export const VAULT_SETTINGS_SECTION = 'section-storage';
 export const DEFAULT_SETUP_URL = `options/index.html#${VAULT_SETTINGS_SECTION}`;
 
@@ -54,7 +52,7 @@ export function createExportDestinationMetadata(
 ): ExportDestinationMetadata {
   return selection.kind === 'vault'
     ? { kind: 'vault', ...(selection.vaultId ? { vaultId: selection.vaultId } : {}) }
-    : { kind: 'downloads' };
+    : { kind: selection.kind };
 }
 
 export function parseExportDestinationMetadata(value: unknown): ExportDestinationSelection | null {
@@ -62,10 +60,15 @@ export function parseExportDestinationMetadata(value: unknown): ExportDestinatio
     return null;
   }
   const candidate = value as Partial<ExportDestinationMetadata>;
-  if (candidate.kind === 'downloads') {
-    return { kind: 'downloads' };
+  if (candidate.kind === 'downloads' || candidate.kind === 'primary-vault') {
+    return { kind: candidate.kind };
   }
   if (candidate.kind === 'vault') {
+    if (
+      candidate.vaultId !== undefined &&
+      (typeof candidate.vaultId !== 'string' || !candidate.vaultId)
+    )
+      return null;
     return { kind: 'vault', ...(candidate.vaultId ? { vaultId: candidate.vaultId } : {}) };
   }
   return null;
@@ -75,7 +78,16 @@ export function parseExportDestinationId(id: string): ExportDestinationSelection
   if (id === DOWNLOADS_DESTINATION_ID) {
     return { kind: 'downloads' };
   }
+  if (id === PRIMARY_VAULT_DESTINATION_ID) return { kind: 'primary-vault' };
+  if (id.startsWith('vault:')) return { kind: 'vault', vaultId: decodeURIComponent(id.slice(6)) };
+  // Legacy UI ids denote actual vaults; an unavailable id must never become primary REST.
   return { kind: 'vault', vaultId: id };
+}
+
+export function exportDestinationId(selection: ExportDestinationSelection): string {
+  return selection.kind === 'vault'
+    ? `vault:${encodeURIComponent(selection.vaultId ?? '')}`
+    : selection.kind;
 }
 
 export function buildExportDestinationPreview(args: {
@@ -104,15 +116,18 @@ export function buildExportDestinationPreview(args: {
 
   const routedVault = selectVaultForPreview(args.options, args.payload, configuredVaults);
   const requestedSelection = args.selection ?? null;
-  const selected =
-    requestedSelection?.kind === 'downloads' || requestedSelection?.vaultId
+  const selected: ExportDestinationSelection =
+    requestedSelection && (requestedSelection.kind !== 'vault' || requestedSelection.vaultId)
       ? requestedSelection
-      : hasConfiguredVault
-        ? { kind: 'vault' as const, vaultId: routedVault?.id ?? DEFAULT_VAULT_DESTINATION_ID }
-        : { kind: 'downloads' as const };
+      : !hasConfiguredVault
+        ? { kind: 'downloads' }
+        : routedVault
+          ? { kind: 'vault', vaultId: routedVault.id }
+          : { kind: 'primary-vault' };
+  const selectedId = exportDestinationId(selected);
 
   const vaultOptions: ExportDestinationOption[] = configuredVaults.map((vault) => ({
-    id: vault.id,
+    id: exportDestinationId({ kind: 'vault', vaultId: vault.id }),
     kind: 'vault',
     label: vault.name || vault.vault,
     path: fallbackPath,
@@ -120,16 +135,14 @@ export function buildExportDestinationPreview(args: {
   }));
 
   const defaultRestOption: ExportDestinationOption | null =
-    !args.options.vaultRouter?.vaults.some((vault) => vault.id === DEFAULT_VAULT_DESTINATION_ID) &&
-    (configuredVaults.length === 0 ||
-      (selected.kind === 'vault' && selected.vaultId === DEFAULT_VAULT_DESTINATION_ID)) &&
+    (configuredVaults.length === 0 || selected.kind === 'primary-vault') &&
     isRestConfigured(args.options)
       ? {
-          id: DEFAULT_VAULT_DESTINATION_ID,
+          id: PRIMARY_VAULT_DESTINATION_ID,
           kind: 'vault',
           label: args.options.rest.vault,
           path: fallbackPath,
-          selected: selected.kind === 'vault' && selected.vaultId === DEFAULT_VAULT_DESTINATION_ID
+          selected: selected.kind === 'primary-vault'
         }
       : null;
 
@@ -148,13 +161,16 @@ export function buildExportDestinationPreview(args: {
   ];
   const selectedOption =
     options.find((option) => option.selected) ??
-    (selected.kind === 'vault' && selected.vaultId
+    (selected.kind !== 'downloads'
       ? {
-          id: selected.vaultId,
+          id: selectedId,
           kind: 'vault' as const,
           label:
             args.selectionLabel ??
-            args.options.vaultRouter?.vaults.find((vault) => vault.id === selected.vaultId)?.name ??
+            (selected.kind === 'primary-vault'
+              ? args.options.rest.vault
+              : args.options.vaultRouter?.vaults.find((vault) => vault.id === selected.vaultId)
+                  ?.name) ??
             'Obsidian',
           path: fallbackPath
         }
@@ -192,7 +208,11 @@ export function resolveExportPath(
   const hourTwoDigit = String(createdAt.getHours()).padStart(2, '0');
   const minuteTwoDigit = String(createdAt.getMinutes()).padStart(2, '0');
   const secondTwoDigit = String(createdAt.getSeconds()).padStart(2, '0');
-  const title = truncateFileNamePart(safe(payload.title || 'Untitled'), NOTE_TITLE_LIMIT);
+  const title = (payload.title || 'Untitled').replace(/[\\/:*?"<>|]/g, '_');
+  const titleSuffix =
+    payload.type === 'clipper'
+      ? (title.match(/ \d{4}-\d{2}-\d{2}T\d{2}_\d{2}_\d{2}(?:-op_[a-z0-9]{6,24})?$/u)?.[0] ?? '')
+      : '';
   const key = resolveTemplateKeyForPayloadType(payload);
   const template = getTemplateValue(templates, key);
   const platform =
@@ -201,22 +221,26 @@ export function resolveExportPath(
       : (payload.meta?.platform ??
         classification.ai_platform ??
         (key === 'video' ? 'video' : key === 'article' ? 'article' : 'clipper'));
-  return populateTemplate(template, {
-    platform,
-    domain:
-      key === 'ai'
-        ? resolveDomain(payload, domainMappings)
-        : safe(resolveDomain(payload, domainMappings)),
-    yyyy: String(yyyy),
-    mm: monthTwoDigit,
-    dd,
-    HH: hourTwoDigit,
-    slug: title.toLowerCase().replace(/\s+/g, '-'),
-    title,
-    HHmmss: `${hourTwoDigit}${minuteTwoDigit}${secondTwoDigit}`,
-    HHmm: `${hourTwoDigit}${minuteTwoDigit}`,
-    ss: secondTwoDigit
-  });
+  return populateNotePathTemplate(
+    template,
+    {
+      platform,
+      domain:
+        key === 'ai'
+          ? resolveDomain(payload, domainMappings)
+          : safe(resolveDomain(payload, domainMappings)),
+      yyyy: String(yyyy),
+      mm: monthTwoDigit,
+      dd,
+      HH: hourTwoDigit,
+      slug: title.toLowerCase().replace(/\s+/g, '-'),
+      title,
+      HHmmss: `${hourTwoDigit}${minuteTwoDigit}${secondTwoDigit}`,
+      HHmm: `${hourTwoDigit}${minuteTwoDigit}`,
+      ss: secondTwoDigit
+    },
+    titleSuffix
+  );
 }
 
 export function getConfiguredVaults(options: OptionsState): VaultConfig[] {
@@ -276,12 +300,6 @@ export function resolveTemplateKeyForPayloadType(
 function getTemplateValue(templates: TemplateOptions, key: TemplateKey): string {
   const value = templates[key];
   return typeof value === 'string' && value.trim().length > 0 ? value : TEMPLATE_DEFAULTS[key];
-}
-
-function populateTemplate(template: string, values: Record<string, string>): string {
-  return template.replace(/\{(\w+)\}/g, (match: string, token: string) =>
-    Object.prototype.hasOwnProperty.call(values, token) ? (values[token] ?? '') : match
-  );
 }
 
 function safe(value: string | undefined): string {

@@ -3,10 +3,7 @@ import { VaultRouter } from '../vault-router';
 import type { ClipPayload, ClipContext, VaultConfig } from '../../shared/types';
 import type { RestOptions } from '../../shared/types/options';
 import { tryParseUrl } from '../../shared/url';
-import {
-  DEFAULT_VAULT_DESTINATION_ID,
-  parseExportDestinationMetadata
-} from '../../shared/exportDestination';
+import { parseExportDestinationMetadata } from '../../shared/exportDestination';
 
 export class VaultDestinationUnavailableError extends Error {
   readonly failureCategory = 'validation';
@@ -36,15 +33,15 @@ export function selectVaultForClip(options: Options, payload: ClipPayload): Vaul
   const context = buildClipContext(payload);
   const defaultRest = options.rest;
   const requestedDestination = parseExportDestinationMetadata(payload.meta?.exportDestination);
+  if (requestedDestination?.kind === 'primary-vault') {
+    return { vault: null, restConfig: defaultRest, context };
+  }
   const requestedId =
     requestedDestination?.kind === 'vault' && requestedDestination.vaultId
       ? requestedDestination.vaultId
       : undefined;
   const requestedVault = options.vaultRouter?.vaults.find((vault) => vault.id === requestedId);
   if (requestedId) {
-    if (!requestedVault && requestedId === DEFAULT_VAULT_DESTINATION_ID) {
-      return { vault: null, restConfig: defaultRest, context };
-    }
     if (!requestedVault || requestedVault.enabled === false) {
       throw new VaultDestinationUnavailableError();
     }

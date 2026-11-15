@@ -79,7 +79,7 @@ describe('ReaderSession drafts', () => {
     expect(context.view.setHighlights).toHaveBeenLastCalledWith(expect.any(Array), {});
     expect(context.view.updateDestination).toHaveBeenCalledWith(
       expect.objectContaining({
-        id: 'research',
+        id: 'vault:research',
         kind: 'vault',
         label: 'Research Vault'
       })
@@ -180,7 +180,7 @@ describe('ReaderSession drafts', () => {
     });
     expect(context.view.updateDestination).toHaveBeenCalledWith(
       expect.objectContaining({
-        id: 'research',
+        id: 'vault:research',
         kind: 'vault',
         label: 'Research Vault'
       })

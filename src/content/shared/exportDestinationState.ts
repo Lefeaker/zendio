@@ -3,6 +3,7 @@ import {
   createExportDestinationMetadata,
   parseExportDestinationMetadata,
   parseExportDestinationId,
+  exportDestinationId,
   type ExportDestinationMetadata,
   type ExportDestinationSelection
 } from '@shared/exportDestination';
@@ -145,7 +146,9 @@ export class ContentExportDestinationState {
           options,
           payload: this.createPayload(),
           selection: requestedSelection,
-          ...(this.preview && this.preview.id === requestedSelection?.vaultId
+          ...(this.preview &&
+          requestedSelection &&
+          this.preview.id === exportDestinationId(requestedSelection)
             ? { selectionLabel: this.preview.label }
             : {}),
           ...(this.setupUrl ? { setupUrl: this.setupUrl } : {})

@@ -250,6 +250,8 @@ describe('content selectionController service', () => {
       pageTitle: 'note',
       markdown: '# note',
       meta: {
+        operationId: 'op_fixture1',
+        exportStartedAt: 0,
         url: 'https://example.com/',
         fragmentUrl: 'https://example.com/#:~:text=Selected%20text',
         domain: 'example.com',
@@ -371,6 +373,8 @@ describe('content selectionController service', () => {
         pageTitle: 'note',
         markdown: '# note',
         meta: {
+          operationId: 'op_fixture2',
+          exportStartedAt: 0,
           url: 'https://example.com/',
           fragmentUrl: 'https://example.com/#:~:text=Selected%20text',
           domain: 'example.com',

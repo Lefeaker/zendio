@@ -176,6 +176,7 @@ export function createSelectionController(deps: SelectionClipDependencies): Sele
       userComment: comment,
       ...(commentHeading !== undefined ? { commentHeading } : {}),
       config: fragmentConfig,
+      ...(promptResult.exportIdentity ? { exportIdentity: promptResult.exportIdentity } : {}),
       selectionRange: savedRange
     });
     if (!promptResult.destination) {

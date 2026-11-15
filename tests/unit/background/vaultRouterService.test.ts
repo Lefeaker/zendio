@@ -98,7 +98,7 @@ describe('vaultRouterService', () => {
     };
     const result = selectVaultForClip(options, {
       markdown: 'body',
-      meta: { exportDestination: { kind: 'vault', vaultId: 'default-vault' } }
+      meta: { exportDestination: { kind: 'primary-vault' } }
     });
     expect(result.vault).toBeNull();
     expect(result.restConfig).toBe(options.rest);

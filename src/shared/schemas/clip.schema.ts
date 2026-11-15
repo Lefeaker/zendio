@@ -78,6 +78,7 @@ export const ClipAttachmentsSchema = z
 const ExportDestinationSchema = z
   .discriminatedUnion('kind', [
     z.object({ kind: z.literal('downloads') }).strip(),
+    z.object({ kind: z.literal('primary-vault') }).strip(),
     z
       .object({
         kind: z.literal('vault'),
