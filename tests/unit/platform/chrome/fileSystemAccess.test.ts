@@ -10,6 +10,7 @@ const isLocalVaultStorageAvailableMock = vi.hoisted(() => vi.fn(() => true));
 const ensureLocalVaultPermissionMock = vi.hoisted(() => vi.fn(() => Promise.resolve('granted')));
 const queryLocalVaultPermissionMock = vi.hoisted(() => vi.fn(() => Promise.resolve('granted')));
 const writeLocalVaultFileMock = vi.hoisted(() => vi.fn(() => Promise.resolve(undefined)));
+const matchesLocalVaultFileMock = vi.hoisted(() => vi.fn(() => Promise.resolve(false)));
 const writeLocalVaultFileInOffscreenMock = vi.hoisted(() =>
   vi.fn(() => Promise.resolve(undefined))
 );
@@ -21,7 +22,8 @@ vi.mock('../../../../src/platform/chrome/localVaultCore', () => ({
   ensureLocalVaultPermission: ensureLocalVaultPermissionMock,
   isLocalVaultStorageAvailable: isLocalVaultStorageAvailableMock,
   queryLocalVaultPermission: queryLocalVaultPermissionMock,
-  writeLocalVaultFile: writeLocalVaultFileMock
+  writeLocalVaultFile: writeLocalVaultFileMock,
+  matchesLocalVaultFile: matchesLocalVaultFileMock
 }));
 
 vi.mock('../../../../src/platform/chrome/localVaultOffscreenClient', () => ({

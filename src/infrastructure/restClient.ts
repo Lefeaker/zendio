@@ -14,6 +14,8 @@ import { encodeVaultWritePath, normalizeRestWritePath } from '../shared/paths/va
 import { REST_WRITE_TIMEOUT_MS } from '../shared/interfaces/restClient';
 import { withRequestDeadline, type ActiveRequest } from '../shared/utils/requestDeadline';
 import { runBestEffortEffect } from '../shared/errors/bestEffortEffect';
+import { matchesAttachmentContent } from '../shared/attachments/attachmentContentVerification';
+import type { RequestDeadlineOptions } from '../shared/utils/requestDeadline';
 
 type FailureCategory = 'HTTP error' | 'network error' | 'config error';
 
@@ -133,6 +135,47 @@ export class FetchRestClient implements RestClient {
 
   constructor(fetchImpl: typeof fetch | FetchLike = fetch) {
     this.fetchImpl = bindFetch(fetchImpl);
+  }
+
+  async matchesFile(
+    config: RestConnection,
+    filePath: string,
+    expected: Blob,
+    options: RequestDeadlineOptions = {}
+  ): Promise<boolean> {
+    return withRequestDeadline(REST_WRITE_TIMEOUT_MS, options, async (request) => {
+      const path = this.buildRestWritePath(filePath, config.vault);
+      const candidates = createRestCandidates(config, path);
+      for (const candidate of candidates) {
+        request.check();
+        let response: Response;
+        try {
+          response = await this.fetchImpl(candidate.url, {
+            method: 'GET',
+            headers: { Authorization: `Bearer ${config.apiKey}` },
+            cache: 'no-store',
+            redirect: 'error',
+            credentials: 'omit',
+            signal: request.signal
+          });
+        } catch {
+          request.check();
+          continue;
+        }
+        if (request.signal.aborted) void response.body?.cancel().catch(() => undefined);
+        request.check();
+        if (response.status === 404) {
+          void response.body?.cancel().catch(() => undefined);
+          return false;
+        }
+        if (!response.ok) {
+          void response.body?.cancel().catch(() => undefined);
+          continue;
+        }
+        return matchesAttachmentContent(expected, response.body, request);
+      }
+      throw restErrors.requestFailed('VAULT_ATTACHMENT_READ_FAILED', { method: 'GET' });
+    });
   }
 
   async writeFile(

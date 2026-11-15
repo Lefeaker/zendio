@@ -37,6 +37,7 @@ export interface VaultWriteSession {
   target: VaultWriteTargetInfo;
   writeMarkdown(filePath: string, markdown: string): Promise<void>;
   writeAttachment(filePath: string, content: BodyInit | Blob, mimeType: string): Promise<void>;
+  matchesAttachment(filePath: string, expected: Blob): Promise<boolean>;
 }
 
 export interface LocalVaultPermissionPromptRequest {
@@ -104,7 +105,7 @@ export async function createVaultWriteSession(
   try {
     const permission = await platform.fileSystemAccess.queryPermission(rest.localFolderId);
     if (permission === 'granted') {
-      return createLocalWriteSession(platform, rest, {
+      return createLocalWriteSession(platform, rest, options, {
         storageTarget: 'local-folder',
         ...(rest.localFolderName ? { localFolderName: rest.localFolderName } : {})
       });
@@ -121,7 +122,7 @@ export async function createVaultWriteSession(
         const verified = await platform.fileSystemAccess.queryPermission(rest.localFolderId);
         if (verified === 'granted') {
           trackLocalVaultPermissionResolved('completed');
-          return createLocalWriteSession(platform, rest, {
+          return createLocalWriteSession(platform, rest, options, {
             storageTarget: 'local-folder',
             ...(rest.localFolderName ? { localFolderName: rest.localFolderName } : {})
           });
@@ -175,6 +176,7 @@ export async function createVaultWriteSession(
 function createLocalWriteSession(
   platform: PlatformServices,
   rest: Options['rest'],
+  options: RequestDeadlineOptions,
   target: VaultWriteTargetInfo
 ): VaultWriteSession {
   const folderId = rest.localFolderId;
@@ -182,6 +184,8 @@ function createLocalWriteSession(
     throw new Error('Cannot create a local write session without a local folder id.');
   }
   const localFolderId = folderId;
+  const normalizePath = (filePath: string) =>
+    normalizeLocalFolderWritePath(filePath, { selectedVaultName: rest.vault }).path;
 
   async function writeLocalFile(
     filePath: string,
@@ -190,12 +194,9 @@ function createLocalWriteSession(
   ): Promise<void> {
     const startedAt = Date.now();
     try {
-      const normalizedFilePath = normalizeLocalFolderWritePath(filePath, {
-        selectedVaultName: rest.vault
-      }).path;
       await platform.fileSystemAccess.writeFile({
         folderId: localFolderId,
-        filePath: normalizedFilePath,
+        filePath: normalizePath(filePath),
         content: normalizeLocalContent(content),
         contentType
       });
@@ -208,6 +209,14 @@ function createLocalWriteSession(
 
   return {
     target,
+    matchesAttachment(filePath, expected) {
+      return platform.fileSystemAccess.matchesFile({
+        ...options,
+        folderId: localFolderId,
+        filePath: normalizePath(filePath),
+        expected
+      });
+    },
     writeMarkdown(filePath: string, markdown: string): Promise<void> {
       return writeLocalFile(filePath, markdown, 'text/markdown; charset=utf-8');
     },
@@ -225,6 +234,14 @@ function createRestWriteSession(
 ): VaultWriteSession {
   return {
     target,
+    matchesAttachment(filePath, expected) {
+      return restClient.matchesFile(
+        connection,
+        restSessionFilePath(connection, target, filePath),
+        expected,
+        options
+      );
+    },
     writeMarkdown(filePath: string, markdown: string): Promise<void> {
       return writeVaultFile(
         restClient,
@@ -252,9 +269,7 @@ async function writeVaultFile(
   options: RequestDeadlineOptions
 ): Promise<void> {
   const startedAt = Date.now();
-  const targetFilePath = target.fallbackReason
-    ? normalizeLocalFolderWritePath(filePath, { selectedVaultName: connection.vault }).path
-    : filePath;
+  const targetFilePath = restSessionFilePath(connection, target, filePath);
   try {
     await restClient.writeFile(connection, targetFilePath, content, {
       contentType,
@@ -287,6 +302,16 @@ async function writeVaultFile(
     }
     throw error;
   }
+}
+
+function restSessionFilePath(
+  connection: RestConnection,
+  target: VaultWriteTargetInfo,
+  filePath: string
+): string {
+  return target.fallbackReason
+    ? normalizeLocalFolderWritePath(filePath, { selectedVaultName: connection.vault }).path
+    : filePath;
 }
 
 function toRestConnection(rest: Options['rest']): RestConnection {

@@ -361,6 +361,28 @@ export async function processClipPayload(
       return result;
     }
 
+    if (attachmentProgress?.confirmed.length) {
+      const progress = attachmentProgress;
+      await withRequestDeadline(REST_WRITE_TIMEOUT_MS, requestOptions, async (request) => {
+        for (const attachment of routed.prepared.attachments.slice(0, progress.confirmed.length)) {
+          request.check();
+          const expected = serializedAttachmentContentToBlob(
+            attachment.content,
+            attachment.mimeType
+          );
+          const matches = await routed.writeSession.matchesAttachment(
+            attachment.outputPath,
+            expected
+          );
+          request.check();
+          if (!matches) {
+            progress.blocked = true;
+            throw new Error('CLIP_ATTACHMENT_OUTPUT_CHANGED');
+          }
+        }
+      });
+    }
+
     if (routed.prepared.attachments.length) {
       hooks.onProgress?.({
         value: 68,

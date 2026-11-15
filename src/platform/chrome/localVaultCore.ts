@@ -2,6 +2,10 @@ import type {
   LocalVaultDirectorySelection,
   LocalVaultPermissionState
 } from '../interfaces/fileSystemAccess';
+import type { MatchLocalVaultFileOptions } from '../interfaces/fileSystemAccess';
+import { withRequestDeadline, type ActiveRequest } from '../../shared/utils/requestDeadline';
+import { REST_WRITE_TIMEOUT_MS } from '../../shared/interfaces/restClient';
+import { matchesAttachmentContent } from '../../shared/attachments/attachmentContentVerification';
 import { normalizeVaultRelativePath } from '../../shared/paths/vaultRelativePath';
 import { normalizeLocalFolderWritePath } from '../../shared/paths/vaultWritePath';
 import { isObjectRecord } from '../../shared/guards/object';
@@ -28,6 +32,7 @@ export interface FileSystemWritableFileStreamLike {
 }
 export interface FileSystemFileHandleLike {
   createWritable(): Promise<FileSystemWritableFileStreamLike>;
+  getFile?(): Promise<Blob>;
 }
 export interface FileSystemDirectoryHandleLike {
   name: string;
@@ -246,4 +251,48 @@ export async function writeLocalVaultFile(options: {
     throw new Error('Local vault folder permission was not granted.');
   }
   await writeIntoDirectory(entry.handle, options.filePath, options.content);
+}
+
+export async function matchesFileInDirectory(
+  root: FileSystemDirectoryHandleLike,
+  filePath: string,
+  expected: Blob,
+  request: ActiveRequest
+): Promise<boolean> {
+  const parts = normalizeRelativePath(filePath);
+  const name = parts.pop();
+  if (!name) throw new Error('LOCAL_VAULT_READ_PATH_INVALID');
+  try {
+    let directory = root;
+    for (const part of parts) {
+      request.check();
+      directory = await directory.getDirectoryHandle(part, { create: false });
+    }
+    request.check();
+    const handle = await directory.getFileHandle(name, { create: false });
+    if (!handle.getFile) throw new Error('LOCAL_VAULT_READ_UNAVAILABLE');
+    const file = await handle.getFile();
+    request.check();
+    return (
+      file.size === expected.size &&
+      (await matchesAttachmentContent(expected, file.stream(), request))
+    );
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'NotFoundError') return false;
+    throw error;
+  }
+}
+
+export async function matchesLocalVaultFile(options: MatchLocalVaultFileOptions): Promise<boolean> {
+  return withRequestDeadline(REST_WRITE_TIMEOUT_MS, options, async (request) => {
+    if (!isLocalVaultStorageAvailable()) throw new Error('LOCAL_VAULT_READ_UNAVAILABLE');
+    const entry = await getDirectoryHandle(options.folderId);
+    request.check();
+    if (!entry) return false;
+    const permission = await entry.handle.queryPermission?.(LOCAL_VAULT_PERMISSION);
+    request.check();
+    if (permission !== 'granted')
+      throw new DOMException('LOCAL_VAULT_READ_PERMISSION', 'NotAllowedError');
+    return matchesFileInDirectory(entry.handle, options.filePath, options.expected, request);
+  });
 }

@@ -11,6 +11,9 @@ function unavailable(): Error {
 }
 
 export const unsupportedFileSystemAccessService: FileSystemAccessService = {
+  matchesFile() {
+    return Promise.reject(unavailable());
+  },
   isSupported(): boolean {
     return false;
   },

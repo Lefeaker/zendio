@@ -29,6 +29,13 @@ export interface RestWriteFileOptions extends RequestDeadlineOptions {
  * 4. 隐藏 URL 生成和协议遍历的复杂性
  */
 export interface RestClient {
+  /** Read and compare an existing attachment; never creates or repairs a file. */
+  matchesFile(
+    config: RestConnection,
+    filePath: string,
+    expected: Blob,
+    options?: RequestDeadlineOptions
+  ): Promise<boolean>;
   /**
    * 写入文件到 REST 端点
    *

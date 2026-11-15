@@ -193,12 +193,13 @@ export const MAX_LINE_BUDGETS = new Map([
   ['src/platform/chrome/contextMenus.ts', 285],
   ['src/content/shared/panels/sessionPanelResize.ts', 284],
   // Learning records the actual write receipt and download IDs at both existing commit points.
-  ['src/background/application/clipProcessor.ts', 637],
+  ['src/background/application/clipProcessor.ts', 644],
   // Guided practice owns one observer/receipt lifecycle; keep its exact source budget.
   ['src/onboarding/practiceCoach.ts', 315],
   // Vault practice adds browser-specific setup and actual-destination completion UI.
   ['src/onboarding/practiceView.ts', 258],
-  ['src/infrastructure/restClient.ts', 289],
+  ['src/infrastructure/restClient.ts', 332],
+  ['src/platform/chrome/localVaultCore.ts', 298],
   ['src/shared/services/yamlConfigSanitize.ts', 277],
   // 2026-08-11 U02A owner transfer/current truth: keep the legacy Options
   // renderer at 286 lines and register its runtime successor at 276 lines.

@@ -11,8 +11,11 @@ import {
   templateOptions,
   selectVaultMock,
   writeAttachmentMock,
+  matchesAttachmentMock,
+  createWriteSessionMock,
   writeMarkdownMock
 } from './clipTestHarness';
+import { RequestInterruptedError } from '../../../src/shared/utils/requestDeadline';
 import type { ClipPayload } from '../../../src/shared/types/clip';
 
 describe('attachment continuation through the clip processor', () => {
@@ -24,6 +27,62 @@ describe('attachment continuation through the clip processor', () => {
     resolvePathMock.mockReturnValue('Video/note.md');
   });
   afterEach(restoreClipProcessorHarnessMocks);
+
+  it.each([
+    { target: 'rest-api', change: 'missing' },
+    { target: 'rest-api', change: 'changed' },
+    { target: 'local-folder', change: 'missing' },
+    { target: 'local-folder', change: 'changed' }
+  ])(
+    'rechecks saved Vault bytes before resuming: $target / $change',
+    async ({ target, change }) => {
+      const files = new Map<string, string>();
+      const input = attachmentPayload();
+      if (!input.meta) throw new Error('Missing metadata');
+      input.meta.exportDestination = { kind: 'vault' };
+      selectVaultMock.mockReturnValue({
+        vault: null,
+        restConfig: { baseUrl: 'https://target', vault: 'Vault', apiKey: 'key' }
+      });
+      createWriteSessionMock.mockResolvedValue({
+        target: { storageTarget: target },
+        writeMarkdown: writeMarkdownMock,
+        writeAttachment: writeAttachmentMock,
+        matchesAttachment: matchesAttachmentMock
+      });
+      let failSecond = true;
+      writeAttachmentMock.mockImplementation(async (filePath: string, body: Blob) => {
+        if (failSecond && filePath.endsWith('/b.jpg')) throw new Error('second write interrupted');
+        files.set(filePath, await body.text());
+      });
+      matchesAttachmentMock.mockImplementation(
+        async (filePath, expected) => files.get(filePath) === (await expected.text())
+      );
+      const { processClipPayload, clipProcessingFailureResult } =
+        await import('../../../src/background/application/clipProcessor');
+      const failed = await processClipPayload(input).then(() => {
+        throw new Error('Expected partial save');
+      }, clipProcessingFailureResult);
+      expect(failed.attachmentProgress?.confirmed).toHaveLength(1);
+      expect(matchesAttachmentMock).not.toHaveBeenCalled();
+      if (change === 'missing') files.delete('Video/assets/note/a.jpg');
+      else files.set('Video/assets/note/a.jpg', 'XXX');
+      failSecond = false;
+      writeAttachmentMock.mockClear();
+      writeMarkdownMock.mockClear();
+      const result = await processClipPayload({
+        ...input,
+        meta: { ...input.meta, attachmentProgress: failed.attachmentProgress }
+      }).then(() => ({ success: true }), clipProcessingFailureResult);
+      expect(result).toMatchObject({
+        success: false,
+        attachmentProgress: { blocked: true, confirmed: [{ id: 'a' }] }
+      });
+      expect(writeAttachmentMock).not.toHaveBeenCalled();
+      expect(writeMarkdownMock).not.toHaveBeenCalled();
+      expect(files.get('Video/assets/note/a.jpg')).toBe(change === 'missing' ? undefined : 'XXX');
+    }
+  );
 
   it.each<'attachment' | 'note'>(['attachment', 'note'])(
     'continues after %s uncertainty without repeating confirmed attachments',
@@ -179,7 +238,48 @@ describe('attachment continuation through the clip processor', () => {
     expect(writeMarkdownMock).not.toHaveBeenCalled();
   });
 
-  it('reuses historical REST attachment confirmations without claiming readback', async () => {
+  it.each(['read failure', 'timeout', 'cancel'])(
+    'preserves confirmations after %s and rechecks on explicit retry',
+    async (failureKind) => {
+      const payload = attachmentPayload();
+      if (!payload.meta) throw new Error('Missing metadata');
+      payload.meta.exportDestination = { kind: 'vault' };
+      selectVaultMock.mockReturnValue({
+        vault: null,
+        restConfig: { baseUrl: 'https://target', vault: 'Vault', apiKey: 'key' }
+      });
+      writeAttachmentMock
+        .mockResolvedValueOnce(undefined)
+        .mockRejectedValueOnce(new Error('partial write'))
+        .mockResolvedValue(undefined);
+      const { processClipPayload, clipProcessingFailureResult } =
+        await import('../../../src/background/application/clipProcessor');
+      const first = await processClipPayload(payload).then(() => {
+        throw new Error('Expected partial save');
+      }, clipProcessingFailureResult);
+      payload.meta.attachmentProgress = first.attachmentProgress;
+      matchesAttachmentMock.mockRejectedValueOnce(
+        failureKind === 'read failure'
+          ? new Error('offline')
+          : new RequestInterruptedError(failureKind === 'timeout')
+      );
+      writeAttachmentMock.mockClear();
+      const failure = await processClipPayload(payload).then(() => {
+        throw new Error('Unexpected write');
+      }, clipProcessingFailureResult);
+      expect(failure.attachmentProgress?.confirmed).toEqual(first.attachmentProgress?.confirmed);
+      expect(failure.attachmentProgress?.blocked).not.toBe(true);
+      expect(writeAttachmentMock).not.toHaveBeenCalled();
+      expect(writeMarkdownMock).not.toHaveBeenCalled();
+      payload.meta.attachmentProgress = failure.attachmentProgress;
+      await processClipPayload(payload);
+      expect(matchesAttachmentMock).toHaveBeenCalledTimes(2);
+      expect(writeAttachmentMock).toHaveBeenCalledTimes(1);
+      expect(writeMarkdownMock).toHaveBeenCalledTimes(1);
+    }
+  );
+
+  it('verifies the confirmed prefix before writing only remaining REST attachments', async () => {
     const payload = attachmentPayload();
     if (!payload.meta) throw new Error('Missing payload metadata');
     payload.meta.exportDestination = { kind: 'vault' };
@@ -202,8 +302,12 @@ describe('attachment continuation through the clip processor', () => {
       phase: 'attachments'
     });
     expect(failure.attachmentProgress?.confirmed).toHaveLength(1);
+    expect(matchesAttachmentMock).not.toHaveBeenCalled();
     payload.meta.attachmentProgress = failure.attachmentProgress;
     await processClipPayload(payload);
+    expect(matchesAttachmentMock).toHaveBeenCalledTimes(1);
+    expect(matchesAttachmentMock.mock.calls[0]?.[0]).toBe('Video/assets/note/a.jpg');
+    expect(await matchesAttachmentMock.mock.calls[0]?.[1].text()).toBe('aaa');
     expect(writeAttachmentMock).toHaveBeenCalledTimes(3);
     expect(
       writeAttachmentMock.mock.calls.map((call) => (typeof call[0] === 'string' ? call[0] : ''))

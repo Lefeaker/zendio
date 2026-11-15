@@ -28,6 +28,8 @@ export const classifyClipMock = vi.fn();
 export const resolvePathMock = vi.fn();
 export const writeMarkdownMock = vi.fn();
 export const writeAttachmentMock = vi.fn();
+export const matchesAttachmentMock =
+  vi.fn<(filePath: string, expected: Blob) => Promise<boolean>>();
 export const createWriteSessionMock = vi.fn();
 export const recordUsageMock = vi.fn();
 export const downloadMock = vi.fn<DownloadsService['download']>();
@@ -138,6 +140,7 @@ export function resetClipProcessorHarnessMocks(): void {
   resolvePathMock.mockReset();
   writeMarkdownMock.mockReset();
   writeAttachmentMock.mockReset();
+  matchesAttachmentMock.mockReset().mockResolvedValue(true);
   createWriteSessionMock.mockReset();
   recordUsageMock.mockReset();
   downloadMock.mockReset();
@@ -164,7 +167,8 @@ export function resetClipProcessorHarnessMocks(): void {
   createWriteSessionMock.mockResolvedValue({
     target: { storageTarget: 'rest-api' },
     writeMarkdown: writeMarkdownMock,
-    writeAttachment: writeAttachmentMock
+    writeAttachment: writeAttachmentMock,
+    matchesAttachment: matchesAttachmentMock
   });
   trackUsageEventMock.mockResolvedValue(undefined);
 }

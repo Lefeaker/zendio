@@ -67,6 +67,7 @@ export function createMockPlatformServices(): PlatformServices {
       download: () => Promise.resolve({ state: 'simulated' })
     },
     fileSystemAccess: {
+      matchesFile: () => Promise.reject(new Error('TEST_ATTACHMENT_READ_NOT_CONFIGURED')),
       isSupported: () => false,
       chooseDirectory: () => Promise.reject(new Error('File System Access unavailable in tests.')),
       queryPermission: () => Promise.resolve('unsupported'),
@@ -97,6 +98,7 @@ export function createMockPlatformServices(): PlatformServices {
     },
 
     restClient: {
+      matchesFile: () => Promise.reject(new Error('TEST_ATTACHMENT_READ_NOT_CONFIGURED')),
       writeFile: () => Promise.resolve(undefined)
     }
   };

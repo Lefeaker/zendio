@@ -4,6 +4,7 @@ import {
   getDirectoryHandle,
   putDirectoryHandle,
   writeIntoDirectory,
+  matchesFileInDirectory,
   type FileSystemDirectoryHandleLike,
   type FileSystemFileHandleLike,
   type FileSystemWritableFileStreamLike
@@ -63,6 +64,44 @@ async function waitForHarnessEvent(
 }
 
 describe('localVaultCore writeIntoDirectory', () => {
+  it.each(['abc', 'abd', 'ab', 'abcd'])(
+    'reads existing bytes without creating or rewriting: %s',
+    async (content) => {
+      const root = createDirectoryHandle('Vault');
+      root.getDirectoryHandle.mockResolvedValue(root.handle);
+      const openWritable = vi.fn(() => Promise.resolve(createWritable().handle));
+      const file = {
+        createWritable: openWritable,
+        getFile: () => Promise.resolve(new Blob([content]))
+      };
+      root.getFileHandle.mockResolvedValue(file);
+      const request = { signal: new AbortController().signal, check() {} };
+      expect(
+        await matchesFileInDirectory(root.handle, 'dir/note.bin', new Blob(['abc']), request)
+      ).toBe(content === 'abc');
+      expect(root.getDirectoryHandle).toHaveBeenCalledWith('dir', { create: false });
+      expect(root.getFileHandle).toHaveBeenCalledWith('note.bin', { create: false });
+      expect(openWritable).not.toHaveBeenCalled();
+    }
+  );
+
+  it('distinguishes a missing file from permission failure during verification', async () => {
+    const root = createDirectoryHandle('Vault');
+    const request = { signal: new AbortController().signal, check() {} };
+    root.getFileHandle.mockRejectedValue(new DOMException('missing', 'NotFoundError'));
+    await expect(
+      matchesFileInDirectory(root.handle, 'note.bin', new Blob(['abc']), request)
+    ).resolves.toBe(false);
+    root.getFileHandle.mockRejectedValue(new DOMException('denied', 'NotAllowedError'));
+    await expect(
+      matchesFileInDirectory(root.handle, 'note.bin', new Blob(['abc']), request)
+    ).rejects.toMatchObject({ name: 'NotAllowedError' });
+    root.getFileHandle.mockClear();
+    await expect(
+      matchesFileInDirectory(root.handle, '../escape.bin', new Blob(['abc']), request)
+    ).rejects.toThrow('traversal');
+    expect(root.getFileHandle).not.toHaveBeenCalled();
+  });
   it.each(['../escape.md', 'folder/../escape.md'])(
     'rejects unsafe traversal path %j before touching directory handles',
     async (filePath) => {

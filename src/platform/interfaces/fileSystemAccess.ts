@@ -1,3 +1,5 @@
+import type { RequestDeadlineOptions } from '../../shared/utils/requestDeadline';
+
 export type LocalVaultPermissionState = 'granted' | 'prompt' | 'denied' | 'missing' | 'unsupported';
 
 export interface LocalVaultDirectorySelection {
@@ -16,6 +18,12 @@ export interface WriteLocalVaultFileOptions {
   contentType: string;
 }
 
+export interface MatchLocalVaultFileOptions extends RequestDeadlineOptions {
+  folderId: string;
+  filePath: string;
+  expected: Blob;
+}
+
 export interface FileSystemAccessService {
   isSupported(): boolean;
   chooseDirectory(
@@ -24,5 +32,6 @@ export interface FileSystemAccessService {
   ensurePermission(folderId: string): Promise<LocalVaultPermissionState>;
   queryPermission(folderId: string): Promise<LocalVaultPermissionState>;
   writeFile(options: WriteLocalVaultFileOptions): Promise<void>;
+  matchesFile(options: MatchLocalVaultFileOptions): Promise<boolean>;
   removeDirectory(folderId: string): Promise<void>;
 }

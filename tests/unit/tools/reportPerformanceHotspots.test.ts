@@ -88,6 +88,13 @@ describe('report-performance-hotspots', () => {
 
   it('keeps the exact normalized budget transitions and every other budget unchanged', () => {
     const registeredBudgets = readRegisteredBudgets();
+    // Continuation preflight stays with the existing processor and target adapters.
+    expect(registeredBudgets.get('src/background/application/clipProcessor.ts')).toBe(644);
+    registeredBudgets.set('src/background/application/clipProcessor.ts', 637);
+    expect(registeredBudgets.get('src/infrastructure/restClient.ts')).toBe(332);
+    registeredBudgets.set('src/infrastructure/restClient.ts', 289);
+    expect(registeredBudgets.get('src/platform/chrome/localVaultCore.ts')).toBe(298);
+    registeredBudgets.delete('src/platform/chrome/localVaultCore.ts');
     expect(
       registeredBudgets.get('src/background/services/videoScreenshotCacheIndexedDbStore.ts')
     ).toBe(400);

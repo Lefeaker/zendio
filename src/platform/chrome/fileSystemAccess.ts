@@ -12,6 +12,7 @@ import {
   getShowDirectoryPicker,
   isLocalVaultStorageAvailable,
   queryLocalVaultPermission,
+  matchesLocalVaultFile,
   writeLocalVaultFile
 } from './localVaultCore';
 import {
@@ -20,6 +21,7 @@ import {
 } from './localVaultOffscreenClient';
 
 export const chromeFileSystemAccessService: FileSystemAccessService = {
+  matchesFile: matchesLocalVaultFile,
   isSupported(): boolean {
     return isLocalVaultStorageAvailable() && getShowDirectoryPicker() !== undefined;
   },

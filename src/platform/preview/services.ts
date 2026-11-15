@@ -140,6 +140,9 @@ function createPreviewScriptingService(): ScriptingService {
 
 function createPreviewRestClient(): RestClient {
   return {
+    matchesFile() {
+      return Promise.reject(new Error('PREVIEW_ATTACHMENT_READ_UNAVAILABLE'));
+    },
     writeFile() {
       return Promise.resolve();
     }
@@ -156,6 +159,9 @@ function createPreviewDownloadsService(): DownloadsService {
 
 function createPreviewFileSystemAccessService(): FileSystemAccessService {
   return {
+    matchesFile() {
+      return Promise.reject(new Error('PREVIEW_ATTACHMENT_READ_UNAVAILABLE'));
+    },
     isSupported() {
       return false;
     },

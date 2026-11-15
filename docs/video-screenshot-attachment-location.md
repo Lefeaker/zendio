@@ -38,6 +38,18 @@ content without constructing attachment Blobs; the writer reconstructs only its
 current attachment. A failed continuation retains its earlier confirmations and
 unknown outcome; it does not delete or rewrite confirmed files.
 
+Vault continuation reopens each historically confirmed output before writing any
+remaining attachment or note. Local folders use read-only handle traversal;
+REST uses the configured target's authenticated `GET /vault/<path>` raw bytes
+([Local REST API contract](https://github.com/coddingtonbear/obsidian-local-rest-api#binary-files-and-attachments)).
+The comparison checks exact bytes, including same-size edits, with the existing
+request deadline and cancellation. A missing or changed file blocks continuation
+and retains its history; it never repairs or overwrites that file automatically.
+A read error, timeout or cancellation stops this request but permits a later
+explicit attempt to verify again. New saves do not perform these reads. Existing
+Downloads continuation retains its native download-state checks. This preflight
+is a snapshot, not a cross-file lock against subsequent external edits.
+
 The producer reserves inline Markdown destinations of the form
 `![Screenshot](aiob-attachment:<id>)` (also ordinary inline links). Every such
 reference must resolve to an attachment with that exact ID. IDs `a` and `ab` are
