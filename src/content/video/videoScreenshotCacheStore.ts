@@ -39,6 +39,11 @@ export interface VideoScreenshotCacheBlobStorePruneResult extends VideoScreensho
 }
 
 export interface VideoScreenshotCacheBlobStore {
+  /** Atomically replace this capture, enforce retention, and return removed legacy keys. */
+  save(
+    entry: VideoScreenshotCacheBlobEntry,
+    options: VideoScreenshotCacheBlobStorePruneOptions
+  ): Promise<string[]>;
   put(entry: VideoScreenshotCacheBlobEntry): Promise<void>;
   get(key: string): Promise<VideoScreenshotCacheBlobEntry | null>;
   delete(key: string): Promise<void>;

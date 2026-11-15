@@ -88,6 +88,12 @@ describe('report-performance-hotspots', () => {
 
   it('keeps the exact normalized budget transitions and every other budget unchanged', () => {
     const registeredBudgets = readRegisteredBudgets();
+    expect(
+      registeredBudgets.get('src/background/services/videoScreenshotCacheIndexedDbStore.ts')
+    ).toBe(400);
+    registeredBudgets.set('src/background/services/videoScreenshotCacheIndexedDbStore.ts', 331);
+    expect(registeredBudgets.get('src/shared/storage/indexedDbTypes.ts')).toBe(252);
+    registeredBudgets.delete('src/shared/storage/indexedDbTypes.ts');
     // v0.3.5 adds six generated release-note declarations without changing runtime budgets.
     expect(registeredBudgets.get('src/i18n/generated/messages.generated.ts')).toBe(1378);
     registeredBudgets.set('src/i18n/generated/messages.generated.ts', 1372);

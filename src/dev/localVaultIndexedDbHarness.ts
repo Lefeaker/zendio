@@ -39,6 +39,7 @@ class FakeTransaction implements IndexedDbTransaction, IndexedDbObjectStore {
   createIndex = unsupportedStoreOperation;
   index = unsupportedStoreOperation;
   getAll = unsupportedStoreOperation;
+  count = unsupportedStoreOperation;
   readonly staged: Map<string, StoredDirectoryHandle>;
   hasStore: boolean;
   private finished = false;

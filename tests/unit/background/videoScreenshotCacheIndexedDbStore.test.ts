@@ -1,6 +1,6 @@
 /* @vitest-environment node */
 
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createVideoScreenshotCacheStorageKey } from '@content/video/videoScreenshotCacheTypes';
 import {
   VIDEO_SCREENSHOT_CACHE_BLOB_STORE_DB_NAME,
@@ -28,6 +28,9 @@ import type {
   IndexedDbTransaction
 } from '@shared/storage/indexedDbTypes';
 import { createVideoScreenshotCacheIndexedDbStore } from '../../../src/background/services/videoScreenshotCacheIndexedDbStore';
+
+beforeEach(() => vi.stubGlobal('IDBKeyRange', { upperBound: (upper: number) => ({ upper }) }));
+afterEach(() => vi.unstubAllGlobals());
 
 const BASE_TIME = 2_000_000_000_000;
 
@@ -376,6 +379,10 @@ class FakeObjectStore implements IndexedDbObjectStore {
     return request(undefined, this.transaction);
   }
 
+  count(): IndexedDbRequest<number> {
+    return request(this.state.records.size, this.transaction);
+  }
+
   getAll(): IndexedDbRequest<object[]> {
     this.trackUpgradeEntryOperation();
     return request([...this.state.records.values()].filter(isObjectRecord), this.transaction);
@@ -412,6 +419,20 @@ class FakeIndex implements IndexedDbIndex {
     return this.store.indexes.get(this.name)?.multiEntry ?? false;
   }
 
+  getAllKeys(query?: IDBValidKey | IDBKeyRange | null): IndexedDbRequest<IDBValidKey[]> {
+    const keys = [...this.store.records]
+      .filter(([, value]) => matchesQuery(resolveKeyPath(value, this.keyPath), query))
+      .map(([key]) => key);
+    return request(keys, this.transaction);
+  }
+
+  count(query?: IDBValidKey | IDBKeyRange | null): IndexedDbRequest<number> {
+    const count = [...this.store.records.values()].filter((value) =>
+      matchesQuery(resolveKeyPath(value, this.keyPath), query)
+    ).length;
+    return request(count, this.transaction);
+  }
+
   getAll(query?: IDBValidKey | IDBKeyRange | null): IndexedDbRequest<object[]> {
     if (
       this.transaction.mode === 'versionchange' &&
@@ -421,9 +442,19 @@ class FakeIndex implements IndexedDbIndex {
     }
     const values = [...this.store.records.values()]
       .filter(isObjectRecord)
-      .filter((value) => query == null || resolveKeyPath(value, this.keyPath) === query);
+      .filter((value) => matchesQuery(resolveKeyPath(value, this.keyPath), query));
     return request(values, this.transaction);
   }
+}
+
+function matchesQuery(
+  value: RuntimePropertyValue | RuntimePropertyValue[],
+  query?: IDBValidKey | IDBKeyRange | null
+): boolean {
+  if (query == null) return true;
+  if (typeof query === 'object' && 'upper' in query && typeof query.upper === 'number')
+    return typeof value === 'number' && value <= query.upper;
+  return JSON.stringify(value) === JSON.stringify(query);
 }
 
 function request<T>(result: T, transaction: FakeTransaction): IndexedDbRequest<T> {
@@ -547,6 +578,69 @@ function requireIndex(store: StoreState, name: string) {
 }
 
 describe('videoScreenshotCacheIndexedDbStore', () => {
+  it('atomically replaces a capture and enforces expiry, page and global limits', async () => {
+    const indexedDb = new FakeIndexedDbFactory();
+    const store = createVideoScreenshotCacheIndexedDbStore({ indexedDb });
+    const previous = createEntry({ id: 'previous' });
+    const pagePeer = createEntry({ id: 'peer', captureId: 'peer', updatedAt: BASE_TIME + 30 });
+    const globalPeer = createEntry({ pageKey: 'page-b', id: 'global', updatedAt: BASE_TIME + 40 });
+    const expired = createEntry({ pageKey: 'page-c', id: 'expired', expiresAt: BASE_TIME + 50 });
+    for (const entry of [previous, pagePeer, globalPeer, expired]) await store.put(entry);
+    const next = createEntry({ id: 'next', updatedAt: BASE_TIME + 90 }, new Uint8Array([9, 8, 7]));
+    const eventsBefore = indexedDb.events.length;
+    const removed = await store.save(next, {
+      now: BASE_TIME + 100,
+      maxPageEntries: 1,
+      maxGlobalEntries: 1,
+      applyLimits: true
+    });
+    expect(removed.sort()).toEqual(
+      [previous.key, pagePeer.key, globalPeer.key, expired.key].sort()
+    );
+    expect([...requireStore(indexedDb, 'entries').records.keys()]).toEqual([next.key]);
+    expect(
+      indexedDb.events
+        .slice(eventsBefore)
+        .filter((event) => event.startsWith('transaction:start:readwrite'))
+    ).toEqual(['transaction:start:readwrite:entries+metadata']);
+    expect(indexedDb.getRaw('metadata', 'maintenance')).toMatchObject({
+      lastPrunedAt: BASE_TIME + 100
+    });
+    expect(await blobBytes((await store.get(next.key))?.blob ?? new Blob())).toEqual([9, 8, 7]);
+    expect(indexedDb.openConnectionCount).toBe(0);
+  });
+
+  it('rolls replacement, expiry cleanup and maintenance back together on failure', async () => {
+    const indexedDb = new FakeIndexedDbFactory();
+    const store = createVideoScreenshotCacheIndexedDbStore({ indexedDb });
+    const previous = createEntry({ id: 'previous' });
+    const expired = createEntry({ pageKey: 'page-b', id: 'expired', expiresAt: BASE_TIME + 50 });
+    await store.save(previous, {
+      now: BASE_TIME + 25,
+      maxPageEntries: 50,
+      maxGlobalEntries: 100,
+      applyLimits: true
+    });
+    await store.put(expired);
+    const next = createEntry({ id: 'next' });
+    indexedDb.failNextTransaction('abort');
+    await expect(
+      store.save(next, {
+        now: BASE_TIME + 100,
+        maxPageEntries: 1,
+        maxGlobalEntries: 1,
+        applyLimits: true
+      })
+    ).rejects.toMatchObject({ code: 'TRANSACTION_ABORTED' });
+    expect([...requireStore(indexedDb, 'entries').records.keys()].sort()).toEqual(
+      [previous.key, expired.key].sort()
+    );
+    expect(indexedDb.getRaw('metadata', 'maintenance')).toMatchObject({
+      lastPrunedAt: BASE_TIME + 25
+    });
+    expect(indexedDb.openConnectionCount).toBe(0);
+  });
+
   it('creates the exact v2 schema and maintenance record', async () => {
     const indexedDb = new FakeIndexedDbFactory();
     const store = createVideoScreenshotCacheIndexedDbStore({ indexedDb });

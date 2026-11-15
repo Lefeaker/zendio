@@ -297,33 +297,20 @@ export function createVideoScreenshotCacheRepository(
       const ref = buildVideoScreenshotCacheRef(entry);
 
       await runBlobMutation(async () => {
-        const replacedKeys = (await blobStore.listByPageKey(entry.pageKey))
-          .filter(
-            (currentEntry) =>
-              currentEntry.key !== entry.key && currentEntry.captureId === entry.captureId
-          )
-          .map((currentEntry) => currentEntry.key);
+        const removedKeys = await blobStore.save(
+          {
+            ...entry,
+            blob: screenshot.content.blob
+          } satisfies VideoScreenshotCacheBlobEntry,
+          {
+            now: operationTime,
+            maxGlobalEntries: resolved.maxGlobalEntries,
+            maxPageEntries: resolved.maxPageEntries,
+            applyLimits: true
+          }
+        );
 
-        await blobStore.put({
-          ...entry,
-          blob: screenshot.content.blob
-        } satisfies VideoScreenshotCacheBlobEntry);
-
-        if (replacedKeys.length > 0) {
-          await blobStore.deleteMany(replacedKeys);
-        }
-
-        const pruneResult = await blobStore.prune({
-          now: operationTime,
-          maxGlobalEntries: resolved.maxGlobalEntries,
-          maxPageEntries: resolved.maxPageEntries,
-          applyLimits: true
-        });
-
-        await removeLegacyVideoScreenshotCacheKeys(legacyArea, [
-          ...replacedKeys,
-          ...pruneResult.removedKeys
-        ]);
+        await removeLegacyVideoScreenshotCacheKeys(legacyArea, removedKeys);
       });
 
       return { status: 'saved', ref };

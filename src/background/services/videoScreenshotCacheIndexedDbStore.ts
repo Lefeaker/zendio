@@ -40,6 +40,7 @@ import {
   type VideoScreenshotCacheBlobEntry as BlobEntry,
   type VideoScreenshotCacheBlobMetadata as BlobMetadata,
   type VideoScreenshotCacheBlobStore as BlobStore,
+  type VideoScreenshotCacheBlobStorePruneOptions as PruneOptions,
   type VideoScreenshotCacheBlobStorePruneResult as PruneResult,
   type VideoScreenshotCacheMaintenanceMetadata as MaintenanceMetadata
 } from '../../content/video/videoScreenshotCacheStore';
@@ -79,11 +80,59 @@ export function createVideoScreenshotCacheIndexedDbStore(
       collectEntries
     );
   return {
+    async save(entry, policy) {
+      const normalized = requireEntry(entry);
+      return withStores(
+        databaseOptions,
+        [ENTRY_STORE, METADATA_STORE],
+        'readwrite',
+        async (transaction) => {
+          const store = transaction.objectStore(ENTRY_STORE);
+          const replaced = await requestToPromise(
+            store.index(PAGE_CAPTURE_INDEX).getAllKeys([normalized.pageKey, normalized.captureId]),
+            'Failed to find replaced screenshot keys.'
+          );
+          const removed = replaced.filter(isNonEmptyString).filter((key) => key !== normalized.key);
+          await deleteKeys(store, removed);
+          await requestToPromise(store.put(normalized), 'Failed to write screenshot.');
+          const expired = (
+            await requestToPromise(
+              store.index(EXPIRES_AT_INDEX).getAllKeys(IDBKeyRange.upperBound(policy.now)),
+              'Failed to find expired screenshot keys.'
+            )
+          ).filter(isNonEmptyString);
+          await deleteKeys(store, expired);
+          removed.push(...expired);
+          if (policy.applyLimits) {
+            const pageIndex = store.index(PAGE_KEY_INDEX);
+            if (
+              (await requestToPromise(
+                pageIndex.count(normalized.pageKey),
+                'Failed to count page screenshots.'
+              )) > policy.maxPageEntries
+            ) {
+              const rows = await requestToPromise(
+                pageIndex.getAll(normalized.pageKey),
+                'Failed to read overflowing page.'
+              );
+              removed.push(
+                ...(await pruneRows(store, rows.filter(isObjectRecord), policy)).removedKeys
+              );
+            }
+            if (
+              (await requestToPromise(store.count(), 'Failed to count screenshots.')) >
+              policy.maxGlobalEntries
+            ) {
+              removed.push(...(await pruneStore(store, policy)).removedKeys);
+            }
+          }
+          await recordMaintenance(transaction, policy.now);
+          return sanitizeKeys(removed);
+        }
+      );
+    },
     async put(entry) {
-      const normalizedEntry = normalizeEntry(entry);
-      if (normalizedEntry === null) {
-        throw new Error('Video screenshot cache blob store rejected an invalid blob entry.');
-      }
+      const normalizedEntry = requireEntry(entry);
       await withEntryStore(databaseOptions, 'readwrite', (store) =>
         requestToPromise(
           store.put(normalizedEntry),
@@ -145,26 +194,47 @@ export function createVideoScreenshotCacheIndexedDbStore(
         [ENTRY_STORE, METADATA_STORE],
         'readwrite',
         async (transaction) => {
-          const entriesStore = transaction.objectStore(ENTRY_STORE);
-          const { entries, invalidKeys } = await readAllEntries(entriesStore);
-          const result = pruneMetadata(entries.map(toMetadata), pruneOptions);
-          const removedKeys = sanitizeKeys([...invalidKeys, ...result.removedKeys]);
-          await deleteKeys(entriesStore, removedKeys);
-          await requestToPromise(
-            transaction
-              .objectStore(METADATA_STORE)
-              .put(createMaintenanceMetadata(pruneOptions.now)),
-            'Failed to update video screenshot cache maintenance metadata.'
-          );
-          return {
-            entries: result.entries,
-            removedKeys,
-            dirty: result.dirty || invalidKeys.length > 0
-          } satisfies PruneResult;
+          const result = await pruneStore(transaction.objectStore(ENTRY_STORE), pruneOptions);
+          await recordMaintenance(transaction, pruneOptions.now);
+          return result;
         }
       );
     }
   };
+}
+
+function requireEntry(entry: BlobEntry): BlobEntry {
+  const normalized = normalizeEntry(entry);
+  if (!normalized)
+    throw new Error('Video screenshot cache blob store rejected an invalid blob entry.');
+  return normalized;
+}
+
+async function pruneStore(store: IndexedDbObjectStore, policy: PruneOptions): Promise<PruneResult> {
+  return pruneRows(
+    store,
+    await requestToRecordArray(store, 'Failed to read screenshot rows.'),
+    policy
+  );
+}
+
+async function pruneRows(
+  store: IndexedDbObjectStore,
+  rows: ObjectRecord[],
+  policy: PruneOptions
+): Promise<PruneResult> {
+  const { entries, invalidKeys } = collectEntries(rows);
+  const result = pruneMetadata(entries.map(toMetadata), policy);
+  const removedKeys = sanitizeKeys([...invalidKeys, ...result.removedKeys]);
+  await deleteKeys(store, removedKeys);
+  return { entries: result.entries, removedKeys, dirty: result.dirty || invalidKeys.length > 0 };
+}
+
+async function recordMaintenance(transaction: IndexedDbTransaction, now: number): Promise<void> {
+  await requestToPromise(
+    transaction.objectStore(METADATA_STORE).put(createMaintenanceMetadata(now)),
+    'Failed to update video screenshot cache maintenance metadata.'
+  );
 }
 
 function createDatabaseOptions(

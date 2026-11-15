@@ -104,6 +104,19 @@ class MemoryBlobStore implements VideoScreenshotCacheBlobStore {
     this.delayPageReads = options.delayPageReads === true;
   }
 
+  async save(
+    entry: VideoScreenshotCacheBlobEntry,
+    policy: Parameters<VideoScreenshotCacheBlobStore['prune']>[0]
+  ): Promise<string[]> {
+    const replaced = (await this.listByPageKey(entry.pageKey))
+      .filter((value) => value.captureId === entry.captureId && value.key !== entry.key)
+      .map((value) => value.key);
+    await this.put(entry);
+    await this.deleteMany(replaced);
+    const result = await this.prune(policy);
+    return [...replaced, ...result.removedKeys];
+  }
+
   put(entry: VideoScreenshotCacheBlobEntry): Promise<void> {
     const normalizedEntry = normalizeVideoScreenshotCacheBlobEntry(entry);
     if (normalizedEntry === null) {

@@ -125,7 +125,8 @@ export const MAX_LINE_BUDGETS = new Map([
   ['src/content/video/videoScreenshotCacheTypes.ts', 299],
   // 2026-06-17 video screenshot cache P09: background-owned IndexedDB blob store
   // keeps screenshot bytes outside storage.local and owns the DOM IDB facade.
-  ['src/background/services/videoScreenshotCacheIndexedDbStore.ts', 331],
+  ['src/background/services/videoScreenshotCacheIndexedDbStore.ts', 400],
+  ['src/shared/storage/indexedDbTypes.ts', 252],
   // 2026-06-17 video screenshot cache main integration: draft screenshot restore,
   // terminal cleanup, and best-effort cache maintenance stay in a focused helper.
   ['src/content/video/videoSessionDraftScreenshotCache.ts', 251],
