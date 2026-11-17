@@ -5,7 +5,7 @@ import type { UsageEventName, UsageEventParamMap } from '../../shared/types/anal
 import type { VideoSessionViewFactory } from './application/videoSessionView';
 import type { SupportProgressReporter } from '../runtime/supportProgress';
 import type { VideoVisibleFrameScreenshotCapture } from './videoVisibleTabScreenshot';
-import type { VideoScreenshotCacheRepository } from './videoScreenshotCacheRepository';
+import type { VideoScreenshotCacheRepository } from '../../shared/videoScreenshotCache/contracts';
 import type { VideoScreenshotFrameCapture } from './videoScreenshotPreparationQueueTypes';
 import type { SessionDraftStoragePolicy, VideoSessionDraftEnvelope } from '@shared/sessionDrafts';
 import type { SessionDraftLeaseOwnerRegistry } from '../sessionDrafts/sessionDraftLeaseOwnerRegistry';

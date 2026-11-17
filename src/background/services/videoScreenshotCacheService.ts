@@ -3,19 +3,17 @@ import {
   serializedAttachmentContentToBlob
 } from '../../shared/attachments/clipAttachmentBinary';
 import type { StorageAreaService } from '../../platform/interfaces/storage';
-import {
-  createVideoScreenshotCacheRepository,
-  type VideoScreenshotCacheRepositoryOptions
-} from '../../content/video/videoScreenshotCacheRepository';
+import { createVideoScreenshotCacheRepository } from '../../infrastructure/videoScreenshotCache/repository';
+import type { VideoScreenshotCacheRepositoryOptions } from '../../shared/videoScreenshotCache/contracts';
 import {
   normalizeVideoScreenshotCacheMessage,
   type SerializedVideoScreenshotCacheScreenshot,
   type VideoScreenshotCacheMessage,
   type VideoScreenshotCacheResponse
-} from '../../content/video/videoScreenshotCacheMessages';
-import type { VideoScreenshotCacheBlobStore } from '../../content/video/videoScreenshotCacheStore';
-import type { VideoCaptureScreenshot } from '../../content/video/types';
-import { createVideoScreenshotCacheIndexedDbStore } from './videoScreenshotCacheIndexedDbStore';
+} from '../../shared/videoScreenshotCache/messages';
+import type { VideoScreenshotCacheBlobStore } from '../../shared/videoScreenshotCache/store';
+import type { VideoCaptureScreenshot } from '../../shared/videoScreenshotCache/types';
+import { createVideoScreenshotCacheIndexedDbStore } from '../../infrastructure/videoScreenshotCache/indexedDbStore';
 
 export interface BackgroundVideoScreenshotCacheStorage {
   local: StorageAreaService;

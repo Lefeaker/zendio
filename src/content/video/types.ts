@@ -1,28 +1,10 @@
-import type { VideoScreenshotCacheRef } from './videoScreenshotCacheTypes';
+import type { VideoScreenshotCacheRef } from '../../shared/videoScreenshotCache/types';
 
-export interface VideoCaptureScreenshotContent {
-  kind: 'blob';
-  blob: Blob;
-  byteLength: number;
-}
-
-interface VideoCaptureScreenshotBase {
-  id: string;
-  fileName: string;
-  mimeType: 'image/jpeg';
-  capturedAt: number;
-}
-
-export type VideoCaptureScreenshot =
-  | (VideoCaptureScreenshotBase & {
-      content: VideoCaptureScreenshotContent;
-      dataUrl?: string;
-    })
-  | (VideoCaptureScreenshotBase & {
-      // Legacy compatibility bridge for exporter/background follow-up work.
-      dataUrl: string;
-      content?: VideoCaptureScreenshotContent;
-    });
+import type { VideoCaptureScreenshot } from '../../shared/videoScreenshotCache/types';
+export type {
+  VideoCaptureScreenshot,
+  VideoCaptureScreenshotContent
+} from '../../shared/videoScreenshotCache/types';
 
 export interface VideoTimestampCapture {
   kind: 'timestamp';

@@ -20,7 +20,7 @@ import type { VideoPlatform } from './utils';
 import {
   normalizeVideoScreenshotCacheRef,
   type VideoScreenshotCacheRef
-} from './videoScreenshotCacheTypes';
+} from '../../shared/videoScreenshotCache/types';
 
 export interface VideoSessionDraftTimestampCaptureDraft {
   kind: 'timestamp';

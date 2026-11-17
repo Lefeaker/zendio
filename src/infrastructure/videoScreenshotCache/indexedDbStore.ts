@@ -43,8 +43,8 @@ import {
   type VideoScreenshotCacheBlobStorePruneOptions as PruneOptions,
   type VideoScreenshotCacheBlobStorePruneResult as PruneResult,
   type VideoScreenshotCacheMaintenanceMetadata as MaintenanceMetadata
-} from '../../content/video/videoScreenshotCacheStore';
-import { isVideoScreenshotCachePageKey } from '../../content/video/videoScreenshotCacheTypes';
+} from '../../shared/videoScreenshotCache/store';
+import { isVideoScreenshotCachePageKey } from '../../shared/videoScreenshotCache/types';
 
 const ENTRY_STORE_SCHEMA = { name: ENTRY_STORE, keyPath: 'key', autoIncrement: false };
 const METADATA_STORE_SCHEMA = {

@@ -1,7 +1,7 @@
 /* @vitest-environment node */
 
 import { describe, expect, it } from 'vitest';
-import { createVideoScreenshotCacheStorageKey } from '@content/video/videoScreenshotCacheTypes';
+import { createVideoScreenshotCacheStorageKey } from '../../../../src/shared/videoScreenshotCache/types';
 import {
   VIDEO_SCREENSHOT_CACHE_BLOB_STORE_DB_NAME,
   VIDEO_SCREENSHOT_CACHE_BLOB_STORE_DB_VERSION,
@@ -18,7 +18,7 @@ import {
   pruneVideoScreenshotCacheBlobMetadataEntries,
   type VideoScreenshotCacheBlobEntry,
   type VideoScreenshotCacheBlobMetadata
-} from '@content/video/videoScreenshotCacheStore';
+} from '../../../../src/shared/videoScreenshotCache/store';
 
 const BASE_TIME = 2_000_000_000_000;
 const BLOB_BYTES = new Uint8Array([0, 255, 1, 128, 127, 13, 10, 66]);

@@ -13,6 +13,7 @@ import {
   buildReaderHighlightsMarkdown
 } from '../content/reader/utils/markdownBuilder';
 import { VideoSession } from '../content/video/session';
+import { createVideoPanelViewFactory } from '../content/video/presentation/videoPanelView';
 import { createPromptElement } from '../content/video/videoPromptRenderer';
 import {
   panelStyleSheetManager,
@@ -200,9 +201,7 @@ async function startVideoSession(): Promise<void> {
   }
   Object.defineProperty(video, 'currentTime', { configurable: true, writable: true, value: 42 });
   activeVideo = new VideoSession(document, {
-    viewFactory: (
-      await import('../content/video/presentation/videoPanelView')
-    ).createVideoPanelViewFactory(),
+    viewFactory: createVideoPanelViewFactory(),
     optionsRepository: optionsRepository as never,
     videoRepository: {
       getVideoConfig() {

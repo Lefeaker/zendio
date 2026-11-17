@@ -88,6 +88,45 @@ describe('report-performance-hotspots', () => {
 
   it('keeps the exact normalized budget transitions and every other budget unchanged', () => {
     const registeredBudgets = readRegisteredBudgets();
+    // Cache owners move without relaxing existing repository/IDB budgets.
+    for (const [current, previous, currentBudget, previousBudget] of [
+      [
+        'src/infrastructure/videoScreenshotCache/repository.ts',
+        'src/content/video/videoScreenshotCacheRepository.ts',
+        423,
+        423
+      ],
+      [
+        'src/infrastructure/videoScreenshotCache/indexedDbStore.ts',
+        'src/background/services/videoScreenshotCacheIndexedDbStore.ts',
+        400,
+        400
+      ],
+      [
+        'src/shared/videoScreenshotCache/types.ts',
+        'src/content/video/videoScreenshotCacheTypes.ts',
+        319,
+        299
+      ]
+    ] as const) {
+      expect(registeredBudgets.get(current)).toBe(currentBudget);
+      expect(registeredBudgets.has(previous)).toBe(false);
+      registeredBudgets.delete(current);
+      registeredBudgets.set(previous, previousBudget);
+    }
+    expect(
+      registeredBudgets.get('src/infrastructure/videoScreenshotCache/legacyRepository.ts')
+    ).toBe(268);
+    registeredBudgets.delete('src/infrastructure/videoScreenshotCache/legacyRepository.ts');
+    // Probe implementation and mutation identity return to their existing service owners.
+    expect(registeredBudgets.get('src/background/services/sessionDraftOwnerLivenessProbe.ts')).toBe(
+      347
+    );
+    registeredBudgets.set('src/background/services/sessionDraftOwnerLivenessProbe.ts', 266);
+    expect(registeredBudgets.get('src/background/services/sessionDraftStoreMutations.ts')).toBe(
+      284
+    );
+    registeredBudgets.set('src/background/services/sessionDraftStoreMutations.ts', 267);
     // Shared capacity policy and one localized preparation failure.
     expect(registeredBudgets.get('src/content/video/videoSessionExporter.ts')).toBe(289);
     registeredBudgets.set('src/content/video/videoSessionExporter.ts', 275);

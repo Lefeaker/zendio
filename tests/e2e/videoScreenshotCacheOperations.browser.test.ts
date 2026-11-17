@@ -6,9 +6,9 @@ import { testWithExtension as test, EXTENSION_PATH } from './utils/videoListener
 import type {
   VideoScreenshotCacheMessage,
   VideoScreenshotCacheResponse
-} from '../../src/content/video/videoScreenshotCacheMessages';
+} from '../../src/shared/videoScreenshotCache/messages';
 import type { SerializedClipAttachmentBinaryContent } from '../../src/shared/attachments/clipAttachmentBinary';
-import type { VideoScreenshotCacheRef } from '../../src/content/video/videoScreenshotCacheTypes';
+import type { VideoScreenshotCacheRef } from '../../src/shared/videoScreenshotCache/types';
 
 interface CacheQueryCounts {
   opens: number;

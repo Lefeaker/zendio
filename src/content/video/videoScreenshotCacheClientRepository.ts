@@ -5,14 +5,14 @@ import type {
   VideoScreenshotCacheRepository,
   VideoScreenshotCacheSaveInput,
   VideoScreenshotCacheSaveResult
-} from './videoScreenshotCacheRepository';
+} from '../../shared/videoScreenshotCache/contracts';
 import {
   VIDEO_SCREENSHOT_CACHE_MESSAGE,
   type SerializedVideoScreenshotCacheScreenshot,
   type VideoScreenshotCacheMessage,
   type VideoScreenshotCacheResponse
-} from './videoScreenshotCacheMessages';
-import type { VideoScreenshotCacheRef } from './videoScreenshotCacheTypes';
+} from '../../shared/videoScreenshotCache/messages';
+import type { VideoScreenshotCacheRef } from '../../shared/videoScreenshotCache/types';
 import { serializeVideoScreenshotAttachment } from './videoScreenshotAttachmentSerialization';
 
 export interface VideoScreenshotCacheClientRepositoryOptions {

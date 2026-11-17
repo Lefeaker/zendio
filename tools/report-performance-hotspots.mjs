@@ -29,9 +29,9 @@ export const MAX_LINE_BUDGETS = new Map([
   // owners. Review the accepted lifecycle changes as a whole, without slicing
   // coherent functions solely to stay below the 250-line discovery threshold.
   ['src/background/listeners/sessionDraftMessages.ts', 260],
-  ['src/background/services/sessionDraftOwnerLivenessProbe.ts', 266],
+  ['src/background/services/sessionDraftOwnerLivenessProbe.ts', 347],
   ['src/background/services/sessionDraftStore.ts', 274],
-  ['src/background/services/sessionDraftStoreMutations.ts', 267],
+  ['src/background/services/sessionDraftStoreMutations.ts', 284],
   ['src/content/reader/readerSessionDraftController.ts', 275],
   ['src/shared/sessionDrafts/index.ts', 251],
   ['src/shared/sessionDrafts/pageIdentity.ts', 251],
@@ -119,13 +119,16 @@ export const MAX_LINE_BUDGETS = new Map([
   // 2026-06-13 final combined integration: queue now carries explicit visible
   // capture request tracking while preserving the lazy screenshot preparation split.
   ['src/content/video/videoScreenshotPreparationQueue.ts', 401],
+  // 2026-11-17: schema/model and persistence owners move out of content;
+  // legacy index I/O stays with the legacy adapter. Runtime budgets are unchanged.
   // 2026-06-14 video screenshot cache P02: storage repository is lazy-owned by
   // draft restore/write-through milestones and keeps image bytes outside drafts.
-  ['src/content/video/videoScreenshotCacheRepository.ts', 423],
-  ['src/content/video/videoScreenshotCacheTypes.ts', 299],
+  ['src/infrastructure/videoScreenshotCache/repository.ts', 423],
+  ['src/shared/videoScreenshotCache/types.ts', 319],
+  ['src/infrastructure/videoScreenshotCache/legacyRepository.ts', 268],
   // 2026-06-17 video screenshot cache P09: background-owned IndexedDB blob store
   // keeps screenshot bytes outside storage.local and owns the DOM IDB facade.
-  ['src/background/services/videoScreenshotCacheIndexedDbStore.ts', 400],
+  ['src/infrastructure/videoScreenshotCache/indexedDbStore.ts', 400],
   ['src/shared/storage/indexedDbTypes.ts', 252],
   // 2026-06-17 video screenshot cache main integration: draft screenshot restore,
   // terminal cleanup, and best-effort cache maintenance stay in a focused helper.

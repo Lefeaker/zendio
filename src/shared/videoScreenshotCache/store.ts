@@ -1,13 +1,13 @@
-import { isObjectRecord, type RuntimePropertyValue } from '../../shared/guards/object';
+import { isObjectRecord, type RuntimePropertyValue } from '../guards/object';
 import {
   pruneVideoScreenshotCacheIndexEntries,
   type VideoScreenshotCachePruneOptions,
   type VideoScreenshotCachePruneResult
-} from './videoScreenshotCacheIndex';
+} from './policy';
 import {
   normalizeVideoScreenshotCacheIndexEntry,
   type VideoScreenshotCacheIndexEntry
-} from './videoScreenshotCacheTypes';
+} from './types';
 
 export const VIDEO_SCREENSHOT_CACHE_BLOB_STORE_DB_NAME = 'aiob-video-screenshot-cache';
 export const VIDEO_SCREENSHOT_CACHE_BLOB_STORE_DB_VERSION = 2;

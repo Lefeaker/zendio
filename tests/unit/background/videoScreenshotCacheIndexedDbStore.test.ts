@@ -1,7 +1,7 @@
 /* @vitest-environment node */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createVideoScreenshotCacheStorageKey } from '@content/video/videoScreenshotCacheTypes';
+import { createVideoScreenshotCacheStorageKey } from '../../../src/shared/videoScreenshotCache/types';
 import {
   VIDEO_SCREENSHOT_CACHE_BLOB_STORE_DB_NAME,
   VIDEO_SCREENSHOT_CACHE_BLOB_STORE_DB_VERSION,
@@ -14,7 +14,7 @@ import {
   VIDEO_SCREENSHOT_CACHE_BLOB_STORE_UPDATED_AT_INDEX_NAME,
   type VideoScreenshotCacheBlobEntry,
   type VideoScreenshotCacheBlobMetadata
-} from '@content/video/videoScreenshotCacheStore';
+} from '../../../src/shared/videoScreenshotCache/store';
 import { isObjectRecord, type RuntimePropertyValue } from '@shared/guards/object';
 import type {
   IndexedDbDatabase,
@@ -27,7 +27,7 @@ import type {
   IndexedDbRequest,
   IndexedDbTransaction
 } from '@shared/storage/indexedDbTypes';
-import { createVideoScreenshotCacheIndexedDbStore } from '../../../src/background/services/videoScreenshotCacheIndexedDbStore';
+import { createVideoScreenshotCacheIndexedDbStore } from '../../../src/infrastructure/videoScreenshotCache/indexedDbStore';
 
 beforeEach(() => vi.stubGlobal('IDBKeyRange', { upperBound: (upper: number) => ({ upper }) }));
 afterEach(() => vi.unstubAllGlobals());

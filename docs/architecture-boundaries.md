@@ -72,6 +72,16 @@ Options runtime 在 Chrome storage 可用分支将调用方的 storage、messagi
 - Reader / video cancel 与 export success 必须先写入 exact-key terminal draft envelope，再执行 cleanup / success analytics；terminal 写入失败必须保留 mounted session 与 retryable visible state。
 - 已知 exact storage key 时不得用 draft id 做清理范围，因为同一 `draftId` 可能与不同 page / owner context 的 durable draft 共存。
 
+## 5.2 截图缓存与后台草稿服务
+
+- `src/shared/videoScreenshotCache/` 拥有截图值模型、缓存引用、仓储端口、消息协议和纯索引策略；不依赖 content、background 或 storage adapter。截图与页面 capture 的组合仍在 `src/content/video/types.ts`。
+- `src/infrastructure/videoScreenshotCache/` 实现仓储、IndexedDB Blob store 和旧 storage.local 适配器。旧索引读写及串行队列属于该适配器；共享 policy 只计算保留/移除集合。数据库名、版本、storage key 与消息格式保持兼容。
+- `src/background/services/videoScreenshotCacheService.ts` 组合仓储并处理消息；`src/content/video/videoScreenshotCacheClientRepository.ts` 通过共享协议访问后台，页面不导入持久化实现。旧 content 缓存实现入口已移除。
+- `src/background/listeners/sessionDraftMessages.ts` 负责请求解析、可信发送方与路由；`sessionDraftLegacyMigration.ts` 负责旧草稿校验、迁移提交和清理，`sessionDraftStoreMutations.ts` 统一 mutation identity 与转换描述，`sessionDraftOwnerLivenessProbe.ts` 持有实际存活探测。后台服务不再经 listener 反向获取这些实现。
+- 终态结果类型由 `sessionDraftTerminalState.ts` 持有；引导步骤类型由 `practiceLessonTypes.ts` 持有。状态/类型模块不反向依赖消费它们的 finalizer 或 view。
+- `src/dev/contentOrchestratorHarness.ts` 已直接加载 Reader / Video 会话，面板 factory 同样直接引用；不为已加载组件增加动态导入包装。该测试入口仍排除在生产构建之外。
+- 回归沿用缓存 repository、IndexedDB 和草稿 store 单测，以及已安装扩展的 `videoScreenshotCacheMigration.browser.test.ts`、`videoScreenshotCacheOperations.browser.test.ts`、`sessionDraftConcurrency.browser.test.ts` 与 `sessionLifecycleRecovery.browser.test.ts`。
+
 ## 6. registry 式协调的当前口径
 
 - `sectionRegistry.ts` 仅保留极少量兼容协调，不再接受新增职责

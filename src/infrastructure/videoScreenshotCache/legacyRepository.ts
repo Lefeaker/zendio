@@ -1,40 +1,28 @@
+import type { VideoScreenshotCacheSaveResult } from '../../shared/videoScreenshotCache/contracts';
 import {
   serializeBlobAttachmentContent,
   serializedAttachmentContentToBlob
 } from '../../shared/attachments/clipAttachmentBinary';
 import type { StorageAreaService } from '../../platform/interfaces/storage';
-import type { VideoCaptureScreenshot } from './types';
-import { runSerializedVideoScreenshotCacheIndexMutation } from './videoScreenshotCacheIndexMutationQueue';
+import type { VideoCaptureScreenshot } from '../../shared/videoScreenshotCache/types';
+import { runSerializedVideoScreenshotCacheIndexMutation } from './indexMutationQueue';
 import {
   buildVideoScreenshotCacheRef,
   matchesVideoScreenshotCacheRef,
-  persistVideoScreenshotCacheIndex,
-  pruneVideoScreenshotCacheIndexEntries,
-  readVideoScreenshotCacheIndexState
-} from './videoScreenshotCacheIndex';
+  pruneVideoScreenshotCacheIndexEntries
+} from '../../shared/videoScreenshotCache/policy';
 import {
   VIDEO_SCREENSHOT_CACHE_INDEX_KEY,
   createVideoScreenshotCacheIndex,
   normalizeVideoScreenshotCacheEntry,
+  normalizeVideoScreenshotCacheIndex,
   type VideoScreenshotCacheEntry,
   type VideoScreenshotCacheIndexEntry,
   type VideoScreenshotCacheRef
-} from './videoScreenshotCacheTypes';
+} from '../../shared/videoScreenshotCache/types';
 
 const VIDEO_SCREENSHOT_CACHE_SERIALIZE_FAILED = 'VIDEO_SCREENSHOT_CACHE_SERIALIZE_FAILED';
 const VIDEO_SCREENSHOT_CACHE_ENTRY_REJECTED = 'VIDEO_SCREENSHOT_CACHE_ENTRY_REJECTED';
-
-export type VideoScreenshotCacheLegacySaveResult =
-  | { status: 'saved'; ref: VideoScreenshotCacheRef }
-  | { status: 'skipped'; reason: 'missing-blob-content' }
-  | { status: 'skipped'; reason: 'invalid-metadata'; field: 'pageKey' }
-  | {
-      status: 'skipped';
-      reason: 'content-too-large';
-      byteLength: number;
-      maxContentBytes: number;
-    }
-  | { status: 'skipped'; reason: 'serialize-failed'; error: string };
 
 export interface VideoScreenshotCacheLegacyRepositoryOptions {
   ttlMs: number;
@@ -144,7 +132,7 @@ export async function saveLegacyVideoScreenshotCacheEntry(
   options: VideoScreenshotCacheLegacyRepositoryOptions,
   operationTime: number,
   buildEntryMetadata: (byteLength: number) => VideoScreenshotCacheIndexEntry | null
-): Promise<VideoScreenshotCacheLegacySaveResult> {
+): Promise<VideoScreenshotCacheSaveResult> {
   if (input.screenshot.content.byteLength > options.maxContentBytes) {
     return {
       status: 'skipped',
@@ -243,4 +231,38 @@ function pruneLegacyEntries(
     maxPageEntries: options.maxPageEntries,
     applyLimits
   });
+}
+
+interface VideoScreenshotCacheIndexState {
+  entries: VideoScreenshotCacheIndexEntry[];
+  dirty: boolean;
+}
+
+async function readVideoScreenshotCacheIndexState(
+  area: Pick<StorageAreaService, 'get'>
+): Promise<VideoScreenshotCacheIndexState> {
+  const raw = await area.get(VIDEO_SCREENSHOT_CACHE_INDEX_KEY);
+  if (raw === undefined) {
+    return { entries: [], dirty: false };
+  }
+  const parsed = normalizeVideoScreenshotCacheIndex(raw);
+  if (parsed === null) {
+    return { entries: [], dirty: true };
+  }
+  return { entries: parsed.entries, dirty: false };
+}
+
+async function persistVideoScreenshotCacheIndex(
+  area: Pick<StorageAreaService, 'set' | 'remove'>,
+  entries: VideoScreenshotCacheIndexEntry[],
+  removedKeys: readonly string[],
+  dirty: boolean
+): Promise<void> {
+  const uniqueRemovedKeys = Array.from(new Set(removedKeys));
+  if (uniqueRemovedKeys.length > 0) {
+    await area.remove(uniqueRemovedKeys);
+  }
+  if (dirty || uniqueRemovedKeys.length > 0) {
+    await area.set(VIDEO_SCREENSHOT_CACHE_INDEX_KEY, createVideoScreenshotCacheIndex(entries));
+  }
 }

@@ -12,7 +12,7 @@ import {
   createVideoSessionDraftEnvelope
 } from '@content/video/sessionDrafts';
 import { DEFAULT_SESSION_MESSAGES } from '@content/video/sessionMessages';
-import type { VideoScreenshotCacheRef } from '@content/video/videoScreenshotCacheTypes';
+import type { VideoScreenshotCacheRef } from '../../../../src/shared/videoScreenshotCache/types';
 import type { Mock } from 'vitest';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -199,8 +199,7 @@ describe('VideoSession analytics', () => {
       }
       return Promise.resolve(undefined);
     });
-    const cacheTypesModule =
-      await import('../../../../src/content/video/videoScreenshotCacheTypes');
+    const cacheTypesModule = await import('../../../../src/shared/videoScreenshotCache/types');
     const savedRef: VideoScreenshotCacheRef = {
       schemaVersion: 1,
       pageKey: 'video-example',

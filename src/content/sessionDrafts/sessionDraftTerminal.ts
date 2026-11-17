@@ -1,17 +1,20 @@
 import {
   createSessionDraftStorageKey,
-  type SessionDraftClientEnvelope,
-  type SessionDraftEnvelope as PersistedSessionDraftEnvelope
+  type SessionDraftClientEnvelope
 } from '../../shared/sessionDrafts';
 import type { SessionDraftMessageRepository } from './sessionDraftRepository';
 
 import {
   createSessionDraftTerminalState,
-  type SessionDraftTerminalState
+  type SessionDraftTerminalState,
+  type FinalizeTerminalSessionDraftResult,
+  type SessionDraftTerminalFailurePhase
 } from './sessionDraftTerminalState';
 export {
   createSessionDraftTerminalState,
-  type SessionDraftTerminalState
+  type SessionDraftTerminalState,
+  type FinalizeTerminalSessionDraftResult,
+  type SessionDraftTerminalFailurePhase
 } from './sessionDraftTerminalState';
 
 type MaybePromise<T> = T | Promise<T>;
@@ -28,21 +31,6 @@ export interface FinalizeTerminalSessionDraftOptions<
   onSaveError(error: Error): void;
   onCleanupError(error: Error): void;
 }
-
-export type SessionDraftTerminalFailurePhase = 'flush' | 'build' | 'read' | 'finalize' | 'remove';
-
-export type FinalizeTerminalSessionDraftResult =
-  | {
-      outcome: 'completed';
-      finalizedEnvelopes: readonly PersistedSessionDraftEnvelope[];
-    }
-  | {
-      outcome: 'failed';
-      phase: SessionDraftTerminalFailurePhase;
-      error: Error;
-      finalizedEnvelopes: readonly PersistedSessionDraftEnvelope[];
-      latestCommittedEnvelope: PersistedSessionDraftEnvelope | null;
-    };
 
 export function finalizeTerminalSessionDraft<
   TEnvelope extends SessionDraftClientEnvelope = SessionDraftClientEnvelope

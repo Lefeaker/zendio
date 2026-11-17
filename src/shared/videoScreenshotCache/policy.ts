@@ -1,18 +1,9 @@
-import type { StorageAreaService } from '../../platform/interfaces/storage';
 import {
-  createVideoScreenshotCacheIndex,
-  normalizeVideoScreenshotCacheIndex,
   normalizeVideoScreenshotCacheIndexEntry,
   normalizeVideoScreenshotCacheRef,
-  VIDEO_SCREENSHOT_CACHE_INDEX_KEY,
   type VideoScreenshotCacheRef
-} from './videoScreenshotCacheTypes';
-import type { VideoScreenshotCacheIndexEntry } from './videoScreenshotCacheTypes';
-
-export interface VideoScreenshotCacheIndexState {
-  entries: VideoScreenshotCacheIndexEntry[];
-  dirty: boolean;
-}
+} from './types';
+import type { VideoScreenshotCacheIndexEntry } from './types';
 
 export interface VideoScreenshotCachePruneOptions {
   now: number;
@@ -160,33 +151,4 @@ export function matchesVideoScreenshotCacheRef(
     entry.capturedAt === ref.capturedAt &&
     entry.expiresAt === ref.expiresAt
   );
-}
-
-export async function readVideoScreenshotCacheIndexState(
-  area: Pick<StorageAreaService, 'get'>
-): Promise<VideoScreenshotCacheIndexState> {
-  const raw = await area.get(VIDEO_SCREENSHOT_CACHE_INDEX_KEY);
-  if (raw === undefined) {
-    return { entries: [], dirty: false };
-  }
-  const parsed = normalizeVideoScreenshotCacheIndex(raw);
-  if (parsed === null) {
-    return { entries: [], dirty: true };
-  }
-  return { entries: parsed.entries, dirty: false };
-}
-
-export async function persistVideoScreenshotCacheIndex(
-  area: Pick<StorageAreaService, 'set' | 'remove'>,
-  entries: VideoScreenshotCacheIndexEntry[],
-  removedKeys: readonly string[],
-  dirty: boolean
-): Promise<void> {
-  const uniqueRemovedKeys = Array.from(new Set(removedKeys));
-  if (uniqueRemovedKeys.length > 0) {
-    await area.remove(uniqueRemovedKeys);
-  }
-  if (dirty || uniqueRemovedKeys.length > 0) {
-    await area.set(VIDEO_SCREENSHOT_CACHE_INDEX_KEY, createVideoScreenshotCacheIndex(entries));
-  }
 }

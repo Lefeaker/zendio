@@ -30,8 +30,8 @@ import { configureSessionDraftRuntimeMessenger } from '../../../../src/content/s
 import {
   createVideoScreenshotCacheStorageKey,
   type VideoScreenshotCacheRef
-} from '@content/video/videoScreenshotCacheTypes';
-import type { VideoScreenshotCacheRepository } from '@content/video/videoScreenshotCacheRepository';
+} from '../../../../src/shared/videoScreenshotCache/types';
+import type { VideoScreenshotCacheRepository } from '../../../../src/shared/videoScreenshotCache/contracts';
 
 type TrackedStorageArea = StorageAreaService & {
   getAll(): Promise<StorageValueMap>;

@@ -23,8 +23,8 @@ import type {
   VideoScreenshotCacheRepository,
   VideoScreenshotCacheSaveInput,
   VideoScreenshotCacheSaveResult
-} from '@content/video/videoScreenshotCacheRepository';
-import type { VideoScreenshotCacheRef } from '@content/video/videoScreenshotCacheTypes';
+} from '../../../../src/shared/videoScreenshotCache/contracts';
+import type { VideoScreenshotCacheRef } from '../../../../src/shared/videoScreenshotCache/types';
 import type { UsageEventName, UsageEventParamMap } from '@shared/types/analytics';
 import { createSessionDraftStore } from '../../../../src/background/services/sessionDraftStore';
 import { handleSessionDraftMessage } from '../../../../src/background/listeners/sessionDraftMessages';

@@ -18,8 +18,8 @@ import {
   createVideoSessionDraftEnvelope
 } from '@content/video/sessionDrafts';
 import { DEFAULT_SESSION_MESSAGES } from '@content/video/sessionMessages';
-import type { VideoScreenshotCacheSaveResult } from '@content/video/videoScreenshotCacheRepository';
-import type { VideoScreenshotCacheRef } from '@content/video/videoScreenshotCacheTypes';
+import type { VideoScreenshotCacheSaveResult } from '../../../../src/shared/videoScreenshotCache/contracts';
+import type { VideoScreenshotCacheRef } from '../../../../src/shared/videoScreenshotCache/types';
 import { VideoScreenshotPreparationCoordinator } from '@content/video/videoScreenshotPreparationCoordinator';
 import type { Mock } from 'vitest';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -77,8 +77,7 @@ describe('VideoSession screenshots', () => {
     async (status) => {
       const deps = createDependencies();
       const repository = createSessionDraftRepository(deps.storage.local);
-      const cacheTypesModule =
-        await import('../../../../src/content/video/videoScreenshotCacheTypes');
+      const cacheTypesModule = await import('../../../../src/shared/videoScreenshotCache/types');
       const savedRef: VideoScreenshotCacheRef = {
         schemaVersion: 1,
         pageKey: 'video-example',
@@ -331,8 +330,7 @@ describe('VideoSession screenshots', () => {
   it('hydrates cached screenshot refs from restored drafts without touching visible playback or recapturing', async () => {
     const deps = createDependencies();
     const repository = createSessionDraftRepository(deps.storage.local);
-    const cacheTypesModule =
-      await import('../../../../src/content/video/videoScreenshotCacheTypes');
+    const cacheTypesModule = await import('../../../../src/shared/videoScreenshotCache/types');
     const restoredScreenshot = createBlobScreenshotFixture('cached-frame', 2_000_000_000_101, {
       id: 'shot-cached',
       fileName: 'video-0m42s.jpg'
@@ -507,8 +505,7 @@ describe('VideoSession screenshots', () => {
   it('waits for cache-hit hydration before requesting fallback screenshot preparation on restored drafts', async () => {
     const deps = createDependencies();
     const repository = createSessionDraftRepository(deps.storage.local);
-    const cacheTypesModule =
-      await import('../../../../src/content/video/videoScreenshotCacheTypes');
+    const cacheTypesModule = await import('../../../../src/shared/videoScreenshotCache/types');
     const restoredScreenshot = createBlobScreenshotFixture('cached-frame', 2_000_000_000_101, {
       id: 'shot-cached',
       fileName: 'video-0m42s.jpg'
@@ -686,8 +683,7 @@ describe('VideoSession screenshots', () => {
   it('keeps cache-hit restore non-fatal when session-start pruneExpired maintenance fails', async () => {
     const deps = createDependencies();
     const repository = createSessionDraftRepository(deps.storage.local);
-    const cacheTypesModule =
-      await import('../../../../src/content/video/videoScreenshotCacheTypes');
+    const cacheTypesModule = await import('../../../../src/shared/videoScreenshotCache/types');
     const restoredScreenshot = createBlobScreenshotFixture('cached-frame', 2_000_000_000_101, {
       id: 'shot-cached',
       fileName: 'video-0m42s.jpg'
@@ -1678,8 +1674,7 @@ describe('VideoSession screenshots', () => {
     const repository = createSessionDraftRepository(deps.storage.local);
     const trackUsageEvent = getTrackUsageEventMock(deps);
     const saveDeferred = createDeferred<{ status: 'saved'; ref: VideoScreenshotCacheRef }>();
-    const cacheTypesModule =
-      await import('../../../../src/content/video/videoScreenshotCacheTypes');
+    const cacheTypesModule = await import('../../../../src/shared/videoScreenshotCache/types');
     const saveSpy: VideoScreenshotCacheSaveMock = vi.fn(
       (): Promise<VideoScreenshotCacheSaveResult> => saveDeferred.promise
     );

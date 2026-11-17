@@ -1,9 +1,6 @@
-import type { SerializedClipAttachmentBinaryContent } from '../../shared/attachments/clipAttachmentBinary';
-import { isObjectRecord } from '../../shared/guards/object';
-import {
-  DEFAULT_SESSION_DRAFT_STORAGE_POLICY,
-  SESSION_DRAFT_MAX_ENTRIES
-} from '../../shared/sessionDrafts';
+import type { SerializedClipAttachmentBinaryContent } from '../attachments/clipAttachmentBinary';
+import { isObjectRecord } from '../guards/object';
+import { DEFAULT_SESSION_DRAFT_STORAGE_POLICY, SESSION_DRAFT_MAX_ENTRIES } from '../sessionDrafts';
 
 type Raw = Parameters<typeof isObjectRecord>[0];
 
@@ -296,3 +293,27 @@ function normalizeBinaryContent(value: Raw): SerializedClipAttachmentBinaryConte
     byteLength: normalizedByteLength
   };
 }
+
+export interface VideoCaptureScreenshotContent {
+  kind: 'blob';
+  blob: Blob;
+  byteLength: number;
+}
+
+interface VideoCaptureScreenshotBase {
+  id: string;
+  fileName: string;
+  mimeType: 'image/jpeg';
+  capturedAt: number;
+}
+
+export type VideoCaptureScreenshot =
+  | (VideoCaptureScreenshotBase & {
+      content: VideoCaptureScreenshotContent;
+      dataUrl?: string;
+    })
+  | (VideoCaptureScreenshotBase & {
+      // Legacy compatibility bridge for exporter/background follow-up work.
+      dataUrl: string;
+      content?: VideoCaptureScreenshotContent;
+    });

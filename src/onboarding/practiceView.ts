@@ -1,29 +1,9 @@
 import type { Messages } from '../i18n/messages';
-import type { LearningReceipt } from '../shared/learningProgress';
 import { createPracticeVideo } from './practiceVideo';
-import type { PracticeLesson } from './practiceLessonTypes';
+import type { PracticeLesson, PracticeStep } from './practiceLessonTypes';
 import { element, learningButton } from './learningView';
 import { practiceFollowUp, selectionSettingsHint, settingsGuideLink } from './practiceFollowUp';
 import { learningResultPath } from './learningResult';
-
-export interface PracticeStep {
-  title: string;
-  text: string;
-  phase:
-    | 'select'
-    | 'capture'
-    | 'reading'
-    | 'ready'
-    | 'navigate'
-    | 'video'
-    | 'saving'
-    | 'saved'
-    | 'error';
-  index?: number;
-  disabled?: boolean;
-  receipt?: LearningReceipt;
-  shortcut?: string;
-}
 
 export function createPracticeView(
   root: HTMLElement,

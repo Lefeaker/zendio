@@ -3,7 +3,7 @@ import type { ClipResultResponse } from '../../../src/shared/types';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ConnectionTestResult } from '../../../src/shared/types/connection';
 import type { CaptureVisibleTabScreenshotResponse } from '../../../src/shared/types/videoScreenshotMessages';
-import type { VideoScreenshotCacheResponse } from '../../../src/content/video/videoScreenshotCacheMessages';
+import type { VideoScreenshotCacheResponse } from '../../../src/shared/videoScreenshotCache/messages';
 import type { StorageService } from '../../../src/platform/interfaces/storage';
 import type { MessageListener } from '../../../src/platform/interfaces/messaging';
 import type { RuntimeMessageListenerDependencies } from '../../../src/background/listeners/runtimeMessageDependencies';

@@ -4,6 +4,7 @@ import {
   createSessionDraftStorageIdentity,
   matchesSessionDraftRecordPageIdentity,
   SESSION_DRAFT_LEASE_DURATION_MS,
+  SESSION_DRAFT_INDEX_KEY,
   type SessionDraftLease,
   type SessionDraftStatus,
   type SessionDraftTrustedOwnerContext
@@ -13,6 +14,7 @@ import {
   type SessionDraftEnvelope,
   type SessionDraftIndex,
   type SessionDraftMutationCommitPlan,
+  type SessionDraftMutationOperation,
   type SessionDraftMutationReceipt,
   type SessionDraftPendingRemoval,
   type SessionDraftRecord,
@@ -24,7 +26,9 @@ import type {
   SessionDraftReleaseLeaseRequest,
   SessionDraftRemoveExactRequest,
   SessionDraftRenewLeaseRequest,
-  SessionDraftSaveRequest
+  SessionDraftSaveRequest,
+  SessionDraftPruneRequest,
+  SessionDraftSelectAndClaimRequest
 } from '../../shared/sessionDrafts/messages';
 export interface SessionDraftMutationContext {
   now: number;
@@ -264,4 +268,17 @@ export function claimSessionDraftTransition(
       lease: createSessionDraftLease(context.newLeaseId, context.owner, context.now)
     }
   };
+}
+
+export function sessionDraftMutationIdentity(
+  request:
+    | SessionDraftEnvelopeMutationRequest
+    | SessionDraftRemoveExactRequest
+    | SessionDraftPruneRequest
+    | SessionDraftSelectAndClaimRequest
+): { operation: SessionDraftMutationOperation; key?: string } {
+  if (request.operation === 'removeExact') return { operation: 'remove', key: request.key };
+  if (request.operation === 'prune') return { operation: 'prune', key: SESSION_DRAFT_INDEX_KEY };
+  if (request.operation === 'selectAndClaim') return { operation: 'claim' };
+  return { operation: describeSessionDraftEnvelopeMutation(request).operation, key: request.key };
 }

@@ -5,7 +5,7 @@ import {
   createVisibleTabVideoFrameScreenshotCapture,
   createVisibleTabVideoFrameScreenshotDataUrlCapture
 } from '@content/video/videoVisibleTabScreenshot';
-import { VIDEO_SCREENSHOT_CACHE_MAX_CONTENT_BYTES } from '@content/video/videoScreenshotCacheTypes';
+import { VIDEO_SCREENSHOT_CACHE_MAX_CONTENT_BYTES } from '../../../../src/shared/videoScreenshotCache/types';
 import {
   createCaptureVisibleTabScreenshotMessage,
   type CaptureVisibleTabScreenshotResponse

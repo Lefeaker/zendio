@@ -33,7 +33,7 @@ import {
   type VideoScreenshotCacheEntry,
   type VideoScreenshotCacheIndexEntry,
   type VideoScreenshotCacheRef
-} from '@content/video/videoScreenshotCacheTypes';
+} from '../../../../src/shared/videoScreenshotCache/types';
 
 const BASE_TIME = 2_000_000_000_000;
 const BASE_PAGE_KEY = 'page-1';

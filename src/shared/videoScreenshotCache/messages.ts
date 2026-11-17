@@ -2,10 +2,10 @@ import {
   isLegacyDataUrlForMimeType,
   isSerializedClipAttachmentBinaryContent,
   type SerializedClipAttachmentBinaryContent
-} from '../../shared/attachments/clipAttachmentBinary';
-import { isObjectRecord, type RuntimePropertyValue } from '../../shared/guards/object';
-import type { VideoScreenshotCacheSaveResult } from './videoScreenshotCacheRepository';
-import type { VideoScreenshotCacheRef } from './videoScreenshotCacheTypes';
+} from '../attachments/clipAttachmentBinary';
+import { isObjectRecord, type RuntimePropertyValue } from '../guards/object';
+import type { VideoScreenshotCacheSaveResult } from './contracts';
+import type { VideoScreenshotCacheRef } from './types';
 import type { VideoCaptureScreenshot } from './types';
 
 export const VIDEO_SCREENSHOT_CACHE_MESSAGE = 'AIIOB_VIDEO_SCREENSHOT_CACHE';

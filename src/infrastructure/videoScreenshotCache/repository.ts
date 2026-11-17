@@ -1,20 +1,24 @@
+import type {
+  VideoScreenshotCacheRepositoryOptions,
+  VideoScreenshotCacheRepository
+} from '../../shared/videoScreenshotCache/contracts';
 import type { StorageAreaService } from '../../platform/interfaces/storage';
-import type { VideoCaptureScreenshot } from './types';
+import type { VideoCaptureScreenshot } from '../../shared/videoScreenshotCache/types';
 import {
   buildVideoScreenshotCacheRef,
   matchesVideoScreenshotCacheRef,
   requireVideoScreenshotCacheIndexEntry
-} from './videoScreenshotCacheIndex';
+} from '../../shared/videoScreenshotCache/policy';
 import type {
   VideoScreenshotCacheBlobEntry,
   VideoScreenshotCacheBlobStore
-} from './videoScreenshotCacheStore';
+} from '../../shared/videoScreenshotCache/store';
 import {
   loadLegacyVideoScreenshotCacheEntry,
   pruneLegacyVideoScreenshotCache,
   removeLegacyVideoScreenshotCacheKeys,
   saveLegacyVideoScreenshotCacheEntry
-} from './videoScreenshotCacheLegacyRepository';
+} from './legacyRepository';
 import {
   VIDEO_SCREENSHOT_CACHE_MAX_CONTENT_BYTES,
   VIDEO_SCREENSHOT_CACHE_MAX_GLOBAL_ENTRIES,
@@ -25,49 +29,14 @@ import {
   normalizeVideoScreenshotCacheRef,
   type VideoScreenshotCacheIndexEntry,
   type VideoScreenshotCacheRef
-} from './videoScreenshotCacheTypes';
+} from '../../shared/videoScreenshotCache/types';
 
 const VIDEO_SCREENSHOT_CACHE_SERIALIZE_FAILED = 'VIDEO_SCREENSHOT_CACHE_SERIALIZE_FAILED';
 const VIDEO_SCREENSHOT_CACHE_ENTRY_REJECTED = 'VIDEO_SCREENSHOT_CACHE_ENTRY_REJECTED';
 
-export interface VideoScreenshotCacheRepositoryOptions {
-  ttlMs?: number;
-  maxGlobalEntries?: number;
-  maxPageEntries?: number;
-  maxContentBytes?: number;
-  now?: () => number;
-}
-
 export interface VideoScreenshotCacheRepositoryDependencies {
   blobStore: VideoScreenshotCacheBlobStore;
   legacyArea?: StorageAreaService;
-}
-
-export interface VideoScreenshotCacheSaveInput {
-  pageKey: string;
-  captureId: string;
-  screenshot: VideoCaptureScreenshot;
-}
-
-export type VideoScreenshotCacheSaveResult =
-  | { status: 'saved'; ref: VideoScreenshotCacheRef }
-  | { status: 'skipped'; reason: 'missing-blob-content' }
-  | { status: 'skipped'; reason: 'invalid-metadata'; field: 'pageKey' }
-  | {
-      status: 'skipped';
-      reason: 'content-too-large';
-      byteLength: number;
-      maxContentBytes: number;
-    }
-  | { status: 'skipped'; reason: 'serialize-failed'; error: string };
-
-export interface VideoScreenshotCacheRepository {
-  save(input: VideoScreenshotCacheSaveInput): Promise<VideoScreenshotCacheSaveResult>;
-  load(ref: VideoScreenshotCacheRef): Promise<VideoCaptureScreenshot | null>;
-  remove(ref: VideoScreenshotCacheRef): Promise<void>;
-  removeMany(refs: readonly VideoScreenshotCacheRef[]): Promise<void>;
-  pruneExpired(): Promise<void>;
-  pruneToLimits(): Promise<void>;
 }
 
 interface ResolvedOptions {
