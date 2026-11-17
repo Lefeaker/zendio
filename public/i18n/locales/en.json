@@ -567,6 +567,7 @@
     "saveContinuationUnavailable": "The original export snapshot or destination is unavailable or changed. Your content is kept. Check previous files before starting a new export.",
     "saveContinue": "Checked, continue remaining save",
     "saveFailed": "❌ Save failed",
+    "saveFailureAttachmentCapacity": "Too many or too large attachments. Remove some screenshots or split this export.",
     "saveFailureClassification": "Content classification failed. Check classification settings and try again.",
     "saveFailureConnection": "Cannot connect. Check the connection and try again.",
     "saveFailureExtraction": "Content could not be prepared. Keep your edits and try again.",

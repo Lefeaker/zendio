@@ -567,6 +567,7 @@
     "saveContinuationUnavailable": "O conteúdo original ou o destino está indisponível ou mudou. Seu conteúdo foi mantido. Verifique os arquivos existentes antes de uma nova exportação.",
     "saveContinue": "Verificado, continuar salvamento",
     "saveFailed": "❌ Falha ao salvar",
+    "saveFailureAttachmentCapacity": "Há anexos demais ou muito grandes. Remova algumas capturas de tela ou divida a exportação.",
     "saveFailureClassification": "A classificação falhou. Verifique suas configurações e tente novamente.",
     "saveFailureConnection": "Não foi possível conectar. Verifique a conexão e tente novamente.",
     "saveFailureExtraction": "Não foi possível preparar o conteúdo. Suas alterações foram mantidas.",

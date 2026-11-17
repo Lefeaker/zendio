@@ -888,6 +888,7 @@
   "saveFailurePermission": "访问被拒绝。请检查目录权限后重试。",
   "saveFailureConnection": "无法连接。请检查连接后重试。",
   "saveFailureValidation": "请检查内容和保存位置后重试。",
+  "saveFailureAttachmentCapacity": "附件数量过多或体积过大。请减少截图，或分批导出。",
   "saveFailureClassification": "内容分类失败。请检查分类设置后重试。",
   "saveFailureExtraction": "无法准备内容。已保留编辑，可重试。",
   "saveFailureWrite": "文件写入失败。请检查保存位置后重试。",

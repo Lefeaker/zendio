@@ -888,6 +888,7 @@
   "saveFailurePermission": "Acesso negado. Verifique as permissões da pasta e tente novamente.",
   "saveFailureConnection": "Não foi possível conectar. Verifique a conexão e tente novamente.",
   "saveFailureValidation": "Verifique o conteúdo e o destino e tente novamente.",
+  "saveFailureAttachmentCapacity": "Há anexos demais ou muito grandes. Remova algumas capturas de tela ou divida a exportação.",
   "saveFailureClassification": "A classificação falhou. Verifique suas configurações e tente novamente.",
   "saveFailureExtraction": "Não foi possível preparar o conteúdo. Suas alterações foram mantidas.",
   "saveFailureWrite": "Não foi possível gravar o arquivo. Verifique o destino e tente novamente.",

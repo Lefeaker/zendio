@@ -5,6 +5,7 @@ import {
   VideoSessionExporter,
   type BuildPayloadContext
 } from '@content/video/videoSessionExporter';
+import { DEFAULT_OPTIONS } from '@shared/config';
 import { DEFAULT_SESSION_MESSAGES } from '@content/video/sessionMessages';
 import { serializedAttachmentContentToBlob } from '@shared/attachments/clipAttachmentBinary';
 import type { IVideoRepository, VideoClipData } from '@shared/repositories/IVideoRepository';
@@ -47,26 +48,160 @@ function createTimestampCapture(
 
 function createRepository() {
   return {
+    getVideoConfig: () => Promise.resolve(DEFAULT_OPTIONS.video),
+    savePromptPosition: () => Promise.resolve(),
+    saveControlBarPreferences: () => Promise.resolve(),
+    getPromptPosition: () => Promise.resolve(null),
+    onConfigChange: () => () => {},
     sendVideoClip: vi.fn((_clip: VideoClipData) => Promise.resolve({ success: true }))
-  } as unknown as IVideoRepository & {
-    sendVideoClip: ReturnType<typeof vi.fn>;
-  };
+  } satisfies IVideoRepository;
 }
 
-function readExportedClip(repository: ReturnType<typeof createRepository>): VideoClipData & {
-  attachments?: NonNullable<VideoClipData['attachments']>;
-} {
+function readExportedClip(repository: ReturnType<typeof createRepository>): VideoClipData {
   const call = repository.sendVideoClip.mock.calls.at(-1);
-  expect(call).toBeDefined();
-  if (!call) {
-    throw new Error('expected sendVideoClip to be called');
-  }
-  return call[0] as VideoClipData & {
-    attachments?: NonNullable<VideoClipData['attachments']>;
+  if (!call) throw new Error('expected sendVideoClip to be called');
+  return call[0];
+}
+
+function exportInput(captures: VideoTimestampCapture[]): BuildPayloadContext {
+  return {
+    captures,
+    videoTitle: 'Required screenshots',
+    canonicalUrl: 'https://video.example/watch',
+    videoUrl: '',
+    platform: 'youtube',
+    messages: DEFAULT_SESSION_MESSAGES,
+    storageKey: null
   };
 }
 
 describe('VideoSessionExporter', () => {
+  it('rejects 50 one-MiB screenshots before encoding their over-budget Base64 payload', async () => {
+    const blob = new Blob([new Uint8Array(1024 * 1024)], { type: 'image/jpeg' });
+    const read = vi.spyOn(blob, 'arrayBuffer');
+    const captures = Array.from({ length: 50 }, (_, index) =>
+      createTimestampCapture(`c${index}`, index, {
+        screenshotRequested: true,
+        screenshot: {
+          id: `s${index}`,
+          fileName: `s${index}.jpg`,
+          mimeType: 'image/jpeg',
+          capturedAt: 1,
+          content: { kind: 'blob', blob, byteLength: blob.size }
+        }
+      })
+    );
+    const repository = createRepository();
+    const onPrepared = vi.fn();
+    await expect(
+      new VideoSessionExporter(repository).export({ ...exportInput(captures), onPrepared })
+    ).rejects.toMatchObject({
+      result: { failureCategory: 'validation', message: { key: 'saveFailureAttachmentCapacity' } }
+    });
+    expect(read).not.toHaveBeenCalled();
+    expect(onPrepared).not.toHaveBeenCalled();
+    expect(repository.sendVideoClip).not.toHaveBeenCalled();
+  });
+
+  it('bounds active encodings to one and preserves order and exact bytes', async () => {
+    let active = 0,
+      peak = 0;
+    const captures = Array.from({ length: 8 }, (_, index) => {
+      const blob = new Blob([`bytes-${index}`], { type: 'image/jpeg' });
+      const original = blob.arrayBuffer.bind(blob);
+      vi.spyOn(blob, 'arrayBuffer').mockImplementation(async () => {
+        active++;
+        peak = Math.max(peak, active);
+        await Promise.resolve();
+        const result = await original();
+        active--;
+        return result;
+      });
+      return createTimestampCapture(`c${index}`, index, {
+        screenshotRequested: true,
+        screenshot: {
+          id: `s${index}`,
+          fileName: `s${index}.jpg`,
+          mimeType: 'image/jpeg',
+          capturedAt: 1,
+          content: { kind: 'blob', blob, byteLength: blob.size }
+        }
+      });
+    });
+    const repository = createRepository();
+    await new VideoSessionExporter(repository).export(exportInput(captures));
+    expect(peak).toBe(1);
+    const attachments = readExportedClip(repository).attachments ?? [];
+    expect(attachments.map((item) => item.id)).toEqual(captures.map((item) => item.screenshot?.id));
+    for (const [index, attachment] of attachments.entries()) {
+      if (!('content' in attachment)) throw new Error('Missing binary attachment');
+      expect(Buffer.from(attachment.content.data, 'base64').toString()).toBe(`bytes-${index}`);
+    }
+  });
+
+  it('does not start encoding a later screenshot after a required one fails', async () => {
+    const first = createScreenshot('first', 'bad');
+    const second = createScreenshot('second', 'good');
+    if (!first.content || !second.content) throw new Error('Missing fixture blobs');
+    vi.spyOn(first.content.blob, 'arrayBuffer').mockRejectedValue(new Error('unreadable'));
+    const later = vi.spyOn(second.content.blob, 'arrayBuffer');
+    const repository = createRepository();
+    await expect(
+      new VideoSessionExporter(repository).export(
+        exportInput([
+          createTimestampCapture('one', 1, { screenshotRequested: true, screenshot: first }),
+          createTimestampCapture('two', 2, { screenshotRequested: true, screenshot: second })
+        ])
+      )
+    ).rejects.toMatchObject({ result: { failureCategory: 'extraction' } });
+    expect(later).not.toHaveBeenCalled();
+    expect(repository.sendVideoClip).not.toHaveBeenCalled();
+  });
+
+  it('rejects a required screenshot encoding failure before preparation or dispatch', async () => {
+    const repository = createRepository();
+    const screenshot = createScreenshot('required', 'bytes');
+    if (!screenshot.content) throw new Error('Missing blob fixture');
+    vi.spyOn(screenshot.content.blob, 'arrayBuffer').mockRejectedValue(new Error('read failed'));
+    const onPrepared = vi.fn();
+    const input = {
+      ...exportInput([createTimestampCapture('one', 1, { screenshotRequested: true, screenshot })]),
+      onPrepared
+    };
+    const succeeded = await new VideoSessionExporter(repository).export(input).then(
+      () => true,
+      () => false
+    );
+    expect(succeeded).toBe(false);
+    expect(onPrepared).not.toHaveBeenCalled();
+    expect(repository.sendVideoClip).not.toHaveBeenCalled();
+  });
+
+  it('rejects 51 requested screenshots before reading any Blob', async () => {
+    const repository = createRepository();
+    const blob = new Blob(['image']);
+    const read = vi.spyOn(blob, 'arrayBuffer');
+    const captures = Array.from({ length: 51 }, (_, index) =>
+      createTimestampCapture(`c${index}`, index, {
+        screenshotRequested: true,
+        screenshot: {
+          id: `s${index}`,
+          fileName: `s${index}.jpg`,
+          mimeType: 'image/jpeg',
+          capturedAt: 1,
+          content: { kind: 'blob', blob, byteLength: blob.size }
+        }
+      })
+    );
+    const succeeded = await new VideoSessionExporter(repository).export(exportInput(captures)).then(
+      () => true,
+      () => false
+    );
+    expect(succeeded).toBe(false);
+    expect(read).not.toHaveBeenCalled();
+    expect(repository.sendVideoClip).not.toHaveBeenCalled();
+  });
+
   it.each(['resolve', 'reject'])(
     'awaits preparation %s before sending any payload',
     async (outcome) => {
@@ -297,33 +432,30 @@ describe('VideoSessionExporter', () => {
     ]);
   });
 
-  it('filters missing requested screenshots while keeping live screenshot attachments exportable', async () => {
+  it('rejects a mixed snapshot when any requested screenshot is missing', async () => {
     const repository = createRepository();
     const exporter = new VideoSessionExporter(repository);
 
-    await exporter.export({
-      captures: [
-        createTimestampCapture('timestamp-missing', 12, {
-          screenshotRequested: true
-        }),
-        createTimestampCapture('timestamp-live', 42, {
-          screenshotRequested: true,
-          screenshot: createScreenshot('shot-live', 'frame-live')
-        })
-      ],
-      videoTitle: 'Video Title',
-      canonicalUrl: 'https://video.example/watch?v=mixed',
-      videoUrl: 'https://video.example/watch?v=mixed',
-      platform: 'bilibili',
-      messages: DEFAULT_SESSION_MESSAGES,
-      storageKey: 'video:test'
-    });
+    await expect(
+      exporter.export({
+        captures: [
+          createTimestampCapture('timestamp-missing', 12, {
+            screenshotRequested: true
+          }),
+          createTimestampCapture('timestamp-live', 42, {
+            screenshotRequested: true,
+            screenshot: createScreenshot('shot-live', 'frame-live')
+          })
+        ],
+        videoTitle: 'Video Title',
+        canonicalUrl: 'https://video.example/watch?v=mixed',
+        videoUrl: 'https://video.example/watch?v=mixed',
+        platform: 'bilibili',
+        messages: DEFAULT_SESSION_MESSAGES,
+        storageKey: 'video:test'
+      })
+    ).rejects.toMatchObject({ result: { outcome: 'failed', failureCategory: 'extraction' } });
 
-    const exportedClip = readExportedClip(repository);
-    expect(exportedClip.attachments).toHaveLength(1);
-    expect(exportedClip.attachments?.[0]).toMatchObject({ id: 'shot-live' });
-    expect((exportedClip.content.match(/aiob-attachment:/gu) ?? []).length).toBe(1);
-    expect(exportedClip.content).toContain('[0:12](https://video.example/watch?t=12)');
-    expect(exportedClip.content).toContain('[0:42](https://video.example/watch?t=42)');
+    expect(repository.sendVideoClip).not.toHaveBeenCalled();
   });
 });

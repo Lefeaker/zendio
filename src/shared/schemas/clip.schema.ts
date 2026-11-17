@@ -8,11 +8,14 @@ import { hasUnresolvedClipAttachmentReferences } from '../attachments/clipAttach
 import { ClassificationResultSchema } from './classification.schema';
 import { AppErrorSchema } from './error.schema';
 import { ClipAttachmentProgressSchema } from '../types/clipResult';
-import { isClipResultWithinTransportBudget } from '../attachments/clipPayloadBudget';
+import {
+  isClipResultWithinTransportBudget,
+  MAX_CLIP_ATTACHMENT_COUNT,
+  MAX_CLIP_ATTACHMENT_ENCODED_LENGTH
+} from '../attachments/clipPayloadBudget';
 
 const MAX_META_STRING_LENGTH = 4096;
 const MAX_PREVIEW_LENGTH = 512;
-const MAX_ATTACHMENT_DATA_URL_LENGTH = 20 * 1024 * 1024;
 
 const BoundedMetaStringSchema = z.string().max(MAX_META_STRING_LENGTH);
 const NonNegativeIntegerSchema = z.number().int().nonnegative();
@@ -29,14 +32,14 @@ const ClipAttachmentBaseSchema = z
 const SerializedClipAttachmentBinaryContentSchema = z
   .object({
     encoding: z.literal('base64'),
-    data: z.string().min(1).max(MAX_ATTACHMENT_DATA_URL_LENGTH),
+    data: z.string().min(1).max(MAX_CLIP_ATTACHMENT_ENCODED_LENGTH),
     byteLength: NonNegativeIntegerSchema
   })
   .strip()
   .refine(isValidSerializedClipAttachmentBinaryContent, 'CLIP_ATTACHMENT_INVALID_BINARY');
 
 const LegacyClipAttachmentSchema = ClipAttachmentBaseSchema.extend({
-  dataUrl: z.string().min(1).max(MAX_ATTACHMENT_DATA_URL_LENGTH)
+  dataUrl: z.string().min(1).max(MAX_CLIP_ATTACHMENT_ENCODED_LENGTH)
 }).superRefine((attachment, context) => {
   if (!isLegacyDataUrlForMimeType(attachment.dataUrl, attachment.mimeType)) {
     context.addIssue({
@@ -61,7 +64,7 @@ const ClipAttachmentSchema = z.union([LegacyClipAttachmentSchema, BinaryClipAtta
 
 export const ClipAttachmentsSchema = z
   .array(ClipAttachmentSchema)
-  .max(50)
+  .max(MAX_CLIP_ATTACHMENT_COUNT)
   .superRefine((attachments, context) => {
     const ids = new Set<string>();
     attachments.forEach((attachment, index) => {

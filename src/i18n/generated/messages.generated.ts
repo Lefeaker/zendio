@@ -568,6 +568,7 @@ export const GENERATED_MESSAGE_KEYS = [
   'saveContinuationUnavailable',
   'saveContinue',
   'saveFailed',
+  'saveFailureAttachmentCapacity',
   'saveFailureClassification',
   'saveFailureConnection',
   'saveFailureExtraction',

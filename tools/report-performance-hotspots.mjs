@@ -10,7 +10,7 @@ export const MAX_LINE_BUDGETS = new Map([
   // Image capture stays with its transcript/resource owners; exact measured sizes.
   // This registers semantic guards and static SVG validation, not runtime budget changes.
   ['src/content/extractors/aiChatDocumentPreparer.ts', 322],
-  ['src/content/extractors/aiChatImagePreparation.ts', 288],
+  ['src/content/extractors/aiChatImagePreparation.ts', 289],
   ['src/shared/attachments/aiChatImageBytes.ts', 308],
   // Grok traversal advances through already mounted rows while preserving overlap.
   // Register the cohesive owner's exact size; runtime and build limits stay fixed.
@@ -51,7 +51,7 @@ export const MAX_LINE_BUDGETS = new Map([
   // Compact review and first-run navigation add three catalog labels.
   // Options topics add 18 labels/descriptions; existing shell/navigation owners
   // below forward explicit section navigation to the guide.
-  ['src/i18n/generated/messages.generated.ts', 1378],
+  ['src/i18n/generated/messages.generated.ts', 1379],
   ['src/i18n/generated/locales/fr.generated.ts', 785],
   ['src/i18n/generated/locales/es-419.generated.ts', 777],
   ['src/i18n/generated/locales/es-ES.generated.ts', 777],
@@ -280,7 +280,7 @@ export const MAX_LINE_BUDGETS = new Map([
   ['src/shared/analytics/analyticsTransport.ts', 269],
   // Save recovery keeps frozen capture inputs and optional attempt metadata in
   // the existing exporter/draft owners; these are exact reviewed line counts.
-  ['src/content/video/videoSessionExporter.ts', 275],
+  ['src/content/video/videoSessionExporter.ts', 289],
   ['src/content/video/sessionDrafts.ts', 253],
   // 2026-06-18 GA telemetry acceptance: reader/video export shape telemetry
   // adds small guarded hotspots around existing mutation and completion flows.

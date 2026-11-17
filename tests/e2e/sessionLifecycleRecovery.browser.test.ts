@@ -20,6 +20,7 @@ import {
 import {
   installVideoScreenshotProbe,
   readVideoScreenshotProbe,
+  readVideoStorageSummary,
   releasePendingVideoScreenshotBlobs,
   submitControlBarNote
 } from './utils/videoListenerScopeHarness';
@@ -1063,5 +1064,104 @@ for (const scenario of [
         screenshotHex: 'ffd8ffd9'
       })
     );
+  });
+}
+
+const preparationFailures: Array<{
+  mode: 'encoding' | 'capacity';
+  language: string;
+  notice: string;
+}> = [
+  { mode: 'encoding', language: 'en', notice: 'Content could not be prepared' },
+  { mode: 'capacity', language: 'zh-CN', notice: '附件数量过多或体积过大' }
+];
+for (const failure of preparationFailures) {
+  test(`required screenshot ${failure.mode} failure retains the real Video draft and sends no files`, async ({
+    context,
+    extensionPage
+  }) => {
+    await extensionPage.evaluate(
+      (language) => chrome.storage.sync.set({ language }),
+      failure.language
+    );
+    const { page, tabId, url } = await openTwoAttachmentRecoveryVideo(context, extensionPage, 9999);
+    await expect
+      .poll(async () => (await readVideoStorageSummary(extensionPage)).cacheEntryCount)
+      .toBe(2);
+    await extensionPage.evaluate(
+      async ({ id, mode }) => {
+        await chrome.scripting.executeScript({
+          target: { tabId: id },
+          func: (failureMode: string) => {
+            if (failureMode === 'encoding') {
+              const descriptor: TypedPropertyDescriptor<Blob['arrayBuffer']> | undefined =
+                Object.getOwnPropertyDescriptor(Blob.prototype, 'arrayBuffer');
+              const original = descriptor?.value;
+              if (!descriptor || !original) throw new Error('Missing Blob read method');
+              Object.defineProperty(Blob.prototype, 'arrayBuffer', {
+                ...descriptor,
+                value: function (this: Blob) {
+                  if (this.type === 'image/jpeg')
+                    return Promise.reject(new Error('Injected screenshot encoding failure'));
+                  return original.call(this);
+                }
+              });
+            } else {
+              const descriptor: TypedPropertyDescriptor<number> | undefined =
+                Object.getOwnPropertyDescriptor(Blob.prototype, 'size');
+              const original = descriptor?.get;
+              if (!descriptor || !original) throw new Error('Missing Blob size getter');
+              Object.defineProperty(Blob.prototype, 'size', {
+                ...descriptor,
+                get: function (this: Blob) {
+                  return this.type === 'image/jpeg' ? 16 * 1024 * 1024 : original.call(this);
+                }
+              });
+            }
+          },
+          args: [mode]
+        });
+      },
+      { id: tabId, mode: failure.mode }
+    );
+    await page.locator('[data-action-id="video:finish"]').click();
+    await expect(page.locator('[data-session-export-notice="video"]')).toContainText(
+      failure.notice
+    );
+    expect(await extensionPage.evaluate(() => chrome.downloads.search({}))).toHaveLength(0);
+    await expect(page.locator('[data-capture-input]').first()).toHaveValue('First attachment note');
+    await expect(page.locator('[data-capture-input]').last()).toHaveValue('Second attachment note');
+    const retained = JSON.stringify(await recoveryDrafts(extensionPage, url));
+    expect(retained).toContain('First attachment note');
+    expect(retained).toContain('Second attachment note');
+    expect(retained).not.toContain('"phase":"terminal"');
+    // Reload removes the isolated-world fault and restores the existing durable draft/cache.
+    await page.reload();
+    await injectContentRuntime(extensionPage, tabId);
+    await expect(page.locator('#aiob-video-panel')).toBeVisible();
+    await expandVideoPanel(page);
+    await expect(page.locator('[data-capture-input]').first()).toHaveValue('First attachment note');
+    await page.locator('[data-action-id="video:finish"]').click();
+    await expect
+      .poll(
+        async () =>
+          (await extensionPage.evaluate(() => chrome.downloads.search({}))).filter(
+            (file) => file.state === 'complete'
+          ).length
+      )
+      .toBe(3);
+    const files = await extensionPage.evaluate(() => chrome.downloads.search({}));
+    const note = files.find((file) => file.filename.endsWith('.md'));
+    if (!note) throw new Error('Missing exported note');
+    const markdown = await readFile(note.filename, 'utf8');
+    expect(markdown).toContain('First attachment note');
+    expect(markdown).toContain('Second attachment note');
+    expect([...markdown.matchAll(/!\[[^\]]*\]\(([^)]+)\)/gu)]).toHaveLength(2);
+    for (const file of files.filter((file) => !file.filename.endsWith('.md'))) {
+      expect((await readFile(file.filename)).toString('hex')).toBe('ffd8ffd9');
+    }
+    await expect(page.locator('#aiob-video-panel')).toHaveCount(0);
+    await expect.poll(async () => (await recoveryDrafts(extensionPage, url)).length).toBe(0);
+    await page.close();
   });
 }

@@ -28,6 +28,23 @@ is written into exported Markdown.
   reconstructs a `Blob` before writing. Legacy `dataUrl` exists only as a
   compatibility bridge for older payloads / adapters.
 
+## Required Screenshot Preparation
+
+Every explicitly requested screenshot must be present and successfully encoded before
+the exporter publishes a prepared attempt or sends the save message. A failed Blob
+read may use a valid legacy data URL; if both representations fail, the session and
+notes remain editable and no files are sent. Optional cache persistence may still
+skip an unavailable image without redefining export success.
+
+The producer and background contract share a limit of 50 attachments, 20 MiB of
+encoded data per attachment and 60 MiB for the complete message. Video preparation
+checks count, metadata and expected Base64 size from Blob sizes before reading
+bytes, then encodes one image at a time. It rechecks the actual output and the
+final transport envelope, including continuation progress. Capacity failures ask
+users to reduce screenshots or split the export, retaining their draft. Cache
+retention limits and the AI image collector's stricter preparation reserve remain
+separate policies.
+
 ## Attachment Integrity and References
 
 The message boundary and export planner validate every attachment before a new

@@ -567,6 +567,7 @@
     "saveContinuationUnavailable": "原导出快照或保存位置不可用或已改变。内容已保留。请先检查已有文件，再发起新导出。",
     "saveContinue": "已核对，继续剩余保存",
     "saveFailed": "❌ 保存失败",
+    "saveFailureAttachmentCapacity": "附件数量过多或体积过大。请减少截图，或分批导出。",
     "saveFailureClassification": "内容分类失败。请检查分类设置后重试。",
     "saveFailureConnection": "无法连接。请检查连接后重试。",
     "saveFailureExtraction": "无法准备内容。已保留编辑，可重试。",

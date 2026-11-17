@@ -1,3 +1,4 @@
+import { MAX_CLIP_ATTACHMENT_COUNT } from '../../shared/attachments/clipPayloadBudget';
 import type { BinaryClipAttachment } from '../../shared/types/clip';
 import { extractionErrors } from '../../shared/errors/extractionErrors';
 import type {
@@ -227,7 +228,7 @@ export class AIChatImagePreparation {
             const canonicalFile = this.files.get(file.id);
             if (canonicalFile) return canonicalFile;
             if (
-              this.files.size >= 50 ||
+              this.files.size >= MAX_CLIP_ATTACHMENT_COUNT ||
               this.encodedBytes + file.content.data.length > MAX_ENCODED_BYTES
             )
               this.fail('ai_chat_image_capacity_exceeded');

@@ -888,6 +888,7 @@
   "saveFailurePermission": "存取遭拒。請檢查資料夾權限後重試。",
   "saveFailureConnection": "無法連線。請檢查連線後重試。",
   "saveFailureValidation": "請檢查內容與儲存位置後重試。",
+  "saveFailureAttachmentCapacity": "附件數量過多或體積過大。請減少截圖，或分批匯出。",
   "saveFailureClassification": "內容分類失敗。請檢查分類設定後重試。",
   "saveFailureExtraction": "無法準備內容。已保留編輯，可重試。",
   "saveFailureWrite": "檔案寫入失敗。請檢查儲存位置後重試。",

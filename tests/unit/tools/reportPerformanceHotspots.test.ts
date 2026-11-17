@@ -88,6 +88,13 @@ describe('report-performance-hotspots', () => {
 
   it('keeps the exact normalized budget transitions and every other budget unchanged', () => {
     const registeredBudgets = readRegisteredBudgets();
+    // Shared capacity policy and one localized preparation failure.
+    expect(registeredBudgets.get('src/content/video/videoSessionExporter.ts')).toBe(289);
+    registeredBudgets.set('src/content/video/videoSessionExporter.ts', 275);
+    expect(registeredBudgets.get('src/content/extractors/aiChatImagePreparation.ts')).toBe(289);
+    registeredBudgets.set('src/content/extractors/aiChatImagePreparation.ts', 288);
+    expect(registeredBudgets.get('src/i18n/generated/messages.generated.ts')).toBe(1379);
+    registeredBudgets.set('src/i18n/generated/messages.generated.ts', 1378);
     // Native writes own deadline checks and abort-before-close semantics.
     expect(registeredBudgets.get('src/background/services/obsidianWriter.ts')).toBe(428);
     registeredBudgets.set('src/background/services/obsidianWriter.ts', 423);

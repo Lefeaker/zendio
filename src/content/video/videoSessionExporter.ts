@@ -8,7 +8,11 @@ import type { IVideoRepository, VideoClipData } from '../../shared/repositories/
 import type { ClipResult } from '../../shared/repositories/IClipRepository';
 import type { ExportDestinationMetadata } from '../../shared/exportDestination';
 import type { ClipAttachment } from '../../shared/types';
-import { serializeVideoScreenshotAttachments } from './videoScreenshotExportAttachments';
+import { isMessageWithinTransportBudget } from '../../shared/attachments/clipPayloadBudget';
+import {
+  serializeVideoScreenshotAttachments,
+  assertVideoExportCapacity
+} from './videoScreenshotExportAttachments';
 import type { ClipAttachmentProgress } from '../../shared/types/clipResult';
 
 export interface ExportPayloadMeta {
@@ -81,8 +85,6 @@ export class VideoSessionExporter {
     const requestedScreenshotCaptures = timestampCaptures.filter(
       (capture) => capture.screenshotRequested === true
     );
-    const { attachments: serializedScreenshots, attachmentIds: screenshotAttachmentIds } =
-      await serializeVideoScreenshotAttachments(requestedScreenshotCaptures);
 
     const defaultTitle =
       ctx.platform === 'youtube'
@@ -124,7 +126,7 @@ export class VideoSessionExporter {
         const label = this.formatTime(capture.timeSec);
         const comment = capture.comment ? ` ${capture.comment}` : '';
         bodyLines.push(`${index + 1}. [${label}](${capture.url})${comment}`);
-        if (capture.screenshot && screenshotAttachmentIds.has(capture.screenshot.id)) {
+        if (capture.screenshot && capture.screenshotRequested === true) {
           bodyLines.push(`\t![Screenshot](aiob-attachment:${capture.screenshot.id})`);
         }
         bodyLines.push('');
@@ -151,7 +153,7 @@ export class VideoSessionExporter {
       .trim();
     const markdown = body ? `${frontMatter}\n\n${body}\n` : `${frontMatter}\n\n`;
 
-    return {
+    const payload: ExportPayload = {
       markdown,
       title,
       type: 'video',
@@ -163,10 +165,15 @@ export class VideoSessionExporter {
         timestampCount: timestampCaptures.length,
         fragmentCount: fragmentCaptures.length,
         ...(ctx.storageKey ? { storageKey: ctx.storageKey } : {}),
-        ...(serializedScreenshots.length ? { attachments: serializedScreenshots } : {}),
         ...(ctx.exportDestination ? { exportDestination: ctx.exportDestination } : {})
       }
     };
+    const attachments = await serializeVideoScreenshotAttachments(
+      requestedScreenshotCaptures,
+      payload
+    );
+    if (attachments.length) payload.meta.attachments = attachments;
+    return payload;
   }
 
   async export(ctx: BuildPayloadContext): Promise<ClipResult> {
@@ -184,18 +191,25 @@ export class VideoSessionExporter {
       ...(payload.meta.attachments ? { attachments: payload.meta.attachments } : {}),
       ...(ctx.exportDestination ? { exportDestination: ctx.exportDestination } : {})
     };
+    const dispatch = this.prepareDispatch(clipData, ctx.attachmentProgress);
     await ctx.onPrepared?.(clipData);
-    return this.sendPrepared(clipData, ctx.attachmentProgress);
+    return this.videoRepository.sendVideoClip(dispatch);
   }
 
-  sendPrepared(
+  async sendPrepared(
     payload: VideoClipData,
     attachmentProgress?: ClipAttachmentProgress
   ): Promise<ClipResult> {
-    return this.videoRepository.sendVideoClip({
-      ...payload,
-      ...(attachmentProgress ? { attachmentProgress } : {})
-    });
+    return this.videoRepository.sendVideoClip(this.prepareDispatch(payload, attachmentProgress));
+  }
+
+  private prepareDispatch(
+    payload: VideoClipData,
+    attachmentProgress?: ClipAttachmentProgress
+  ): VideoClipData {
+    const data = { ...payload, ...(attachmentProgress ? { attachmentProgress } : {}) };
+    assertVideoExportCapacity(isMessageWithinTransportBudget({ type: 'videoClip', data }));
+    return data;
   }
 
   private buildFragmentsMarkdown(

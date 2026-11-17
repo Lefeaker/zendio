@@ -2,6 +2,7 @@ import type { FailureCategory } from './analytics';
 import type { UserVisibleMessageDescriptor } from '../i18n/userVisibleMessageDescriptor';
 import { isObjectRecord } from '../guards';
 import { z } from 'zod';
+import { MAX_CLIP_ATTACHMENT_COUNT } from '../attachments/clipPayloadBudget';
 
 /** Small historical confirmations; contains no attachment bytes or write replay job. */
 export const ClipAttachmentProgressSchema = z
@@ -9,7 +10,7 @@ export const ClipAttachmentProgressSchema = z
     operationId: z.string().regex(/^op_[a-z0-9]{6,24}$/u),
     planId: z.string().regex(/^[a-f0-9]{64}$/u),
     storageTarget: z.enum(['downloads', 'local-folder', 'rest-api']),
-    total: z.number().int().min(1).max(50),
+    total: z.number().int().min(1).max(MAX_CLIP_ATTACHMENT_COUNT),
     phase: z.enum(['attachments', 'note']),
     blocked: z.boolean().optional(),
     confirmed: z
@@ -25,7 +26,7 @@ export const ClipAttachmentProgressSchema = z
             .optional()
         })
       )
-      .max(50)
+      .max(MAX_CLIP_ATTACHMENT_COUNT)
   })
   .superRefine((value, context) => {
     if (

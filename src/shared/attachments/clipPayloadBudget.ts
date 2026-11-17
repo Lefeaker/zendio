@@ -1,16 +1,34 @@
 // Chromium messaging caps JSON at 64 MiB; reserve 4 MiB for transport overhead.
 export const MAX_CLIP_RESULT_BYTES = 60 * 1024 * 1024;
 
-/** Count UTF-8 bytes without allocating a second potentially huge binary buffer. */
-export function isClipResultWithinTransportBudget(payload: {
+export const MAX_CLIP_ATTACHMENT_COUNT = 50;
+export const MAX_CLIP_ATTACHMENT_ENCODED_LENGTH = 20 * 1024 * 1024;
+
+export interface ClipResultBudgetPayload {
   markdown: string;
   title?: string | undefined;
   type?: string | undefined;
   meta?: object | undefined;
-}): boolean {
-  const json = JSON.stringify({ type: 'CLIP_RESULT', payload });
-  if (json.length > MAX_CLIP_RESULT_BYTES) return false;
-  let bytes = 0;
+}
+
+export function isClipResultWithinTransportBudget(
+  payload: ClipResultBudgetPayload,
+  additionalBytes = 0
+): boolean {
+  return isMessageWithinTransportBudget({ type: 'CLIP_RESULT', payload }, additionalBytes);
+}
+
+/** Count UTF-8 bytes, including planned Base64 bytes not yet materialized. */
+export function isMessageWithinTransportBudget(message: object, additionalBytes = 0): boolean {
+  if (
+    !Number.isSafeInteger(additionalBytes) ||
+    additionalBytes < 0 ||
+    additionalBytes > MAX_CLIP_RESULT_BYTES
+  )
+    return false;
+  const json = JSON.stringify(message);
+  if (json.length + additionalBytes > MAX_CLIP_RESULT_BYTES) return false;
+  let bytes = additionalBytes;
   for (let index = 0; index < json.length; index++) {
     const code = json.charCodeAt(index);
     if (code < 0x80) bytes++;
