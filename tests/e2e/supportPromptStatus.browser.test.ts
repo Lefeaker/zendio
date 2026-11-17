@@ -25,6 +25,62 @@ const test = testWithExtension.extend({
   }
 });
 
+// Exercise the installed production UI under each browser identity in managed Chromium.
+for (const { browser, userAgent, expectedUrl } of [
+  {
+    browser: 'Chrome',
+    userAgent: 'Mozilla/5.0 Chrome/142.0 Safari/537.36',
+    expectedUrl:
+      'https://chromewebstore.google.com/detail/zendio/eoohmbhdepgknfemajanfaejmonckgmo/reviews'
+  },
+  {
+    browser: 'Edge',
+    userAgent: 'Mozilla/5.0 Chrome/142.0 Safari/537.36 Edg/142.0',
+    expectedUrl:
+      'https://microsoftedge.microsoft.com/addons/detail/zendioall-in-obsidian/oogaldhpamhgeeloehndhcgjkijkbocm'
+  },
+  {
+    browser: 'Firefox',
+    userAgent: 'Mozilla/5.0 Gecko/20100101 Firefox/145.0',
+    expectedUrl: 'https://addons.mozilla.org/firefox/addon/zendio/reviews/'
+  }
+]) {
+  testWithExtension(
+    `${browser} identity: Write review opens the matching store`,
+    async ({ context, extensionPage }) => {
+      const session = await context.newCDPSession(extensionPage);
+      await session.send('Emulation.setUserAgentOverride', { userAgent });
+      expect(await extensionPage.evaluate(() => navigator.userAgent)).toBe(userAgent);
+      await session.send('Page.enable');
+      const openedUrls: string[] = [];
+      session.on('Page.windowOpen', ({ url }: { url: string }) => openedUrls.push(url));
+      // Observe the native navigation request without depending on remote store availability.
+      await context.route(
+        /^https:\/\/(chromewebstore\.google\.com|addons\.mozilla\.org|microsoftedge\.microsoft\.com)\//u,
+        (route) => route.abort('blockedbyclient')
+      );
+      await extensionPage.locator('#show-support-prompt').click();
+      await extensionPage.locator('#aiob-support-prompt [data-role="like-btn"]').click();
+      await extensionPage.locator('#aiob-support-toast-host [data-role="review-link-btn"]').click();
+      try {
+        await expect.poll(() => openedUrls).toHaveLength(1);
+        const [openedUrl] = openedUrls;
+        if (!openedUrl) throw new Error('The review action did not request a new window');
+        const destination = new URL(openedUrl);
+        expect(`${destination.origin}${destination.pathname}`).toBe(expectedUrl);
+        if (browser === 'Chrome') {
+          expect(destination.searchParams.get('reviewId')).toBe('0');
+          expect(destination.searchParams.get('hl')).toBeTruthy();
+        } else {
+          expect(destination.search).toBe('');
+        }
+      } finally {
+        await session.detach();
+      }
+    }
+  );
+}
+
 const languages: Array<'en' | 'zh-CN'> = ['en', 'zh-CN'];
 languages.forEach((language) => {
   test(`${language}: extraction failure ends progress and retry succeeds only after the write acknowledgement`, async ({

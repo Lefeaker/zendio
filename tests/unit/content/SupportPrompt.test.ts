@@ -623,7 +623,37 @@ describe('SupportPrompt', () => {
     });
   });
 
-  it('uses the content locale provider for review URLs when extension i18n is absent', async () => {
+  it.each([
+    {
+      browser: 'Chrome',
+      userAgent: 'Mozilla/5.0 Chrome/142.0 Safari/537.36',
+      expectedUrl:
+        'https://chromewebstore.google.com/detail/zendio/eoohmbhdepgknfemajanfaejmonckgmo/reviews?reviewId=0&hl=ja'
+    },
+    {
+      browser: 'Edge',
+      userAgent: 'Mozilla/5.0 Chrome/142.0 Safari/537.36 Edg/142.0',
+      expectedUrl:
+        'https://microsoftedge.microsoft.com/addons/detail/zendioall-in-obsidian/oogaldhpamhgeeloehndhcgjkijkbocm'
+    },
+    {
+      browser: 'Firefox',
+      userAgent: 'Mozilla/5.0 Gecko/20100101 Firefox/145.0',
+      expectedUrl: 'https://addons.mozilla.org/firefox/addon/zendio/reviews/'
+    },
+    {
+      browser: 'Firefox mobile',
+      userAgent: 'Mozilla/5.0 Android/14 Mobile Gecko/145.0 Firefox/145.0',
+      expectedUrl: 'https://addons.mozilla.org/firefox/addon/zendio/reviews/'
+    },
+    {
+      browser: 'unknown preview',
+      userAgent: 'Preview/1.0',
+      expectedUrl:
+        'https://chromewebstore.google.com/detail/zendio/eoohmbhdepgknfemajanfaejmonckgmo/reviews?reviewId=0&hl=ja'
+    }
+  ])('opens the matching review destination for $browser', async ({ userAgent, expectedUrl }) => {
+    const userAgentSpy = vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(userAgent);
     const messages = await getMessagesForLanguage('ja');
     getContentI18nResourceMock.mockReturnValue(
       createI18nResource({ language: 'ja', messages, fallbackChain: [] })
@@ -638,7 +668,17 @@ describe('SupportPrompt', () => {
     getToastShadow().querySelector<HTMLButtonElement>('[data-role="review-link-btn"]')?.click();
     await flushMicrotasks();
 
-    expect(openSpy).toHaveBeenCalledWith(expect.stringContaining('hl=ja'), '_blank', 'noopener');
+    try {
+      expect(openSpy).toHaveBeenCalledWith(expectedUrl, '_blank', 'noopener');
+      expect(storageLocalSetMock).toHaveBeenCalledWith(
+        'support_prompt_review_state',
+        expect.objectContaining({ hasClickedReview: true })
+      );
+    } finally {
+      prompt.destroy();
+      openSpy.mockRestore();
+      userAgentSpy.mockRestore();
+    }
   });
 
   it('shows dislike toast with Reddit, GitHub, and Xiaohongshu feedback actions', async () => {

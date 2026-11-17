@@ -32,7 +32,8 @@ import {
 import { createSupportPromptToastLifecycle } from './supportPromptToastLifecycle';
 import { getContentI18nResource, getContentMessages } from '../i18n/context';
 import type { UserVisibleMessageDescriptor } from '../../shared/i18n/userVisibleMessageDescriptor';
-import { ZENDIO_RESOURCE_LINKS } from '@shared/links/zendioResourceLinks';
+import { ZENDIO_RESOURCE_LINKS, resolveZendioReviewUrl } from '@shared/links/zendioResourceLinks';
+import { detectBrowser } from '@shared/utils/browserDetection';
 import type { StyleAttachmentHandle } from '@ui/foundation/style-host';
 const WECHAT_REWARD_ID = 'wechat-reward';
 const REVIEW_STATE_STORAGE_KEY = 'support_prompt_review_state';
@@ -273,8 +274,7 @@ export class SupportPrompt implements UiMountable<
     }
   }
   private resolveReviewUrl(): string {
-    const locale = this.resolveReviewLocale();
-    return `${ZENDIO_RESOURCE_LINKS.chromeWebStoreReview}/reviews?reviewId=0&hl=${encodeURIComponent(locale)}`;
+    return resolveZendioReviewUrl(detectBrowser(), this.resolveReviewLocale());
   }
   private resolveReviewLocale(): string {
     const resource = getContentI18nResource();
