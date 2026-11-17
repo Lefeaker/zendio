@@ -270,18 +270,24 @@ describe('obsidianWriter', () => {
     expect(queryPermissionMock).toHaveBeenCalledTimes(1);
     expect(queryPermissionMock).toHaveBeenCalledWith('folder-main');
     expect(ensurePermissionMock).not.toHaveBeenCalled();
-    expect(writeLocalFileMock).toHaveBeenNthCalledWith(1, {
-      folderId: 'folder-main',
-      filePath: 'Articles/assets/test/image.png',
-      content: attachmentBlob,
-      contentType: 'image/png'
-    });
-    expect(writeLocalFileMock).toHaveBeenNthCalledWith(2, {
-      folderId: 'folder-main',
-      filePath: 'Articles/test.md',
-      content: '# Hello',
-      contentType: 'text/markdown; charset=utf-8'
-    });
+    expect(writeLocalFileMock).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        folderId: 'folder-main',
+        filePath: 'Articles/assets/test/image.png',
+        content: attachmentBlob,
+        contentType: 'image/png'
+      })
+    );
+    expect(writeLocalFileMock).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        folderId: 'folder-main',
+        filePath: 'Articles/test.md',
+        content: '# Hello',
+        contentType: 'text/markdown; charset=utf-8'
+      })
+    );
     expect(writeFileMock).not.toHaveBeenCalled();
     expectAnalyticsEvent(
       trackUsageEventMock.mock.calls[0],
@@ -327,18 +333,24 @@ describe('obsidianWriter', () => {
     await session.writeMarkdown('main/Articles/test.md', '# case mismatch');
     await session.writeMarkdown('Main/Main/Articles/test.md', '# repeated');
 
-    expect(writeLocalFileMock).toHaveBeenNthCalledWith(1, {
-      folderId: 'folder-main',
-      filePath: 'main/Articles/test.md',
-      content: '# case mismatch',
-      contentType: 'text/markdown; charset=utf-8'
-    });
-    expect(writeLocalFileMock).toHaveBeenNthCalledWith(2, {
-      folderId: 'folder-main',
-      filePath: 'Main/Articles/test.md',
-      content: '# repeated',
-      contentType: 'text/markdown; charset=utf-8'
-    });
+    expect(writeLocalFileMock).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        folderId: 'folder-main',
+        filePath: 'main/Articles/test.md',
+        content: '# case mismatch',
+        contentType: 'text/markdown; charset=utf-8'
+      })
+    );
+    expect(writeLocalFileMock).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        folderId: 'folder-main',
+        filePath: 'Main/Articles/test.md',
+        content: '# repeated',
+        contentType: 'text/markdown; charset=utf-8'
+      })
+    );
     expect(writeFileMock).not.toHaveBeenCalled();
   });
 
@@ -542,12 +554,14 @@ describe('obsidianWriter', () => {
       storageTarget: 'local-folder',
       localFolderName: 'Main'
     });
-    expect(writeLocalFileMock).toHaveBeenCalledWith({
-      folderId: 'folder-main',
-      filePath: 'Articles/test.md',
-      content: '# Hello',
-      contentType: 'text/markdown; charset=utf-8'
-    });
+    expect(writeLocalFileMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        folderId: 'folder-main',
+        filePath: 'Articles/test.md',
+        content: '# Hello',
+        contentType: 'text/markdown; charset=utf-8'
+      })
+    );
     expect(writeFileMock).not.toHaveBeenCalled();
     expectAnalyticsEvent(
       trackUsageEventMock.mock.calls[0],

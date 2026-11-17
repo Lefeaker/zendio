@@ -1,3 +1,5 @@
+import { REST_WRITE_TIMEOUT_MS } from '../../shared/interfaces/restClient';
+import { LocalVaultWritePreparationError } from '../interfaces/fileSystemAccess';
 import type {
   ChooseLocalVaultDirectoryOptions,
   FileSystemAccessService,
@@ -45,11 +47,16 @@ export const chromeFileSystemAccessService: FileSystemAccessService = {
   },
 
   async writeFile(options: WriteLocalVaultFileOptions): Promise<void> {
+    const bounded = {
+      ...options,
+      deadlineAt: options.deadlineAt ?? Date.now() + REST_WRITE_TIMEOUT_MS
+    };
     try {
-      await writeLocalVaultFile(options);
+      await writeLocalVaultFile(bounded);
     } catch (directError) {
+      if (!(directError instanceof LocalVaultWritePreparationError)) throw directError;
       try {
-        await writeLocalVaultFileInOffscreen(options);
+        await writeLocalVaultFileInOffscreen(bounded);
       } catch (offscreenError) {
         throw new Error(
           `Local vault write failed. Direct writer: ${formatError(directError)}; offscreen writer: ${formatError(offscreenError)}`

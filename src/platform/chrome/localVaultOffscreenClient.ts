@@ -2,9 +2,13 @@ import type { WriteLocalVaultFileOptions } from '../interfaces/fileSystemAccess'
 import {
   LOCAL_VAULT_OFFSCREEN_PATH,
   LOCAL_VAULT_WRITE_MESSAGE,
+  LOCAL_VAULT_CANCEL_WRITE_MESSAGE,
   serializeLocalVaultContent,
   type LocalVaultWriteResponse
 } from './localVaultOffscreenMessages';
+
+import { REST_WRITE_TIMEOUT_MS } from '../../shared/interfaces/restClient';
+import { withRequestDeadline, RequestInterruptedError } from '../../shared/utils/requestDeadline';
 
 type OffscreenReason = 'LOCAL_STORAGE';
 
@@ -88,21 +92,39 @@ export async function ensureLocalVaultOffscreenDocument(): Promise<boolean> {
 export async function writeLocalVaultFileInOffscreen(
   options: WriteLocalVaultFileOptions
 ): Promise<void> {
-  const chromeApi = getChromeOffscreenApi();
-  const runtime = chromeApi?.runtime;
-  if (!runtime || !(await ensureLocalVaultOffscreenDocument())) {
-    throw new Error('Local vault offscreen writer is not available.');
-  }
-
-  const response = await runtime.sendMessage<LocalVaultWriteResponse>({
-    type: LOCAL_VAULT_WRITE_MESSAGE,
-    folderId: options.folderId,
-    filePath: options.filePath,
-    contentType: options.contentType,
-    content: await serializeLocalVaultContent(options.content, options.contentType)
+  const deadlineAt = options.deadlineAt ?? Date.now() + REST_WRITE_TIMEOUT_MS;
+  return withRequestDeadline(REST_WRITE_TIMEOUT_MS, { ...options, deadlineAt }, async (request) => {
+    const chromeApi = getChromeOffscreenApi();
+    const runtime = chromeApi?.runtime;
+    if (!runtime || !(await ensureLocalVaultOffscreenDocument())) {
+      throw new Error('Local vault offscreen writer is not available.');
+    }
+    request.check();
+    const content = await serializeLocalVaultContent(options.content, options.contentType);
+    request.check();
+    const control = { requestId: crypto.randomUUID(), deadlineAt };
+    const cancel = () => {
+      void runtime
+        .sendMessage({ type: LOCAL_VAULT_CANCEL_WRITE_MESSAGE, ...control })
+        .catch(() => undefined);
+    };
+    request.signal.addEventListener('abort', cancel, { once: true });
+    try {
+      request.check();
+      const response = await runtime.sendMessage<LocalVaultWriteResponse>({
+        type: LOCAL_VAULT_WRITE_MESSAGE,
+        folderId: options.folderId,
+        filePath: options.filePath,
+        contentType: options.contentType,
+        content,
+        control
+      });
+      request.check();
+      if (response?.interrupted)
+        throw new RequestInterruptedError(response.interrupted === 'timeout');
+      if (!response?.ok) throw new Error(response?.error || 'Local vault offscreen writer failed.');
+    } finally {
+      request.signal.removeEventListener('abort', cancel);
+    }
   });
-
-  if (!response?.ok) {
-    throw new Error(response?.error || 'Local vault offscreen writer failed.');
-  }
 }

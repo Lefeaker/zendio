@@ -88,6 +88,11 @@ describe('report-performance-hotspots', () => {
 
   it('keeps the exact normalized budget transitions and every other budget unchanged', () => {
     const registeredBudgets = readRegisteredBudgets();
+    // Native writes own deadline checks and abort-before-close semantics.
+    expect(registeredBudgets.get('src/background/services/obsidianWriter.ts')).toBe(428);
+    registeredBudgets.set('src/background/services/obsidianWriter.ts', 423);
+    expect(registeredBudgets.get('src/platform/chrome/localVaultCore.ts')).toBe(356);
+    registeredBudgets.set('src/platform/chrome/localVaultCore.ts', 298);
     // Continuation preflight stays with the existing processor and target adapters.
     expect(registeredBudgets.get('src/background/application/clipProcessor.ts')).toBe(644);
     registeredBudgets.set('src/background/application/clipProcessor.ts', 637);

@@ -64,6 +64,94 @@ async function waitForHarnessEvent(
 }
 
 describe('localVaultCore writeIntoDirectory', () => {
+  it('aborts an uncommitted stream after write failure without closing it', async () => {
+    const root = createDirectoryHandle('Vault');
+    const failure = new Error('disk write failed');
+    const write = vi.fn().mockRejectedValue(failure);
+    const close = vi.fn().mockResolvedValue(undefined);
+    const abort = vi.fn().mockResolvedValue(undefined);
+    root.getFileHandle.mockResolvedValue({
+      createWritable: () => Promise.resolve({ write, close, abort })
+    });
+    await expect(writeIntoDirectory(root.handle, 'note.md', 'content')).rejects.toBe(failure);
+    expect(abort).toHaveBeenCalledTimes(1);
+    expect(close).not.toHaveBeenCalled();
+  });
+
+  it('aborts a late writable handle without starting a write after cancellation', async () => {
+    const root = createDirectoryHandle('Vault');
+    const write = vi.fn().mockResolvedValue(undefined);
+    const close = vi.fn().mockResolvedValue(undefined);
+    const abort = vi.fn().mockResolvedValue(undefined);
+    let finish = (_handle: FileSystemWritableFileStreamLike) => {};
+    const open = vi.fn(
+      () =>
+        new Promise<FileSystemWritableFileStreamLike>((resolve) => {
+          finish = resolve;
+        })
+    );
+    root.getFileHandle.mockResolvedValue({ createWritable: open });
+    const controller = new AbortController();
+    const pending = writeIntoDirectory(
+      root.handle,
+      'note.md',
+      'content',
+      {},
+      { signal: controller.signal }
+    );
+    const assertion = expect(pending).rejects.toMatchObject({
+      name: 'RequestInterruptedError',
+      timedOut: false
+    });
+    await vi.waitFor(() => expect(open).toHaveBeenCalledTimes(1));
+    controller.abort();
+    await assertion;
+    finish({ write, close, abort });
+    await vi.waitFor(() => expect(abort).toHaveBeenCalledTimes(1));
+    expect(write).not.toHaveBeenCalled();
+    expect(close).not.toHaveBeenCalled();
+  });
+
+  it('stops a pending native write at its deadline and never closes after its late completion', async () => {
+    vi.useFakeTimers();
+    try {
+      const root = createDirectoryHandle('Vault');
+      let finish = () => {};
+      const write = vi.fn(
+        () =>
+          new Promise<void>((resolve) => {
+            finish = resolve;
+          })
+      );
+      const close = vi.fn().mockResolvedValue(undefined);
+      const abort = vi.fn().mockResolvedValue(undefined);
+      root.getFileHandle.mockResolvedValue({
+        createWritable: () => Promise.resolve({ write, close, abort })
+      });
+      const pending = writeIntoDirectory(
+        root.handle,
+        'note.md',
+        'content',
+        {},
+        { deadlineAt: Date.now() + 100 }
+      );
+      const assertion = expect(pending).rejects.toMatchObject({
+        name: 'RequestInterruptedError',
+        timedOut: true
+      });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(write).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(100);
+      await assertion;
+      finish();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(abort).toHaveBeenCalledTimes(1);
+      expect(close).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it.each(['abc', 'abd', 'ab', 'abcd'])(
     'reads existing bytes without creating or rewriting: %s',
     async (content) => {

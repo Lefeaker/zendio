@@ -429,3 +429,228 @@ for (const destination of continuationDestinations) {
     });
   }
 }
+
+test('native local save stops remaining files when its first write exceeds the deadline', async ({
+  extensionPage,
+  context
+}, testInfo) => {
+  const sink = await configureSink(extensionPage, 'local', testInfo.outputPath('downloads'));
+  const worker = context.serviceWorkers()[0];
+  if (!worker) throw new Error('Missing extension background');
+  await patchSinkOptions(extensionPage, [
+    { path: ['templates', 'video'], value: 'Video/deadline.md' },
+    {
+      path: ['video', 'screenshotAttachment'],
+      value: {
+        locationTemplate: './assets/deadline',
+        fileNameTemplate: '${originalAttachmentFileName}',
+        markdownUrlFormat: ''
+      }
+    }
+  ]);
+  const probe = await worker.evaluateHandle(() => {
+    const writeDescriptor:
+      | TypedPropertyDescriptor<FileSystemWritableFileStream['write']>
+      | undefined = Object.getOwnPropertyDescriptor(
+      FileSystemWritableFileStream.prototype,
+      'write'
+    );
+    const ownClose = Object.getOwnPropertyDescriptor(
+      FileSystemWritableFileStream.prototype,
+      'close'
+    );
+    const closeDescriptor:
+      | TypedPropertyDescriptor<FileSystemWritableFileStream['close']>
+      | undefined = ownClose ?? Object.getOwnPropertyDescriptor(WritableStream.prototype, 'close');
+    const ownAbort = Object.getOwnPropertyDescriptor(
+      FileSystemWritableFileStream.prototype,
+      'abort'
+    );
+    const abortDescriptor:
+      | TypedPropertyDescriptor<FileSystemWritableFileStream['abort']>
+      | undefined = ownAbort ?? Object.getOwnPropertyDescriptor(WritableStream.prototype, 'abort');
+    const write = writeDescriptor?.value,
+      close = closeDescriptor?.value,
+      abort = abortDescriptor?.value;
+    if (!writeDescriptor || !closeDescriptor || !abortDescriptor || !write || !close || !abort)
+      throw new Error('Missing native stream methods');
+    const set = globalThis.setTimeout.bind(globalThis),
+      clear = globalThis.clearTimeout.bind(globalThis);
+    const deadlines = new Map<ReturnType<typeof setTimeout>, () => void>();
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const state = { writes: 0, closes: 0, aborts: 0 };
+    Object.defineProperty(globalThis, 'setTimeout', {
+      configurable: true,
+      value: (...args: Parameters<typeof setTimeout>) => {
+        const id = set(...args);
+        if (
+          typeof args[0] === 'function' &&
+          typeof args[1] === 'number' &&
+          args[1] > 110_000 &&
+          args[1] <= 120_000
+        )
+          deadlines.set(id, () => args[0]());
+        return id;
+      }
+    });
+    Object.defineProperty(globalThis, 'clearTimeout', {
+      configurable: true,
+      value: (id: ReturnType<typeof setTimeout>) => {
+        deadlines.delete(id);
+        clear(id);
+      }
+    });
+    Object.defineProperty(FileSystemWritableFileStream.prototype, 'write', {
+      ...writeDescriptor,
+      value: function (
+        this: FileSystemWritableFileStream,
+        ...args: Parameters<FileSystemWritableFileStream['write']>
+      ) {
+        state.writes++;
+        return state.writes === 1
+          ? gate.then(() => write.apply(this, args))
+          : write.apply(this, args);
+      }
+    });
+    Object.defineProperty(FileSystemWritableFileStream.prototype, 'close', {
+      ...closeDescriptor,
+      value: function (this: FileSystemWritableFileStream) {
+        state.closes++;
+        return close.call(this);
+      }
+    });
+    Object.defineProperty(FileSystemWritableFileStream.prototype, 'abort', {
+      ...abortDescriptor,
+      value: function (this: FileSystemWritableFileStream) {
+        state.aborts++;
+        return abort.call(this);
+      }
+    });
+    return {
+      state,
+      release,
+      expire() {
+        if (!deadlines.size) throw new Error('Missing active deadline');
+        for (const fire of [...deadlines.values()]) fire();
+      },
+      restore() {
+        Object.defineProperty(globalThis, 'setTimeout', { configurable: true, value: set });
+        Object.defineProperty(globalThis, 'clearTimeout', { configurable: true, value: clear });
+        Object.defineProperty(FileSystemWritableFileStream.prototype, 'write', writeDescriptor);
+        if (ownClose)
+          Object.defineProperty(FileSystemWritableFileStream.prototype, 'close', ownClose);
+        else Reflect.deleteProperty(FileSystemWritableFileStream.prototype, 'close');
+        if (ownAbort)
+          Object.defineProperty(FileSystemWritableFileStream.prototype, 'abort', ownAbort);
+        else Reflect.deleteProperty(FileSystemWritableFileStream.prototype, 'abort');
+      }
+    };
+  });
+  try {
+    const clip: ClipPayload = {
+      title: 'Deadline',
+      type: 'video',
+      markdown: '![A](aiob-attachment:a)\n![B](aiob-attachment:b)',
+      meta: {
+        operationId: 'op_localdeadline',
+        exportDestination: { kind: 'vault', vaultId: 'default' },
+        attachments: ['a', 'b'].map((id) => ({
+          id,
+          fileName: `${id}.jpg`,
+          mimeType: 'image/jpeg',
+          content: { encoding: 'base64', data: 'YWFh', byteLength: 3 }
+        }))
+      }
+    };
+    const pending = extensionPage.evaluate<ClipResultResponse, ClipPayload>(
+      (input) =>
+        chrome.runtime.sendMessage<ClipResultMessage, ClipResultResponse>({
+          type: 'CLIP_RESULT',
+          payload: input
+        }),
+      clip
+    );
+    await expect.poll(() => probe.evaluate((value) => value.state.writes)).toBe(1);
+    await probe.evaluate((value) => value.expire());
+    expect(await pending).toMatchObject({
+      success: false,
+      outcome: 'unknown',
+      failureCategory: 'timeout',
+      attachmentProgress: { confirmed: [] }
+    });
+    await expect.poll(() => probe.evaluate((value) => value.state.aborts)).toBe(1);
+    await probe.evaluate((value) => value.release());
+    await expect
+      .poll(() => probe.evaluate((value) => value.state))
+      .toEqual({ writes: 1, closes: 0, aborts: 1 });
+    expect(await sink.readBytes('Video/assets/deadline/b.jpg')).toBeNull();
+    expect(await sink.readBytes('Video/deadline.md')).toBeNull();
+    expect((await sink.readBytes('Video/assets/deadline/a.jpg')) ?? []).toEqual([]);
+  } finally {
+    await probe.evaluate((value) => {
+      value.release();
+      value.restore();
+    });
+    await probe.dispose();
+    await sink.close();
+  }
+});
+
+test('installed offscreen writer rejects early cancellation and expired writes without replacing native bytes', async ({
+  extensionPage,
+  context
+}, testInfo) => {
+  const sink = await configureSink(extensionPage, 'local', testInfo.outputPath('downloads'));
+  const worker = context.serviceWorkers()[0];
+  if (!worker) throw new Error('Missing extension background');
+  try {
+    await worker.evaluate(async () => {
+      await chrome.offscreen.createDocument({
+        url: 'offscreen/local-vault.html',
+        reasons: [chrome.offscreen.Reason.LOCAL_STORAGE],
+        justification: 'Verify the installed local writer in an isolated test profile.'
+      });
+    });
+    await sink.changeFile('protected.md', [111, 108, 100]);
+    const result = await worker.evaluate(async () => {
+      const control = { requestId: crypto.randomUUID(), deadlineAt: Date.now() + 60_000 };
+      const request = {
+        type: 'AIIOB_LOCAL_VAULT_WRITE',
+        folderId: 'title-test-folder',
+        filePath: 'protected.md',
+        contentType: 'text/markdown',
+        content: { kind: 'text', text: 'replacement' }
+      };
+      const cancelled = await chrome.runtime.sendMessage<object, { ok: boolean }>({
+        type: 'AIIOB_LOCAL_VAULT_CANCEL_WRITE',
+        ...control
+      });
+      const early = await chrome.runtime.sendMessage<object, { ok: boolean; interrupted?: string }>(
+        { ...request, control }
+      );
+      const expired = await chrome.runtime.sendMessage<
+        object,
+        { ok: boolean; interrupted?: string }
+      >({ ...request, control: { requestId: crypto.randomUUID(), deadlineAt: Date.now() - 1 } });
+      const valid = await chrome.runtime.sendMessage<object, { ok: boolean }>({
+        ...request,
+        filePath: 'accepted.md',
+        control: { requestId: crypto.randomUUID(), deadlineAt: Date.now() + 60_000 }
+      });
+      return { cancelled, early, expired, valid };
+    });
+    expect(result).toMatchObject({
+      cancelled: { ok: true },
+      early: { ok: false, interrupted: 'cancelled' },
+      expired: { ok: false, interrupted: 'timeout' },
+      valid: { ok: true }
+    });
+    expect(await sink.read('protected.md')).toBe('old');
+    expect(await sink.read('accepted.md')).toBe('replacement');
+  } finally {
+    await sink.close();
+  }
+});

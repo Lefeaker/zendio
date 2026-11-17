@@ -2,6 +2,15 @@ import type { WriteLocalVaultFileOptions } from '../interfaces/fileSystemAccess'
 
 export const LOCAL_VAULT_OFFSCREEN_PATH = 'offscreen/local-vault.html';
 export const LOCAL_VAULT_WRITE_MESSAGE = 'AIIOB_LOCAL_VAULT_WRITE';
+export const LOCAL_VAULT_CANCEL_WRITE_MESSAGE = 'AIIOB_LOCAL_VAULT_CANCEL_WRITE';
+
+export interface LocalVaultWriteControl {
+  requestId: string;
+  deadlineAt: number;
+}
+export interface LocalVaultCancelWriteRequest extends LocalVaultWriteControl {
+  type: typeof LOCAL_VAULT_CANCEL_WRITE_MESSAGE;
+}
 
 export type SerializedLocalVaultContent =
   | { kind: 'text'; text: string }
@@ -13,11 +22,13 @@ export interface LocalVaultWriteRequest {
   filePath: string;
   content: SerializedLocalVaultContent;
   contentType: string;
+  control?: LocalVaultWriteControl;
 }
 
 export interface LocalVaultWriteResponse {
   ok: boolean;
   error?: string;
+  interrupted?: 'timeout' | 'cancelled';
 }
 
 export interface LocalVaultMessageSenderInfo {
@@ -169,10 +180,7 @@ export function deserializeLocalVaultContent(
   return content.kind === 'text' ? content.text : base64ToBytes(content.base64);
 }
 
-export function isLocalVaultWriteRequest(message: unknown): message is LocalVaultWriteRequest {
-  if (typeof message !== 'object' || message === null) {
-    return false;
-  }
+function isLocalVaultWriteRequest(message: object): message is LocalVaultWriteRequest {
   const candidate = message as Partial<LocalVaultWriteRequest>;
   if (
     candidate.type !== LOCAL_VAULT_WRITE_MESSAGE ||
@@ -180,7 +188,8 @@ export function isLocalVaultWriteRequest(message: unknown): message is LocalVaul
     typeof candidate.filePath !== 'string' ||
     typeof candidate.contentType !== 'string' ||
     typeof candidate.content !== 'object' ||
-    candidate.content === null
+    candidate.content === null ||
+    (candidate.control !== undefined && !isLocalVaultWriteControl(candidate.control))
   ) {
     return false;
   }
@@ -193,4 +202,41 @@ export function isLocalVaultWriteRequest(message: unknown): message is LocalVaul
     typeof candidate.content.base64 === 'string' &&
     typeof candidate.content.contentType === 'string'
   );
+}
+
+function isLocalVaultWriteControl(value: object | null): value is LocalVaultWriteControl {
+  if (
+    typeof value !== 'object' ||
+    value === null ||
+    !('requestId' in value) ||
+    !('deadlineAt' in value)
+  )
+    return false;
+  return (
+    typeof value.requestId === 'string' &&
+    /^[a-z0-9-]{1,64}$/iu.test(value.requestId) &&
+    typeof value.deadlineAt === 'number' &&
+    Number.isFinite(value.deadlineAt) &&
+    value.deadlineAt >= 0
+  );
+}
+
+/** One untrusted message boundary for the write and cancellation variants. */
+export function parseLocalVaultMessage(
+  message: unknown
+): LocalVaultWriteRequest | LocalVaultCancelWriteRequest | null {
+  if (typeof message !== 'object' || message === null) return null;
+  if (isLocalVaultWriteRequest(message)) return message;
+  if (
+    'type' in message &&
+    message.type === LOCAL_VAULT_CANCEL_WRITE_MESSAGE &&
+    isLocalVaultWriteControl(message)
+  ) {
+    return {
+      type: LOCAL_VAULT_CANCEL_WRITE_MESSAGE,
+      requestId: message.requestId,
+      deadlineAt: message.deadlineAt
+    };
+  }
+  return null;
 }

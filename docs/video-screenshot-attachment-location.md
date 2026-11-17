@@ -50,6 +50,17 @@ explicit attempt to verify again. New saves do not perform these reads. Existing
 Downloads continuation retains its native download-state checks. This preflight
 is a snapshot, not a cross-file lock against subsequent external edits.
 
+Local Vault writes use the same absolute export deadline as the other destinations.
+Permission/handle acquisition, native stream writes and the offscreen transport
+check that lifetime. Expiry or cancellation never starts a later attachment or
+note. A provisional stream is aborted on failure; `close()` is a commit step and
+runs only after a successful write. An in-flight close or lost acknowledgement
+still has an unknown outcome, so users must check the destination before continuing.
+Only a known failure before writing begins may switch from the worker to the
+offscreen writer. Offscreen cancellation IDs are transient, expire at the operation
+deadline, and never represent durable retry jobs. Existing internal write messages
+remain supported with a bounded native write.
+
 The producer reserves inline Markdown destinations of the form
 `![Screenshot](aiob-attachment:<id>)` (also ordinary inline links). Every such
 reference must resolve to an attachment with that exact ID. IDs `a` and `ab` are

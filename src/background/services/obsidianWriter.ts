@@ -1,9 +1,11 @@
 import type { Options } from '../store';
 import {
   RequestInterruptedError,
+  withRequestDeadline,
   type RequestDeadlineOptions
 } from '../../shared/utils/requestDeadline';
 import { runBestEffortEffect } from '../../shared/errors/bestEffortEffect';
+import { REST_WRITE_TIMEOUT_MS } from '../../shared/interfaces/restClient';
 import type { RestClient, RestConnection } from '../../shared/interfaces/restClient';
 import { getService } from '../../shared/di';
 import { TOKENS } from '../../shared/di/tokens';
@@ -194,15 +196,21 @@ function createLocalWriteSession(
   ): Promise<void> {
     const startedAt = Date.now();
     try {
-      await platform.fileSystemAccess.writeFile({
-        folderId: localFolderId,
-        filePath: normalizePath(filePath),
-        content: normalizeLocalContent(content),
-        contentType
+      await withRequestDeadline(REST_WRITE_TIMEOUT_MS, options, async (request) => {
+        await platform.fileSystemAccess.writeFile({
+          folderId: localFolderId,
+          filePath: normalizePath(filePath),
+          content: normalizeLocalContent(content),
+          contentType,
+          signal: request.signal,
+          deadlineAt: options.deadlineAt ?? startedAt + REST_WRITE_TIMEOUT_MS
+        });
+        request.check();
       });
       trackVaultWriteCompleted(target, startedAt);
     } catch (error) {
       trackVaultWriteFailed(target, 'write');
+      if (error instanceof RequestInterruptedError) throw error;
       throw createLocalWriteFailedError(rest, filePath, error);
     }
   }

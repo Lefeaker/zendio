@@ -154,7 +154,7 @@ export const MAX_LINE_BUDGETS = new Map([
   ['src/shared/errors/analytics/analyticsConfig.ts', 330],
   ['src/dev/contentOrchestratorHarness.ts', 359],
   ['src/options/app/productionStitchShellActionRuntime.ts', 358],
-  ['src/background/services/obsidianWriter.ts', 423],
+  ['src/background/services/obsidianWriter.ts', 428],
   ['src/background/vault-router.ts', 422],
   ['src/shared/state/globalStateManager.ts', 345],
   ['src/content/reader/sessionOperations.ts', 824],
@@ -199,7 +199,7 @@ export const MAX_LINE_BUDGETS = new Map([
   // Vault practice adds browser-specific setup and actual-destination completion UI.
   ['src/onboarding/practiceView.ts', 258],
   ['src/infrastructure/restClient.ts', 332],
-  ['src/platform/chrome/localVaultCore.ts', 298],
+  ['src/platform/chrome/localVaultCore.ts', 356],
   ['src/shared/services/yamlConfigSanitize.ts', 277],
   // 2026-08-11 U02A owner transfer/current truth: keep the legacy Options
   // renderer at 286 lines and register its runtime successor at 276 lines.

@@ -212,3 +212,54 @@ it.each([
   expect(request).not.toHaveBeenCalled();
   expect(failure.attachmentProgress).toEqual(original);
 });
+
+it('local writes stop after the first pending attachment exceeds the operation deadline', async () => {
+  options.rest.localFolderId = 'local-deadline-folder';
+  const platform = createPreviewPlatformServices();
+  platform.fileSystemAccess.queryPermission = () => Promise.resolve('granted');
+  let finishFirst = () => {};
+  const write = vi
+    .fn()
+    .mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          finishFirst = resolve;
+        })
+    )
+    .mockResolvedValue(undefined);
+  platform.fileSystemAccess.writeFile = write;
+  registerService(TOKENS.platformServices, () => platform);
+  const pending = processClipPayload(payload()).catch(clipProcessingFailureResult);
+  const reply = awaitClipSaveResult(() => pending);
+  await vi.waitFor(() => expect(write).toHaveBeenCalledTimes(1));
+  await vi.advanceTimersByTimeAsync(150_000);
+  await expect(reply).resolves.toMatchObject({
+    success: false,
+    outcome: 'unknown',
+    failureCategory: 'timeout'
+  });
+  finishFirst();
+  await vi.advanceTimersByTimeAsync(0);
+  await pending;
+  expect(write).toHaveBeenCalledTimes(1);
+});
+
+it('local writes reject an already cancelled request without starting a file', async () => {
+  const platform = createPreviewPlatformServices();
+  platform.fileSystemAccess.queryPermission = () => Promise.resolve('granted');
+  const write = vi.fn().mockResolvedValue(undefined);
+  platform.fileSystemAccess.writeFile = write;
+  registerService(TOKENS.platformServices, () => platform);
+  const controller = new AbortController();
+  controller.abort();
+  const { createVaultWriteSession } =
+    await import('../../../src/background/services/obsidianWriter');
+  const session = await createVaultWriteSession(
+    { ...options.rest, localFolderId: 'local-deadline-folder' },
+    { signal: controller.signal, deadlineAt: Date.now() - 1 }
+  );
+  await expect(session.writeMarkdown('note.md', 'late')).rejects.toMatchObject({
+    name: 'RequestInterruptedError'
+  });
+  expect(write).not.toHaveBeenCalled();
+});

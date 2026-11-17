@@ -2,8 +2,15 @@ import type {
   LocalVaultDirectorySelection,
   LocalVaultPermissionState
 } from '../interfaces/fileSystemAccess';
-import type { MatchLocalVaultFileOptions } from '../interfaces/fileSystemAccess';
-import { withRequestDeadline, type ActiveRequest } from '../../shared/utils/requestDeadline';
+import {
+  LocalVaultWritePreparationError,
+  type MatchLocalVaultFileOptions
+} from '../interfaces/fileSystemAccess';
+import {
+  withRequestDeadline,
+  type ActiveRequest,
+  type RequestDeadlineOptions
+} from '../../shared/utils/requestDeadline';
 import { REST_WRITE_TIMEOUT_MS } from '../../shared/interfaces/restClient';
 import { matchesAttachmentContent } from '../../shared/attachments/attachmentContentVerification';
 import { normalizeVaultRelativePath } from '../../shared/paths/vaultRelativePath';
@@ -29,6 +36,7 @@ export type FileSystemPermissionState = 'granted' | 'prompt' | 'denied';
 export interface FileSystemWritableFileStreamLike {
   write(data: string | Blob | ArrayBuffer | Uint8Array): Promise<void>;
   close(): Promise<void>;
+  abort?(): Promise<void>;
 }
 export interface FileSystemFileHandleLike {
   createWritable(): Promise<FileSystemWritableFileStreamLike>;
@@ -144,11 +152,15 @@ function isStoredDirectoryHandle(value: object | undefined): value is StoredDire
 }
 
 export async function ensureReadWritePermission(
-  handle: FileSystemDirectoryHandleLike
+  handle: FileSystemDirectoryHandleLike,
+  request?: ActiveRequest
 ): Promise<LocalVaultPermissionState> {
+  request?.check();
   const queried = await handle.queryPermission?.(LOCAL_VAULT_PERMISSION);
+  request?.check();
   if (queried === 'granted') return queried;
   const requested = await handle.requestPermission?.(LOCAL_VAULT_PERMISSION);
+  request?.check();
   if (requested === 'granted') return requested;
   return requested ?? queried ?? 'denied';
 }
@@ -214,43 +226,89 @@ export async function writeIntoDirectory(
   root: FileSystemDirectoryHandleLike,
   filePath: string,
   content: string | Blob | ArrayBuffer | Uint8Array,
-  policy: LocalVaultWritePathPolicy = {}
+  policy: LocalVaultWritePathPolicy = {},
+  options: RequestDeadlineOptions = {}
 ): Promise<void> {
-  const parts = normalizeRelativePath(filePath, policy);
-  const fileName = parts.pop();
-  if (!fileName) {
-    throw new Error('Local vault file path is missing a file name.');
-  }
-  let directory = root;
-  for (const part of parts) {
-    directory = await directory.getDirectoryHandle(part, { create: true });
-  }
-  const fileHandle = await directory.getFileHandle(fileName, { create: true });
-  const writable = await fileHandle.createWritable();
-  try {
-    await writable.write(content);
-  } finally {
-    await writable.close();
-  }
+  return withRequestDeadline(REST_WRITE_TIMEOUT_MS, options, async (request) => {
+    let writable: FileSystemWritableFileStreamLike | undefined;
+    let writeStarted = false;
+    let closed = false;
+    let aborted = false;
+    const abort = () => {
+      if (!closed && !aborted && writable) {
+        aborted = true;
+        void writable.abort?.().catch(() => undefined);
+      }
+    };
+    request.signal.addEventListener('abort', abort, { once: true });
+    try {
+      const parts = normalizeRelativePath(filePath, policy);
+      const fileName = parts.pop();
+      if (!fileName) throw new Error('Local vault file path is missing a file name.');
+      let directory = root;
+      for (const part of parts) {
+        request.check();
+        directory = await directory.getDirectoryHandle(part, { create: true });
+      }
+      request.check();
+      const fileHandle = await directory.getFileHandle(fileName, { create: true });
+      request.check();
+      writable = await fileHandle.createWritable();
+      request.check();
+      writeStarted = true;
+      await writable.write(content);
+      request.check();
+      await writable.close();
+      closed = true;
+      request.check();
+    } catch (error) {
+      abort();
+      request.check();
+      if (!writeStarted)
+        throw new LocalVaultWritePreparationError(
+          error instanceof Error ? error : new Error(String(error))
+        );
+      throw error;
+    } finally {
+      request.signal.removeEventListener('abort', abort);
+    }
+  });
 }
 
-export async function writeLocalVaultFile(options: {
-  folderId: string;
-  filePath: string;
-  content: string | Blob | ArrayBuffer | Uint8Array;
-}): Promise<void> {
-  if (!isLocalVaultStorageAvailable()) {
-    throw new Error('File System Access storage is not available.');
+export async function writeLocalVaultFile(
+  options: RequestDeadlineOptions & {
+    folderId: string;
+    filePath: string;
+    content: string | Blob | ArrayBuffer | Uint8Array;
   }
-  const entry = await getDirectoryHandle(options.folderId);
-  if (!entry) {
-    throw new Error('Local vault folder is no longer available.');
-  }
-  const permission = await ensureReadWritePermission(entry.handle);
-  if (permission !== 'granted') {
-    throw new Error('Local vault folder permission was not granted.');
-  }
-  await writeIntoDirectory(entry.handle, options.filePath, options.content);
+): Promise<void> {
+  const deadlineAt = options.deadlineAt ?? Date.now() + REST_WRITE_TIMEOUT_MS;
+  return withRequestDeadline(REST_WRITE_TIMEOUT_MS, { ...options, deadlineAt }, async (request) => {
+    let entry: StoredDirectoryHandle | null;
+    try {
+      if (!isLocalVaultStorageAvailable())
+        throw new Error('File System Access storage is not available.');
+      entry = await getDirectoryHandle(options.folderId);
+      request.check();
+      if (!entry) throw new Error('Local vault folder is no longer available.');
+      const permission = await ensureReadWritePermission(entry.handle, request);
+      request.check();
+      if (permission !== 'granted')
+        throw new Error('Local vault folder permission was not granted.');
+    } catch (error) {
+      request.check();
+      throw new LocalVaultWritePreparationError(
+        error instanceof Error ? error : new Error(String(error))
+      );
+    }
+    await writeIntoDirectory(
+      entry.handle,
+      options.filePath,
+      options.content,
+      {},
+      { signal: request.signal, deadlineAt }
+    );
+  });
 }
 
 export async function matchesFileInDirectory(

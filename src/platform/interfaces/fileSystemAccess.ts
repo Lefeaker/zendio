@@ -11,7 +11,7 @@ export interface ChooseLocalVaultDirectoryOptions {
   suggestedName?: string | undefined;
 }
 
-export interface WriteLocalVaultFileOptions {
+export interface WriteLocalVaultFileOptions extends RequestDeadlineOptions {
   folderId: string;
   filePath: string;
   content: string | Blob | ArrayBuffer | Uint8Array;
@@ -34,4 +34,12 @@ export interface FileSystemAccessService {
   writeFile(options: WriteLocalVaultFileOptions): Promise<void>;
   matchesFile(options: MatchLocalVaultFileOptions): Promise<boolean>;
   removeDirectory(folderId: string): Promise<void>;
+}
+
+/** Only failures before a write starts may use the alternate extension context. */
+export class LocalVaultWritePreparationError extends Error {
+  constructor(readonly cause: Error) {
+    super(cause.message);
+    this.name = 'LocalVaultWritePreparationError';
+  }
 }
