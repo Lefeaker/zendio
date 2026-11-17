@@ -121,6 +121,9 @@ export function validateProfileArguments(
   profileId: string,
   args: readonly string[]
 ): readonly string[];
+export function buildVerifiedProjectEnvironment(
+  environment?: NodeJS.ProcessEnv
+): Readonly<Record<string, string>>;
 export function buildClosedCommandEnvironment(
   environment?: NodeJS.ProcessEnv,
   additions?: Record<string, string>

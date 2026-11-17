@@ -330,6 +330,10 @@ export const STANDARD_NPM_SCRIPTS = deepFreeze([
 export const BUILD_NPM_SCRIPTS = deepFreeze([
   'build:dev',
   'build:fast',
+  'build:firefox',
+  'build:firefox:fast',
+  'build:firefox:dev',
+  'build:firefox:isolated',
   'package:ci',
   'build:edge',
   'build:edge:prod:ga',
@@ -1035,7 +1039,7 @@ function resolveVerifiedNpmLifecycle(environment) {
     const script = typeof event === 'string' ? packageJson.scripts?.[event] : undefined;
     const verified =
       typeof script === 'string' &&
-      environment.npm_command === 'run-script' &&
+      ['run', 'run-script'].includes(environment.npm_command) &&
       environment.npm_config_npm_version === npm.version &&
       environment.npm_execpath === npm.cliPath &&
       environment.npm_node_execpath === npm.nodePath &&
@@ -1152,7 +1156,7 @@ function verifiedNpmLifecycleUserAgent(npm, environment) {
 
 function normalizeVerifiedNpmLifecycleConfig(environment) {
   if (
-    environment.npm_command !== 'run-script' ||
+    !['run', 'run-script'].includes(environment.npm_command) ||
     typeof environment.npm_lifecycle_event !== 'string'
   )
     return environment;
@@ -1170,6 +1174,7 @@ function normalizeVerifiedNpmLifecycleConfig(environment) {
   )
     invalid('NPM_CONFIG_AUTHORITY_INVALID');
   const projection = {
+    npm_config_allow_scripts: '',
     npm_config_cache: join(home, '.npm'),
     npm_config_global_prefix: npm.runtimePrefix,
     npm_config_globalconfig: globalconfig,
@@ -1191,6 +1196,12 @@ function normalizeVerifiedNpmLifecycleConfig(environment) {
     delete normalized.npm_config_userconfig;
   }
   return normalized;
+}
+
+/** Validate the npm lifecycle projection before handing a build's environment to quality. */
+export function buildVerifiedProjectEnvironment(environment = process.env) {
+  const authority = attemptConfigAuthority(environment);
+  return buildClosedCommandEnvironment(environment, authority?.environment ?? {});
 }
 
 export function buildClosedCommandEnvironment(environment = process.env, additions = {}) {

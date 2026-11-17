@@ -172,6 +172,15 @@ addBrowserClassToHtml(); // 添加 .is-firefox 类
 
 ## 🧪 测试
 
+### 开发构建验证
+
+构建沿用本地依赖安装时的 `ZENDIO_LOCAL_ATTEMPT_ROOT`（其中包含经过验证的空 npm 配置），或 CI 已绑定的配置；无需发布授权或干净提交。
+
+在修改中的工作树执行 `node scripts/run-bounded-command.mjs --profile npm-script-build-v1 -- build:firefox`，
+由生产构建执行完整 quality 后生成 Firefox 产物。若本轮已有外层 quality，使用同一 profile 的
+`build:firefox:isolated` 可写入固定 `build/dist-firefox`，避免覆盖 Chromium 测试产物。
+这些本地构建不授予发布资格；发布验收继续使用以下独立流程。
+
 ### 本地发布工件验证
 
 普通 `package:firefox:isolated` 输出不能直接当作发布证据。以下本地合成配置验收始终是

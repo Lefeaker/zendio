@@ -15,6 +15,21 @@ Linux 的 `playwright-v1` 与 `npm-script-browser-v1` child 统一固定使用 `
 
 所有 direct tool 与 CI/project command 必须经 `scripts/run-bounded-command.mjs` 的固定 profile，或经 `quality-check.mjs`、`verify-preflight.mjs`、两个 shard runner 之一的 direct-root grammar。禁止 `npx`、bare tool、shell/data interpolation、ambient concurrency/env/cwd、caller-selected timeout/descriptor/output policy 与第二套 spawn/queue owner。
 
+## 本地 Firefox 构建
+
+普通源码验收通过既有 build profile 执行固定入口，允许工作树中存在正在验证的改动：
+构建沿用本地依赖安装时的 `ZENDIO_LOCAL_ATTEMPT_ROOT`（其中包含经过验证的空 npm 配置），或 CI 已绑定的配置；无需发布授权或干净提交。
+
+```bash
+node scripts/run-bounded-command.mjs --profile npm-script-build-v1 -- build:firefox
+```
+
+该入口先运行完整 quality，再构建 Firefox。已由外层 quality 验证的组合任务可使用
+`build:firefox:isolated`，固定输出到 `build/dist-firefox`；`build:firefox:fast` 和
+`build:firefox:dev` 也由同一 profile 接收。以上入口不接受调用方传入输出目录或其他参数。
+它们提供本地构建验证，不生成发布授权。发布工件仍通过 `isolated-build-v1` 的干净提交、
+私有 attempt 和配置验证；AMO prepare/verify/submit 边界不变。
+
 ## 文档状态治理
 
 `test:e2e:browser:state` 的截图缓存回归还包含 `videoScreenshotCacheOperations.browser.test.ts`：通过真实后台消息保存并回读原生 JPEG，记录 IndexedDB 查询次数与原始耗时样本。仅断言普通保存不扫描无关 Blob 行及使用一次开库，不设置耗时阈值；已有旧库升级/重启恢复用例继续保留。

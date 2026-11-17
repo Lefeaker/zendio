@@ -98,6 +98,7 @@ const ATTEMPT_CONFIG_PROPAGATION_CASES: Array<[CommandBoundaryProfileId, string[
   ]
 ];
 const VERIFIED_NPM_LIFECYCLE_CONFIG_KEYS = [
+  'npm_config_allow_scripts',
   'npm_config_cache',
   'npm_config_global_prefix',
   'npm_config_globalconfig',
@@ -202,6 +203,7 @@ function verifiedNpmLifecycleEnvironment({
     NPM_CONFIG_USERCONFIG: userconfig,
     PWD: resolve('.'),
     npm_command: 'run-script',
+    npm_config_allow_scripts: '',
     npm_config_cache: join(home, '.npm'),
     npm_config_global_prefix: runtimePrefix,
     npm_config_globalconfig: globalconfig,
@@ -2218,6 +2220,61 @@ describe('bounded command ownership', () => {
         { environment }
       )
     ).toThrow('RELEASE_PATH_OUTSIDE_ATTEMPT');
+  });
+
+  it.each(['run', 'run-script'])(
+    'verifies npm %s lifecycle before handing environment to quality',
+    async (command) => {
+      const { buildQualityCommandEnvironment } =
+        await import('../../../scripts/utils/buildQualityCommandEnvironment.mjs');
+      const environment = verifiedNpmLifecycleEnvironment({
+        event: 'build:firefox',
+        extra: { npm_command: command }
+      });
+      const result = buildQualityCommandEnvironment(environment);
+      expect(result.NPM_CONFIG_USERCONFIG).toBe(environment.NPM_CONFIG_USERCONFIG);
+      expect(result.NPM_CONFIG_GLOBALCONFIG).toBe(environment.NPM_CONFIG_GLOBALCONFIG);
+      expect(result).not.toHaveProperty('npm_config_cache');
+      for (const override of [
+        { npm_config_registry: 'https://injected.invalid/' },
+        { npm_config_allow_scripts: '*' },
+        { npm_config_prefix: '/tmp/injected' },
+        { npm_lifecycle_script: 'node injected.mjs' },
+        { npm_command: 'install' },
+        { npm_config_noproxy: '*' },
+        { HTTPS_PROXY: 'http://injected.invalid' }
+      ])
+        expect(() => buildQualityCommandEnvironment({ ...environment, ...override })).toThrow();
+    }
+  );
+
+  it('admits fixed noncredentialed Firefox builds without release context and rejects caller overrides', () => {
+    const environment = cleanEnvironment();
+    for (const alias of [
+      'build:firefox',
+      'build:firefox:fast',
+      'build:firefox:dev',
+      'build:firefox:isolated'
+    ]) {
+      const command = resolveCommandProfile('npm-script-build-v1', [alias], { environment });
+      expect(command.argv).toContain(alias);
+      expect(() =>
+        resolveCommandProfile('npm-script-build-v1', [alias, '--', '--outdir', '/tmp/override'], {
+          environment
+        })
+      ).toThrow('NPM_SCRIPT_ARGUMENTS_INVALID');
+      expect(() =>
+        resolveCommandProfile('npm-script-standard-v1', [alias], { environment })
+      ).toThrow('NPM_SCRIPT_INVALID');
+    }
+    for (const alias of ['build:firefox:prod:ga', 'package:firefox', 'release:firefox']) {
+      expect(() => resolveCommandProfile('npm-script-build-v1', [alias], { environment })).toThrow(
+        'NPM_SCRIPT_INVALID'
+      );
+    }
+    expect(packageJson.scripts['build:firefox:isolated']).toBe(
+      'node scripts/build.mjs --mode=prod --skip-checks --firefox --outdir build/dist-firefox'
+    );
   });
 
   it('admits the seven G01 audit aliases only through the standard npm profile', () => {

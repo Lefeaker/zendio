@@ -246,7 +246,7 @@ describe('local command parallelization contract', () => {
       'npm run build:fast -- --outdir build/dist-chrome'
     );
     expect(scripts['build:firefox:isolated']).toBe(
-      'npm run build:firefox:fast -- --outdir build/dist-firefox'
+      'node scripts/build.mjs --mode=prod --skip-checks --firefox --outdir build/dist-firefox'
     );
     const edgeRoutes = {
       'build:edge': 'node scripts/build.mjs --mode=prod --outdir build/dist-edge',

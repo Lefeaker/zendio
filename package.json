@@ -102,7 +102,7 @@
     "build:firefox:fast": "node scripts/build.mjs --mode=prod --skip-checks --firefox",
     "build:firefox:dev": "node scripts/build.mjs --skip-checks --firefox",
     "build:chrome:isolated": "npm run build:fast -- --outdir build/dist-chrome",
-    "build:firefox:isolated": "npm run build:firefox:fast -- --outdir build/dist-firefox",
+    "build:firefox:isolated": "node scripts/build.mjs --mode=prod --skip-checks --firefox --outdir build/dist-firefox",
     "analytics:validate:prod": "node --env-file-if-exists=.env.production.local scripts/setup-error-analytics.js",
     "analytics:validate:prod:required": "node scripts/setup-error-analytics.js --require-env --require-zendio-env --require-proxy-transport",
     "analytics:smoke:delivery": "node --env-file-if-exists=.env.production.local scripts/analytics-delivery-smoke.mjs",
