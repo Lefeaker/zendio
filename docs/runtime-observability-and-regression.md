@@ -230,3 +230,14 @@ Options repository. That state is temporary: the next consumer access binds the
 registered repository and hydrates the cache once. A broken registered repository
 still produces a diagnostic. The cache does not register fallback repositories or
 start a polling loop.
+
+### 配置通知与初始化读取的顺序
+
+content 的划选配置直接归一化并应用 Options repository 发布的完整快照，不在通知之后再次发起读取。
+显式刷新和初始化读取只在其间没有较新读取、通知或生命周期停止时生效；较旧读取失败产生的默认值也不能覆盖新设置。
+`pagehide` 取消订阅并作废在途结果，`pageshow` 重新订阅及加载，重复启动不重复注册。
+Video 提示入口先订阅配置，再读取初始化值；收到配置通知或停止 watcher 后，迟到的初始化结果与失败回退均失效。
+这些约束只使用各消费者现有生命周期内的状态，不增加持久化版本或跨模块协调器。
+
+确定性竞态回归为 `contentRuntimeState.settings.test.ts` 和 `videoPromptSettingsWatcher.test.ts`；
+`videoListenerScope.browser.test.ts` 继续验证真实扩展的划选模式和控制条设置交互。

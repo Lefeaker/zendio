@@ -31,14 +31,22 @@ export function startVideoConfigWatcher(
   videoRepo: Pick<VideoPromptDependencies['videoRepo'], 'getVideoConfig' | 'onConfigChange'>,
   applyConfig: (config?: VideoOptions) => void
 ): () => void {
-  void videoRepo
-    .getVideoConfig()
-    .then((config) => applyConfig(config))
-    .catch(() => applyConfig(undefined));
-
-  return videoRepo.onConfigChange((config) => {
+  let active = true;
+  let receivedChange = false;
+  const unsubscribe = videoRepo.onConfigChange((config) => {
+    if (!active) return;
+    receivedChange = true;
     applyConfig(config);
   });
+  const applyInitial = (config?: VideoOptions): void => {
+    if (active && !receivedChange) applyConfig(config);
+  };
+  void videoRepo.getVideoConfig().then(applyInitial, () => applyInitial(undefined));
+  return () => {
+    if (!active) return;
+    active = false;
+    unsubscribe();
+  };
 }
 
 export function startLanguageWatcher(
