@@ -1,19 +1,23 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const firefoxApi = vi.hoisted(() => ({
-  tabs: {
-    create: vi.fn(),
-    remove: vi.fn(),
-    getCurrent: vi.fn(),
-    get: vi.fn(),
-    query: vi.fn(),
-    captureVisibleTab: vi.fn(),
-    sendMessage: vi.fn(),
-    onActivated: { addListener: vi.fn(), removeListener: vi.fn() },
-    onUpdated: { addListener: vi.fn(), removeListener: vi.fn() },
-    onRemoved: { addListener: vi.fn(), removeListener: vi.fn() }
-  }
-}));
+const firefoxApi = vi.hoisted(() => {
+  const runtime: { getDocumentId?: () => string } = {};
+  return {
+    runtime,
+    tabs: {
+      create: vi.fn(),
+      remove: vi.fn(),
+      getCurrent: vi.fn(),
+      get: vi.fn(),
+      query: vi.fn(),
+      captureVisibleTab: vi.fn(),
+      sendMessage: vi.fn(),
+      onActivated: { addListener: vi.fn(), removeListener: vi.fn() },
+      onUpdated: { addListener: vi.fn(), removeListener: vi.fn() },
+      onRemoved: { addListener: vi.fn(), removeListener: vi.fn() }
+    }
+  };
+});
 vi.mock('../../../../src/platform/firefox/utils', () => ({
   ensureFirefox: (): typeof firefoxApi => firefoxApi
 }));
@@ -22,6 +26,7 @@ describe('firefoxTabsService', () => {
   beforeEach(() => {
     vi.resetModules();
     vi.clearAllMocks();
+    delete firefoxApi.runtime.getDocumentId;
     firefoxApi.tabs.create = vi.fn().mockResolvedValue({ id: 1 });
     firefoxApi.tabs.remove = vi.fn().mockResolvedValue(undefined);
     firefoxApi.tabs.getCurrent = vi.fn().mockResolvedValue({ id: 2 });
@@ -71,6 +76,44 @@ describe('firefoxTabsService', () => {
     });
     firefoxApi.tabs.get.mockRejectedValueOnce(new Error('permission denied'));
     await expect(firefoxTabsService.get(9)).rejects.toThrow('permission denied');
+  });
+
+  it('targets the original document when native document identity is supported', async () => {
+    firefoxApi.runtime.getDocumentId = () => 'current-document';
+    const { firefoxTabsService } = await import('../../../../src/platform/firefox/tabs');
+    await expect(
+      firefoxTabsService.sendMessage(
+        9,
+        { probe: true },
+        {
+          frameId: 0,
+          documentId: 'original-document'
+        }
+      )
+    ).resolves.toEqual({ ok: true });
+    expect(firefoxApi.tabs.sendMessage).toHaveBeenCalledWith(
+      9,
+      { probe: true },
+      {
+        frameId: 0,
+        documentId: 'original-document'
+      }
+    );
+  });
+
+  it('does not downgrade a document-bound probe on older Firefox', async () => {
+    const { firefoxTabsService } = await import('../../../../src/platform/firefox/tabs');
+    await expect(
+      firefoxTabsService.sendMessage(
+        9,
+        { probe: true },
+        {
+          frameId: 0,
+          documentId: 'original-document'
+        }
+      )
+    ).rejects.toThrow('DOCUMENT_TARGETED_MESSAGING_UNAVAILABLE');
+    expect(firefoxApi.tabs.sendMessage).not.toHaveBeenCalled();
   });
 
   it('wraps visible-tab capture with and without an explicit window id', async () => {

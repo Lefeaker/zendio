@@ -1,3 +1,4 @@
+import { getAIChatImageDocumentToken } from '../../shared/attachments/aiChatImageDocument';
 import type { MessagingService } from '../../platform/interfaces/messaging';
 import type { BinaryClipAttachment } from '../../shared/types/clip';
 import { withRequestDeadline } from '../../shared/utils/requestDeadline';
@@ -55,7 +56,8 @@ export function createAIChatImageLoader(deps: AIChatImageLoaderDependencies = {}
             const attachment = await sendBackground({
               url: url.href,
               sourceUrl: source.href,
-              platform
+              platform,
+              documentToken: getAIChatImageDocumentToken()
             });
             request.check();
             assertAIChatImageAttachment(attachment);
