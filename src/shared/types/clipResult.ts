@@ -143,6 +143,8 @@ export function preserveClipAttachmentProgress(
     : failure;
 }
 
+export const CLIP_SAVE_ACK_TIMEOUT_MS = 150_000;
+
 /** Content must recover even when a message channel never settles. This does not retry it. */
 export async function awaitClipSaveResult(action: () => Promise<unknown>): Promise<ClipSaveResult> {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -153,7 +155,10 @@ export async function awaitClipSaveResult(action: () => Promise<unknown>): Promi
     return await Promise.race([
       result,
       new Promise<ClipSaveResult>((resolve) => {
-        timer = setTimeout(() => resolve(createClipSaveFailure('unknown', 'timeout')), 150_000);
+        timer = setTimeout(
+          () => resolve(createClipSaveFailure('unknown', 'timeout')),
+          CLIP_SAVE_ACK_TIMEOUT_MS
+        );
       })
     ]);
   } finally {

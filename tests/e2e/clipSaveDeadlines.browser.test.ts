@@ -9,6 +9,10 @@ import {
   seedOptions,
   injectContentRuntime,
   EXTENSION_PATH,
+  openFixtureWithRuntime,
+  youtubeFixtureHtml,
+  openVideoPanelFromControlBar,
+  expandVideoPanel,
   type StoredOptionsFixture
 } from './utils/videoListenerScopeHarness';
 import { durableNote, openRecoveryReader, recoveryDrafts } from './utils/sessionRecoveryHarness';
@@ -17,6 +21,103 @@ declare global {
   // eslint-disable-next-line no-var
   var __restDeadlineProbe: { delays: number[]; fire: () => void; restore: () => void } | undefined;
 }
+
+test('Video waits beyond the ordinary message timeout for the real write acknowledgement', async ({
+  context,
+  extensionPage
+}) => {
+  const notes: string[] = [];
+  let pending: ServerResponse | undefined;
+  let disconnected = false;
+  const server = createServer((request, response) => {
+    let body = '';
+    request.setEncoding('utf8');
+    request.on('data', (chunk: string) => {
+      body += chunk;
+    });
+    request.on('end', () => {
+      if (request.method !== 'PUT') {
+        response.end('{}');
+        return;
+      }
+      notes.push(body);
+      pending = response;
+      response.on('close', () => {
+        disconnected = true;
+      });
+    });
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string')
+    throw new Error('Missing slow acknowledgement fixture');
+  const url = 'https://www.youtube.com/watch?v=slowVideoAcknowledgement';
+  try {
+    const { page, tabId } = await openFixtureWithRuntime(
+      context,
+      extensionPage,
+      url,
+      youtubeFixtureHtml()
+    );
+    await extensionPage.evaluate(async (endpoint) => {
+      const stored = await chrome.storage.sync.get<{ options: StoredOptionsFixture }>('options');
+      const rest = {
+        baseUrl: endpoint,
+        httpUrl: endpoint,
+        httpsUrl: '',
+        vault: 'SlowVideo',
+        apiKey: 'synthetic-fixture-key'
+      };
+      await chrome.storage.sync.set({
+        language: 'en',
+        options: {
+          ...stored.options,
+          rest,
+          classifier: { enabled: false },
+          vaultRouter: {
+            defaultVaultId: 'default',
+            rules: [],
+            vaults: [
+              {
+                ...rest,
+                id: 'default',
+                name: 'Slow Video',
+                enabled: true,
+                isDefault: true,
+                rules: []
+              }
+            ]
+          }
+        }
+      });
+    }, `http://127.0.0.1:${address.port}`);
+    await page.reload();
+    await injectContentRuntime(extensionPage, tabId);
+    await openVideoPanelFromControlBar(page, 'Keep this note while its save is pending', {
+      captureScreenshotEnabled: false
+    });
+    await expandVideoPanel(page);
+    const started = Date.now();
+    await page.locator('[data-action-id="video:finish"]').click();
+    await expect.poll(() => notes.length).toBe(1);
+    // Use elapsed wall time: an accelerated timer cannot prove the native message channel survives 30s.
+    await expect
+      .poll(() => Date.now() - started, { timeout: 35000, intervals: [1000] })
+      .toBeGreaterThan(31000);
+    expect(disconnected).toBe(false);
+    await expect(page.locator('[data-session-export-notice="video"]')).toHaveCount(0);
+    await expect(page.locator('#aiob-video-panel')).toHaveCount(1);
+    expect(notes[0]).toContain('Keep this note while its save is pending');
+    pending?.writeHead(200, { 'Content-Type': 'application/json' });
+    pending?.end('{}');
+    await expect(page.locator('#aiob-video-panel')).toHaveCount(0);
+    await expect.poll(async () => (await recoveryDrafts(extensionPage, url)).length).toBe(0);
+    expect(notes).toHaveLength(1);
+  } finally {
+    server.closeAllConnections();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
 
 test('aborts a real REST request while preserving unknown Reader drafts and newer edits', async ({
   page,

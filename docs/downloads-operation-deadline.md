@@ -40,3 +40,5 @@ extension, writes actual files in an isolated download directory, and controls o
 the worker clock and native ID delivery. It checks retained bytes, no subsequent
 Markdown, continuation and cancellation of the late own ID. This is not live
 Firefox browser acceptance or a wall-clock two-minute performance measurement.
+
+Video repository sends explicitly carry `CLIP_SAVE_ACK_TIMEOUT_MS`, the same150-second acknowledgement budget used by `awaitClipSaveResult`. The generic messaging repository retains its30-second default for ordinary requests. The composed repository path therefore cannot report an unknown Video save at30seconds while a valid120-second write is still running. A reply that never arrives remains an unknown outcome and is not retried automatically.
