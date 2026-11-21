@@ -8,6 +8,7 @@ import {
 } from '@playwright/test';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
+import { createServer, type ServerResponse } from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -2049,6 +2050,110 @@ test.describe('Options cross-context mutation authority', () => {
       interfaceTheme: 'dark',
       templates: { article: 'Imported' }
     });
+  });
+
+  test('revoking mounted analytics consent cancels the remaining native queue batch', async () => {
+    const requests: string[] = [];
+    let pending: ServerResponse | undefined;
+    let disconnected = false;
+    let tracking: Promise<{ success?: boolean }> | undefined;
+    const server = createServer((request, response) => {
+      let body = '';
+      request.setEncoding('utf8');
+      request.on('data', (chunk: string) => {
+        body += chunk;
+      });
+      request.on('end', () => {
+        requests.push(body);
+        if (requests.length > 1) {
+          response.writeHead(503);
+          response.end('{}');
+          return;
+        }
+        pending = response;
+        response.on('close', () => {
+          disconnected = true;
+        });
+      });
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const address = server.address();
+    if (!address || typeof address === 'string')
+      throw new Error('Missing analytics fixture address');
+    try {
+      await first.reload({ waitUntil: 'domcontentloaded' });
+      const analyticsItem = first
+        .locator('.consent-inline-item:visible')
+        .filter({ hasText: 'Usage analytics' });
+      const control = analyticsItem.locator('input[type="checkbox"]');
+      await expect(analyticsItem.locator('label')).toBeVisible();
+      await expect(control).toHaveCount(1);
+      await background.evaluate(async (endpoint) => {
+        const now = Date.now();
+        await chrome.storage.local.set({
+          analytics_config: {
+            measurementId: 'G-AUDIT1234',
+            transportMode: 'proxy',
+            proxyEndpoint: endpoint,
+            batchSize: 2,
+            reportingInterval: 30000
+          },
+          analytics_user_consent: {
+            analytics: true,
+            errorReporting: false,
+            timestamp: now,
+            version: '1'
+          },
+          analytics_event_queue: [
+            {
+              id: 'native-first',
+              eventName: 'support_dislike_clicked',
+              enqueuedAt: now,
+              attemptCount: 0
+            },
+            {
+              id: 'native-second',
+              eventName: 'support_like_clicked',
+              params: { variant: 'first' },
+              enqueuedAt: now,
+              attemptCount: 0
+            }
+          ]
+        });
+      }, `http://127.0.0.1:${address.port}/collect`);
+      await expect(control).toBeChecked();
+      tracking = first.evaluate(() =>
+        chrome.runtime.sendMessage<
+          { type: 'ANALYTICS_EVENT'; event: 'support_github_feedback_clicked' },
+          { success?: boolean }
+        >({ type: 'ANALYTICS_EVENT', event: 'support_github_feedback_clicked' })
+      );
+      await expect.poll(() => requests.length).toBe(1);
+      expect(requests[0]).toContain('"name":"support_dislike_clicked"');
+      await analyticsItem.locator('label').click();
+      await expect(control).not.toBeChecked();
+      await expect.poll(async () => (await readPrivacyStorage(first)).consentAnalytics).toBe(false);
+      expect(disconnected).toBe(false);
+      pending?.writeHead(503, { 'Content-Type': 'application/json' });
+      pending?.end('{}');
+      await tracking;
+      await expect
+        .poll(() =>
+          first.evaluate(
+            async () =>
+              (await chrome.storage.local.get<JsonRecord>('analytics_event_queue'))
+                .analytics_event_queue
+          )
+        )
+        .toBeUndefined();
+      expect(requests).toHaveLength(1);
+      await second.reload({ waitUntil: 'domcontentloaded' });
+      expect((await readPrivacyStorage(second)).consentAnalytics).toBe(false);
+    } finally {
+      server.closeAllConnections();
+      await tracking?.catch(() => undefined);
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
   });
 
   test('keeps privacy consent device-local across a fresh Options context', async () => {

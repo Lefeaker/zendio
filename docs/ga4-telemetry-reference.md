@@ -22,6 +22,7 @@
 - `api_secret` 只能存在于服务端 proxy / Worker secret；扩展不得存储、生成、请求、提示填写或发送它。
 - runtime `enabled` 是 `analytics || errorReporting` 的 live OR；但实际 sendability 仍按事件类别分别受 consent 控制。
 - 产品 / usage 事件要求 `analytics` consent；`extension_error` 要求 `errorReporting` consent。
+- 统计队列由 `analyticsQueue.ts` 串行拥有发送批次；并发 flush 共用一次执行，发送中的新事件保留在当前队列。每条请求启动前重新核对对应 consent。清空推进队列代际，使旧 hydration、发送结果和 retry 写回失效；存储提交按顺序完成，清空返回后不得恢复旧事件。已发出的请求无法撤回，但撤销之后不再启动旧批次的下一条请求。
 - `analytics_client_id` 与 `analytics_session_id` 可在本地扩展存储中预先建立，用于 consent 恢复后的稳定 send contract；在对应 consent 与 public config 允许发送之前，它们不会离开本地。
 - `clearAllData()` / analytics data clear 会移除 consent、config、client id、session id 与相关本地状态。若清空前已有 `analytics` consent，Options 会 best-effort 发送一次 `analytics_data_cleared`，payload 只允许 `outcome: completed`。
 - `directDebug` 仅用于 owner debug proxy 验证，不是生产发布默认路径；扩展不得直连 Google `mp/collect` 或 `debug/mp/collect`。
