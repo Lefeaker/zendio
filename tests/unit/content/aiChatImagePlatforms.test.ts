@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createAIChatExtractor } from '@content/extractors/aiChatExtractor';
 import { createLazyExtractorRegistry } from '@content/runtime/contentLazyRuntime';
 import { createTestPlatformHarness } from '../../utils/platformTestHarness';
+import { getAIChatImageDocumentToken } from '@shared/attachments/aiChatImageDocument';
 import { createAIChatImageAttachment } from '@shared/attachments/aiChatImageBytes';
 import { createE2eOptionsRepository } from '../../utils/e2eOptionsRepository';
 import { getContentMessages } from '@content/i18n/context';
@@ -67,7 +68,8 @@ it('passes the bootstrap messenger through both lazy registries to restricted im
     type: 'FETCH_AI_CHAT_IMAGE',
     url: source,
     sourceUrl: pages.grok,
-    platform: 'grok'
+    platform: 'grok',
+    documentToken: getAIChatImageDocumentToken()
   });
   expect(result.meta.attachments).toEqual([attachment]);
   expect(countClipAttachmentReferences(result.markdown, [attachment.id]).get(attachment.id)).toBe(

@@ -121,10 +121,10 @@ export function createAnalyticsEventQueue(
     await hydrate();
     if (expectedGeneration !== generation)
       return { sent, skipped, failed, remaining: entries.length };
-    const config = options.getConfig();
+    const batchConfig = options.getConfig();
     const currentTime = now();
-    const reportingInterval = normalizePositiveInteger(config.reportingInterval, 30000);
-    const batchSize = normalizePositiveInteger(config.batchSize, 1);
+    const reportingInterval = normalizePositiveInteger(batchConfig.reportingInterval, 30000);
+    const batchSize = normalizePositiveInteger(batchConfig.batchSize, 1);
     entries = bound(entries);
     const rateLimited = !force && lastFlushAt > 0 && currentTime - lastFlushAt < reportingInterval;
     const batch = rateLimited
@@ -139,13 +139,13 @@ export function createAnalyticsEventQueue(
       for (const entry of batch) {
         if (expectedGeneration !== generation) break;
         if (!entries.includes(entry)) continue;
-        const currentConfig = options.getConfig();
-        if (!hasConsentForAnalyticsEvent(currentConfig, entry.eventName)) {
+        const config = options.getConfig();
+        if (!hasConsentForAnalyticsEvent(config, entry.eventName)) {
           entries = entries.filter((item) => item !== entry);
           skipped += 1;
           continue;
         }
-        const result = await send(entry.eventName, entry.params, currentConfig);
+        const result = await send(entry.eventName, entry.params, config);
         if (result.status === 'sent') sent += 1;
         else if (result.status === 'failed') failed += 1;
         else skipped += 1;
