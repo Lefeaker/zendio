@@ -543,12 +543,13 @@ export class VideoSession {
     }
   });
 
+  private readonly cleanupAfterEnding = (): void => void this.cleanup();
   private async finish(): Promise<void> {
-    await this.runEnding(() => finishVideoSession(this.operationContext, () => this.cleanup()));
+    await this.runEnding(() => finishVideoSession(this.operationContext, this.cleanupAfterEnding));
   }
 
   private cancel(): void {
-    void this.runEnding(() => cancelVideoSession(this.operationContext, () => this.cleanup()));
+    void this.runEnding(() => cancelVideoSession(this.operationContext, this.cleanupAfterEnding));
   }
 
   private cleanup(): Promise<void> | undefined {

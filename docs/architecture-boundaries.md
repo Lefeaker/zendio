@@ -73,6 +73,8 @@ AI 对话的文档准备阶段持有来源页面与快照。它在导出的克�
 - `src/content/sessionDrafts/sessionDraftRepository.ts` 是 session draft restore 选择的唯一仓储边界；`discarded` 与 `exported` 属于 terminal 状态，允许留存在 exact storage key / index 中作为 cleanup evidence，但不得被 `loadLatest` 或 `listCandidates` 恢复。
 - Reader / video cancel 与 export success 必须先写入 exact-key terminal draft envelope，再执行 cleanup / success analytics；terminal 写入失败必须保留 mounted session 与 retryable visible state。
 - 已知 exact storage key 时不得用 draft id 做清理范围，因为同一 `draftId` 可能与不同 page / owner context 的 durable draft 共存。
+- 草稿恢复调度与 Reader / Video 接收端共享同一套规范化页面身份。切页使认领失效时，释放旧租约并重新调度当前页面的恢复。
+- 普通剪藏与视频提示从配置订阅的首份快照初始化，BFCache 恢复后重新订阅。Reader、Video 与视频提示共用内容端语言资源，各自的生命周期结束时取消订阅。
 
 ## 5.2 截图缓存与后台草稿服务
 

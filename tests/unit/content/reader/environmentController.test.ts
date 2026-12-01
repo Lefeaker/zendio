@@ -2,6 +2,8 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ReaderEnvironmentController } from '@content/reader/environmentController';
+import type { ReaderSessionMessages } from '@content/reader/sessionMessages';
+import type { VideoSessionMessages } from '@content/video/sessionMessages';
 import { disposeContentI18n, ensureContentI18n } from '@content/i18n/context';
 import { initializeVideoSessionEnvironment } from '@content/video/videoSessionBootstrap';
 import { VideoSessionState } from '@content/video/sessionState';
@@ -56,8 +58,8 @@ describe('content session environment', () => {
     const harness = createTestPlatformHarness({ language: 'en' });
     harness.configure();
     const watch = vi.spyOn(harness.storage.sync, 'watchKey');
-    const onMessagesUpdate = vi.fn();
-    const updateVideoMessages = vi.fn();
+    const onMessagesUpdate = vi.fn<(messages: ReaderSessionMessages) => void>();
+    const updateVideoMessages = vi.fn<(messages: VideoSessionMessages) => void>();
     const reader = new ReaderEnvironmentController(
       { doc: document, optionsRepository: new MockOptionsRepository() },
       { onMessagesUpdate, onFragmentConfigUpdate: vi.fn() }

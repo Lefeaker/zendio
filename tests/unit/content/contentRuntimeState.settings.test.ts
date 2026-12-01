@@ -147,7 +147,7 @@ describe('content configuration ordering', () => {
     expect(f.off).toHaveBeenCalledOnce();
   });
 
-  it('is idempotent and refreshes once on BFCache resume', async () => {
+  it('is idempotent and refreshes once on BFCache resume', () => {
     const f = fixture();
     f.state.startOptionsLifecycle();
     f.state.startOptionsLifecycle();

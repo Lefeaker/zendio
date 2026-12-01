@@ -167,7 +167,8 @@ describe('VideoSession', () => {
       deps.onInitialDraftAdopted = vi.fn();
       const config = await deps.videoRepository.getVideoConfig();
       const videoConfig = createDeferred<VideoOptions>();
-      vi.mocked(deps.videoRepository.getVideoConfig).mockReturnValueOnce(videoConfig.promise);
+      vi.spyOn(deps.videoRepository, 'getVideoConfig').mockReturnValueOnce(videoConfig.promise);
+      const createView = vi.spyOn(deps.viewFactory, 'createView');
       const session = new VideoSession(document, deps);
       const started = session.start();
       await vi.waitFor(() => expect(deps.onInitialDraftAdopted).toHaveBeenCalledOnce());
@@ -176,7 +177,7 @@ describe('VideoSession', () => {
       videoConfig.resolve(config);
       await expect(started).rejects.toThrow('SESSION_DRAFT_RESTORE_PAGE_CHANGED');
 
-      expect(deps.viewFactory.createView).not.toHaveBeenCalled();
+      expect(createView).not.toHaveBeenCalled();
       expect(isVideoSessionActive(document)).toBe(false);
       const list = await repository.list({ operation: 'list', mode: 'video', pageUrl });
       expect(list).toMatchObject({ outcome: 'listed', envelopes: [{ status: 'restorable' }] });

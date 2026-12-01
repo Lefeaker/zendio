@@ -123,7 +123,7 @@ export async function ensureContentI18n(root: ParentNode = document): Promise<Pa
     try {
       await pending;
     } catch (error) {
-      if (controller === activeController && !loadTask && !publishedResource) throw error;
+      if (controller === activeController && loadTask === null && !publishedResource) throw error;
     }
   }
   if (controller === activeController && activeController.getCurrentResource()) {
