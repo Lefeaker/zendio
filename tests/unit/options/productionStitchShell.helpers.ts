@@ -26,6 +26,7 @@ const analyticsMocks = vi.hoisted(() => ({
   getConfig: vi.fn(() => ({ debugMode: false })),
   getUserConsent: vi.fn(() => Promise.resolve({ analytics: false, errorReporting: false })),
   refreshFromStorage: vi.fn(() => Promise.resolve()),
+  refreshAnalyticsConfig: vi.fn(() => Promise.resolve({ userConsent: { errorReporting: false } })),
   setAnalyticsConsent: vi.fn(() => Promise.resolve()),
   updateConfig: vi.fn(() => Promise.resolve())
 }));
@@ -38,7 +39,8 @@ vi.mock('@shared/errors/analytics/analyticsConfig', () => ({
     refreshFromStorage: analyticsMocks.refreshFromStorage,
     updateConfig: analyticsMocks.updateConfig
   }),
-  setAnalyticsConsent: analyticsMocks.setAnalyticsConsent
+  setAnalyticsConsent: analyticsMocks.setAnalyticsConsent,
+  refreshAnalyticsConfig: analyticsMocks.refreshAnalyticsConfig
 }));
 
 export { analyticsMocks };
@@ -389,6 +391,9 @@ export function setupProductionStitchShellTest(): void {
   });
   Object.values(analyticsMocks).forEach((mock) => mock.mockClear());
   analyticsMocks.getConfig.mockReturnValue({ debugMode: false });
+  analyticsMocks.refreshAnalyticsConfig.mockResolvedValue({
+    userConsent: { errorReporting: false }
+  });
   analyticsMocks.getUserConsent.mockResolvedValue({ analytics: false, errorReporting: false });
   Object.defineProperty(window, 'matchMedia', {
     configurable: true,

@@ -29,6 +29,7 @@ export interface AnalyticsQueueFlushResult {
 
 export interface AnalyticsEventQueueOptions {
   getConfig: () => AnalyticsConfig;
+  refreshConfig?: () => Promise<AnalyticsConfig>;
   send?: (
     eventName: AnalyticsEventName,
     params: Record<string, AnalyticsPrimitive> | undefined,
@@ -58,6 +59,7 @@ export function createAnalyticsEventQueue(
 ): AnalyticsEventQueue {
   const now = options.now ?? Date.now;
   const send = options.send ?? sendAnalyticsTransportEvent;
+  const readConsentConfig = options.refreshConfig ?? options.getConfig;
   const storage = options.storage;
   const maxEntries = normalizePositiveInteger(
     options.maxEntries,
@@ -138,8 +140,9 @@ export function createAnalyticsEventQueue(
     try {
       for (const entry of batch) {
         if (expectedGeneration !== generation) break;
+        const config = await readConsentConfig();
+        if (expectedGeneration !== generation) break;
         if (!entries.includes(entry)) continue;
-        const config = options.getConfig();
         if (!hasConsentForAnalyticsEvent(config, entry.eventName)) {
           entries = entries.filter((item) => item !== entry);
           skipped += 1;
@@ -150,11 +153,12 @@ export function createAnalyticsEventQueue(
         else if (result.status === 'failed') failed += 1;
         else skipped += 1;
         if (expectedGeneration !== generation) break;
-        // Replace only this batch member; later enqueues and capacity evictions remain authoritative.
-        if (
+        const mayRetry =
           result.status === 'failed' &&
-          hasConsentForAnalyticsEvent(options.getConfig(), entry.eventName)
-        ) {
+          hasConsentForAnalyticsEvent(await readConsentConfig(), entry.eventName);
+        if (expectedGeneration !== generation) break;
+        // Replace only this batch member; later enqueues and capacity evictions remain authoritative.
+        if (mayRetry) {
           entries = entries.map((item) =>
             item !== entry
               ? item

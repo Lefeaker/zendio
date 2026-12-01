@@ -88,7 +88,6 @@ export class OnboardingController {
   private readonly now: () => number;
   private startedTracked = false;
   private privacySubscriptionActive = false;
-  private currentPrivacySnapshot: OnboardingPrivacySnapshot | null = null;
 
   constructor(
     private readonly navigationRepo: INavigationRepository,
@@ -289,7 +288,6 @@ export class OnboardingController {
   }
 
   private applyPrivacySnapshotToControls(snapshot: OnboardingPrivacySnapshot): void {
-    this.currentPrivacySnapshot = snapshot;
     const analytics = document.getElementById('onboardingAnalyticsConsent');
     const errorReporting = document.getElementById('onboardingErrorReportingConsent');
     if (analytics instanceof HTMLInputElement) {
@@ -310,43 +308,22 @@ export class OnboardingController {
     }
 
     try {
-      const nextSnapshot = {
-        ...(this.currentPrivacySnapshot ??
-          this.normalizePrivacySnapshot(await optionsRepository.get())),
-        [field]: value
-      };
-      if ((!nextSnapshot.analytics || !nextSnapshot.errorReporting) && nextSnapshot.debugMode) {
-        nextSnapshot.debugMode = false;
-      }
-      await optionsRepository.patch([
-        {
-          path: ['privacyPreferences', 'analytics'],
-          value: nextSnapshot.analytics
-        },
-        {
-          path: ['privacyPreferences', 'errorReporting'],
-          value: nextSnapshot.errorReporting
-        },
-        {
-          path: ['privacyPreferences', 'debugMode'],
-          value: nextSnapshot.debugMode
-        }
-      ]);
-      this.applyPrivacySnapshotToControls(nextSnapshot);
-      await this.applyRuntimePrivacySnapshot(nextSnapshot, field);
+      const committed = await optionsRepository.patch({
+        path: ['privacyPreferences', field],
+        value
+      });
+      this.applyPrivacySnapshotToControls(this.normalizePrivacySnapshot(committed));
+      if (field === 'errorReporting') await this.applyRuntimePrivacySnapshot();
     } catch (error) {
       console.error('[onboarding] Failed to persist privacy preference:', error);
       await this.initializePrivacyConsentControls();
     }
   }
 
-  private async applyRuntimePrivacySnapshot(
-    snapshot: OnboardingPrivacySnapshot,
-    field: OnboardingPrivacyField
-  ): Promise<void> {
+  private async applyRuntimePrivacySnapshot(): Promise<void> {
     try {
       const { applyOnboardingRuntimePrivacy } = await import('./runtimePrivacy');
-      await applyOnboardingRuntimePrivacy(snapshot, field);
+      await applyOnboardingRuntimePrivacy();
     } catch {
       // Runtime privacy sync is best-effort; persisted Options state remains the source of truth.
     }

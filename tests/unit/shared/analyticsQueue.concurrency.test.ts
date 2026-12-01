@@ -131,6 +131,45 @@ describe('analytics queue concurrent lifetime', () => {
     expect(results).toEqual([{ sent: 1, failed: 0, skipped: 0, remaining: 0 }, results[0]]);
   });
 
+  it('honors committed revocation before the next send even while the cached consent is stale', async () => {
+    const first = deferred<AnalyticsTransportResult>();
+    const cache = configuration();
+    let committed = cache;
+    const send = vi.fn(() => first.promise);
+    const queue = createAnalyticsEventQueue({
+      getConfig: () => cache,
+      refreshConfig: () => Promise.resolve(committed),
+      send
+    });
+    queue.enqueue('support_dislike_clicked');
+    queue.enqueue('support_like_clicked', { variant: 'first' });
+    const running = queue.flush({ force: true });
+    await vi.waitFor(() => expect(send).toHaveBeenCalledOnce());
+    committed = {
+      ...cache,
+      enabled: false,
+      userConsent: { analytics: false, errorReporting: false, timestamp: 2, version: '1' }
+    };
+    first.resolve(failed);
+    await running;
+    expect(send).toHaveBeenCalledOnce();
+    expect(queue.snapshot()).toEqual([]);
+  });
+
+  it('does not start a request if clear occurred during its consent refresh', async () => {
+    const read = deferred<AnalyticsConfig>();
+    const refreshConfig = vi.fn(() => read.promise);
+    const send = vi.fn(() => Promise.resolve(sent));
+    const queue = createAnalyticsEventQueue({ getConfig: configuration, refreshConfig, send });
+    queue.enqueue('support_dislike_clicked');
+    const running = queue.flush({ force: true });
+    await vi.waitFor(() => expect(refreshConfig).toHaveBeenCalledOnce());
+    await queue.clear();
+    read.resolve(configuration());
+    await running;
+    expect(send).not.toHaveBeenCalled();
+  });
+
   it('clear prevents later sends and retry persistence from an old batch', async () => {
     let config = configuration();
     const transport = deferred<AnalyticsTransportResult>();

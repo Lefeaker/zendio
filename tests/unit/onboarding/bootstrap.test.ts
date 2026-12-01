@@ -616,7 +616,14 @@ describe('onboarding bootstrap', () => {
           }
         })
       ),
-      patch: vi.fn(() => Promise.resolve({} as never)),
+      patch: vi
+        .fn()
+        .mockResolvedValueOnce({
+          privacyPreferences: { analytics: true, errorReporting: true, debugMode: true }
+        })
+        .mockResolvedValueOnce({
+          privacyPreferences: { analytics: true, errorReporting: false, debugMode: false }
+        }),
       onChange: vi.fn(() => () => undefined)
     };
     const controller = new OnboardingController(
@@ -636,20 +643,22 @@ describe('onboarding bootstrap', () => {
 
     analytics?.click();
     await vi.waitFor(() => {
-      expect(optionsRepository.patch).toHaveBeenCalledWith([
-        { path: ['privacyPreferences', 'analytics'], value: true },
-        { path: ['privacyPreferences', 'errorReporting'], value: true },
-        { path: ['privacyPreferences', 'debugMode'], value: true }
-      ]);
+      expect(optionsRepository.patch).toHaveBeenCalledWith({
+        path: ['privacyPreferences', 'analytics'],
+        value: true
+      });
+      expect(analytics?.checked).toBe(true);
+      expect(errorReporting?.checked).toBe(true);
     });
 
     errorReporting?.click();
     await vi.waitFor(() => {
-      expect(optionsRepository.patch).toHaveBeenLastCalledWith([
-        { path: ['privacyPreferences', 'analytics'], value: true },
-        { path: ['privacyPreferences', 'errorReporting'], value: false },
-        { path: ['privacyPreferences', 'debugMode'], value: false }
-      ]);
+      expect(optionsRepository.patch).toHaveBeenLastCalledWith({
+        path: ['privacyPreferences', 'errorReporting'],
+        value: false
+      });
+      expect(analytics?.checked).toBe(true);
+      expect(errorReporting?.checked).toBe(false);
     });
   });
 

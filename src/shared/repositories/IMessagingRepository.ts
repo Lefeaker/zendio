@@ -5,6 +5,7 @@ import type { VaultConfig } from '../types/vault';
 import type { VideoClipData } from './IVideoRepository';
 import type { ReadingClipData } from './IReaderRepository';
 import type { TrackUsageEventPayload } from '../types/analytics';
+import type { OptionsMutationRequest } from '../types/optionsMutationMessages';
 
 /**
  * 消息通信接口
@@ -40,6 +41,7 @@ export type Message =
   | { type: 'videoClip'; data: VideoClipData }
   | { type: 'readingClip'; data: ReadingClipData }
   | TrackUsageEventPayload
+  | OptionsMutationRequest
   | { type: 'connection_test'; config: RestConfig }
   | { type: 'TEST_CONNECTION'; rest?: Partial<RestOptions> }
   | { type: 'TEST_VAULT_CONNECTION'; vaultId: string; vault: VaultConfig };

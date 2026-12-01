@@ -31,6 +31,7 @@ import {
 } from '../../shared/types/analytics';
 import {
   configureActivationAnalyticsStorage as configureActivationAnalyticsStorageImpl,
+  invalidatePendingAnalyticsActivation,
   reconcileActivationAnalyticsIdentity as reconcileActivationAnalyticsIdentityImpl,
   trackActivationActiveDayIfNeeded as trackActivationActiveDayIfNeededImpl,
   trackActivationMilestoneIfNeeded as trackActivationMilestoneIfNeededImpl,
@@ -68,20 +69,6 @@ async function ensureAnalyticsReady(): Promise<void> {
   }
 }
 
-async function ensureSessionId(): Promise<string | undefined> {
-  const manager = getAnalyticsConfigManager();
-  if (manager.getConfig().sessionId) {
-    return manager.getConfig().sessionId;
-  }
-  try {
-    await manager.renewSession();
-    return manager.getConfig().sessionId;
-  } catch (error) {
-    console.warn('[analytics-events] Failed to renew analytics session id:', error);
-    return undefined;
-  }
-}
-
 function resolveExtensionVersion(): string {
   try {
     return (
@@ -100,6 +87,7 @@ function getUsageEventQueue(extensionVersion: string): AnalyticsEventQueue {
   usageEventQueueVersion = extensionVersion;
   usageEventQueue = createAnalyticsEventQueue({
     getConfig: () => createAnalyticsTransportConfig(getAnalyticsConfigManager().getConfig()),
+    refreshConfig: refreshAnalyticsConfig,
     send: (eventName, params, config) =>
       sendQueuedUsageEvent(eventName, params, config, extensionVersion),
     ...(usageEventQueueStorage ? { storage: usageEventQueueStorage } : {})
@@ -131,6 +119,11 @@ export async function clearQueuedUsageAnalyticsEvents(): Promise<void> {
   } catch (error) {
     console.warn('[analytics-events] Failed to clear queued usage analytics events:', error);
   }
+}
+
+export async function clearBackgroundAnalyticsData(): Promise<void> {
+  await Promise.all([clearQueuedUsageAnalyticsEvents(), invalidatePendingAnalyticsActivation()]);
+  await getAnalyticsConfigManager().clearAllData();
 }
 
 export async function clearQueuedUsageAnalyticsEventsIfConsentRevoked(config: {
@@ -335,7 +328,13 @@ async function trackUsageEventInternal<EventName extends UsageEventName>(
     return { tracked: false };
   }
 
-  await ensureSessionId();
+  if (!config.clientId || !config.sessionId) {
+    try {
+      await initializeAnalyticsConfig();
+    } catch (error) {
+      console.warn('[analytics-events] Failed to initialize analytics identity:', error);
+    }
+  }
   const clientId = resolveAnalyticsClientId(config);
   const queue = getUsageEventQueue(resolveExtensionVersion());
   try {

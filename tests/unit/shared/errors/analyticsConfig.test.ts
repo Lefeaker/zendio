@@ -15,8 +15,10 @@ function createStorageService(): StorageService {
     set: vi.fn(async <T>(key: string, value: T) => {
       localStore.set(key, value);
     }) as StorageAreaService['set'],
-    getMany: vi.fn(
-      async <T>() => ({}) as Record<string, T | undefined>
+    getMany: vi.fn(<T>(keys: string[]) =>
+      Promise.resolve(
+        Object.fromEntries(keys.map((key) => [key, localStore.get(key) as T | undefined]))
+      )
     ) as StorageAreaService['getMany'],
     setMany: vi.fn(
       async <T>(_entries: Record<string, T>) => undefined
@@ -399,6 +401,66 @@ describe('analyticsConfig', () => {
     expect(
       vi.mocked(storage.local.set).mock.calls.some(([key]) => key === 'analytics_session_id')
     ).toBe(false);
+  });
+
+  it('does not publish older consent after a newer refresh has applied a revocation', async () => {
+    const storage = createStorageService();
+    const { AnalyticsConfigManager, GA4_CONFIG } =
+      await import('../../../../src/shared/errors/analytics/analyticsConfig');
+    const manager = new AnalyticsConfigManager(storage);
+    await manager.setUserConsent({ analytics: true, errorReporting: false });
+    const snapshot = await storage.local.getMany(Object.values(GA4_CONFIG.STORAGE_KEYS));
+    let finishOldRead!: () => void;
+    const delayed = new Promise<void>((resolve) => {
+      finishOldRead = resolve;
+    });
+    const entered = vi.fn();
+    vi.mocked(storage.local.getMany).mockImplementationOnce(async () => {
+      entered();
+      await delayed;
+      return snapshot;
+    });
+    const older = manager.refreshFromStorage();
+    await vi.waitFor(() => expect(entered).toHaveBeenCalledOnce());
+    await storage.local.set(GA4_CONFIG.STORAGE_KEYS.USER_CONSENT, {
+      analytics: false,
+      errorReporting: false,
+      timestamp: 100,
+      version: '1.0'
+    });
+    await manager.refreshFromStorage();
+    expect(manager.getConfig().userConsent?.analytics).toBe(false);
+    finishOldRead();
+    await older;
+    expect(manager.getConfig().userConsent?.analytics).toBe(false);
+  });
+
+  it('refreshes current consent after a config write that overlapped an external revocation', async () => {
+    const storage = createStorageService();
+    const { AnalyticsConfigManager, GA4_CONFIG } =
+      await import('../../../../src/shared/errors/analytics/analyticsConfig');
+    const manager = new AnalyticsConfigManager(storage);
+    await manager.setUserConsent({ analytics: true, errorReporting: false });
+    let finishWrite!: () => void;
+    const delayed = new Promise<void>((resolve) => {
+      finishWrite = resolve;
+    });
+    const write = vi.fn();
+    vi.mocked(storage.local.set).mockImplementationOnce(async () => {
+      write();
+      await delayed;
+    });
+    const updating = manager.updateConfig({ batchSize: 4 });
+    await vi.waitFor(() => expect(write).toHaveBeenCalledOnce());
+    await storage.local.set(GA4_CONFIG.STORAGE_KEYS.USER_CONSENT, {
+      analytics: false,
+      errorReporting: false,
+      timestamp: 101,
+      version: '1.0'
+    });
+    finishWrite();
+    await updating;
+    expect(manager.getConfig().userConsent?.analytics).toBe(false);
   });
 
   it('clears consent, config, client id, and session id together', async () => {
