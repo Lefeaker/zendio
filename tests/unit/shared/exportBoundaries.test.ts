@@ -12,6 +12,7 @@ import { generateClipperTitle } from '../../../src/content/clipper/utils/datetim
 import { selectVaultForClip } from '../../../src/background/services/vaultRouterService';
 import { VaultRouterConfigSchema } from '../../../src/shared/schemas/vault.schema';
 import { ClipMetaSchema } from '../../../src/shared/schemas/clip.schema';
+import { getTestRestUrls } from '../../fixtures/configTestHelpers';
 
 describe('export filename and destination boundaries', () => {
   it('separates same-second new fragment intents and keeps a retry path stable', () => {
@@ -78,7 +79,7 @@ describe('export filename and destination boundaries', () => {
             id,
             name: 'Chosen',
             vault: 'Chosen',
-            httpsUrl: '',
+            httpsUrl: getTestRestUrls('chosen.vault.test').httpsUrl,
             httpUrl: '',
             apiKey: 'fixture-key-1234'
           }
@@ -108,7 +109,7 @@ describe('export filename and destination boundaries', () => {
           id: 'primary-vault',
           name: 'Other',
           vault: 'Other',
-          httpsUrl: '',
+          httpsUrl: getTestRestUrls('other.vault.test').httpsUrl,
           httpUrl: '',
           apiKey: 'other-key-1234'
         }

@@ -450,27 +450,39 @@ describe('browser shard command graph', () => {
       return handle;
     };
 
-    const result = await main(['e2e'], { startCommand });
+    // The fixture uses real children but does not build the active checkout.
+    const rootDir = await mkdtemp(join(tmpdir(), 'zendio-playwright-shard-cancel-'));
+    try {
+      const result = await main(['e2e'], {
+        startCommand,
+        acquireBuildLeaseOperation: () => acquirePlaywrightBuildLease({ rootDir })
+      });
 
-    expect(result.ok).toBe(false);
-    expect(started).toEqual([
-      'verify-runtime',
-      'build:browser-shard-dist',
-      'shard:yaml',
-      'shard:reader-panel'
-    ]);
-    expect(observed.get('shard:yaml')).toMatchObject({
-      terminalReason: 'nonzero',
-      exitCode: 7
-    });
-    expect(observed.get('shard:reader-panel')).toMatchObject({
-      ok: false,
-      terminalReason: 'nonzero',
-      cancelled: true,
-      closeObserved: true,
-      pipeDrainObserved: true
-    });
-    expect(started).not.toContain('shard:smoke');
+      expect(result.ok).toBe(false);
+      expect(started).toEqual([
+        'verify-runtime',
+        'build:browser-shard-dist',
+        'shard:yaml',
+        'shard:reader-panel'
+      ]);
+      expect(observed.get('shard:yaml')).toMatchObject({
+        terminalReason: 'nonzero',
+        exitCode: 7
+      });
+      expect(observed.get('shard:reader-panel')).toMatchObject({
+        ok: false,
+        terminalReason: 'nonzero',
+        cancelled: true,
+        closeObserved: true,
+        pipeDrainObserved: true
+      });
+      expect(started).not.toContain('shard:smoke');
+      await expect(access(resolvePlaywrightBuildLeaseDir(rootDir))).rejects.toMatchObject({
+        code: 'ENOENT'
+      });
+    } finally {
+      await rm(rootDir, { recursive: true, force: true });
+    }
   });
 
   it('rejects unknown suites before a command can start', async () => {

@@ -7,13 +7,14 @@ import {
 } from '@shared/exportDestination';
 import { selectVaultForClip } from '../../../src/background/services/vaultRouterService';
 import type { ClipPayload, RoutingRule, VaultConfig } from '@shared/types';
+import { getTestRestUrls } from '../../fixtures/configTestHelpers';
 
 const vault = (id: string): VaultConfig => ({
   id,
   name: id,
   vault: id,
   apiKey: 'fixture-key',
-  httpsUrl: '',
+  httpsUrl: getTestRestUrls(`${id}.vault.test`).httpsUrl,
   httpUrl: ''
 });
 
