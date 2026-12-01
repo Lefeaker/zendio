@@ -102,6 +102,7 @@ export function createPageI18nController(deps: PageI18nControllerDependencies): 
 
   const binder = createBinder(bindingAdapter);
   let currentResource: I18nResource | null = null;
+  let loadGeneration = 0;
   let staticHandles: Array<I18nBindingHandle> = [];
 
   const refreshBindings = (): void => {
@@ -110,7 +111,10 @@ export function createPageI18nController(deps: PageI18nControllerDependencies): 
     }
   };
 
-  const loadResource = async (language: Language): Promise<Language> => {
+  const loadResource = async (
+    language: Language,
+    generation: number
+  ): Promise<Language | undefined> => {
     const chain = getLanguageFallbackChain(language);
     const resolvedLanguage = chain[0] ?? defaultLanguage;
     const resolvedMessages = await loadMessages(resolvedLanguage);
@@ -131,6 +135,7 @@ export function createPageI18nController(deps: PageI18nControllerDependencies): 
       fallbackChain.push(defaultMessages);
     }
 
+    if (generation !== loadGeneration) return;
     const resource = createI18nResource({
       language: resolvedLanguage,
       messages: resolvedMessages,
@@ -143,8 +148,9 @@ export function createPageI18nController(deps: PageI18nControllerDependencies): 
 
   return {
     async load(languageOverride) {
+      const generation = ++loadGeneration;
       const language = languageOverride ?? (await readCurrentLanguage());
-      await loadResource(language);
+      await loadResource(language, generation);
     },
     mount(root) {
       ensureResource(currentResource);
@@ -164,17 +170,19 @@ export function createPageI18nController(deps: PageI18nControllerDependencies): 
     },
     async changeLanguage(language) {
       ensureResource(currentResource);
+      const generation = ++loadGeneration;
       if (language === currentResource.language) {
         return;
       }
-      const resolvedLanguage = await loadResource(language);
+      const resolvedLanguage = await loadResource(language, generation);
+      if (!resolvedLanguage || generation !== loadGeneration) return;
       if (persistLanguage) {
         await persistLanguage(resolvedLanguage);
       }
-      // Update dynamic messages after language change
-      updateDynamicMessages(resolvedLanguage);
+      if (generation === loadGeneration) updateDynamicMessages(resolvedLanguage);
     },
     dispose() {
+      loadGeneration += 1;
       staticHandles.forEach((handle) => handle.dispose());
       staticHandles = [];
       bindingAdapter.clear();

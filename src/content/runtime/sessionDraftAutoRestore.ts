@@ -2,6 +2,7 @@ import {
   createSessionDraftStorageKey,
   DEFAULT_SESSION_DRAFT_STORAGE_POLICY,
   isSessionDraftStorageKey,
+  matchesSessionDraftPageIdentity,
   SessionDraftEnvelopeSchema,
   type ReaderSessionDraftEnvelope,
   type SessionDraftEnvelope,
@@ -82,6 +83,9 @@ export function startSessionDraftAutoRestore(
   const isSessionActive = (): boolean =>
     options.isReaderSessionActive() || options.isVideoSessionActive();
 
+  const isCurrentPage = (mode: 'reader' | 'video', pageUrl: string): boolean =>
+    matchesSessionDraftPageIdentity({ mode, pageUrl }, { mode, pageUrl: options.currentUrl() });
+
   const queueRestore = (): void => {
     if (stopped) {
       return;
@@ -141,6 +145,12 @@ export function startSessionDraftAutoRestore(
         return;
       }
 
+      if (!isCurrentPage(isVideoCandidate ? 'video' : 'reader', href)) {
+        if (videoDraft) await releaseClaim(videoDraft);
+        rerunRequested = true;
+        continue;
+      }
+
       if (videoDraft) {
         const videoReady = await waitForVideoElement(
           options.document,
@@ -148,7 +158,16 @@ export function startSessionDraftAutoRestore(
           abortController.signal,
           VIDEO_ELEMENT_WAIT_TIMEOUT_MS
         );
-        if (!videoReady || stopped || abortController.signal.aborted || isSessionActive()) {
+        if (stopped || abortController.signal.aborted || isSessionActive()) {
+          await releaseClaim(videoDraft);
+          return;
+        }
+        if (!isCurrentPage('video', href)) {
+          await releaseClaim(videoDraft);
+          rerunRequested = true;
+          continue;
+        }
+        if (!videoReady) {
           await releaseClaim(videoDraft);
           return;
         }
@@ -164,6 +183,10 @@ export function startSessionDraftAutoRestore(
           await waitForSessionStart(session.start(), abortController.signal);
         } catch (error) {
           if (!startCommitted) await releaseClaim(videoDraft);
+          if (!isCurrentPage('video', href)) {
+            rerunRequested = true;
+            continue;
+          }
           throw error;
         }
         return;
@@ -173,6 +196,11 @@ export function startSessionDraftAutoRestore(
       if (stopped || abortController.signal.aborted || isSessionActive()) {
         if (readerDraft) await releaseClaim(readerDraft);
         return;
+      }
+      if (!isCurrentPage('reader', href)) {
+        if (readerDraft) await releaseClaim(readerDraft);
+        rerunRequested = true;
+        continue;
       }
       if (readerDraft) {
         let startCommitted = false;
@@ -187,6 +215,10 @@ export function startSessionDraftAutoRestore(
           await waitForSessionStart(session.start(), abortController.signal);
         } catch (error) {
           if (!startCommitted) await releaseClaim(readerDraft);
+          if (!isCurrentPage('reader', href)) {
+            rerunRequested = true;
+            continue;
+          }
           throw error;
         }
         return;

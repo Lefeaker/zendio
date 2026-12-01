@@ -5,9 +5,19 @@ import {
   isVideoSessionActive,
   registerVideoSession
 } from '@content/runtime/contentSessionRegistry';
-import { createSessionDraftStoragePolicy } from '@shared/sessionDrafts';
+import {
+  createSessionDraftStoragePolicy,
+  type VideoSessionDraftEnvelope
+} from '@shared/sessionDrafts';
+import { MockOptionsRepository } from '../../../utils/repositories/MockOptionsRepository';
 import type { VideoPanelCallbacks } from '@content/video/application/videoPanelModel';
 import { VideoSession } from '@content/video/session';
+import { createSessionDraftRepository } from '@content/sessionDrafts';
+import {
+  buildVideoSessionDraftPayload,
+  createVideoSessionDraftEnvelope
+} from '@content/video/sessionDrafts';
+import type { VideoOptions } from '@shared/types/options';
 import { DEFAULT_SESSION_MESSAGES } from '@content/video/sessionMessages';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setGlobal } from '../../../utils/typeHelpers';
@@ -89,6 +99,91 @@ describe('VideoSession', () => {
     );
 
     sessionApi.cleanup();
+  });
+
+  it('applies updated fragment and theme preferences to the open Video session', async () => {
+    const deps = createDependencies();
+    const optionsRepository = new MockOptionsRepository();
+    deps.optionsRepository = optionsRepository;
+    const session = new VideoSession(document, deps);
+    const api = toSessionTestApi(session);
+    try {
+      await optionsRepository.patch({
+        path: ['fragmentClipper', 'selectionTriggerMode'],
+        value: 'direct'
+      });
+      await session.start();
+      expect(api.state.fragmentConfig?.selectionTriggerMode).toBe('direct');
+
+      await optionsRepository.patch([
+        { path: ['fragmentClipper', 'selectionTriggerMode'], value: 'disabled' },
+        { path: ['readingSession', 'highlightTheme'], value: 'purple' }
+      ]);
+      expect(api.state.fragmentConfig?.selectionTriggerMode).toBe('disabled');
+      expect(api.state.highlightTheme).toBe('purple');
+    } finally {
+      api.cleanup();
+    }
+  });
+
+  it('releases an adopted draft if navigation occurs while Video is starting', async () => {
+    const previousUrl = window.location.href;
+    const pageUrl = new URL('/video-draft-a', previousUrl).href;
+    window.history.replaceState(null, '', pageUrl);
+    try {
+      const deps = createDependencies();
+      const repository = createSessionDraftRepository(deps.storage.local);
+      const now = Date.now();
+      await repository.save(
+        createVideoSessionDraftEnvelope({
+          draftId: 'video-spa-before-start',
+          pageUrl,
+          pageTitle: 'Video draft',
+          updatedAt: now,
+          createdAt: now,
+          expiresAt: now + 60_000,
+          status: 'restorable',
+          payload: buildVideoSessionDraftPayload({
+            captures: [],
+            commentDrafts: { timestamp: 'old video note' },
+            platform: 'unknown',
+            videoId: null,
+            videoUrl: pageUrl,
+            canonicalUrl: pageUrl,
+            videoTitle: 'Video draft'
+          })
+        })
+      );
+      const claim = await repository.selectAndClaim({
+        operation: 'selectAndClaim',
+        mode: 'video',
+        requestId: 'video-spa-claim',
+        pageUrl
+      });
+      if (claim.outcome !== 'claimed' || claim.envelope?.mode !== 'video') {
+        throw new Error('expected claimed video draft');
+      }
+      deps.initialClaimedDraft = claim.envelope as VideoSessionDraftEnvelope;
+      deps.onInitialDraftAdopted = vi.fn();
+      const config = await deps.videoRepository.getVideoConfig();
+      const videoConfig = createDeferred<VideoOptions>();
+      vi.mocked(deps.videoRepository.getVideoConfig).mockReturnValueOnce(videoConfig.promise);
+      const session = new VideoSession(document, deps);
+      const started = session.start();
+      await vi.waitFor(() => expect(deps.onInitialDraftAdopted).toHaveBeenCalledOnce());
+
+      window.history.replaceState(null, '', '/video-draft-b');
+      videoConfig.resolve(config);
+      await expect(started).rejects.toThrow('SESSION_DRAFT_RESTORE_PAGE_CHANGED');
+
+      expect(deps.viewFactory.createView).not.toHaveBeenCalled();
+      expect(isVideoSessionActive(document)).toBe(false);
+      const list = await repository.list({ operation: 'list', mode: 'video', pageUrl });
+      expect(list).toMatchObject({ outcome: 'listed', envelopes: [{ status: 'restorable' }] });
+      if (list.outcome === 'listed') expect(list.envelopes[0]).not.toHaveProperty('lease');
+    } finally {
+      window.history.replaceState(null, '', previousUrl);
+    }
   });
 
   it('adds a timestamp capture, persists it, and opens edit mode', async () => {
@@ -938,17 +1033,18 @@ describe('VideoSession', () => {
   it('stops theme and destination watchers and tears down the active session on cleanup', async () => {
     const stopHighlightThemeWatcher = vi.fn();
     const stopDestinationWatcher = vi.fn();
-    const stopLanguageWatcher = vi.fn();
     const deps = createDependencies();
     deps.optionsRepository.onChange = vi
       .fn<typeof deps.optionsRepository.onChange>()
       .mockImplementationOnce(() => stopHighlightThemeWatcher)
       .mockImplementationOnce(() => stopDestinationWatcher);
-    vi.spyOn(deps.storage.sync, 'watchKey').mockImplementation(() => stopLanguageWatcher);
     const session = new VideoSession(document, deps);
     const sessionApi = toSessionTestApi(session);
 
     await session.start();
+    expect(sessionApi.state.stopLanguageWatcher).toEqual(expect.any(Function));
+    const stopLanguageWatcher = vi.fn(sessionApi.state.stopLanguageWatcher ?? undefined);
+    sessionApi.state.stopLanguageWatcher = stopLanguageWatcher;
     sessionApi.cleanup();
 
     expect(stopHighlightThemeWatcher).toHaveBeenCalledTimes(1);

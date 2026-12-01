@@ -8,6 +8,7 @@ import type { StorageAreaService } from '@platform/interfaces/storage';
 import { VideoSession } from '@content/video/session';
 import { DEFAULT_SESSION_MESSAGES } from '@content/video/sessionMessages';
 import type { VideoPanelCallbacks } from '@content/video/application/videoPanelModel';
+import type { VideoSessionState } from '@content/video/sessionState';
 import type { VideoSessionDependencies } from '@content/video/sessionTypes';
 import type {
   SessionDraftEnvelope,
@@ -39,6 +40,7 @@ const ensureContentI18nMock = vi.hoisted(() =>
     })
   )
 );
+const subscribeContentI18nMock = vi.hoisted(() => vi.fn(() => () => undefined));
 const getContentI18nResourceMock = vi.hoisted(() => vi.fn(() => null));
 const getContentMessagesMock = vi.hoisted(() =>
   vi.fn(() =>
@@ -135,7 +137,8 @@ const draftRuntimeFixtureByDependencies = new WeakMap<
 vi.mock('../../../../src/content/i18n/context', () => ({
   ensureContentI18n: ensureContentI18nMock,
   getContentI18nResource: getContentI18nResourceMock,
-  getContentMessages: getContentMessagesMock
+  getContentMessages: getContentMessagesMock,
+  subscribeContentI18n: subscribeContentI18nMock
 }));
 vi.mock('../../../../src/content/clipper/services/fragmentConfig', async () => {
   const actual = await vi.importActual<
@@ -315,7 +318,7 @@ export type SessionTestApi = {
   ) => Promise<void>;
   finish: () => Promise<void>;
   cancel: () => void;
-  state: {
+  state: Pick<VideoSessionState, 'highlightTheme' | 'fragmentConfig' | 'stopLanguageWatcher'> & {
     exportAttempt?: import('@shared/sessionDrafts/exportAttempt').SessionExportAttempt;
     frozenExportPayload?: import('@shared/repositories/IVideoRepository').VideoClipData;
     exportRecoveryAction?: import('@shared/sessionDrafts/exportAttempt').SessionExportRecoveryAction;

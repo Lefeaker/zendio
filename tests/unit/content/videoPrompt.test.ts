@@ -72,7 +72,13 @@ vi.mock('../../../src/content/clipper/shared/styleRegistry', () => ({
 const ensureContentI18nMock = vi.hoisted(() =>
   vi.fn<(...args: []) => Promise<void>>(() => Promise.resolve())
 );
-const getContentI18nResourceMock = vi.hoisted(() => vi.fn(() => ({ messages: null })));
+const localeListeners = vi.hoisted(
+  () => new Set<(resource: { messages: Record<string, string> }) => void>()
+);
+const publishLocale = async () => {
+  const messages = await getContentMessagesMock();
+  for (const listener of localeListeners) listener({ messages });
+};
 const getContentMessagesMock = vi.hoisted(() =>
   vi.fn<(...args: []) => Promise<Record<string, string>>>(() =>
     Promise.resolve({
@@ -86,8 +92,13 @@ const getContentMessagesMock = vi.hoisted(() =>
 );
 vi.mock('../../../src/content/i18n/context', () => ({
   ensureContentI18n: ensureContentI18nMock,
-  getContentI18nResource: getContentI18nResourceMock,
-  getContentMessages: getContentMessagesMock
+  subscribeContentI18n: (listener: (resource: { messages: Record<string, string> }) => void) => {
+    localeListeners.add(listener);
+    void getContentMessagesMock().then((messages) => {
+      if (localeListeners.has(listener)) listener({ messages });
+    });
+    return () => localeListeners.delete(listener);
+  }
 }));
 
 const detectVideoIdentityMock = vi.hoisted(() =>
@@ -322,23 +333,12 @@ const createStorageAreaStub = (): StorageAreaService => {
 
 function createTestDependencies(): TestDeps & VideoPromptDependencies {
   let configListener: ((config: VideoOptionsStub) => void) | null = null;
-  let languageWatcher: (() => void) | null = null;
 
   const storage: StorageService & { session: StorageAreaService } = {
     sync: createStorageAreaStub(),
     local: createStorageAreaStub(),
     session: createStorageAreaStub()
   };
-  storage.sync.watchKey = <T = unknown>(
-    key: string,
-    callback: (value: T | undefined, change: StorageChange<T>) => void
-  ) => {
-    if (key === 'language') {
-      languageWatcher = () => callback(undefined, { oldValue: undefined, newValue: undefined });
-    }
-    return vi.fn();
-  };
-
   const runtime: RuntimeService = {
     getURL: vi.fn<(...args: [string]) => string>((path) => `chrome-extension://mock/${path}`),
     getBrowserTarget: vi.fn<(...args: []) => 'chrome'>(() => 'chrome'),
@@ -348,17 +348,18 @@ function createTestDependencies(): TestDeps & VideoPromptDependencies {
     getManifest: vi.fn<(...args: []) => { version: string }>(() => ({ version: 'test' }))
   };
 
+  const initialConfig: VideoOptions = {
+    floatingPromptEnabled: true,
+    promptButtonLabel: 'Clip video',
+    promptShortcut: 'Ctrl+Shift+V',
+    promptPosition: { x: 120, y: 200 },
+    controlBarAutoPause: true,
+    controlBarScreenshot: false,
+    commentEditorAutoPause: false,
+    screenshotAttachment: DEFAULT_SCREENSHOT_ATTACHMENT
+  };
   const videoRepo: IVideoRepository = {
-    getVideoConfig: vi.fn<(...args: []) => Promise<VideoOptionsStub>>().mockResolvedValue({
-      floatingPromptEnabled: true,
-      promptButtonLabel: 'Clip video',
-      promptShortcut: 'Ctrl+Shift+V',
-      promptPosition: { x: 90, y: 150 },
-      controlBarAutoPause: true,
-      controlBarScreenshot: false,
-      commentEditorAutoPause: false,
-      screenshotAttachment: DEFAULT_SCREENSHOT_ATTACHMENT
-    }),
+    getVideoConfig: vi.fn().mockResolvedValue(initialConfig),
     savePromptPosition: vi.fn<(...args: [PromptPosition]) => Promise<void>>(() =>
       Promise.resolve()
     ),
@@ -380,6 +381,7 @@ function createTestDependencies(): TestDeps & VideoPromptDependencies {
     ),
     onConfigChange: vi.fn<IVideoRepository['onConfigChange']>((callback) => {
       configListener = callback;
+      callback(initialConfig);
       return vi.fn();
     })
   };
@@ -391,7 +393,7 @@ function createTestDependencies(): TestDeps & VideoPromptDependencies {
     createVideoSession: videoSessionFactoryMock,
     getRuntimeTheme: vi.fn<(...args: []) => Promise<null>>(() => Promise.resolve(null)),
     emitConfigChange: (config) => configListener?.(config),
-    triggerLanguageChange: () => languageWatcher?.()
+    triggerLanguageChange: () => void publishLocale()
   };
 
   return deps;
@@ -421,7 +423,6 @@ describe('video prompt', () => {
       Promise.resolve(`/* ${path} */ .stitch-runtime{display:block;}`)
     );
     ensureContentI18nMock.mockClear();
-    getContentI18nResourceMock.mockClear();
     getContentMessagesMock.mockClear();
     detectVideoIdentityMock.mockClear();
     startVideoSessionMock.mockClear();
@@ -452,7 +453,8 @@ describe('video prompt', () => {
     currentTestUtils.setDependenciesForTests(deps);
 
     await module.initVideoPrompt();
-    expect(deps.videoRepo.getVideoConfig).toHaveBeenCalled();
+    expect(deps.videoRepo.getVideoConfig).not.toHaveBeenCalled();
+    expect(deps.videoRepo.getPromptPosition).not.toHaveBeenCalled();
     observerCallbacks.forEach((callback) => callback());
     await flushMicrotasks();
 
@@ -1002,7 +1004,7 @@ describe('video prompt', () => {
     const lifecycle = createVideoPromptMountLifecycle({
       getDocument: () => document,
       getWindow: () => window,
-      getMessages: () => Promise.resolve(DEFAULT_RUNTIME_MESSAGES),
+      getMessages: () => DEFAULT_RUNTIME_MESSAGES,
       getLabel: () => 'Clip video',
       getShortcut: () => 'Alt+V',
       getIconUrl: () => null,
@@ -1045,7 +1047,7 @@ describe('video prompt', () => {
     const lifecycle = createVideoPromptMountLifecycle({
       getDocument: () => document,
       getWindow: () => window,
-      getMessages: () => Promise.resolve(DEFAULT_RUNTIME_MESSAGES),
+      getMessages: () => DEFAULT_RUNTIME_MESSAGES,
       getLabel: () => 'Clip video',
       getShortcut: () => 'Alt+V',
       getIconUrl: () => null,
@@ -1085,7 +1087,7 @@ describe('video prompt', () => {
     const lifecycle = createVideoPromptMountLifecycle({
       getDocument: () => document,
       getWindow: () => window,
-      getMessages: () => Promise.resolve(DEFAULT_RUNTIME_MESSAGES),
+      getMessages: () => DEFAULT_RUNTIME_MESSAGES,
       getLabel: () => 'Clip video',
       getShortcut: () => 'Alt+V',
       getIconUrl: () => null,
@@ -1139,7 +1141,7 @@ describe('video prompt', () => {
     expect(getPromptFromShadowDom()).toBeNull();
     expect(handles[0]?.dispose).toHaveBeenCalledTimes(1);
 
-    window.dispatchEvent(new Event('pageshow'));
+    window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
     observerCallbacks.forEach((callback) => callback());
     await flushMicrotasks();
     expect(getPromptFromShadowDom()).not.toBeNull();

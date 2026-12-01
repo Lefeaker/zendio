@@ -588,15 +588,15 @@ export function createSessionContext(
   };
 
   const clipPrompt = createClipPrompt();
-  const session = new ReaderSession(
-    document,
-    'https://example.com/article',
-    clipPrompt,
-    dependencies
-  );
+  const createSession = (pageUrl: string, initialClaimedDraft?: ReaderSessionDraftEnvelope) =>
+    new ReaderSession(document, pageUrl, clipPrompt, {
+      ...dependencies,
+      ...(initialClaimedDraft ? { initialClaimedDraft } : {})
+    });
 
   return {
-    session,
+    session: createSession('https://example.com/article'),
+    createSession,
     view,
     storageLocal: localStorageArea,
     draftRepository: createSessionDraftRepository(draftMessages.sender),

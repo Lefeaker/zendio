@@ -54,7 +54,7 @@ export interface IVideoRepository {
   sendVideoClip(clip: VideoClipData): Promise<ClipResult>;
 
   /**
-   * 订阅配置变更。
+   * 订阅配置快照，注册后发布一次当前配置。
    * @returns 取消订阅函数
    */
   onConfigChange(callback: (config: VideoOptions) => void): () => void;

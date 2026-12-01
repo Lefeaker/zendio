@@ -1,86 +1,56 @@
 import { describe, expect, it, vi } from 'vitest';
-import { startVideoConfigWatcher } from '../../../../src/content/video/videoPromptSettingsWatcher';
-import { DEFAULT_OPTIONS } from '../../../../src/shared/config';
-import type { VideoOptions } from '../../../../src/shared/types/options';
-
-const enabled = { ...DEFAULT_OPTIONS.video, controlBarScreenshot: true };
-const disabled = { ...DEFAULT_OPTIONS.video, controlBarScreenshot: false };
-function fixture() {
-  let resolve: (value: VideoOptions) => void = () => {
-    throw new Error('Not initialized');
-  };
-  let reject: (error: Error) => void = () => {
-    throw new Error('Not initialized');
-  };
-  const pending = new Promise<VideoOptions>((yes, no) => {
-    resolve = yes;
-    reject = no;
-  });
-  let notify: (value: VideoOptions) => void = () => undefined;
-  const off = vi.fn();
-  const repo = {
-    getVideoConfig: () => pending,
-    onConfigChange: (callback: typeof notify) => {
-      notify = callback;
-      return off;
-    }
-  };
-  const apply = vi.fn();
-  return { repo, apply, off, resolve, reject, notify: (value: VideoOptions) => notify(value) };
-}
-async function settle() {
-  await Promise.resolve();
-  await Promise.resolve();
-}
+import { startVideoConfigWatcher } from '@content/video/videoPromptSettingsWatcher';
+import { ChromeMessagingRepository } from '../../../../src/infrastructure/repositories/ChromeMessagingRepository';
+import { ChromeOptionsRepository } from '../../../../src/infrastructure/repositories/ChromeOptionsRepository';
+import { OptionsMutationClient } from '../../../../src/infrastructure/repositories/OptionsMutationClient';
+import { ChromeVideoRepository } from '../../../../src/infrastructure/repositories/ChromeVideoRepository';
+import { DEFAULT_OPTIONS } from '@shared/config';
+import type { VideoOptions } from '@shared/types/options';
+import { createTestPlatformHarness } from '../../../utils/platformTestHarness';
 
 describe('video configuration ordering', () => {
-  it.each(['resolve', 'reject'])(
-    'does not replace a newer notification when initial read %s',
-    async (outcome) => {
-      const f = fixture();
-      const stop = startVideoConfigWatcher(f.repo, f.apply);
-      f.notify(disabled);
-      if (outcome === 'resolve') f.resolve(enabled);
-      else f.reject(new Error('old read failed'));
-      await settle();
-      stop();
-      expect(f.apply).toHaveBeenCalledExactlyOnceWith(disabled);
-    }
-  );
-
-  it('ignores pending initialization and queued notifications after stop', async () => {
-    const f = fixture();
-    const stop = startVideoConfigWatcher(f.repo, f.apply);
+  it('uses one Options read per registration through the real Video repository', async () => {
+    const { storage, messaging } = createTestPlatformHarness();
+    const reader = new ChromeOptionsRepository(storage);
+    const optionsRepository = new OptionsMutationClient(reader, messaging);
+    const videoRepository = new ChromeVideoRepository(
+      optionsRepository,
+      new ChromeMessagingRepository(messaging)
+    );
+    const read = vi.spyOn(reader, 'get');
+    const apply = vi.fn();
+    const stop = startVideoConfigWatcher(videoRepository, apply);
+    await vi.waitFor(() => expect(apply).toHaveBeenCalledOnce());
     stop();
-    f.resolve(enabled);
-    f.notify(disabled);
-    await settle();
-    expect(f.apply).not.toHaveBeenCalled();
-    expect(f.off).toHaveBeenCalledOnce();
+    expect(read).toHaveBeenCalledOnce();
+
+    const stopResumed = startVideoConfigWatcher(videoRepository, apply);
+    await vi.waitFor(() => expect(apply).toHaveBeenCalledTimes(2));
+    stopResumed();
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(apply).toHaveBeenLastCalledWith(DEFAULT_OPTIONS.video);
   });
 
-  it('observes a change emitted while initial configuration is requested', async () => {
-    const f = fixture();
-    f.repo.getVideoConfig = () => {
-      f.notify(disabled);
-      return Promise.resolve(enabled);
+  it('ignores late snapshots after pagehide and accepts the resumed subscription', () => {
+    const listeners: Array<(config: VideoOptions) => void> = [];
+    const off = vi.fn();
+    const repo = {
+      onConfigChange(callback: (config: VideoOptions) => void) {
+        listeners.push(callback);
+        return off;
+      }
     };
-    const stop = startVideoConfigWatcher(f.repo, f.apply);
-    await settle();
+    const apply = vi.fn();
+    const stop = startVideoConfigWatcher(repo, apply);
     stop();
-    expect(f.apply).toHaveBeenCalledExactlyOnceWith(disabled);
-  });
+    stop();
 
-  it.each(['resolve', 'reject'])(
-    'applies initial %s when no newer notification exists',
-    async (outcome) => {
-      const f = fixture();
-      const stop = startVideoConfigWatcher(f.repo, f.apply);
-      if (outcome === 'resolve') f.resolve(enabled);
-      else f.reject(new Error('read failed'));
-      await settle();
-      stop();
-      expect(f.apply).toHaveBeenCalledExactlyOnceWith(outcome === 'resolve' ? enabled : undefined);
-    }
-  );
+    const stopResumed = startVideoConfigWatcher(repo, apply);
+    const current = { ...DEFAULT_OPTIONS.video, controlBarScreenshot: false };
+    listeners[1]?.(current);
+    listeners[0]?.({ ...current, controlBarScreenshot: true });
+    expect(apply).toHaveBeenCalledExactlyOnceWith(current);
+    expect(off).toHaveBeenCalledOnce();
+    stopResumed();
+  });
 });

@@ -622,6 +622,45 @@ describe('sessionDraftAutoRestore', () => {
     finishStart?.();
   });
 
+  it('releases the previous video claim and restores the new page when a player appears', async () => {
+    const firstUrl = 'https://www.youtube.com/watch?v=video-1';
+    const secondUrl = 'https://www.youtube.com/watch?v=video-2';
+    const harness = createHarness(firstUrl);
+    await harness.repository.save(createVideoDraftEnvelope(firstUrl));
+    await harness.repository.save(createVideoDraftEnvelope(secondUrl, Date.now() + 1));
+
+    const stop = harness.start();
+    try {
+      await vi.waitFor(async () => {
+        const listed = await harness.repository.list({
+          operation: 'list',
+          mode: 'video',
+          pageUrl: firstUrl
+        });
+        expect(listed).toMatchObject({
+          outcome: 'listed',
+          envelopes: [{ status: 'active', lease: { leaseId: 'auto-restore-lease' } }]
+        });
+      });
+
+      harness.setUrl(secondUrl);
+      document.dispatchEvent(new Event('yt-navigate-finish'));
+      document.body.appendChild(document.createElement('video'));
+
+      await vi.waitFor(() => expect(harness.createVideoSession).toHaveBeenCalledTimes(1));
+      expect(harness.createVideoSession.mock.calls[0]?.[0].pageUrl).toBe(secondUrl);
+      const previous = await harness.repository.list({
+        operation: 'list',
+        mode: 'video',
+        pageUrl: firstUrl
+      });
+      expect(previous).toMatchObject({ outcome: 'listed', envelopes: [{ status: 'restorable' }] });
+      if (previous.outcome === 'listed') expect(previous.envelopes[0]).not.toHaveProperty('lease');
+    } finally {
+      stop();
+    }
+  });
+
   it('reacts to navigation events and rechecks the new URL', async () => {
     const initialUrl = 'https://example.com/first';
     const nextUrl = 'https://example.com/second';
