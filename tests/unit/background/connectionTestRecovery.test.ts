@@ -44,6 +44,34 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+it('does not probe the saved base address after clearing explicit endpoint fields', async () => {
+  const fetchMock = vi.fn<typeof fetch>();
+  vi.stubGlobal('fetch', fetchMock);
+  await expect(handleConnectionTest({ httpsUrl: '', httpUrl: '' })).resolves.toMatchObject({
+    success: false,
+    error: 'config error: no_usable_address'
+  });
+  expect(fetchMock).not.toHaveBeenCalled();
+});
+
+it('diagnoses a bound primary directory on its own when its REST fields are empty', async () => {
+  mocks.getOptions.mockResolvedValue({
+    rest: {
+      ...vault,
+      baseUrl: vault.httpUrl,
+      httpUrl: '',
+      localFolderId: 'fixture-folder'
+    }
+  });
+  const fetchMock = vi.fn<typeof fetch>();
+  vi.stubGlobal('fetch', fetchMock);
+  await expect(runDefault()).resolves.toMatchObject({
+    success: true,
+    channels: [{ channel: 'localFolder', configured: true, success: true }]
+  });
+  expect(fetchMock).not.toHaveBeenCalled();
+});
+
 describe.each([
   ['default', runDefault],
   ['per-vault', runVault]

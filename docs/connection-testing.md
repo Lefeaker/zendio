@@ -16,4 +16,6 @@ only that address is used. Two explicitly configured addresses are tried in HTTP
 then HTTP order. A legacy primary connection with only a loopback base URL retains
 same-host protocol discovery until it is represented as a Vault row with an explicit
 endpoint. Clearing both endpoints leaves a folder-only Vault if a folder is bound.
+The storage schema retains the valid legacy base URL, while testing and writing
+honor the cleared endpoint fields.
 Only Vaults with a complete REST target or a local folder appear as new save choices.

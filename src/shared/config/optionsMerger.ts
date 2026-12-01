@@ -249,12 +249,11 @@ export function mergeOptions(stored?: StoredOptions | null): CompleteOptions {
   const httpsUrl = hasStoredConnection ? storedHttpsUrl : defaults.rest.httpsUrl;
   const httpUrl = hasStoredConnection ? storedHttpUrl : defaults.rest.httpUrl;
   const rest: RestOptions = {
-    baseUrl:
-      storedBaseUrl || httpsUrl || httpUrl || (hasStoredConnection ? '' : defaults.rest.baseUrl),
+    baseUrl: storedBaseUrl || httpsUrl || httpUrl || defaults.rest.baseUrl,
     vault: source.rest?.vault || defaults.rest.vault,
     apiKey: source.rest?.apiKey || defaults.rest.apiKey,
-    ...(httpsUrl && { httpsUrl }),
-    ...(httpUrl && { httpUrl })
+    ...(httpsUrl !== undefined && { httpsUrl }),
+    ...(httpUrl !== undefined && { httpUrl })
   };
 
   const sourceLocalFolderId = source.rest?.localFolderId;

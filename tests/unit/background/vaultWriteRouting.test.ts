@@ -3,6 +3,7 @@ import { mergeOptions } from '../../../src/shared/config/optionsMerger';
 import { FetchRestClient } from '../../../src/infrastructure/restClient';
 import { resolveClipRoute } from '../../../src/background/application/clipRouteResolver';
 import { createRestCandidates } from '../../../src/background/utils/restCandidates';
+import { hasRestWriteTarget } from '../../../src/shared/vaultConnection';
 
 const platform = vi.hoisted(() => ({ restClient: undefined as FetchRestClient | undefined }));
 vi.mock('@shared/di', async (importOriginal) => ({
@@ -20,6 +21,23 @@ it('preserves a legacy primary REST endpoint through the options merge', () => {
   expect(createRestCandidates(options.rest, 'Note.md').map((candidate) => candidate.url)).toEqual([
     'https://legacy-vault.example/vault/Note.md'
   ]);
+});
+
+it('preserves intentionally cleared endpoints without treating the required base URL as a target', () => {
+  const rest = mergeOptions({
+    rest: {
+      baseUrl: 'https://historical-vault.example',
+      httpsUrl: '',
+      httpUrl: '',
+      apiKey: 'synthetic-legacy-key',
+      vault: 'Local',
+      localFolderId: 'folder-local'
+    }
+  }).rest;
+  expect(rest.baseUrl).toBe('https://historical-vault.example');
+  expect(rest).toMatchObject({ httpsUrl: '', httpUrl: '', localFolderId: 'folder-local' });
+  expect(hasRestWriteTarget(rest)).toBe(false);
+  expect(createRestCandidates(rest, 'Note.md')).toEqual([]);
 });
 
 it('does not retry an explicit vault write at the default vault address', async () => {

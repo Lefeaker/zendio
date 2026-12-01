@@ -18,12 +18,10 @@ export function resolveVaultRestOptions(vault: VaultConfig) {
 }
 
 export function hasRestWriteTarget(config: RestOptions): boolean {
-  const endpoints = [config.httpsUrl?.trim(), config.httpUrl?.trim()].filter(Boolean);
-  return Boolean(
-    config.vault.trim() &&
-    config.apiKey.trim() &&
-    (endpoints.length ? endpoints : [config.baseUrl.trim()]).some(isRestEndpoint)
-  );
+  const endpoints = hasExplicitRestEndpoints(config)
+    ? [config.httpsUrl?.trim(), config.httpUrl?.trim()]
+    : [config.baseUrl.trim()];
+  return Boolean(config.vault.trim() && config.apiKey.trim() && endpoints.some(isRestEndpoint));
 }
 
 export function hasVaultWriteTarget(config: RestOptions): boolean {
@@ -35,9 +33,14 @@ export function isRestEndpoint(url: string | undefined): boolean {
   return protocol === 'http:' || protocol === 'https:';
 }
 
+/** Empty explicit fields clear REST access while the persisted base URL stays schema-valid. */
+export function hasExplicitRestEndpoints(config: { httpsUrl?: string; httpUrl?: string }): boolean {
+  return config.httpsUrl !== undefined || config.httpUrl !== undefined;
+}
+
 /** Represent a legacy base URL once when the Options editor creates its first Vault row. */
 export function restEndpointsForVault(rest: RestOptions) {
-  if (rest.httpsUrl !== undefined || rest.httpUrl !== undefined) {
+  if (hasExplicitRestEndpoints(rest)) {
     return { httpsUrl: rest.httpsUrl ?? '', httpUrl: rest.httpUrl ?? '' };
   }
   const protocol = tryParseUrl(rest.baseUrl)?.protocol;

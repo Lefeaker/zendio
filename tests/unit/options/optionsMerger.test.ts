@@ -297,7 +297,7 @@ describe('shared optionsMerger', () => {
     expect(result.rest.baseUrl).toBe('http://stored.example/');
     expect(result.rest.vault).toBe(DEFAULT_OPTIONS.rest.vault);
     expect(result.rest.apiKey).toBe(DEFAULT_OPTIONS.rest.apiKey);
-    expect(result.rest.httpsUrl).toBeUndefined();
+    expect(result.rest.httpsUrl).toBe('');
     expect(result.rest.httpUrl).toBe('http://stored.example/');
     expect(result.rest.localFolderId).toBe('');
     expect(result.rest.localFolderName).toBe('Local Folder');

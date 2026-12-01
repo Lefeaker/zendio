@@ -1,6 +1,6 @@
 import { configProvider } from '../../shared/config';
 import { tryParseUrl } from '../../shared/url';
-import { isRestEndpoint } from '../../shared/vaultConnection';
+import { hasExplicitRestEndpoints, isRestEndpoint } from '../../shared/vaultConnection';
 
 export interface RestConfig {
   baseUrl: string;
@@ -76,7 +76,7 @@ export function createRestCandidates(
     addUniqueCandidate(urlsToTry, vaultUrl, protocolLabel);
   };
 
-  if (httpsUrl || httpUrl) {
+  if (hasExplicitRestEndpoints(config)) {
     pushCandidate(httpsUrl, CONFIGURED_HTTPS_LABEL);
     pushCandidate(httpUrl, CONFIGURED_HTTP_LABEL);
     return urlsToTry;

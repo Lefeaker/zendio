@@ -35,7 +35,7 @@ export function createProductionStitchStorageLoad(
   function syncDefaultRestFromVault(vault: VaultConfig): void {
     const draft = options.getDraft();
     draft.rest.vault = vault.name || vault.vault;
-    draft.rest.baseUrl = vault.httpsUrl || vault.httpUrl;
+    draft.rest.baseUrl = vault.httpsUrl || vault.httpUrl || draft.rest.baseUrl;
     draft.rest.httpsUrl = vault.httpsUrl;
     draft.rest.httpUrl = vault.httpUrl;
     draft.rest.apiKey = vault.apiKey;
