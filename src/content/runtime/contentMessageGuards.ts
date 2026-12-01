@@ -1,13 +1,11 @@
 import type { AppError } from '../../shared/errors';
-import type { LocalVaultPermissionPromptMessage } from '../../shared/types';
-import { isNonEmptyString, isObjectRecord, isOptionalString } from '../../shared/guards';
+import { isObjectRecord, isOptionalString } from '../../shared/guards';
 import {
   isUserVisibleMessageDescriptor,
   type UserVisibleMessageDescriptor
 } from '../../shared/i18n/userVisibleMessageDescriptor';
 
 const SHOW_SUPPORT_PROMPT = 'SHOW_SUPPORT_PROMPT';
-const SHOW_LOCAL_VAULT_PERMISSION_PROMPT = 'SHOW_LOCAL_VAULT_PERMISSION_PROMPT';
 
 export type SupportPromptStatus = 'success' | 'failure' | 'warning' | 'progress';
 
@@ -35,21 +33,6 @@ export interface SupportPromptMessage {
 
 function isSupportPromptStatus(value: unknown): value is SupportPromptStatus {
   return value === 'success' || value === 'failure' || value === 'warning' || value === 'progress';
-}
-
-export function isLocalVaultPermissionPromptMessage(
-  message: unknown
-): message is LocalVaultPermissionPromptMessage {
-  if (!isObjectRecord(message)) {
-    return false;
-  }
-
-  return (
-    message.type === SHOW_LOCAL_VAULT_PERMISSION_PROMPT &&
-    isNonEmptyString(message.folderId) &&
-    isOptionalString(message.folderName) &&
-    isOptionalString(message.vaultName)
-  );
 }
 
 export function isSupportPromptMessage(message: unknown): message is SupportPromptMessage {

@@ -1,6 +1,6 @@
+import { createLazyLocalVaultPermissionPrompt } from '../../../src/content/runtime/localVaultPermissionPromptLoader';
 import { describe, expect, it, vi } from 'vitest';
 import {
-  createLazyLocalVaultPermissionPrompt,
   createVideoPromptOnDemandInitializer,
   isVideoPromptCandidateUrl
 } from '../../../src/content/runtime/contentLazyRuntime';
@@ -59,7 +59,7 @@ describe('contentLazyRuntime video prompt gating', () => {
 
   it('defers local vault permission prompt import until a permission request arrives', async () => {
     const request = vi.fn().mockResolvedValue({ action: 'granted', permissionState: 'granted' });
-    const createLocalVaultPermissionPrompt = vi.fn(() => ({ request }));
+    const createLocalVaultPermissionPrompt = vi.fn(() => ({ request, cancel: vi.fn() }));
     const loadPrompt = vi.fn().mockResolvedValue({ createLocalVaultPermissionPrompt });
     const dependencies = {
       document: {} as Document,

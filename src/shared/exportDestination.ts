@@ -8,6 +8,7 @@ import { toDownloadsFilename } from './downloadsFilename';
 import { tryParseUrl } from './url';
 import { truncateFileNamePart } from './paths/fileName';
 import { populateNotePathTemplate } from './paths/notePathTemplate';
+import { hasVaultWriteTarget, resolveVaultRestOptions } from './vaultConnection';
 
 export type ExportDestinationKind = 'vault' | 'downloads';
 
@@ -114,16 +115,16 @@ export function buildExportDestinationPreview(args: {
   );
   const downloadsPath = toDownloadsFilename(fallbackPath);
 
-  const routedVault = selectVaultForPreview(args.options, args.payload, configuredVaults);
+  const routedVault = selectVaultForPreview(args.options, args.payload);
   const requestedSelection = args.selection ?? null;
   const selected: ExportDestinationSelection =
     requestedSelection && (requestedSelection.kind !== 'vault' || requestedSelection.vaultId)
       ? requestedSelection
-      : !hasConfiguredVault
-        ? { kind: 'downloads' }
-        : routedVault
-          ? { kind: 'vault', vaultId: routedVault.id }
-          : { kind: 'primary-vault' };
+      : routedVault && configuredVaults.some((vault) => vault.id === routedVault.id)
+        ? { kind: 'vault', vaultId: routedVault.id }
+        : !routedVault && hasVaultWriteTarget(args.options.rest)
+          ? { kind: 'primary-vault' }
+          : { kind: 'downloads' };
   const selectedId = exportDestinationId(selected);
 
   const vaultOptions: ExportDestinationOption[] = configuredVaults.map((vault) => ({
@@ -136,7 +137,7 @@ export function buildExportDestinationPreview(args: {
 
   const defaultRestOption: ExportDestinationOption | null =
     (configuredVaults.length === 0 || selected.kind === 'primary-vault') &&
-    isRestConfigured(args.options)
+    hasVaultWriteTarget(args.options.rest)
       ? {
           id: PRIMARY_VAULT_DESTINATION_ID,
           kind: 'vault',
@@ -214,7 +215,7 @@ export function resolveExportPath(
       ? (title.match(/ \d{4}-\d{2}-\d{2}T\d{2}_\d{2}_\d{2}(?:-op_[a-z0-9]{6,24})?$/u)?.[0] ?? '')
       : '';
   const key = resolveTemplateKeyForPayloadType(payload);
-  const template = getTemplateValue(templates, key);
+  const template = getNotePathTemplate(templates, key);
   const platform =
     key === 'ai'
       ? payload.meta?.platform || classification.ai_platform || 'chat'
@@ -244,23 +245,22 @@ export function resolveExportPath(
 }
 
 export function getConfiguredVaults(options: OptionsState): VaultConfig[] {
-  return (options.vaultRouter?.vaults ?? []).filter((vault) => vault.enabled !== false);
+  return enabledVaults(options).filter((vault) =>
+    hasVaultWriteTarget(resolveVaultRestOptions(vault))
+  );
 }
 
 export function hasConfiguredVaultTarget(
   options: OptionsState,
   vaults = getConfiguredVaults(options)
 ): boolean {
-  return (
-    vaults.some((vault) => Boolean(vault.localFolderId?.trim() || vault.apiKey?.trim())) ||
-    isRestConfigured(options)
-  );
+  return vaults.length > 0 || hasVaultWriteTarget(options.rest);
 }
 
 export function selectVaultForPreview(
   options: OptionsState,
   payload: ClipPayload,
-  vaults = getConfiguredVaults(options)
+  vaults = enabledVaults(options)
 ): VaultConfig | null {
   if (!options.vaultRouter || vaults.length === 0) {
     return null;
@@ -271,8 +271,8 @@ export function selectVaultForPreview(
   );
 }
 
-function isRestConfigured(options: OptionsState): boolean {
-  return Boolean(options.rest.apiKey?.trim() && options.rest.vault?.trim());
+function enabledVaults(options: OptionsState): VaultConfig[] {
+  return (options.vaultRouter?.vaults ?? []).filter((vault) => vault.enabled !== false);
 }
 
 function buildClipContext(payload: ClipPayload): ClipContext {
@@ -297,7 +297,7 @@ export function resolveTemplateKeyForPayloadType(
   return payload.type === 'ai_chat' ? 'ai' : payload.type === 'fragment' ? 'fragment' : 'article';
 }
 
-function getTemplateValue(templates: TemplateOptions, key: TemplateKey): string {
+export function getNotePathTemplate(templates: TemplateOptions, key: TemplateKey): string {
   const value = templates[key];
   return typeof value === 'string' && value.trim().length > 0 ? value : TEMPLATE_DEFAULTS[key];
 }

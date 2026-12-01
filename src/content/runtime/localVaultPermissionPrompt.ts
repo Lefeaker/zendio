@@ -1,5 +1,7 @@
 import { DEFAULT_LANGUAGE, getMessagesForLanguage } from '@i18n';
 import type { RuntimeService } from '../../platform/interfaces/runtime';
+import { REST_WRITE_TIMEOUT_MS } from '../../shared/interfaces/restClient';
+import { isLocalVaultPermissionPromptResponse } from '../../shared/types/localVaultPermission';
 import type {
   LocalVaultPermissionPromptMessage,
   LocalVaultPermissionPromptResponse
@@ -17,6 +19,7 @@ interface LocalVaultPermissionPromptLocalization {
 }
 
 export interface LocalVaultPermissionPrompt {
+  cancel(): void;
   request(message: LocalVaultPermissionPromptMessage): Promise<LocalVaultPermissionPromptResponse>;
 }
 
@@ -27,8 +30,7 @@ function isLocalVaultPermissionFrameMessage(
     !!data &&
     typeof data === 'object' &&
     Reflect.get(data, 'type') === 'AIIOB_LOCAL_VAULT_PERMISSION_RESULT' &&
-    typeof Reflect.get(data, 'response') === 'object' &&
-    Reflect.get(data, 'response') !== null
+    isLocalVaultPermissionPromptResponse(Reflect.get(data, 'response'))
   );
 }
 
@@ -67,17 +69,13 @@ export function createLocalVaultPermissionPrompt(params: {
 }): LocalVaultPermissionPrompt {
   const { document, window, runtime } = params;
   const resolveLocalization = params.resolveLocalization ?? resolvePromptLocalization;
-  let activeCleanup: (() => void) | null = null;
-
-  function cleanupActive(): void {
-    activeCleanup?.();
-    activeCleanup = null;
-  }
+  let cancelActive: (() => void) | undefined;
 
   function buildFrameUrl(message: LocalVaultPermissionPromptMessage, language: string): string {
     const url = new URL(runtime.getURL('local-vault-permission.html'));
     url.searchParams.set('folderId', message.folderId);
     url.searchParams.set('language', language);
+    if (message.allowsRest === false) url.searchParams.set('allowsRest', 'false');
     if (message.folderName) {
       url.searchParams.set('folderName', message.folderName);
     }
@@ -88,24 +86,40 @@ export function createLocalVaultPermissionPrompt(params: {
   }
 
   return {
+    cancel() {
+      cancelActive?.();
+    },
     request(message): Promise<LocalVaultPermissionPromptResponse> {
-      cleanupActive();
+      cancelActive?.();
+      const deadlineAt = Math.min(
+        message.deadlineAt ?? Infinity,
+        Date.now() + REST_WRITE_TIMEOUT_MS
+      );
+      if (deadlineAt <= Date.now()) return Promise.resolve({ action: 'cancelled' });
 
       return new Promise<LocalVaultPermissionPromptResponse>((resolve) => {
         let settled = false;
+        let removeOverlay: (() => void) | undefined;
+        const cancel = () => settle({ action: 'cancelled' });
+        const deadline = setTimeout(cancel, deadlineAt - Date.now());
         const settle = (response: LocalVaultPermissionPromptResponse): void => {
-          if (settled) {
-            return;
-          }
+          if (settled) return;
           settled = true;
-          cleanupActive();
+          clearTimeout(deadline);
+          removeOverlay?.();
+          if (cancelActive === cancel) cancelActive = undefined;
           resolve(response);
         };
+        cancelActive = cancel;
 
-        void (async () => {
+        const mount = async () => {
           const localization = await resolveLocalization(document).catch(() =>
             getEnglishPromptLocalization()
           );
+          if (settled || Date.now() >= deadlineAt) {
+            cancel();
+            return;
+          }
           const extensionOrigin = new URL(runtime.getURL('')).origin;
           const overlay = document.createElement('div');
           overlay.className = 'aiob-local-vault-permission-overlay';
@@ -145,7 +159,7 @@ export function createLocalVaultPermissionPrompt(params: {
             if (!isLocalVaultPermissionFrameMessage(data)) {
               return;
             }
-            settle(data.response);
+            settle(Date.now() < deadlineAt ? data.response : { action: 'cancelled' });
           };
 
           const handleKeydown = (event: KeyboardEvent): void => {
@@ -165,13 +179,14 @@ export function createLocalVaultPermissionPrompt(params: {
           overlay.addEventListener('pointerdown', handlePointerDown);
           document.documentElement.appendChild(overlay);
 
-          activeCleanup = () => {
+          removeOverlay = () => {
             window.removeEventListener('message', handleMessage);
             window.removeEventListener('keydown', handleKeydown, true);
             overlay.removeEventListener('pointerdown', handlePointerDown);
             overlay.remove();
           };
-        })();
+        };
+        void mount().catch(() => settle({ action: 'failed' }));
       });
     }
   };

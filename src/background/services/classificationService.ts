@@ -20,7 +20,8 @@ export function createClassificationPreview(payload: ClipPayload): string {
 export async function classifyClip(
   options: Options,
   payload: ClipPayload,
-  requestOptions: RequestDeadlineOptions = {}
+  requestOptions: RequestDeadlineOptions = {},
+  resultWillBeUsed = true
 ): Promise<ClassificationResultT> {
   const fallbackBase: ClassificationResultT = ClassificationResultSchema.parse({
     topics: [],
@@ -30,7 +31,7 @@ export async function classifyClip(
     ...(payload.meta?.platform !== undefined && { ai_platform: payload.meta.platform })
   });
 
-  if (!options.classifier?.enabled) {
+  if (!options.classifier?.enabled || !resultWillBeUsed) {
     return { ...fallbackBase, fallbackReason: 'disabled' as const } as ClassificationResultT;
   }
 

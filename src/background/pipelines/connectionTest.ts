@@ -10,6 +10,7 @@ import type { UserVisibleMessageDescriptor } from '../../shared/i18n/userVisible
 import type { TestVaultConnectionMessage, VaultConfig } from '../../shared/types';
 import type { RestOptions } from '../../shared/types/options';
 import { createRestCandidates, type RestConfig } from '../utils/restCandidates';
+import { resolveVaultRestOptions } from '../../shared/vaultConnection';
 import { trackUsageEvent } from '../services/analyticsEvents';
 import type {
   FailureCategory as AnalyticsFailureCategory,
@@ -184,17 +185,9 @@ export async function handleVaultConnectionTest(
       const activeVaults = (options.vaultRouter?.vaults ?? []).filter((v) => v.enabled !== false);
       const vault = resolveVaultConfig(message, activeVaults);
       storageTarget = vault.localFolderId ? 'local_folder' : 'rest_api';
-      const httpsUrl = sanitizeUrl(vault.httpsUrl);
-      const httpUrl = sanitizeUrl(vault.httpUrl);
       const config: ConnectionTestConfig = {
-        baseUrl: httpsUrl ?? httpUrl ?? options.rest.baseUrl,
-        apiKey: (vault.apiKey ?? '').trim(),
-        vault: vault.vault,
-        label: vault.name || vault.vault,
-        ...(httpsUrl ? { httpsUrl } : {}),
-        ...(httpUrl ? { httpUrl } : {}),
-        ...(vault.localFolderId ? { localFolderId: vault.localFolderId } : {}),
-        ...(vault.localFolderName ? { localFolderName: vault.localFolderName } : {})
+        ...resolveVaultRestOptions(vault),
+        label: vault.name || vault.vault
       };
       const result = await executeVaultStorageTargetTest(config, request);
       return summarizeVaultStorageTargetTest(result, storageTarget);

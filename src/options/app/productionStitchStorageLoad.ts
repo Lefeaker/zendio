@@ -1,4 +1,5 @@
 import type { VaultConfig, VaultRouterConfig } from '@shared/types/vault';
+import { restEndpointsForVault } from '@shared/vaultConnection';
 import type {
   ProductionStitchStorageControllerOptions,
   ProductionStitchStorageLoad
@@ -19,8 +20,7 @@ export function createProductionStitchStorageLoad(
             vault: draft.rest.vault,
             ...(draft.rest.localFolderId ? { localFolderId: draft.rest.localFolderId } : {}),
             ...(draft.rest.localFolderName ? { localFolderName: draft.rest.localFolderName } : {}),
-            httpsUrl: draft.rest.httpsUrl ?? draft.rest.baseUrl,
-            httpUrl: draft.rest.httpUrl ?? draft.rest.baseUrl,
+            ...restEndpointsForVault(draft.rest),
             apiKey: draft.rest.apiKey,
             enabled: true,
             isDefault: true
@@ -35,7 +35,7 @@ export function createProductionStitchStorageLoad(
   function syncDefaultRestFromVault(vault: VaultConfig): void {
     const draft = options.getDraft();
     draft.rest.vault = vault.name || vault.vault;
-    draft.rest.baseUrl = vault.httpsUrl || vault.httpUrl || draft.rest.baseUrl;
+    draft.rest.baseUrl = vault.httpsUrl || vault.httpUrl;
     draft.rest.httpsUrl = vault.httpsUrl;
     draft.rest.httpUrl = vault.httpUrl;
     draft.rest.apiKey = vault.apiKey;
@@ -53,8 +53,7 @@ export function createProductionStitchStorageLoad(
     }
     defaultVault.name = draft.rest.vault;
     defaultVault.vault = draft.rest.vault;
-    defaultVault.httpsUrl = draft.rest.httpsUrl ?? draft.rest.baseUrl;
-    defaultVault.httpUrl = draft.rest.httpUrl ?? draft.rest.baseUrl;
+    Object.assign(defaultVault, restEndpointsForVault(draft.rest));
     defaultVault.apiKey = draft.rest.apiKey;
     defaultVault.localFolderId = draft.rest.localFolderId;
     defaultVault.localFolderName = draft.rest.localFolderName;

@@ -1,4 +1,6 @@
 import { configProvider } from '../../shared/config';
+import { tryParseUrl } from '../../shared/url';
+import { isRestEndpoint } from '../../shared/vaultConnection';
 
 export interface RestConfig {
   baseUrl: string;
@@ -13,11 +15,9 @@ export interface RestCandidate {
   protocol: string;
 }
 
-const LOCAL_HOST_PATTERN = /^https?:\/\/(127\.0\.0\.1|localhost)/;
 const REST_DEFAULTS = configProvider.getRestDefaults();
 const CONFIGURED_HTTPS_LABEL = 'HTTPS (configured)';
 const CONFIGURED_HTTP_LABEL = 'HTTP (configured)';
-const ALTERNATE_HTTP_LABEL = 'HTTP (alternate port)';
 
 export function buildVaultUrl(baseUrl: string, vault: string, encodedPath: string): string {
   const trimmed = baseUrl.trim();
@@ -40,7 +40,8 @@ export function buildVaultUrl(baseUrl: string, vault: string, encodedPath: strin
 }
 
 export function isLocalAddress(url: string): boolean {
-  return LOCAL_HOST_PATTERN.test(url);
+  const hostname = tryParseUrl(url)?.hostname;
+  return hostname === 'localhost' || hostname === '127.0.0.1';
 }
 
 export function createRestCandidates(
@@ -49,24 +50,14 @@ export function createRestCandidates(
   vaultNameOrNull?: string | null // null 表示连接测试,跳过 vault 路径
 ): RestCandidate[] {
   const urlsToTry: RestCandidate[] = [];
-  const resolvedHttpsUrl = coerceUrl(config.httpsUrl, REST_DEFAULTS.httpsUrl);
-  const resolvedHttpUrl = coerceUrl(config.httpUrl, REST_DEFAULTS.httpUrl);
-  const resolvedBaseUrl = coerceUrl(config.baseUrl, REST_DEFAULTS.baseUrl) ?? config.baseUrl;
-  const resolvedConfig = {
-    vault: config.vault || REST_DEFAULTS.vault,
-    httpsUrl: resolvedHttpsUrl,
-    httpUrl: resolvedHttpUrl,
-    baseUrl: resolvedBaseUrl
-  };
-
-  const vaultName = resolvedConfig.vault;
+  const httpsUrl = config.httpsUrl?.trim();
+  const httpUrl = config.httpUrl?.trim();
+  const baseUrl = config.baseUrl.trim();
+  const vaultName = config.vault || REST_DEFAULTS.vault;
 
   const pushCandidate = (targetUrl: string | undefined, protocol: string) => {
-    if (!targetUrl) return;
-    const trimmed = targetUrl.trim();
-    if (!trimmed) return;
-
-    const normalizedBase = stripTrailingSlash(trimmed);
+    if (!targetUrl || !isRestEndpoint(targetUrl)) return;
+    const normalizedBase = stripTrailingSlash(targetUrl);
 
     // ===== 修复:连接测试时不拼接 vault 路径 =====
     if (vaultNameOrNull === null) {
@@ -80,30 +71,18 @@ export function createRestCandidates(
     const effectiveVault = vaultNameOrNull ?? vaultName;
 
     const hasVaultInBase = /\/vault(\/|$)/i.test(normalizedBase);
-    const vaultUrl = buildVaultUrl(trimmed, effectiveVault, encodedPath);
+    const vaultUrl = buildVaultUrl(targetUrl, effectiveVault, encodedPath);
     const protocolLabel = hasVaultInBase ? protocol : `${protocol} (vault)`;
     addUniqueCandidate(urlsToTry, vaultUrl, protocolLabel);
   };
 
-  const { httpsUrl, httpUrl, baseUrl } = resolvedConfig;
-  const hasExplicit = Boolean(config.httpsUrl?.trim() || config.httpUrl?.trim());
-
-  if (hasExplicit) {
+  if (httpsUrl || httpUrl) {
     pushCandidate(httpsUrl, CONFIGURED_HTTPS_LABEL);
     pushCandidate(httpUrl, CONFIGURED_HTTP_LABEL);
-
-    if (httpsUrl && httpUrl && isLocalAddress(httpsUrl)) {
-      const httpAltPort = httpUrl.replace(
-        `:${REST_DEFAULTS.httpPort}`,
-        `:${REST_DEFAULTS.httpsPort}`
-      );
-      if (httpAltPort !== httpUrl) {
-        pushCandidate(httpAltPort, ALTERNATE_HTTP_LABEL);
-      }
-    }
     return urlsToTry;
   }
 
+  // Legacy baseUrl-only connections retain same-host loopback probing.
   if (!isLocalAddress(baseUrl)) {
     pushCandidate(baseUrl, baseUrl.startsWith('https://') ? 'HTTPS' : 'HTTP');
     return urlsToTry;
@@ -138,14 +117,6 @@ export function maskApiKey(target: string, apiKey: string): string {
     return target;
   }
   return target.split(apiKey).join('***');
-}
-
-function coerceUrl(value: string | undefined, fallback: string | undefined): string | undefined {
-  const trimmed = value?.trim();
-  if (trimmed) {
-    return trimmed;
-  }
-  return fallback;
 }
 
 function addUniqueCandidate(list: RestCandidate[], url: string, protocol: string): void {

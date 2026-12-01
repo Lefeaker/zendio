@@ -2,13 +2,16 @@ import { describe, expect, it } from 'vitest';
 import {
   isClipErrorMessage,
   isClipResultMessage,
-  isLocalVaultPermissionPromptMessage,
   isSupportPromptMessage,
   isTestConnectionMessage,
   isTestVaultConnectionMessage,
-  SHOW_LOCAL_VAULT_PERMISSION_PROMPT,
   SHOW_SUPPORT_PROMPT
 } from '@shared/types/clip';
+import {
+  isLocalVaultPermissionPromptMessage,
+  isLocalVaultPermissionPromptResponse,
+  SHOW_LOCAL_VAULT_PERMISSION_PROMPT
+} from '@shared/types/localVaultPermission';
 
 describe('shared clip message guards', () => {
   it.each([
@@ -17,10 +20,26 @@ describe('shared clip message guards', () => {
       {
         type: SHOW_LOCAL_VAULT_PERMISSION_PROMPT,
         folderId: 'folder-1',
+        deadlineAt: 1_800_000_000_000,
         folderName: 'Notes',
         vaultName: 'Main'
       },
       true
+    ],
+    [
+      'rejects missing folder ids',
+      { type: SHOW_LOCAL_VAULT_PERMISSION_PROMPT, folderName: 'Notes' },
+      false
+    ],
+    [
+      'rejects non-string vault names',
+      { type: SHOW_LOCAL_VAULT_PERMISSION_PROMPT, folderId: 'folder-1', vaultName: 99 },
+      false
+    ],
+    [
+      'rejects unbounded deadlines',
+      { type: SHOW_LOCAL_VAULT_PERMISSION_PROMPT, folderId: 'folder-1', deadlineAt: Infinity },
+      false
     ],
     ['rejects empty folder ids', { type: SHOW_LOCAL_VAULT_PERMISSION_PROMPT, folderId: '' }, false],
     [
@@ -31,6 +50,15 @@ describe('shared clip message guards', () => {
     ['rejects non-object local vault payloads', null, false]
   ])('%s', (_caseName, message, expected) => {
     expect(isLocalVaultPermissionPromptMessage(message)).toBe(expected);
+  });
+
+  it.each([
+    [{ action: 'use-rest', persistRest: true }, true],
+    [{ action: 'failed', permissionState: 'denied' }, true],
+    [{ action: 'unknown' }, false],
+    [{ action: 'use-rest', persistRest: 'yes' }, false]
+  ])('validates permission prompt decisions %j', (response, expected) => {
+    expect(isLocalVaultPermissionPromptResponse(response)).toBe(expected);
   });
 
   it.each([

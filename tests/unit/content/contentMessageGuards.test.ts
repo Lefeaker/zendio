@@ -1,36 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import {
-  isLocalVaultPermissionPromptMessage,
-  isSupportPromptMessage
-} from '../../../src/content/runtime/contentMessageGuards';
+import { isSupportPromptMessage } from '../../../src/content/runtime/contentMessageGuards';
 
 describe('content message guards', () => {
-  it.each([
-    [
-      'accepts valid local vault prompt messages',
-      {
-        type: 'SHOW_LOCAL_VAULT_PERMISSION_PROMPT',
-        folderId: 'folder-1',
-        folderName: 'Notes',
-        vaultName: 'Main'
-      },
-      true
-    ],
-    [
-      'rejects missing folder ids',
-      { type: 'SHOW_LOCAL_VAULT_PERMISSION_PROMPT', folderName: 'Notes' },
-      false
-    ],
-    [
-      'rejects non-string vault names',
-      { type: 'SHOW_LOCAL_VAULT_PERMISSION_PROMPT', folderId: 'folder-1', vaultName: 99 },
-      false
-    ],
-    ['rejects non-object prompts', 'SHOW_LOCAL_VAULT_PERMISSION_PROMPT', false]
-  ])('%s', (_caseName, message, expected) => {
-    expect(isLocalVaultPermissionPromptMessage(message)).toBe(expected);
-  });
-
   it.each([
     [
       'accepts valid support prompts',

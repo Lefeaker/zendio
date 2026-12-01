@@ -1,3 +1,4 @@
+import type { VaultWriteSessionOptions } from '../../../src/background/services/obsidianWriter';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const getServiceMock = vi.hoisted(() => vi.fn());
@@ -514,7 +515,9 @@ describe('obsidianWriter', () => {
       .fn()
       .mockResolvedValueOnce('prompt')
       .mockResolvedValueOnce('granted');
-    const requestPermissionMock = vi.fn(() =>
+    const requestPermissionMock = vi.fn<
+      NonNullable<VaultWriteSessionOptions['requestLocalVaultPermission']>
+    >(() =>
       Promise.resolve({
         action: 'granted' as const,
         permissionState: 'granted' as const
@@ -545,11 +548,15 @@ describe('obsidianWriter', () => {
 
     await session.writeMarkdown('Articles/test.md', '# Hello');
 
-    expect(requestPermissionMock).toHaveBeenCalledWith({
+    expect(requestPermissionMock).toHaveBeenCalledOnce();
+    const [permissionRequest, signal] = requestPermissionMock.mock.calls[0] ?? [];
+    expect(permissionRequest).toMatchObject({
       folderId: 'folder-main',
       folderName: 'Main',
       vaultName: 'Main'
     });
+    expect(permissionRequest?.deadlineAt).toBeGreaterThan(Date.now());
+    expect(signal).toBeInstanceOf(AbortSignal);
     expect(session.target).toEqual({
       storageTarget: 'local-folder',
       localFolderName: 'Main'

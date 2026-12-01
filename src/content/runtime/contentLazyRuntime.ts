@@ -2,10 +2,6 @@ import type { MessagingService } from '../../platform/interfaces/messaging';
 import type { RuntimeService } from '../../platform/interfaces/runtime';
 import type { StorageService } from '../../platform/interfaces/storage';
 import type { IOptionsRepository } from '../../shared/repositories/IOptionsRepository';
-import type {
-  LocalVaultPermissionPromptMessage,
-  LocalVaultPermissionPromptResponse
-} from '../../shared/types';
 import type { ExtractorRegistryApi } from '../extractors/registry';
 import type { ClipPromptGateway } from '../clipper/application/clipPromptGateway';
 import type { ReaderSessionAdapter } from '../clipper/services/selectionController';
@@ -20,10 +16,6 @@ import type { SessionDraftLeaseOwnerRegistry } from '../sessionDrafts/sessionDra
 interface SupportPromptLike {
   show(options?: unknown): Promise<void> | void;
 }
-interface LocalVaultPermissionPromptLike {
-  request(message: LocalVaultPermissionPromptMessage): Promise<LocalVaultPermissionPromptResponse>;
-}
-
 interface LazyRuntimeDependencies {
   document: Document;
   optionsRepository: IOptionsRepository;
@@ -50,11 +42,6 @@ type VideoPromptRuntimeModule = typeof import('../video/videoLazyRuntime');
 type LoadVideoPromptRuntime = () => Promise<
   Pick<VideoPromptRuntimeModule, 'initializeVideoPromptRuntime'>
 >;
-type LocalVaultPermissionPromptModule = typeof import('./localVaultPermissionPrompt');
-type LoadLocalVaultPermissionPrompt = () => Promise<
-  Pick<LocalVaultPermissionPromptModule, 'createLocalVaultPermissionPrompt'>
->;
-
 const VIDEO_PROMPT_HOST_PATTERNS = [
   /(^|\.)youtube\.com$/i,
   /^youtu\.be$/i,
@@ -108,24 +95,6 @@ export function createLazySupportPrompt(document: Document): SupportPromptLike {
     async show(options?: unknown): Promise<void> {
       const prompt = await loadPrompt();
       await prompt.show(options as never);
-    }
-  };
-}
-
-export function createLazyLocalVaultPermissionPrompt(
-  dependencies: Pick<LazyRuntimeDependencies, 'document' | 'runtime'> & { window: Window },
-  loadPrompt: LoadLocalVaultPermissionPrompt = () => import('./localVaultPermissionPrompt')
-): LocalVaultPermissionPromptLike {
-  let promptPromise: Promise<LocalVaultPermissionPromptLike> | null = null;
-
-  return {
-    request(
-      message: LocalVaultPermissionPromptMessage
-    ): Promise<LocalVaultPermissionPromptResponse> {
-      promptPromise ??= loadPrompt().then(({ createLocalVaultPermissionPrompt }) =>
-        createLocalVaultPermissionPrompt(dependencies)
-      );
-      return promptPromise.then((prompt) => prompt.request(message));
     }
   };
 }

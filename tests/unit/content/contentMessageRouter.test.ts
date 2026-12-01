@@ -3,7 +3,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createContentMessageRouter } from '@content/runtime/contentMessageRouter';
 import { deriveClipAnalyticsSource } from '@content/runtime/contentMessageHandlers';
-import { SHOW_LOCAL_VAULT_PERMISSION_PROMPT, SHOW_SUPPORT_PROMPT } from '@shared/types/clip';
+import { SHOW_SUPPORT_PROMPT } from '@shared/types/clip';
+import { SHOW_LOCAL_VAULT_PERMISSION_PROMPT } from '@shared/types/localVaultPermission';
 
 function createRouter(overrides: Partial<Parameters<typeof createContentMessageRouter>[0]> = {}) {
   return createContentMessageRouter({

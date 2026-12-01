@@ -174,7 +174,10 @@ function render(
     class: 'ghost',
     'data-action': 'rest-always'
   });
-  actions.append(authorizeElement, restOnceElement, restAlwaysElement);
+  actions.append(authorizeElement);
+  if (getParam(frameWindow, 'allowsRest') !== 'false') {
+    actions.append(restOnceElement, restAlwaysElement);
+  }
   main.append(heading, descriptionElement, reconfirmElement, statusElement, actions);
   doc.body.replaceChildren(main);
 
@@ -213,7 +216,7 @@ function render(
     void (async () => {
       if (!folderId) {
         postResult(frameWindow, {
-          action: 'use-rest',
+          action: 'failed',
           permissionState: 'missing',
           errorMessage: 'Local folder id is missing.'
         });
@@ -232,13 +235,12 @@ function render(
           return;
         }
         postResult(frameWindow, {
-          action: 'use-rest',
-          permissionState,
-          persistRest: permissionState === 'denied'
+          action: 'failed',
+          permissionState
         });
       } catch (error) {
         postResult(frameWindow, {
-          action: 'use-rest',
+          action: 'failed',
           permissionState: 'prompt',
           errorMessage: error instanceof Error ? error.message : String(error)
         });

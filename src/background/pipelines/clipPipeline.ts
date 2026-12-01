@@ -21,17 +21,11 @@ import {
   safeNotify
 } from './clipPipelineHelpers';
 import {
-  buildLocalVaultPermissionPromptMessage,
+  requestCurrentPageLocalVaultPermission,
   dispatchSupportPrompt,
   type ClipPipelineDependencies,
   type SupportPromptOptions
 } from './clipPipelineSupport';
-import {
-  isLocalVaultPermissionPromptSuppressed,
-  suppressLocalVaultPermissionPrompt
-} from '../services/localVaultPermissionPrompts';
-import type { LocalVaultPermissionPromptRequest } from '../services/obsidianWriter';
-
 export type { ClipPipelineDependencies } from './clipPipelineSupport';
 
 const BACKGROUND_OPERATION_ID_PATTERN = /^op_[a-z0-9]{6,24}$/u;
@@ -84,48 +78,6 @@ async function handleClipFailure(
   });
 }
 
-async function requestCurrentPageLocalVaultPermission(
-  dependencies: ClipPipelineDependencies,
-  tabId: number | undefined,
-  request: LocalVaultPermissionPromptRequest
-) {
-  if (await isLocalVaultPermissionPromptSuppressed(request.folderId)) {
-    return { action: 'use-rest' as const, persistRest: true };
-  }
-
-  if (typeof tabId !== 'number') {
-    return { action: 'use-rest' as const };
-  }
-
-  if (!dependencies.requestLocalVaultPermission) {
-    return { action: 'use-rest' as const };
-  }
-
-  const folderName = request.folderName ?? request.vaultName ?? 'Local Folder';
-  dispatchClipProgress(dependencies, tabId, {
-    value: 60,
-    message: {
-      key: 'supportProgressLocalVaultPermissionRequest',
-      values: { folderName },
-      fallback: `Requesting local folder access: ${folderName}`
-    }
-  });
-
-  try {
-    const result = await dependencies.requestLocalVaultPermission(
-      tabId,
-      buildLocalVaultPermissionPromptMessage(request)
-    );
-    if (result.action === 'use-rest' && result.persistRest) {
-      await suppressLocalVaultPermissionPrompt(request.folderId);
-    }
-    return result;
-  } catch (error) {
-    console.warn('[clipPipeline] Failed to request local vault permission in current page:', error);
-    return { action: 'use-rest' as const };
-  }
-}
-
 function dispatchClipProgress(
   dependencies: ClipPipelineDependencies,
   tabId: number | undefined,
@@ -169,9 +121,18 @@ export async function handleClipResult(
       onProgress: (progress) => {
         dispatchClipProgress(dependencies, tabId, progress);
       },
-      requestLocalVaultPermission: (request) => {
-        return requestCurrentPageLocalVaultPermission(dependencies, tabId, request);
-      }
+      requestLocalVaultPermission: (request, signal) =>
+        requestCurrentPageLocalVaultPermission(dependencies, tabId, request, signal, () => {
+          const folderName = request.folderName ?? request.vaultName ?? 'Local Folder';
+          dispatchClipProgress(dependencies, tabId, {
+            value: 60,
+            message: {
+              key: 'supportProgressLocalVaultPermissionRequest',
+              values: { folderName },
+              fallback: `Requesting local folder access: ${folderName}`
+            }
+          });
+        })
     });
     const { classification } = result;
     let supportStatus: 'success' | 'failure' | 'warning' = 'success';

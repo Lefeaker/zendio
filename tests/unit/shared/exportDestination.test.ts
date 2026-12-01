@@ -94,9 +94,23 @@ describe('exportDestination path preview', () => {
       visible: false
     },
     {
-      name: 'REST configuration',
+      name: 'REST key without an endpoint',
       vaults: [
         { id: 'test', name: 'Test', vault: 'Test', httpsUrl: '', httpUrl: '', apiKey: 'test-key' }
+      ],
+      visible: true
+    },
+    {
+      name: 'REST configuration',
+      vaults: [
+        {
+          id: 'test',
+          name: 'Test',
+          vault: 'Test',
+          httpsUrl: 'https://vault.example',
+          httpUrl: '',
+          apiKey: 'test-key'
+        }
       ],
       visible: false
     },
@@ -126,6 +140,7 @@ describe('exportDestination path preview', () => {
     });
     expect(Boolean(preview.setupUrl)).toBe(visible);
     expect(preview.hasConfiguredVault).toBe(!visible);
+    expect(preview.options.some((option) => option.id === 'vault:test')).toBe(!visible);
   });
 
   it('treats local folder vaults as configured export targets without requiring REST keys', () => {

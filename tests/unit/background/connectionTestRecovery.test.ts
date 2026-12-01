@@ -137,13 +137,11 @@ it('does not publish late permission success or start REST after the operation e
   );
 });
 
-it('shares twenty seconds across the default fallback candidates', async () => {
+it('shares twenty seconds across legacy base URL fallback candidates', async () => {
   vi.useFakeTimers();
   mocks.getOptions.mockResolvedValue({
     rest: {
       baseUrl: httpsRoot,
-      httpsUrl: httpsRoot,
-      httpUrl: httpRoot,
       apiKey: 'test-only',
       vault: 'Probe'
     }

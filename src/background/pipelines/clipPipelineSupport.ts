@@ -1,12 +1,18 @@
 import { runBestEffortEffect } from '../../shared/errors/bestEffortEffect';
 import { isTabsBoundaryError } from '../../platform/interfaces/tabs';
 import {
+  isLocalVaultPermissionPromptResponse,
   SHOW_LOCAL_VAULT_PERMISSION_PROMPT,
   SHOW_SUPPORT_PROMPT,
   type LocalVaultPermissionPromptMessage,
+  type LocalVaultPermissionPromptRequest,
   type LocalVaultPermissionPromptResponse
 } from '../../shared/types';
 import { AppError, chromeApiErrors, errorHandler, ErrorSeverity } from '../../shared/errors';
+import {
+  isLocalVaultPermissionPromptSuppressed,
+  suppressLocalVaultPermissionPrompt
+} from '../services/localVaultPermissionPrompts';
 import { createClipSaveFailure, type ClipSaveFailure } from '../../shared/types/clipResult';
 import {
   toSerializableUserVisibleMessageDescriptor,
@@ -45,17 +51,45 @@ export interface ClipPipelineDependencies {
   ): Promise<LocalVaultPermissionPromptResponse>;
 }
 
-export function buildLocalVaultPermissionPromptMessage(params: {
-  folderId: string;
-  folderName?: string;
-  vaultName?: string;
-}): LocalVaultPermissionPromptMessage {
-  return {
-    type: SHOW_LOCAL_VAULT_PERMISSION_PROMPT,
-    folderId: params.folderId,
-    ...(params.folderName !== undefined && { folderName: params.folderName }),
-    ...(params.vaultName !== undefined && { vaultName: params.vaultName })
-  };
+function buildLocalVaultPermissionPromptMessage(
+  request: LocalVaultPermissionPromptRequest
+): LocalVaultPermissionPromptMessage {
+  return { type: SHOW_LOCAL_VAULT_PERMISSION_PROMPT, ...request };
+}
+
+export async function requestCurrentPageLocalVaultPermission(
+  dependencies: ClipPipelineDependencies,
+  tabId: number | undefined,
+  request: LocalVaultPermissionPromptRequest,
+  signal?: AbortSignal,
+  onPrompt?: () => void
+): Promise<LocalVaultPermissionPromptResponse> {
+  signal?.throwIfAborted();
+  if (request.allowsRest !== false) {
+    const suppressed = await isLocalVaultPermissionPromptSuppressed(request.folderId);
+    signal?.throwIfAborted();
+    if (suppressed) return { action: 'use-rest', persistRest: true };
+  }
+  if (tabId === undefined || !dependencies.requestLocalVaultPermission) return { action: 'failed' };
+
+  onPrompt?.();
+  try {
+    const result = await dependencies.requestLocalVaultPermission(
+      tabId,
+      buildLocalVaultPermissionPromptMessage(request)
+    );
+    signal?.throwIfAborted();
+    if (!isLocalVaultPermissionPromptResponse(result)) return { action: 'failed' };
+    if (result.action === 'use-rest' && request.allowsRest === false) return { action: 'failed' };
+    if (result.action === 'use-rest' && result.persistRest) {
+      await suppressLocalVaultPermissionPrompt(request.folderId);
+    }
+    return result;
+  } catch (error) {
+    signal?.throwIfAborted();
+    console.warn('[clipPipeline] Failed to request local vault permission in current page:', error);
+    return { action: 'failed' };
+  }
 }
 
 export function dispatchSupportPrompt(

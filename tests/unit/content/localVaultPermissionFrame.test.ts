@@ -3,7 +3,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { formatMessage } from '../../../src/i18n';
 import type { LocalVaultPermissionState } from '../../../src/platform/interfaces/fileSystemAccess';
-import { SHOW_LOCAL_VAULT_PERMISSION_PROMPT } from '../../../src/shared/types/clip';
+import { SHOW_LOCAL_VAULT_PERMISSION_PROMPT } from '../../../src/shared/types/localVaultPermission';
 
 const permissionFrameCssTextMock = vi.hoisted(
   () => ':root { color-scheme: light; }\n.permission-card { display: flex; }\n'
@@ -51,6 +51,20 @@ describe('localVaultPermissionFrame', () => {
     );
     vi.resetModules();
     vi.restoreAllMocks();
+  });
+
+  it('offers authorization alone when the vault has no REST connection', async () => {
+    window.history.replaceState(null, '', '/permission.html?folderId=folder-main&allowsRest=false');
+    const { mountLocalVaultPermissionFrame } = await loadPermissionFrameModule();
+    mountLocalVaultPermissionFrame({
+      document,
+      window,
+      permissionService: { ensurePermission: () => Promise.resolve('granted') },
+      language: 'en'
+    });
+    await waitForActionButton('authorize');
+    expect(document.querySelector('[data-action="rest-once"]')).toBeNull();
+    expect(document.querySelector('[data-action="rest-always"]')).toBeNull();
   });
 
   it('renders zh-CN catalog copy, updates metadata, and posts granted results', async () => {

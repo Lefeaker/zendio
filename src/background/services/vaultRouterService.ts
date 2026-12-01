@@ -1,7 +1,7 @@
 import type { Options } from '../store';
 import { VaultRouter } from '../vault-router';
 import type { ClipPayload, ClipContext, VaultConfig } from '../../shared/types';
-import type { RestOptions } from '../../shared/types/options';
+import { resolveVaultRestOptions } from '../../shared/vaultConnection';
 import { tryParseUrl } from '../../shared/url';
 import { parseExportDestinationMetadata } from '../../shared/exportDestination';
 
@@ -58,22 +58,7 @@ export function selectVaultForClip(options: Options, payload: ClipPayload): Vaul
     return { vault: null, restConfig: defaultRest, context };
   }
 
-  const httpsUrl = selectedVault.httpsUrl || defaultRest.httpsUrl;
-  const httpUrl = selectedVault.httpUrl || defaultRest.httpUrl;
-  const baseUrl = selectedVault.httpsUrl || selectedVault.httpUrl || defaultRest.baseUrl;
-  const apiKey = selectedVault.apiKey?.trim() || defaultRest.apiKey;
-
-  const restConfig: RestOptions = {
-    baseUrl,
-    vault: selectedVault.vault,
-    apiKey,
-    ...(httpsUrl ? { httpsUrl } : {}),
-    ...(httpUrl ? { httpUrl } : {}),
-    ...(selectedVault.localFolderId ? { localFolderId: selectedVault.localFolderId } : {}),
-    ...(selectedVault.localFolderName ? { localFolderName: selectedVault.localFolderName } : {})
-  };
-
-  return { vault: selectedVault, restConfig, context };
+  return { vault: selectedVault, restConfig: resolveVaultRestOptions(selectedVault), context };
 }
 
 function deriveDomain(url?: string): string {

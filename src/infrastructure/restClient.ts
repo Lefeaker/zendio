@@ -4,11 +4,7 @@ import type {
   RestWriteFileOptions
 } from '../shared/interfaces/restClient';
 import type { AppError } from '../shared/errors/types';
-import {
-  createRestCandidates,
-  maskApiKey,
-  buildVaultUrl
-} from '../background/utils/restCandidates';
+import { createRestCandidates, maskApiKey } from '../background/utils/restCandidates';
 import { errorHandler, restErrors } from '../shared/errors';
 import { encodeVaultWritePath, normalizeRestWritePath } from '../shared/paths/vaultWritePath';
 import { REST_WRITE_TIMEOUT_MS } from '../shared/interfaces/restClient';
@@ -197,13 +193,6 @@ export class FetchRestClient implements RestClient {
       });
 
       const candidates = createRestCandidates(config, encodedPath);
-      if (candidates.length === 0) {
-        candidates.push({
-          url: buildVaultUrl(config.baseUrl, config.vault, encodedPath),
-          protocol: config.baseUrl.startsWith('https://') ? 'HTTPS' : 'HTTP'
-        });
-      }
-
       const errors: AppError[] = [];
 
       for (const candidate of candidates) {

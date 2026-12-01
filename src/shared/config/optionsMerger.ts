@@ -241,29 +241,21 @@ export function mergeOptions(stored?: StoredOptions | null): CompleteOptions {
   const source = stored ?? {};
   const defaults = DEFAULT_OPTIONS;
 
+  const storedBaseUrl = source.rest?.baseUrl?.trim();
+  const storedHttpsUrl = source.rest?.httpsUrl?.trim();
+  const storedHttpUrl = source.rest?.httpUrl?.trim();
+  const hasStoredConnection =
+    storedBaseUrl !== undefined || storedHttpsUrl !== undefined || storedHttpUrl !== undefined;
+  const httpsUrl = hasStoredConnection ? storedHttpsUrl : defaults.rest.httpsUrl;
+  const httpUrl = hasStoredConnection ? storedHttpUrl : defaults.rest.httpUrl;
   const rest: RestOptions = {
-    baseUrl: source.rest?.baseUrl || defaults.rest.baseUrl,
+    baseUrl:
+      storedBaseUrl || httpsUrl || httpUrl || (hasStoredConnection ? '' : defaults.rest.baseUrl),
     vault: source.rest?.vault || defaults.rest.vault,
-    apiKey: source.rest?.apiKey || defaults.rest.apiKey
+    apiKey: source.rest?.apiKey || defaults.rest.apiKey,
+    ...(httpsUrl && { httpsUrl }),
+    ...(httpUrl && { httpUrl })
   };
-
-  const sourceHttpsUrl = source.rest?.httpsUrl;
-  const defaultHttpsUrl = defaults.rest.httpsUrl;
-  if (sourceHttpsUrl !== undefined || defaultHttpsUrl !== undefined) {
-    const resolvedHttpsUrl = sourceHttpsUrl || defaultHttpsUrl;
-    if (resolvedHttpsUrl !== undefined) {
-      rest.httpsUrl = resolvedHttpsUrl;
-    }
-  }
-
-  const sourceHttpUrl = source.rest?.httpUrl;
-  const defaultHttpUrl = defaults.rest.httpUrl;
-  if (sourceHttpUrl !== undefined || defaultHttpUrl !== undefined) {
-    const resolvedHttpUrl = sourceHttpUrl || defaultHttpUrl;
-    if (resolvedHttpUrl !== undefined) {
-      rest.httpUrl = resolvedHttpUrl;
-    }
-  }
 
   const sourceLocalFolderId = source.rest?.localFolderId;
   if (sourceLocalFolderId !== undefined) {

@@ -229,8 +229,7 @@ describe('connectionTest pipeline', () => {
     expect(result.errorDescriptor).toEqual({
       key: 'connectionRestFailure',
       values: {
-        reason:
-          'HTTPS: network error: request failed; HTTP: network error: request failed; HTTP: network error: request failed'
+        reason: 'HTTPS: network error: request failed; HTTP: network error: request failed'
       }
     });
     expect(result.error).toContain('network error');
