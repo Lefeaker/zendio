@@ -1,4 +1,5 @@
 import type { MessagePayload } from '../../platform/interfaces/messaging';
+import { clearBackgroundAnalyticsData } from '../services/analyticsEvents';
 import type { OptionsMutationCoordinator } from '../services/optionsMutationCoordinator';
 import {
   applyStoredOptionsPatch,
@@ -14,7 +15,6 @@ import {
   OPTIONS_MUTATION_MESSAGE_TYPE,
   createOptionsMutationFailureResponse,
   createOptionsMutationSuccessResponse,
-  type OptionsMutationCommand,
   type OptionsMutationRequest,
   type OptionsPatch
 } from '../../shared/types/optionsMutationMessages';
@@ -43,7 +43,9 @@ function isOptionsPatch(value: UntrustedValue): value is OptionsPatch {
   return applyStoredOptionsPatch({}, value).success;
 }
 
-function isOptionsMutationCommand(value: UntrustedValue): value is OptionsMutationCommand {
+function isOptionsMutationCommand(
+  value: UntrustedValue
+): value is OptionsMutationRequest['command'] {
   if (!isObject(value) || typeof value.kind !== 'string') return false;
   if (value.kind === 'patch') {
     return (
@@ -68,7 +70,10 @@ function isOptionsMutationCommand(value: UntrustedValue): value is OptionsMutati
       encodeStoredOptionsReplacement(value.replacement).success
     );
   }
-  return value.kind === 'migrate' && hasExactKeys(value, ['kind']);
+  return (
+    (value.kind === 'migrate' || value.kind === 'clearAnalyticsData') &&
+    hasExactKeys(value, ['kind'])
+  );
 }
 
 function isOptionsMutationRequest(value: UntrustedValue): value is OptionsMutationRequest {
@@ -110,7 +115,19 @@ export async function handleOptionsMutationMessage(
     return toMessagePayload(
       createOptionsMutationSuccessResponse(
         candidate.requestId,
-        await coordinator.execute(candidate.command)
+        candidate.command.kind === 'clearAnalyticsData'
+          ? await coordinator.execute(
+              {
+                kind: 'patch',
+                patches: [
+                  { path: ['privacyPreferences', 'analytics'], value: false },
+                  { path: ['privacyPreferences', 'errorReporting'], value: false },
+                  { path: ['privacyPreferences', 'debugMode'], value: false }
+                ]
+              },
+              clearBackgroundAnalyticsData
+            )
+          : await coordinator.execute(candidate.command)
       )
     );
   } catch (error) {

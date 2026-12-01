@@ -3,7 +3,6 @@ import type { RuntimeService } from '../../../src/platform/interfaces/runtime';
 
 const initializeAnalyticsConfigMock = vi.hoisted(() => vi.fn(() => Promise.resolve(undefined)));
 const refreshAnalyticsConfigMock = vi.hoisted(() => vi.fn());
-const renewSessionMock = vi.hoisted(() => vi.fn(() => Promise.resolve(undefined)));
 const getConfigMock = vi.hoisted(() => vi.fn());
 
 type AnalyticsFetchResponse = {
@@ -23,8 +22,7 @@ vi.mock('../../../src/shared/errors/analytics/analyticsConfig', () => ({
     }
   },
   getAnalyticsConfigManager: () => ({
-    getConfig: getConfigMock,
-    renewSession: renewSessionMock
+    getConfig: getConfigMock
   })
 }));
 
@@ -176,7 +174,7 @@ describe('analyticsEvents', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('uses the shared owner debug proxy transport and logs failed renewals gracefully', async () => {
+  it('uses the shared owner debug proxy transport and logs failed identity creation gracefully', async () => {
     const consoleWarnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const consoleInfoSpy = vi.spyOn(console, 'info').mockImplementation(() => undefined);
     const directDebugConfig = createAnalyticsConfig({
@@ -187,7 +185,9 @@ describe('analyticsEvents', () => {
     });
     getConfigMock.mockReturnValue(directDebugConfig);
     refreshAnalyticsConfigMock.mockResolvedValue(directDebugConfig);
-    renewSessionMock.mockRejectedValueOnce(new Error('renew failed'));
+    initializeAnalyticsConfigMock
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new Error('identity failed'));
     fetchMock.mockResolvedValue({
       ok: true,
       clone: () => ({
@@ -222,7 +222,7 @@ describe('analyticsEvents', () => {
     const [, requestInit] = fetchMock.mock.calls[0] ?? [];
     expect(String(requestInit?.body)).toContain('"validation_behavior":"ENFORCE_RECOMMENDATIONS"');
     expect(consoleWarnSpy).toHaveBeenCalledWith(
-      '[analytics-events] Failed to renew analytics session id:',
+      '[analytics-events] Failed to initialize analytics identity:',
       expect.any(Error)
     );
     expect(consoleInfoSpy).toHaveBeenCalledTimes(1);
@@ -322,7 +322,7 @@ describe('analyticsEvents', () => {
     });
     await trackUsageEvent('support_dislike_clicked');
 
-    expect(refreshAnalyticsConfigMock).toHaveBeenCalledTimes(2);
+    expect(refreshAnalyticsConfigMock).toHaveBeenCalledTimes(3);
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 

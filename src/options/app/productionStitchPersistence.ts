@@ -4,14 +4,15 @@ import type { CompleteOptions } from '@shared/types/options';
 import { createAnalyticsEventMessage } from '@shared/types/analytics';
 import type { UsageStats } from '@shared/types/usage';
 import { DEFAULT_RUNTIME_MESSAGES } from '@i18n';
-import { isAnalyticsDebugModeControlAvailable, resolveAnalyticsDebugMode } from '@shared/analytics';
-import { persistPrivacyConsentAction, resetUsageStatsAction } from '@options/app/actions';
+import { isAnalyticsDebugModeControlAvailable } from '@shared/analytics';
+import {
+  clearAnalyticsDataAction,
+  persistPrivacyConsentAction,
+  resetUsageStatsAction
+} from '@options/app/actions';
 import { applyAnalyticsTransferPayload } from '@options/services/analyticsTransfer';
 import { writeToClipboard } from '@options/services/configTransfer';
-import {
-  getAnalyticsConfigManager,
-  setAnalyticsConsent
-} from '@shared/errors/analytics/analyticsConfig';
+import { refreshAnalyticsConfig } from '@shared/errors/analytics/analyticsConfig';
 import { updateErrorAnalyticsConfig } from '@shared/errors/analytics';
 import { serializeOptionsFullBackup } from './productionStitchConfigExport';
 import { readImportedConfigurationFromClipboard } from './productionStitchConfigImport';
@@ -57,14 +58,6 @@ export function createProductionStitchPersistence(
       // Best-effort only.
     }
   }
-  function getPrivacySnapshot(): PrivacySnapshot {
-    const current = options.getDraft().privacyPreferences;
-    return {
-      analytics: current.analytics,
-      errorReporting: current.errorReporting,
-      debugMode: current.debugMode
-    };
-  }
   function syncPrivacySnapshotToState(nextSnapshot: PrivacySnapshot): void {
     const draft = options.getDraft();
     const state = options.getState();
@@ -73,26 +66,10 @@ export function createProductionStitchPersistence(
     state.privacyErrorReporting = nextSnapshot.errorReporting;
     state.privacyDebugMode = nextSnapshot.debugMode;
   }
-  function normalizePrivacySnapshot(nextSnapshot: PrivacySnapshot): PrivacySnapshot {
-    return {
-      ...nextSnapshot,
-      debugMode: resolveAnalyticsDebugMode(nextSnapshot)
-    };
-  }
-  async function applyRuntimePrivacySnapshot(
-    nextSnapshot: PrivacySnapshot,
-    field: PrivacyPreferenceField
-  ): Promise<void> {
-    const runtimeDebugMode = resolveAnalyticsDebugMode(nextSnapshot);
-    if (field === 'debugMode') {
-      await getAnalyticsConfigManager().updateConfig({ debugMode: runtimeDebugMode });
-      return;
-    }
-    await setAnalyticsConsent(nextSnapshot.analytics, nextSnapshot.errorReporting);
-    if (!options.isActive()) return;
-    await getAnalyticsConfigManager().updateConfig({ debugMode: runtimeDebugMode });
-    if (!options.isActive()) return;
-    await updateErrorAnalyticsConfig(nextSnapshot.errorReporting);
+  async function refreshRuntimePrivacy(): Promise<void> {
+    const config = await refreshAnalyticsConfig();
+    if (options.isActive())
+      await updateErrorAnalyticsConfig(config.userConsent?.errorReporting === true);
   }
   async function persistPrivacyPreference(
     field: PrivacyPreferenceField,
@@ -100,16 +77,12 @@ export function createProductionStitchPersistence(
   ): Promise<void> {
     const requestedValue =
       field === 'debugMode' && !isAnalyticsDebugModeControlAvailable() ? false : value;
-    const nextSnapshot = normalizePrivacySnapshot({
-      ...getPrivacySnapshot(),
-      [field]: requestedValue
-    });
-    await persistPrivacyConsentAction(nextSnapshot, {
+    const nextSnapshot = await persistPrivacyConsentAction(field, requestedValue, {
       optionsRepository: options.optionsRepository
     });
     if (!options.isActive()) return;
     syncPrivacySnapshotToState(nextSnapshot);
-    await applyRuntimePrivacySnapshot(nextSnapshot, field);
+    await refreshRuntimePrivacy();
     if (!options.isActive()) return;
     await track(
       createAnalyticsEventMessage('privacy_consent_changed', {
@@ -135,21 +108,10 @@ export function createProductionStitchPersistence(
     try {
       const sendAnalyticsDataClearedEvent = await prepareAnalyticsDataClearedEvent();
       if (!options.isActive()) return;
-      const nextSnapshot = {
-        analytics: false,
-        errorReporting: false,
-        debugMode: false
-      };
-      await persistPrivacyConsentAction(nextSnapshot, {
-        optionsRepository: options.optionsRepository
-      });
+      const nextSnapshot = await clearAnalyticsDataAction(options.messagingRepository);
       if (!options.isActive()) return;
       syncPrivacySnapshotToState(nextSnapshot);
-      await setAnalyticsConsent(false, false);
-      if (!options.isActive()) return;
-      await getAnalyticsConfigManager().clearAllData();
-      if (!options.isActive()) return;
-      await updateErrorAnalyticsConfig(false);
+      await refreshRuntimePrivacy();
       if (!options.isActive()) return;
       await sendAnalyticsDataClearedEvent();
       if (!options.isActive()) return;
@@ -158,7 +120,6 @@ export function createProductionStitchPersistence(
         'allDataCleared',
         DEFAULT_RUNTIME_MESSAGES.allDataCleared
       );
-      options.controller.scheduleAutoSave(() => options.collectDraftWithWidgets());
     } catch (error) {
       if (!options.isActive()) return;
       const failureMessage = getMessage(

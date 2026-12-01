@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { mergeOptions } from '../../../src/shared/config/optionsMerger';
 import type { UsageStats } from '../../../src/shared/types/usage';
 import {
   persistPrivacyConsentAction,
@@ -6,24 +7,18 @@ import {
 } from '../../../src/options/app/actions';
 
 describe('options app actions', () => {
-  it('persists privacy consent snapshots via explicit action', async () => {
-    const patch = vi.fn(() => Promise.resolve({} as never));
-    await persistPrivacyConsentAction(
-      {
-        analytics: true,
-        errorReporting: false,
-        debugMode: false
-      },
-      {
+  it('persists only the requested privacy field and returns the acknowledged snapshot', async () => {
+    const committed = { analytics: false, errorReporting: true, debugMode: false };
+    const patch = vi.fn(() => Promise.resolve(mergeOptions({ privacyPreferences: committed })));
+    await expect(
+      persistPrivacyConsentAction('errorReporting', true, {
         optionsRepository: { patch }
-      }
-    );
-
-    expect(patch).toHaveBeenCalledWith([
-      { path: ['privacyPreferences', 'analytics'], value: true },
-      { path: ['privacyPreferences', 'errorReporting'], value: false },
-      { path: ['privacyPreferences', 'debugMode'], value: false }
-    ]);
+      })
+    ).resolves.toEqual(committed);
+    expect(patch).toHaveBeenCalledExactlyOnceWith({
+      path: ['privacyPreferences', 'errorReporting'],
+      value: true
+    });
   });
 
   it('resets usage stats through the background client before analytics', async () => {
