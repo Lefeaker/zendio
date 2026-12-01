@@ -140,9 +140,15 @@ export async function handleConnectionTest(
     const summary = await withRequestDeadline(20_000, {}, async (request) => {
       const options = await getOptions();
       request.check();
-      const rest = mergeRestOptions(options.rest, restDraft);
-      storageTarget = rest.localFolderId ? 'local_folder' : 'rest_api';
-      return executeStorageTargetTest({ ...rest, label: rest.vault }, request);
+      const { localFolderId, localFolderName, ...rest } = mergeRestOptions(options.rest, restDraft);
+      storageTarget = localFolderId ? 'local_folder' : 'rest_api';
+      const config = {
+        ...rest,
+        label: rest.vault,
+        ...(localFolderId !== undefined && { localFolderId }),
+        ...(localFolderName !== undefined && { localFolderName })
+      };
+      return executeStorageTargetTest(config, request);
     });
     trackConnectionTestCompleted(summary, startedAt);
     return summary.result;
