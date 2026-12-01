@@ -1,5 +1,5 @@
 import { chatElementToMarkdown } from '../shared/markdown';
-import { normalizeChatGPTCodeBlocks } from '../shared/chatgptCodeBlocks';
+import { CHATGPT_CONTROLS, normalizeChatGPTCodeBlocks } from '../shared/chatgptCodeBlocks';
 import type { ParsedMessage, ParsedResult, ParseConfig } from '../types';
 import {
   cloneMessageWithImages,
@@ -22,8 +22,8 @@ const CONTENT_SELECTORS = [
   '.whitespace-pre-wrap',
   '[class*="whitespace-pre-wrap"]'
 ] as const;
+const MESSAGE_CHROME = `${CHATGPT_CONTROLS}, ${ROLE_HEADING}`;
 const IMAGE_EXCLUSIONS = `${ROLE_HEADING}, [data-testid*="toolbar" i], [class*="toolbar" i]`;
-const CHROME = '[data-testid*="toolbar" i], [class*="toolbar" i], button, [role="button"]';
 // These labels belong to the source website, not extension UI.
 const USER_LABELS = ['You said', 'You', '您说', '您', '你说', '你'] as const;
 const ASSISTANT_LABELS = ['ChatGPT said', 'ChatGPT 说', 'ChatGPT'] as const;
@@ -92,13 +92,13 @@ function selectContent(element: HTMLElement): HTMLElement[] {
 
 function nativeRoleHeaders(element: HTMLElement): HTMLElement[] {
   return visibleDescendants(element, LEGACY_HEADING).filter(
-    (heading) => !heading.closest(CHROME) && roleFromLabel(visibleText(heading))
+    (heading) => !heading.closest(CHATGPT_CONTROLS) && roleFromLabel(visibleText(heading))
   );
 }
 
 function findRoleHeader(element: HTMLElement, content: HTMLElement[]): HTMLElement | undefined {
   const siblings = Array.from(element.children).filter(
-    (child) => !child.matches(`${HIDDEN}, ${CHROME}`)
+    (child) => !child.matches(`${HIDDEN}, ${CHATGPT_CONTROLS}`)
   );
   return nativeRoleHeaders(element).find((heading) =>
     content.length > 0
@@ -132,7 +132,7 @@ function cloneMessageContent(root: MessageRoot): HTMLElement {
     if (cloneRoot) findRoleHeader(cloneRoot, [])?.remove();
   }
   normalizeChatGPTCodeBlocks(container);
-  container.querySelectorAll(`${CHROME}, ${ROLE_HEADING}`).forEach(removePreservingMessageImages);
+  container.querySelectorAll(MESSAGE_CHROME).forEach(removePreservingMessageImages);
   return container;
 }
 
