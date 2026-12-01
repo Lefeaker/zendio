@@ -1,7 +1,11 @@
 import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 import { parseManagedCommandInvocationArgv } from './config/commandBoundaryProfiles.mjs';
-import { runBoundedCommand, runCanonicalCommandRequest } from './utils/boundedCommand.mjs';
+import {
+  describeCommandCleanup,
+  runBoundedCommand,
+  runCanonicalCommandRequest
+} from './utils/boundedCommand.mjs';
 
 export async function main(argv = process.argv.slice(2), environment = process.env) {
   const invocation =
@@ -20,6 +24,9 @@ export async function main(argv = process.argv.slice(2), environment = process.e
         result.signal ? ` signal=${result.signal}` : ` exit=${String(result.exitCode ?? 1)}`
       }\n`
     );
+    for (const message of describeCommandCleanup(result)) {
+      process.stderr.write(`[command-boundary] ${message}\n`);
+    }
   }
   return result;
 }

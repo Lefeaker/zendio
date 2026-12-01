@@ -1,5 +1,9 @@
 import { parseManagedCommandInvocationArgv } from './config/commandBoundaryProfiles.mjs';
-import { formatTaskGraphFailure, runTaskGraph } from './utils/taskGraphRunner.mjs';
+import {
+  formatTaskGraphFailure,
+  runTaskGraph,
+  taskGraphExitCode
+} from './utils/taskGraphRunner.mjs';
 
 const quick = (id, name, script, dependsOn) =>
   task(id, name, 'npm-script-quick-v1', [script], dependsOn);
@@ -190,5 +194,5 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     ...process.argv.slice(2)
   ]);
   const result = await runQualityChecks();
-  if (!result.ok) process.exitCode = result.failed[0]?.code ?? 1;
+  process.exitCode = taskGraphExitCode(result);
 }

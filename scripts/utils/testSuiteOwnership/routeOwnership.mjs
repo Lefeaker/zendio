@@ -258,7 +258,9 @@ function createBrowserDescriptorRoutes(browserSuites, invalidDescriptors) {
       routes.push({
         id: `browser-shard:${suite}:${descriptor.id}`,
         args: descriptor.args,
-        source: 'browser-shard'
+        source: 'browser-shard',
+        // The bundled local profile replays tests from several CI owners.
+        supplementary: suite === 'bundled'
       });
     }
   }
@@ -609,7 +611,7 @@ function isCollectedByPlaywrightConfig(file, config) {
 function assignCanonicalBrowserOwners(routes, ownersByFile) {
   const uniqueRoutes = new Map();
   for (const route of routes) {
-    if (route.invalid || route.files.length === 0) continue;
+    if (route.invalid || route.supplementary || route.files.length === 0) continue;
     const signature = JSON.stringify(route.files);
     if (!uniqueRoutes.has(signature)) {
       uniqueRoutes.set(signature, {

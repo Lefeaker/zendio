@@ -2,7 +2,11 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseManagedCommandInvocationArgv } from './config/commandBoundaryProfiles.mjs';
 import { startBoundedCommand } from './utils/boundedCommand.mjs';
-import { runTaskGraph } from './utils/taskGraphRunner.mjs';
+import {
+  formatTaskGraphFailure,
+  runTaskGraph,
+  taskGraphExitCode
+} from './utils/taskGraphRunner.mjs';
 import { acquirePlaywrightBuildLease } from './utils/playwrightBuildLease.mjs';
 import { createBrowserTestShardSuites } from './utils/testShards.mjs';
 
@@ -10,6 +14,7 @@ export function createBrowserShardTaskGraph(suite) {
   const suites = createBrowserTestShardSuites();
   const shards = Object.hasOwn(suites, suite) ? suites[suite] : undefined;
   if (!shards) throw new Error(`Unknown browser shard suite: ${String(suite)}`);
+  const buildId = suite === 'bundled' ? 'build:bundled-dist' : 'build:browser-shard-dist';
   return {
     policyId: 'browser-shards-v1',
     tasks: [
@@ -20,43 +25,41 @@ export function createBrowserShardTaskGraph(suite) {
         args: ['scripts/verify-runtime.mjs'],
         dependsOn: []
       },
-      ...(suite === 'bundled'
-        ? [
-            {
-              id: 'build:bundled-dist',
-              name: 'fresh bundled Chromium dist',
-              profile: 'npm-script-build-v1',
-              args: ['build:dev'],
-              dependsOn: ['verify-runtime']
-            }
-          ]
-        : []),
+      {
+        id: buildId,
+        name: suite === 'bundled' ? 'fresh bundled Chromium dist' : 'fresh browser shard dist',
+        profile: 'npm-script-build-v1',
+        args: ['build:dev'],
+        dependsOn: ['verify-runtime']
+      },
       ...shards.map((shard) => ({
         id: `shard:${shard.id}`,
         name: `browser shard ${shard.id}`,
         profile: 'playwright-v1',
         args: [...shard.args],
-        dependsOn:
-          shard.dependsOn?.map((dependency) => `shard:${dependency}`) ??
-          (suite === 'bundled' ? ['build:bundled-dist'] : ['verify-runtime'])
+        dependsOn: shard.dependsOn?.map((dependency) => `shard:${dependency}`) ?? [buildId]
       }))
     ]
   };
 }
 
 export function createBrowserShardEnvironment(taskId, environment = process.env, options = {}) {
-  if (taskId === 'build:bundled-dist') {
-    return { ...environment, BUILD_DIST_DIR: resolveBundledDistDir() };
+  if (taskId.startsWith('build:')) {
+    return { ...environment, BUILD_DIST_DIR: resolveShardDistDir(taskId === 'build:bundled-dist') };
   }
   if (!taskId.startsWith('shard:')) return { ...environment };
   const shardId = sanitizeShardId(taskId.slice('shard:'.length));
-  const bundled = resolveBundledShardEnvironment(shardId);
-  const skipWebServerBuild = bundled ? options.coordinatorOwnsBuild === true : true;
+  const port = resolveBundledShardPort(shardId);
+  const {
+    PLAYWRIGHT_SKIP_WEB_SERVER_BUILD: _skipBuild,
+    PLAYWRIGHT_WEB_SERVER_PORT: _port,
+    ...base
+  } = environment;
   return {
-    ...environment,
-    ...(skipWebServerBuild ? { PLAYWRIGHT_SKIP_WEB_SERVER_BUILD: '1' } : {}),
-    PLAYWRIGHT_DIST_DIR: bundled ? resolveBundledDistDir() : 'build/dist',
-    ...(bundled ? { PLAYWRIGHT_WEB_SERVER_PORT: bundled.port } : {}),
+    ...base,
+    ...(options.coordinatorOwnsBuild ? { PLAYWRIGHT_SKIP_WEB_SERVER_BUILD: '1' } : {}),
+    PLAYWRIGHT_DIST_DIR: resolveShardDistDir(port !== undefined),
+    ...(port ? { PLAYWRIGHT_WEB_SERVER_PORT: port } : {}),
     PLAYWRIGHT_OUTPUT_DIR: path.join('test-results/browser-shards', shardId),
     PLAYWRIGHT_HTML_REPORT_DIR: path.join('build/reports/playwright-shards', shardId)
   };
@@ -79,22 +82,28 @@ export async function main(argv = process.argv.slice(2), options = {}) {
         { profileId: task.profile, arguments: task.args },
         {
           environment: createBrowserShardEnvironment(task.id, options.environment, {
-            coordinatorOwnsBuild: suite === 'bundled'
+            coordinatorOwnsBuild: true
           })
         }
       ));
   const acquireBuildLeaseOperation =
     options.acquireBuildLeaseOperation ?? acquirePlaywrightBuildLease;
-  const releaseBuildLease =
-    suite === 'bundled' ? await acquireBuildLeaseOperation({ rootDir: process.cwd() }) : null;
+  const releaseBuildLease = await acquireBuildLeaseOperation({ rootDir: process.cwd() });
+  let retainLease = false;
   try {
-    return await runTaskGraph(graph.tasks, {
+    const result = await runTaskGraph(graph.tasks, {
       policyId: graph.policyId,
       startCommand,
       ...(options.taskGraphOptions ?? {})
     });
+    retainLease = Object.values(result.results).some((command) => command.cleanupTimedOut);
+    if (!result.ok) console.error(formatTaskGraphFailure(result, graph.tasks));
+    if (retainLease) {
+      console.error('[browser-shards] Build lease retained pending child process cleanup.');
+    }
+    return result;
   } finally {
-    await releaseBuildLease?.();
+    if (!retainLease) await releaseBuildLease();
   }
 }
 
@@ -102,20 +111,20 @@ function sanitizeShardId(value) {
   return value.replace(/[^a-zA-Z0-9._-]+/gu, '-');
 }
 
-function resolveBundledDistDir() {
-  return 'build/dist-u02c2-bundled-chromium';
+function resolveShardDistDir(bundled) {
+  return bundled ? 'build/dist-u02c2-bundled-chromium' : 'build/dist-browser-shards';
 }
 
-function resolveBundledShardEnvironment(shardId) {
-  if (shardId === 'bundled-e2e') return { port: '43103' };
-  if (shardId === 'bundled-visual') return { port: '43104' };
+function resolveBundledShardPort(shardId) {
+  if (shardId === 'bundled-e2e') return '43103';
+  if (shardId === 'bundled-visual') return '43104';
   return undefined;
 }
 
 if (process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url) {
   try {
     const result = await main();
-    if (!result.ok) process.exitCode = result.failed[0]?.code ?? 1;
+    process.exitCode = taskGraphExitCode(result);
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error));
     process.exitCode = 1;
