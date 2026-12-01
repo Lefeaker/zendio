@@ -125,6 +125,27 @@ describe('Grok virtual transcript preparation', () => {
     expect(scroller.scrollTop).toBe(1500);
   });
 
+  it('rejects an edited citation destination under the same overlapping Grok turn', async () => {
+    const { doc, scroller } = createVirtualTranscript();
+    scroller.addEventListener('scroll', () => {
+      const body = scroller.querySelector(
+        '[data-plane-row="response:turn-3"] .response-content-markdown'
+      );
+      if (!body) return;
+      const link = doc.createElement('a');
+      link.href = scroller.scrollTop >= 750 ? '/references/two' : '/references/one';
+      link.textContent = 'Citation';
+      body.append(link);
+    });
+    await expect(
+      createAIChatExtractor().extract({ document: doc, url: doc.URL })
+    ).rejects.toMatchObject({
+      code: 'EXTRACTION_AI_CHAT_PREPARATION_INCOMPLETE',
+      context: { parserDiagnosticCodes: ['grok_transcript_content_changed'] }
+    });
+    expect(scroller.scrollTop).toBe(1500);
+  });
+
   it('rejects a missing transcript boundary and restores the original position', async () => {
     const { doc, scroller } = createVirtualTranscript();
     scroller.addEventListener('scroll', () => {

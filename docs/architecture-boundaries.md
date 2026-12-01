@@ -20,6 +20,8 @@ Options runtime 在 Chrome storage 可用分支将调用方的 storage、messagi
 
 验证命令：`npm run audit:platform-services:report`
 
+AI 对话的文档准备阶段持有来源页面与快照。它在导出的克隆节点上按原文档基址解析相对和协议相对的普通链接，来源没有 HTTP(S) 基址时使用请求 URL。转移到独立文档后，解析器直接读取已经定下的链接目标。原页面、绝对链接和笔记内部锚点保持原样；链接解析不参与图片请求。Grok、DeepSeek 和 ChatGPT 的重复采样比较实际导出的链接目标，忽略被对应解析器丢弃的控件和代码块中的链接。
+
 ## 2. UI 分层边界
 
 - `src/ui/foundation/*`：横切真值，不承载业务。

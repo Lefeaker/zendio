@@ -1,8 +1,10 @@
+import { messageLinkBase, messageLinkDestinations } from './messageLinks';
 import { normalizeLanguageTag, resolveLanguageLabel } from './markdownLanguage';
 
 const CODE_BLOCK = '[data-code-block="true"]';
-const NON_CONTENT =
-  '[hidden], [aria-hidden="true"], button, [role="button"], [style*="display: none"], [style*="display:none"]';
+export const CHATGPT_CONTROLS =
+  '[data-testid*="toolbar" i], [class*="toolbar" i], button, [role="button"]';
+const NON_CONTENT = `[hidden], [aria-hidden="true"], ${CHATGPT_CONTROLS}, [style*="display: none"], [style*="display:none"]`;
 
 type CodeBlock = { source: Element; code: Element; header?: Element; language: string };
 
@@ -64,10 +66,15 @@ export function normalizeChatGPTCodeBlocks(root: Element): void {
   }
 }
 
-export function chatGPTContentSignature(body: Element): string {
+export function chatGPTContentSignature(body: Element, sourceUrl = body.baseURI): string {
   const blocks = codeBlocks(body);
   const headers = blocks.flatMap((block) => (block.header ? [block.header] : []));
   // Generic action headings can mount after the code itself. Keep the explicit
   // language in the signature so a meaningful language change still rejects.
-  return JSON.stringify([contentText(body, headers), blocks.map((block) => block.language)]);
+  const links = messageLinkDestinations(
+    body,
+    messageLinkBase(body, sourceUrl),
+    (link) => !link.closest(NON_CONTENT) && !headers.some((header) => header.contains(link))
+  );
+  return JSON.stringify([contentText(body, headers), blocks.map((block) => block.language), links]);
 }

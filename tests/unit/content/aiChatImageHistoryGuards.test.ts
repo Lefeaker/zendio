@@ -40,7 +40,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-function deepSeekHistory(navigate = false, stableImage = false) {
+function deepSeekHistory(navigate = false, stableImage = false, changedCitation = false) {
   const dom = setup(
     '<div class="ds-virtual-list--printable"></div>',
     'https://chat.deepseek.com/a/chat/original'
@@ -79,6 +79,12 @@ function deepSeekHistory(navigate = false, stableImage = false) {
         index % 2
           ? `<div class="ds-assistant-message-main-content"><div class="ds-markdown">ANSWER_${index}${index === 1 ? `<img src="/${imageSource}.png">` : ''}</div></div>`
           : `<div class="ds-markdown">PROMPT_${index}</div>`;
+      if (changedCitation && index === 1) {
+        const link = doc.createElement('a');
+        link.href = `/citation/${top < 480 ? 'one' : 'two'}`;
+        link.textContent = 'Citation';
+        message.querySelector('.ds-markdown')?.append(link);
+      }
       scroller.append(message);
     }
   }
@@ -101,6 +107,17 @@ it('DeepSeek rejects an image change under the same stable message ID across ove
   expect(loadImage.mock.calls.map(([source]) => source)).toContain(
     'https://chat.deepseek.com/old.png'
   );
+});
+
+it('DeepSeek rejects a changed citation destination under the same stable message ID', async () => {
+  const { doc, scroller } = deepSeekHistory(false, true, true);
+  await expect(
+    prepareAIChatExtraction('deepseek', doc, doc.URL, deepseekParser, {}, () => undefined)
+  ).rejects.toMatchObject({
+    code: 'EXTRACTION_AI_CHAT_PREPARATION_INCOMPLETE',
+    context: { parserDiagnosticCodes: ['deepseek_message_changed'] }
+  });
+  expect(scroller.scrollTop).toBe(1_000);
 });
 
 it('DeepSeek does not restore a stale scroll position after same-scroller SPA navigation', async () => {
