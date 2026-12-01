@@ -48,7 +48,7 @@ node scripts/run-bounded-command.mjs --profile node-script-standard-v1 -- tools/
 
 ## 本轮统一门禁真值
 
-`quality` 与 `verify:preflight` 失败时输出首个根因任务、固定 profile/参数、终止原因、退出码/信号及该任务 stdout/stderr 的有限摘要（每路最多 8 KiB）。被中止的并行任务和未启动任务单独列为 cancelled，不计为新的根因；保留原有 drain、超时和退出状态。输出裁剪不改变 runner 的捕获上限。
+`quality` 与 `verify:preflight` 失败时输出首个根因任务、固定 profile/参数、终止原因、退出码/信号及该任务 stdout/stderr 的有限摘要（每路最多 8 KiB）。被中止的并行任务和未启动任务单独列为 cancelled，不计为新的根因；保留原有 drain、超时和退出状态。输出裁剪不改变 runner 的捕获上限。质量检查、预检和测试分片根据任务结果返回退出码，超时或输出溢出时即使子进程退出码为 0，入口仍返回非零。取消过程中信号发送失败会进入诊断结果，随后继续有限时的清理，分别保留实际进程退出和管道排空的观察结果。
 
 Locale source alignment仅忽略常规`.DS_Store`文件；同名目录、未知locale及其他异常条目仍失败。命令边界的CI单元夹具提供独立的根目录视图，避免开发者本地`.env.production.local`干扰模拟CI；真实CI根目录的`.env*`禁令不变。SIGTERM忽略场景的取消回归等待fixture确认处理器已安装，再检查SIGTERM至SIGKILL及pipe drain，不依赖固定50ms启动延时。
 
@@ -100,7 +100,7 @@ Locale source alignment仅忽略常规`.DS_Store`文件；同名目录、未知l
   - 本地 PATH 指向不受支持 Node 版本时，先在 runtime guard 失败，不启动 Vitest / Playwright
   - canonical shard roots 为 `node scripts/run-test-shards.mjs <unit|e2e> [registered-shard]`；全组固定最多 `3` 个 Vitest leaf，显式单 shard 固定为 `1`，不读取 CPU 或环境并发
   - 生成式视觉预览由各 fixture 分别持有唯一临时目录；runtime alignment、task-success layout 与 Stitch parity fallback 在自身 teardown 中只清理自己的产物。`build-preview.mjs --outdir` 会重置目标目录，因此并发项目或工作进程不能共享生成目录；外部冻结参考预览保持只读。
-  - canonical browser shard root 为 `node scripts/run-browser-test-shards.mjs <e2e|visual|bundled>`；固定最多 `2` 个 Playwright leaf，并为每个 registered shard 使用 owner-defined port / dist / `PLAYWRIGHT_OUTPUT_DIR` / `PLAYWRIGHT_HTML_REPORT_DIR`，caller 不能覆盖路径。`bundled` route 会在 admission 前取得共享 Playwright build lease，经 `npm-script-build-v1` 的 fixed `build:dev` owner 与 coordinator-owned `BUILD_DIST_DIR=build/dist-u02c2-bundled-chromium` 生成 fresh dist，并持有 lease 直到 E2E 与 visual leaf 全部结束
+  - 本地浏览器分片统一由 `node scripts/run-browser-test-shards.mjs <e2e|visual|bundled>` 持有一次构建和同一份租约，最多同时运行两个 Playwright 进程。`e2e` 和 `visual` 通过现有 `build:dev` 入口构建到 `build/dist-browser-shards`，从空目录和旧产物状态启动都重新构建。对应 npm 命令委托给同一入口。每个分片使用自己的端口和结果目录。构建失败时不启动测试。取消后若进程关闭或输出管道排空未得到确认，入口保留租约并报告清理失败。在重试前，先核对该次进程树已退出，再清理 `build/.playwright-build.lock`。
   - `test:e2e:browser:parallel` 当前覆盖 YAML interaction、reader-panel 与 migration smoke 三组 shard；local-vault 与 Firefox browser checks 仍保留为独立专项命令
   - `test:e2e:browser:state` 包含 `optionsCrossContextMutation.browser.test.ts` 的已安装扩展路径：两个真实 Options 页面、mounted form 的远端更新与 dirty path、冲突后的再次交互、page-exit flush，以及 Local Vault journal/restart/compensation 与 authoritative publication。`test:e2e:browser:architecture` 包含 `sessionPanelsIncremental.browser.test.ts` 的 Video 显式 Downloads 选择及 draft 恢复；完整 Video 回归仍使用 `test:e2e:browser:video`。这些专项入口不由只运行 YAML interaction 的 `test:e2e:browser` 替代
   - Reader / Video session panel 当前使用固定 shell、keyed item list 与一个 bounded root dispatcher；专项浏览器回归为 `tests/e2e/sessionPanelsIncremental.browser.test.ts`，要求 20-item / 100-update 下 shell、list、未变化 item、input、status、listener/style handle 身份稳定，并覆盖 screenshot/draft/collapse 的真实 Chromium 路径
@@ -218,7 +218,7 @@ Reader/video browser E2E command truth:
 - `node scripts/run-bounded-command.mjs --profile playwright-v1 -- test tests/e2e/<file> --project=chromium-desktop` retains the verified Playwright runner behavior and selects `playwright.reader.config.ts` when no explicit `--config` is supplied.
 - `playwright.reader.config.ts` starts the local Playwright web server, runs `build:dev`, and launches the lock-matched bundled Chromium without a system-browser channel or executable override, so reader/video browser E2E tests do not depend on a pre-existing `build/dist` or system Chrome.
 - Visual browser tests remain owned by `playwright.config.ts` and `tests/visual/**`; all Chromium projects use the lock-matched bundled browser without a channel override.
-- `playwright.bundled-chromium.config.ts` is the local-only nine-file collection for an already-provisioned lock-matched Playwright Chromium cache. Its canonical `node scripts/run-browser-test-shards.mjs bundled` route acquires the existing Playwright build lease, creates a fresh fixed dist, then runs the five-file browser E2E leaf before the four-file visual leaf across fixed ports `43103` / `43104` while retaining that lease and isolated outputs for the entire lifecycle. The browser leaf includes the idle-content CSS pack route; extension leaves select the full bundled Chromium with `headless: false` plus Chromium `--headless=new`, without a channel or executable override.
+- `playwright.bundled-chromium.config.ts` is the local-only collection for an already-provisioned lock-matched Playwright Chromium cache. Its canonical `node scripts/run-browser-test-shards.mjs bundled` route acquires the existing Playwright build lease, builds `build/dist-u02c2-bundled-chromium`, then runs the five-file browser E2E leaf before the six-file visual leaf across fixed ports `43103` / `43104` while retaining that lease and isolated outputs for the entire lifecycle. Both leaves derive their file selectors from the config's exact `testMatch` paths. This local run supplements the canonical CI suites. The E2E leaf includes the idle-content CSS pack route; extension leaves select the full bundled Chromium with `headless: false` plus Chromium `--headless=new`, without a channel or executable override.
 
 Local Vault / release handoff checks:
 

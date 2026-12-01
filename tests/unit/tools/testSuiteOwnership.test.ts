@@ -286,9 +286,10 @@ describe('canonical test suite descriptors', () => {
             'test',
             '--config=playwright.bundled-chromium.config.ts',
             '--project=chromium-desktop',
-            'tests/e2e/sessionDraftConcurrency.browser.test.ts',
-            'tests/e2e/sessionLifecycleRecovery.browser.test.ts',
             'tests/e2e/optionsCrossContextMutation.browser.test.ts',
+            'tests/e2e/sessionDraftConcurrency.browser.test.ts',
+            'tests/e2e/contentIdleCss.browser.test.ts',
+            'tests/e2e/uiPrimitiveTokenParity.browser.test.ts',
             'tests/e2e/videoScreenshotCacheMigration.browser.test.ts'
           ]
         },
@@ -299,6 +300,8 @@ describe('canonical test suite descriptors', () => {
             'test',
             '--config=playwright.bundled-chromium.config.ts',
             '--project=chromium-desktop',
+            'tests/visual/learning.onboarding.spec.ts',
+            'tests/visual/ai.configuration.spec.ts',
             'tests/visual/options.stitch-secondary.parity.spec.ts',
             'tests/visual/preview.runtime.alignment.spec.ts',
             'tests/visual/preview.task-success.layout.spec.ts',
@@ -1387,8 +1390,20 @@ describe('structured ownership analysis', () => {
       expect(exact.owners.find((row) => row.file === file)?.owners).toHaveLength(1);
     }
 
+    const crossOwnerReplay = {
+      bundled: [
+        {
+          id: 'bundled-e2e',
+          args: ['test', G00_STATE_BROWSER_FILES[0], G00_OPTIONS_INCREMENTAL_BROWSER_FILE]
+        }
+      ]
+    };
+    const replay = buildFixtureReport(sources, { browserSuites: crossOwnerReplay, packageScripts });
+    expect(replay.owners).toEqual(exact.owners);
+    expect(replay.multipleOwners).toEqual([]);
+
     const missingArchitectureMember = buildFixtureReport(sources, {
-      browserSuites,
+      browserSuites: crossOwnerReplay,
       packageScripts: {
         ...packageScripts,
         'test:e2e:browser:architecture': G00_ARCHITECTURE_BROWSER_SCRIPT.replace(

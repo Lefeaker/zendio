@@ -1,4 +1,4 @@
-import { spawn, spawnSync, type SpawnOptions } from 'node:child_process';
+import { ChildProcess, spawn, spawnSync, type SpawnOptions } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
   chmodSync,
@@ -19,6 +19,7 @@ import {
   writeFileSync
 } from 'node:fs';
 import { tmpdir, uptime } from 'node:os';
+import { PassThrough } from 'node:stream';
 import { dirname, join, relative, resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { buildZipFixture } from '../../utils/zipFixtureBuilder';
@@ -5208,6 +5209,120 @@ describe('bounded command ownership', () => {
     expect(overflow).toMatchObject({ ok: false, terminalReason: 'output-overflow' });
     expect(overflow.output.stdout).toMatchObject({ bytes: 70000, overflow: true });
   });
+
+  it.skipIf(process.platform === 'win32')(
+    'keeps overflow failure and waits for real close and drain after TERM is denied',
+    async () => {
+      const environment = cleanEnvironment();
+      const stdout = new PassThrough();
+      const child = new ChildProcess();
+      Object.defineProperties(child, {
+        pid: { value: 12345 },
+        stdout: { value: stdout }
+      });
+      const signalProcessGroup = vi.fn(() => {
+        throw Object.assign(new Error('signal denied'), { code: 'EPERM' });
+      });
+      const handle = startBoundedCommand(
+        { profileId: 'fixture-v1', arguments: ['success'] },
+        { environment, spawnOperation: () => child, signalProcessGroup }
+      );
+      expect(() => stdout.write(Buffer.alloc(70000))).not.toThrow();
+      let settled = false;
+      void handle.completion.then(() => {
+        settled = true;
+      });
+      await Promise.resolve();
+      expect(settled).toBe(false);
+
+      child.emit('exit', 0, null);
+      const drained = new Promise<void>((resolve) => stdout.once('end', resolve));
+      stdout.end();
+      await drained;
+      child.emit('close', 0, null);
+      expect(await handle.completion).toMatchObject({
+        ok: false,
+        terminalReason: 'output-overflow',
+        exitCode: 0,
+        escalation: [{ signal: 'SIGTERM', delivered: false, errorCode: 'EPERM' }],
+        closeObserved: true,
+        pipeDrainObserved: true
+      });
+      expect(signalProcessGroup.mock.calls).toEqual([[-12345, 'SIGTERM']]);
+    }
+  );
+
+  it.skipIf(process.platform === 'win32')(
+    'reports a bounded cleanup failure after denied TERM and KILL without pretending to drain',
+    async () => {
+      const environment = cleanEnvironment();
+      const stdout = new PassThrough();
+      const child = new ChildProcess();
+      Object.defineProperties(child, {
+        pid: { value: 12345 },
+        stdout: { value: stdout }
+      });
+      const signalProcessGroup = vi.fn(() => {
+        throw Object.assign(new Error('signal denied'), { code: 'EPERM' });
+      });
+      const spec = resolveCommandProfile('fixture-v1', ['success'], { environment });
+      const handle = startBoundedCommand(
+        { profileId: 'fixture-v1', arguments: ['success'] },
+        {
+          environment,
+          spawnOperation: () => child,
+          signalProcessGroup,
+          resolveProfile: () => ({ ...spec, limits: { ...spec.limits, termMs: 1, killMs: 1 } })
+        }
+      );
+      expect(handle.cancel()).toBe(true);
+      expect(await handle.completion).toMatchObject({
+        ok: false,
+        terminalReason: 'cancelled',
+        escalation: [
+          { signal: 'SIGTERM', delivered: false, errorCode: 'EPERM' },
+          { signal: 'SIGKILL', delivered: false, errorCode: 'EPERM' }
+        ],
+        cleanupTimedOut: true,
+        closeObserved: false,
+        pipeDrainObserved: false
+      });
+      expect(stdout.destroyed).toBe(true);
+      expect(signalProcessGroup.mock.calls).toEqual([
+        [-12345, 'SIGTERM'],
+        [-12345, 'SIGKILL']
+      ]);
+    }
+  );
+
+  it.skipIf(process.platform === 'win32')(
+    'does not reuse a disappeared process group ID for escalation',
+    async () => {
+      const environment = cleanEnvironment();
+      const child = new ChildProcess();
+      Object.defineProperty(child, 'pid', { value: 12345 });
+      const signalProcessGroup = vi.fn(() => {
+        throw Object.assign(new Error('group disappeared'), { code: 'ESRCH' });
+      });
+      const spec = resolveCommandProfile('fixture-v1', ['success'], { environment });
+      const handle = startBoundedCommand(
+        { profileId: 'fixture-v1', arguments: ['success'] },
+        {
+          environment,
+          spawnOperation: () => child,
+          signalProcessGroup,
+          resolveProfile: () => ({ ...spec, limits: { ...spec.limits, termMs: 1, killMs: 1 } })
+        }
+      );
+      expect(handle.cancel()).toBe(true);
+      expect(await handle.completion).toMatchObject({
+        ok: false,
+        escalation: [{ signal: 'SIGTERM', delivered: false }],
+        closeObserved: false
+      });
+      expect(signalProcessGroup.mock.calls).toEqual([[-12345, 'SIGTERM']]);
+    }
+  );
 
   it('delegates cancellation to the active runtime guard and waits for real close and drain', async () => {
     const environment = cleanEnvironment();

@@ -306,6 +306,34 @@ describe('bounded task graph runner', () => {
     }
   );
 
+  it('maps a failed graph with child exit zero to a nonzero CLI result and explains cleanup', () => {
+    const result = runModuleScenario(
+      `
+      import { runTaskGraph, formatTaskGraphFailure, taskGraphExitCode } from './scripts/utils/taskGraphRunner.mjs';
+      const tasks = [{ id: 'late-overflow', profile: 'fixture-v1', args: ['success'] }];
+      const graph = await runTaskGraph(tasks, {
+        policyId: 'quality-v1',
+        startCommand() {
+          return { child: null, cancel: () => false, completion: Promise.resolve({
+            ok: false, terminalReason: 'output-overflow', exitCode: 0, closeObserved: false,
+            pipeDrainObserved: false, cleanupTimedOut: true,
+            escalation: [{ signal: 'SIGTERM', delivered: false, errorCode: 'EPERM' }]
+          }) };
+        }
+      });
+      process.stdout.write(JSON.stringify({
+        code: taskGraphExitCode(graph),
+        report: formatTaskGraphFailure(graph, tasks)
+      }));
+      `,
+      z.object({ code: z.number(), report: z.string() })
+    );
+    expect(result.code).toBe(1);
+    expect(result.report).toContain('reason=output-overflow exit=0');
+    expect(result.report).toContain('SIGTERM could not be delivered (EPERM)');
+    expect(result.report).toContain('cleanup deadline expired (close=false, pipeDrain=false)');
+  });
+
   it('uses fixed bounded concurrency and admits the next wave only after success', () => {
     const result = runModuleScenario(
       `

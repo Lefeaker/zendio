@@ -108,16 +108,34 @@ function finalizeOutput(state) {
   };
 }
 
-function safeSignal(child, spec, signal) {
-  if (!child.pid || child.pid <= 1) return false;
+function deliverSignal(child, spec, signal, signalProcessGroup) {
+  if (!child.pid || child.pid <= 1) return { signal, delivered: false };
   try {
-    if (spec.detached && process.platform !== 'win32') process.kill(-child.pid, signal);
-    else child.kill(signal);
-    return true;
+    const delivered =
+      spec.detached && process.platform !== 'win32'
+        ? signalProcessGroup(-child.pid, signal)
+        : child.kill(signal);
+    return { signal, delivered };
   } catch (error) {
-    if (error?.code !== 'ESRCH') throw error;
-    return false;
+    if (error?.code === 'ESRCH') return { signal, delivered: false };
+    return {
+      signal,
+      delivered: false,
+      errorCode: error?.code === 'EPERM' ? 'EPERM' : 'SIGNAL_FAILED'
+    };
   }
+}
+
+export function describeCommandCleanup(result) {
+  const messages = (result.escalation ?? [])
+    .filter((entry) => entry.errorCode)
+    .map((entry) => `${entry.signal} could not be delivered (${entry.errorCode})`);
+  if (result.cleanupTimedOut) {
+    messages.push(
+      `cleanup deadline expired (close=${String(result.closeObserved)}, pipeDrain=${String(result.pipeDrainObserved)})`
+    );
+  }
+  return messages;
 }
 
 function publishCiInstallOutputs(spec) {
@@ -492,6 +510,7 @@ function startResolvedCommand(spec, dependencies = {}) {
   const scheduleTimer = dependencies.setTimeoutOperation ?? setTimeout;
   const cancelTimer = dependencies.clearTimeoutOperation ?? clearTimeout;
   const signalSource = dependencies.signalSource ?? process;
+  const signalProcessGroup = dependencies.signalProcessGroup ?? process.kill.bind(process);
   const mirrorOutput = dependencies.mirrorOutput ?? false;
   const startedAt = now();
   let child;
@@ -597,6 +616,7 @@ function startResolvedCommand(spec, dependencies = {}) {
         terminalReason === 'parent-signal' ||
         terminalReason === 'root-deadline',
       escalation: [...escalation],
+      ...(force ? { cleanupTimedOut: true } : {}),
       closeObserved: closed,
       pipeDrainObserved: allDrained(),
       output: Object.fromEntries(OUTPUT_NAMES.map((name) => [name, finalizeOutput(outputs[name])]))
@@ -604,29 +624,31 @@ function startResolvedCommand(spec, dependencies = {}) {
     resolveCompletion(immutableResult(result));
   }
 
-  function forceDrain() {
-    for (const [name, stream] of Object.entries(streams)) {
-      if (!outputs[name].drained) {
-        stream?.destroy?.();
-        outputs[name].drained = true;
-      }
-    }
+  function signalOwnedProcess(signal) {
+    const leaderExited = exitObserved || child.exitCode != null || child.signalCode != null;
+    if (leaderExited && (!spec.detached || allDrained())) return;
+    // If TERM found no group, its numeric ID is no longer ours to signal.
+    if (escalation.some((entry) => !entry.delivered && !entry.errorCode)) return;
+    escalation.push(deliverSignal(child, spec, signal, signalProcessGroup));
   }
 
   function cancel(reason = 'cancelled') {
     if (spec.platformOwned) return false;
     if (settled || requestedReason) return false;
     requestedReason = reason;
-    const delivered = safeSignal(child, spec, 'SIGTERM');
-    escalation.push({ signal: 'SIGTERM', delivered });
+    signalOwnedProcess('SIGTERM');
     termTimer = scheduleTimer(() => {
-      if (settled || closed) return;
-      const killed = safeSignal(child, spec, 'SIGKILL');
-      escalation.push({ signal: 'SIGKILL', delivered: killed });
+      if (settled) return;
+      if (!closed) signalOwnedProcess('SIGKILL');
       killTimer = scheduleTimer(() => {
         if (settled) return;
-        forceDrain();
+        // Release our handles after the cleanup deadline. Forced disposal does not
+        // count as observed process close or pipe drain in the command result.
+        child.unref();
         finishIfReady(true);
+        for (const [name, stream] of Object.entries(streams)) {
+          if (!outputs[name].drained) stream?.destroy?.();
+        }
       }, spec.limits.killMs);
     }, spec.limits.termMs);
     return true;
@@ -639,6 +661,7 @@ function startResolvedCommand(spec, dependencies = {}) {
     }
     const destination = name === 'stdout' ? process.stdout : process.stderr;
     stream.on('data', (chunk) => {
+      if (settled) return;
       const before = outputs[name].overflow;
       captureChunk(outputs[name], chunk);
       if (mirrorOutput && !before) {
@@ -728,6 +751,7 @@ function syntheticResult(profileId, ok, terminalReason, stdout = '', stderr = ''
     timedOut: details.timedOut ?? terminalReason === 'timeout',
     cancelled,
     escalation: [...(details.escalation ?? [])],
+    ...(details.cleanupTimedOut ? { cleanupTimedOut: true } : {}),
     closeObserved: details.closeObserved ?? true,
     pipeDrainObserved: details.pipeDrainObserved ?? true,
     output
@@ -749,6 +773,7 @@ function remapPhaseResult(profileId, result, terminalReason = result.terminalRea
       timedOut: result.timedOut || terminalReason === 'timeout',
       cancelled: isCancelled,
       escalation: result.escalation,
+      cleanupTimedOut: result.cleanupTimedOut,
       closeObserved: result.closeObserved,
       pipeDrainObserved: result.pipeDrainObserved,
       output: result.output
@@ -1543,6 +1568,7 @@ function storePostconditionFailure(spec, result, error) {
       timedOut: result.timedOut,
       cancelled: result.cancelled,
       escalation: result.escalation,
+      cleanupTimedOut: result.cleanupTimedOut,
       closeObserved: result.closeObserved,
       pipeDrainObserved: result.pipeDrainObserved,
       output: result.output
@@ -2137,6 +2163,7 @@ async function runSequence(profileId, phases, lifecycle) {
           timedOut: result.timedOut,
           cancelled: result.cancelled,
           escalation: result.escalation,
+          cleanupTimedOut: result.cleanupTimedOut,
           closeObserved: result.closeObserved,
           pipeDrainObserved: result.pipeDrainObserved
         }
@@ -2210,6 +2237,7 @@ async function runComposite(profileId, args, dependencies, lifecycle) {
             timedOut: second.timedOut,
             cancelled: second.cancelled,
             escalation: second.escalation,
+            cleanupTimedOut: second.cleanupTimedOut,
             closeObserved: second.closeObserved,
             pipeDrainObserved: second.pipeDrainObserved
           }
@@ -2322,6 +2350,7 @@ export async function runBoundedCommand(invocation, dependencies = {}) {
         {
           exitCode: result.exitCode,
           signal: result.signal,
+          cleanupTimedOut: result.cleanupTimedOut,
           closeObserved: result.closeObserved,
           pipeDrainObserved: result.pipeDrainObserved,
           output: result.output

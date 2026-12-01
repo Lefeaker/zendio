@@ -1,7 +1,11 @@
 import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 import { parseManagedCommandInvocationArgv } from './config/commandBoundaryProfiles.mjs';
-import { runTaskGraph } from './utils/taskGraphRunner.mjs';
+import {
+  formatTaskGraphFailure,
+  runTaskGraph,
+  taskGraphExitCode
+} from './utils/taskGraphRunner.mjs';
 import {
   createE2eTestShards,
   createUnitTestShards,
@@ -45,17 +49,19 @@ export async function main(argv = process.argv.slice(2), options = {}) {
   ]);
   const [suite, shardId] = parsed.arguments;
   const graph = createTestShardTaskGraph(suite, shardId);
-  return runTaskGraph(graph.tasks, {
+  const result = await runTaskGraph(graph.tasks, {
     policyId: graph.policyId,
     ...options,
     concurrency: shardId ? 1 : options.concurrency
   });
+  if (!result.ok) console.error(formatTaskGraphFailure(result, graph.tasks));
+  return result;
 }
 
 if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
   try {
     const result = await main();
-    if (!result.ok) process.exitCode = result.failed[0]?.code ?? 1;
+    process.exitCode = taskGraphExitCode(result);
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error));
     process.exitCode = 1;
