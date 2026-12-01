@@ -1,6 +1,8 @@
-import type {
-  SessionDraftEnvelope,
-  SessionDraftEnvelopeMutationResult
+import {
+  matchesSessionDraftPageIdentity,
+  type SessionDraftEnvelope,
+  type SessionDraftEnvelopeMutationResult,
+  type SessionDraftMode
 } from '../../shared/sessionDrafts';
 
 /** Per-client observations only; the background store remains the durable writer. */
@@ -36,4 +38,13 @@ export function createSessionDraftClientState() {
       );
     }
   };
+}
+
+export function assertSessionDraftRestorePage(
+  draft: { mode: SessionDraftMode; pageUrl: string } | undefined,
+  pageUrl: string
+): void {
+  if (draft && !matchesSessionDraftPageIdentity(draft, { mode: draft.mode, pageUrl })) {
+    throw new Error('SESSION_DRAFT_RESTORE_PAGE_CHANGED');
+  }
 }

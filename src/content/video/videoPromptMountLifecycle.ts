@@ -29,7 +29,7 @@ import {
 interface VideoPromptMountLifecycleOptions {
   getDocument(): Document;
   getWindow(): Window;
-  getMessages(): Promise<Messages>;
+  getMessages(): Messages;
   getLabel(): string;
   getShortcut(): string;
   getIconUrl(): string | null;
@@ -157,10 +157,6 @@ export function createVideoPromptMountLifecycle(options: VideoPromptMountLifecyc
       let pendingMount: { host: HTMLDivElement; styleAttachment: StyleAttachmentHandle } | null =
         null;
       try {
-        const messages = await options.getMessages();
-        if (shouldAbortMount()) {
-          return;
-        }
         const doc = options.getDocument();
         if (!doc.body) {
           await new Promise<void>((resolve) => {
@@ -184,7 +180,7 @@ export function createVideoPromptMountLifecycle(options: VideoPromptMountLifecyc
           id: VIDEO_PROMPT_ID,
           label: options.getLabel(),
           shortcut: options.getShortcut(),
-          messages,
+          messages: options.getMessages(),
           ...(previewTheme ? { previewTheme } : {}),
           getIconUrl: () => options.getIconUrl(),
           onPrimaryAction: () => {
@@ -287,6 +283,9 @@ export function createVideoPromptMountLifecycle(options: VideoPromptMountLifecyc
     updatePromptDomLabels: () => {
       if (promptMount) {
         updatePromptLabels(promptMount.element, options.getLabel(), options.getShortcut());
+        promptMount.element
+          .querySelector('.video-floating-prompt__close')
+          ?.setAttribute('aria-label', options.getMessages().videoPromptDismiss);
       }
     }
   };

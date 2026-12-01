@@ -1,4 +1,3 @@
-import type { PageI18nController } from '@i18n';
 import type { FeatureTimer } from '../../shared/analytics';
 import type { ReaderHighlightTheme } from '../../shared/types/options';
 import type { FragmentClipperOptions } from '../../shared/types/options';
@@ -32,7 +31,6 @@ export class VideoSessionState {
   saving = false;
   stopOptionsWatcher: (() => void) | null = null;
   stopLanguageWatcher: (() => void) | null = null;
-  controller: PageI18nController | null = null;
   suppressSelectionCapture = false;
   platformAdapter: VideoPlatformAdapter | null = null;
   fragmentConfig: FragmentClipperOptions | null = null;

@@ -75,12 +75,6 @@ export function createContentRuntimeState(
     selectionModifierTrigger.reset();
   }
 
-  const resumeOptionsSubscription = (): void => {
-    const revision = configRevision;
-    startOptionsSubscription();
-    if (revision === configRevision) void refreshFragmentConfig();
-  };
-
   const handlePageHide = (): void => {
     stopOptionsSubscriptionIfNeeded();
   };
@@ -88,16 +82,16 @@ export function createContentRuntimeState(
   function startOptionsLifecycle(): void {
     if (lifecycleStarted) return;
     lifecycleStarted = true;
-    resumeOptionsSubscription();
+    startOptionsSubscription();
 
-    window.addEventListener('pageshow', resumeOptionsSubscription, { passive: true });
+    window.addEventListener('pageshow', startOptionsSubscription, { passive: true });
     window.addEventListener('pagehide', handlePageHide, { passive: true });
   }
 
   function stopOptionsLifecycle(): void {
     lifecycleStarted = false;
     stopOptionsSubscriptionIfNeeded();
-    window.removeEventListener('pageshow', resumeOptionsSubscription);
+    window.removeEventListener('pageshow', startOptionsSubscription);
     window.removeEventListener('pagehide', handlePageHide);
   }
 

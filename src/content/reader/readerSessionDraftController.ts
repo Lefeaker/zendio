@@ -26,15 +26,12 @@ import {
   type SessionDraftTerminalStatus,
   type SessionDraftEnvelope as PersistedSessionDraftEnvelope
 } from '@shared/sessionDrafts';
+import { assertSessionDraftRestorePage } from '../sessionDrafts/sessionDraftClientState';
 import {
   createSessionDraftLeaseLifecycle,
   type MountedSessionDraftEnvelope
 } from '../sessionDrafts/sessionDraftTabContext';
 import type {
-  ReaderSessionDraftControllerOptions,
-  ReaderSessionDraftIdentity
-} from './sessionTypes';
-export type {
   ReaderSessionDraftControllerOptions,
   ReaderSessionDraftIdentity
 } from './sessionTypes';
@@ -50,6 +47,8 @@ export class ReaderSessionDraftController {
   private removeLifecycleListeners: (() => void) | null = null;
   private initialClaimedDraft: ReaderSessionDraftEnvelope | undefined;
   constructor(private readonly options: ReaderSessionDraftControllerOptions) {
+    assertSessionDraftRestorePage(options.initialClaimedDraft, options.doc.location.href);
+    assertSessionDraftRestorePage(options.initialClaimedDraft, options.pageUrl);
     this.initialClaimedDraft = options.initialClaimedDraft;
     this.repository = createSessionDraftRepository(this.options.sendMessage, {
       retentionPolicy: this.options.retentionPolicy

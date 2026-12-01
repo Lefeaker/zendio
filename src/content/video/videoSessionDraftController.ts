@@ -49,6 +49,7 @@ import {
   type VideoSessionDraftEnvelope,
   type SessionDraftEnvelope as PersistedSessionDraftEnvelope
 } from '@shared/sessionDrafts';
+import { assertSessionDraftRestorePage } from '../sessionDrafts/sessionDraftClientState';
 import { createSessionDraftLeaseLifecycle } from '../sessionDrafts/sessionDraftTabContext';
 export class VideoSessionDraftController implements VideoSessionDraftRuntimePort {
   private readonly draftRepository = createSessionDraftRepository(this.options.storageArea, {
@@ -74,18 +75,18 @@ export class VideoSessionDraftController implements VideoSessionDraftRuntimePort
     warningPrefix: '[VideoSession]',
     onAccepted: () => undefined
   });
-  private initialClaimedDraft: VideoSessionDraftEnvelope | undefined;
+  private initialClaimedDraft: PersistedSessionDraftEnvelope | undefined;
   constructor(private readonly options: VideoSessionDraftControllerOptions) {
     this.activeDraftPageUrl = this.options.doc.location.href;
-    this.initialClaimedDraft = options.initialClaimedDraft;
+    assertSessionDraftRestorePage(options.initialClaimedDraft, this.activeDraftPageUrl);
     if (options.initialClaimedDraft) {
       if (!hasPersistedSessionDraftRevision(options.initialClaimedDraft)) {
         throw new Error('SESSION_DRAFT_REVISION_INVALID');
       }
-      this.draftRepository.adoptClaimed(
-        SessionDraftEnvelopeSchema.parse(options.initialClaimedDraft)
-      );
-      this.acceptPersistedEnvelope(options.initialClaimedDraft);
+      const draft = SessionDraftEnvelopeSchema.parse(options.initialClaimedDraft);
+      this.initialClaimedDraft = draft;
+      this.draftRepository.adoptClaimed(draft);
+      this.acceptPersistedEnvelope(draft);
     }
     this.draftPersister = createSessionDraftPersister<
       VideoSessionDraftEnvelope,
@@ -145,19 +146,13 @@ export class VideoSessionDraftController implements VideoSessionDraftRuntimePort
   async restoreDraftState(): Promise<boolean> {
     const restoreTimer = createFeatureTimer();
     const initialClaimedDraft = this.initialClaimedDraft;
+    assertSessionDraftRestorePage(initialClaimedDraft, this.options.doc.location.href);
     this.initialClaimedDraft = undefined;
-    const parsedInitial = initialClaimedDraft
-      ? SessionDraftEnvelopeSchema.safeParse(initialClaimedDraft)
-      : null;
-    if (parsedInitial && !parsedInitial.success) {
-      throw new Error('SESSION_DRAFT_REVISION_INVALID');
-    }
-    if (parsedInitial?.success) this.draftRepository.adoptClaimed(parsedInitial.data);
-    const selected: SessionDraftSelectAndClaimResult = parsedInitial?.success
+    const selected: SessionDraftSelectAndClaimResult = initialClaimedDraft
       ? {
           outcome: 'claimed',
-          revision: parsedInitial.data.revision,
-          envelope: parsedInitial.data,
+          revision: initialClaimedDraft.revision,
+          envelope: initialClaimedDraft,
           selectionReason: 'restorable',
           invalidRemovedCount: 0
         }

@@ -1,3 +1,4 @@
+import { assertSessionDraftRestorePage } from '../sessionDrafts/sessionDraftClientState';
 import { createSessionEndingCoordinator } from '../sessionMutations/sessionEndingCoordinator';
 import { setSessionPanelRecovery } from '../shared/panels/sessionPanelRecovery';
 import type { ClipPromptGateway } from '../clipper/application/clipPromptGateway';
@@ -109,7 +110,7 @@ export class ReaderSession {
         onSelectDestination: (id) => this.selectDestination(id),
         onDeleteHighlight: (id) => this.removeHighlightById(id),
         onSubmitHighlightEdit: (id, comment) => this.submitHighlightEdit(id, comment),
-        onFocusHighlight: (id) => this.focusHighlight(id)
+        onFocusHighlight: (id) => focusReaderHighlight(this.operationContext, id)
       },
       reconstructText: (highlight) => this.highlightManager.reconstructText(highlight),
       onCommentDraftChange: () => this.autosaveCommentDraftMutation()
@@ -133,7 +134,6 @@ export class ReaderSession {
     this.environment = this.dependencies.createEnvironmentController(
       {
         doc: this.doc,
-        storage: this.dependencies.storage,
         optionsRepository: this.dependencies.optionsRepository
       },
       {
@@ -251,6 +251,8 @@ export class ReaderSession {
     }
 
     registerReaderSession(this, this.doc);
+    const assertRestorePage = () =>
+      assertSessionDraftRestorePage(this.dependencies.initialClaimedDraft, this.doc.location.href);
 
     try {
       // Starting, editing and ending share one queue so a late draft cannot outlive cancel.
@@ -258,10 +260,11 @@ export class ReaderSession {
         apply: () => undefined,
         save: async () => {
           const [, readingConfig] = await Promise.all([
-            this.lifecycle.start(),
+            this.lifecycle.start(assertRestorePage),
             this.loadReadingConfig()
           ]);
           if (this.state.disconnected) return;
+          assertRestorePage();
           this.applyReadingConfig(readingConfig);
           this.state.analyticsTimer = createFeatureTimer();
           this.state.analyticsSource = 'unknown';
@@ -270,10 +273,12 @@ export class ReaderSession {
           setSessionPanelRecovery(this.doc, 'reader', this.state.ending ? 'busy' : 'loading');
           const loadedDraft = await this.hydrateStoredDraft();
           if (this.state.ending || this.state.disconnected) return;
+          assertRestorePage();
           await this.destinationState.startWatching((preview) =>
             this.panelCoordinator.updateDestination(preview)
           );
           if (this.state.ending || this.state.disconnected) return;
+          assertRestorePage();
           this.draftController?.bindLifecycleListeners();
           this.watchReadingConfig();
           void trackReaderUsageEvent(this.operationContext, 'reader_session_started', {
@@ -359,6 +364,7 @@ export class ReaderSession {
       this.draftController.claimLoadedDraft(loadedDraft);
       if (this.state.disconnected) this.draftController.suspend();
       if (this.state.ending || this.state.disconnected) return true;
+      assertSessionDraftRestorePage(this.dependencies.initialClaimedDraft, this.doc.location.href);
       try {
         const restored = restoreReaderSessionDraftHighlights({
           doc: this.doc,
@@ -379,7 +385,7 @@ export class ReaderSession {
         });
         return true;
       } catch (error) {
-        await this.discardStoredDraftCandidate(loadedDraft.storageKey);
+        await this.draftController.discardStoredDraftCandidate(loadedDraft.storageKey);
         console.warn('[ReaderSession] Failed to hydrate stored session draft:', error);
         void trackReaderUsageEvent(this.operationContext, 'reader_draft_restored', {
           highlight_count_bucket: bucketCount(loadedDraftResult.highlightCount),
@@ -586,10 +592,6 @@ export class ReaderSession {
     await this.draftController?.clearPersistedDraft();
   }
 
-  private async discardStoredDraftCandidate(storageKey: string): Promise<void> {
-    await this.draftController?.discardStoredDraftCandidate(storageKey);
-  }
-
   private async flushDraftForRestore(): Promise<void> {
     await this.draftController?.flushForRestore();
   }
@@ -620,10 +622,6 @@ export class ReaderSession {
     }
 
     this.doc.defaultView?.getSelection()?.removeAllRanges();
-  }
-
-  private focusHighlight(id: string): void {
-    focusReaderHighlight(this.operationContext, id);
   }
 
   private async removeHighlightById(id: string): Promise<void> {

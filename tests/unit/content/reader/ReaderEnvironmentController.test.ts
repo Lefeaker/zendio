@@ -5,10 +5,9 @@ import { ReaderEnvironmentController } from '../../../../src/content/reader/envi
 
 vi.mock('../../../../src/content/i18n/context', () => ({
   ensureContentI18n: vi.fn(async () => ({
-    registerDynamic: vi.fn()
+    getCurrentResource: () => null
   })),
-  getContentI18nResource: vi.fn(() => null),
-  getContentMessages: vi.fn(async () => null)
+  subscribeContentI18n: vi.fn(() => vi.fn())
 }));
 
 describe('ReaderEnvironmentController', () => {
@@ -19,11 +18,6 @@ describe('ReaderEnvironmentController', () => {
     const controller = new ReaderEnvironmentController(
       {
         doc: document,
-        storage: {
-          sync: {
-            watchKey: vi.fn(() => vi.fn())
-          }
-        } as never,
         optionsRepository: { get, onChange } as never
       },
       {

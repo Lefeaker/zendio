@@ -62,7 +62,7 @@ const readerMessages = vi.hoisted(() => ({
 const ensureContentI18nMock = vi.hoisted(() =>
   vi.fn(() =>
     Promise.resolve({
-      registerDynamic: vi.fn()
+      getCurrentResource: () => getContentI18nResourceMock()
     })
   )
 );
@@ -76,7 +76,13 @@ const getContentMessagesMock = vi.hoisted(() => vi.fn().mockResolvedValue(reader
 vi.mock('../../../src/content/i18n/context', () => ({
   ensureContentI18n: ensureContentI18nMock,
   getContentI18nResource: getContentI18nResourceMock,
-  getContentMessages: getContentMessagesMock
+  getContentMessages: getContentMessagesMock,
+  subscribeContentI18n: (
+    listener: (resource: ReturnType<typeof getContentI18nResourceMock>) => void
+  ) => {
+    listener(getContentI18nResourceMock());
+    return () => undefined;
+  }
 }));
 
 vi.mock('../../../src/content/clipper/services/fragmentConfig', async () => {

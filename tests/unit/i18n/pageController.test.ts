@@ -92,6 +92,27 @@ describe('pageController', () => {
     bindingAdapter = createMockBindingAdapter();
   });
 
+  it('keeps the latest locale when an older language lookup completes later', async () => {
+    let resolveOldLanguage: (language: Language) => void = () => undefined;
+    const oldLanguage = new Promise<Language>((resolve) => {
+      resolveOldLanguage = resolve;
+    });
+    const controller = createPageI18nController({
+      bindingAdapter,
+      defaultLanguage: 'en',
+      loadMessages: (language) => Promise.resolve(messages[language] ?? messages.en),
+      getCurrentLanguage: () => oldLanguage
+    });
+
+    const stale = controller.load();
+    await controller.load('zh-CN');
+    resolveOldLanguage('en');
+    await stale;
+
+    expect(controller.getCurrentResource()?.language).toBe('zh-CN');
+    expect(bindingAdapter.refreshMock).toHaveBeenCalledOnce();
+  });
+
   const createNodeList = <T extends HTMLElement>(items: T[]): NodeListOf<T> => {
     const nodeList = {
       length: items.length,

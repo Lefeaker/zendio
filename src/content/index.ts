@@ -109,7 +109,6 @@ function initializeClipperRuntime(): void {
       runtimeState.setLastSelectionSnapshot(snapshot);
     }
   });
-  void runtimeState.refreshFragmentConfig();
   void initializeVideoPromptOnDemand(
     {
       optionsRepository: primaryOptionsRepository,
@@ -197,7 +196,8 @@ function initializeClipperRuntime(): void {
   });
   window.addEventListener(
     'pagehide',
-    () => {
+    (event) => {
+      if (event.persisted) return;
       stopConnectionWatch();
       stopDraftRestore();
       sessionDraftLeaseOwners.clear();

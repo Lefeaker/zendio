@@ -30,7 +30,7 @@ export class ReaderSessionLifecycle {
     private readonly handlers: ReaderSessionLifecycleHandlers
   ) {}
 
-  async start(): Promise<ReaderEnvironmentState> {
+  async start(assertRestorePage?: () => void): Promise<ReaderEnvironmentState> {
     if (this.active) {
       throw new Error('ReaderSessionLifecycle has already been started.');
     }
@@ -40,6 +40,7 @@ export class ReaderSessionLifecycle {
 
     try {
       const envState = await this.deps.environment.start();
+      assertRestorePage?.();
       this.deps.panelCoordinator.mount(envState.messages);
       this.deps.selectionController.start();
 

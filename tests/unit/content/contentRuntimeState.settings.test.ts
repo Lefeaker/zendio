@@ -1,6 +1,9 @@
 /* @vitest-environment jsdom */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createContentRuntimeState } from '../../../src/content/runtime/contentRuntimeState';
+import { ChromeOptionsRepository } from '../../../src/infrastructure/repositories/ChromeOptionsRepository';
+import { OptionsMutationClient } from '../../../src/infrastructure/repositories/OptionsMutationClient';
+import { createTestPlatformHarness } from '../../utils/platformTestHarness';
 import { DEFAULT_OPTIONS } from '../../../src/shared/config';
 import type { CompleteOptions } from '../../../src/shared/types/options';
 import type { IOptionsRepository } from '../../../src/shared/repositories/IOptionsRepository';
@@ -59,6 +62,41 @@ async function settle() {
 }
 
 describe('content configuration ordering', () => {
+  it('reads one production Options snapshot at startup and one at BFCache resume', async () => {
+    const harness = createTestPlatformHarness();
+    const raw = new ChromeOptionsRepository(harness.storage);
+    const optionsRepository = new OptionsMutationClient(raw, harness.messaging);
+    const read = vi.spyOn(raw, 'readDecoded');
+    const state = createContentRuntimeState({ window, optionsRepository });
+    cleanup.push(() => state.stopOptionsLifecycle());
+
+    state.startOptionsLifecycle();
+    await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(1));
+
+    window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
+    window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+    await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+  });
+  it('keeps ordinary configuration active after a persisted transition in the content entry', async () => {
+    const harness = createTestPlatformHarness();
+    harness.configure();
+    harness.runtime.sendMessage = harness.messaging.send.bind(harness.messaging);
+    harness.messaging.setHandler(() =>
+      Promise.resolve({ outcome: 'none', invalidRemovedCount: 0 })
+    );
+    const read = vi.spyOn(ChromeOptionsRepository.prototype, 'readDecoded');
+    try {
+      await import('@content/index');
+      await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(1));
+
+      window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
+      window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+      await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+    } finally {
+      window.dispatchEvent(new PageTransitionEvent('pagehide'));
+    }
+  });
+
   it('preserves the newer explicit refresh when an older read finishes last', async () => {
     const f = fixture();
     const first = f.state.refreshFragmentConfig();
@@ -75,12 +113,13 @@ describe('content configuration ordering', () => {
       vi.spyOn(console, 'warn').mockImplementation(() => undefined);
       const f = fixture();
       f.state.startOptionsLifecycle();
+      const refresh = f.state.refreshFragmentConfig();
       f.listeners[0]?.(disabled);
       expect(f.state.getFragmentClipperConfig().selectionTriggerMode).toBe('disabled');
       expect(f.get).toHaveBeenCalledOnce();
       if (outcome === 'resolve') f.pending.resolve(enabled);
       else f.pending.reject(new Error('old read failed'));
-      await settle();
+      await refresh;
       expect(f.state.getFragmentClipperConfig().selectionTriggerMode).toBe('disabled');
       expect(f.get).toHaveBeenCalledOnce();
     }
@@ -98,11 +137,12 @@ describe('content configuration ordering', () => {
   it('ignores pending reads and queued callbacks after lifecycle disposal', async () => {
     const f = fixture();
     f.state.startOptionsLifecycle();
+    const refresh = f.state.refreshFragmentConfig();
     const before = f.state.getFragmentClipperConfig();
     f.state.stopOptionsLifecycle();
     f.listeners[0]?.(disabled);
     f.pending.resolve(enabled);
-    await settle();
+    await refresh;
     expect(f.state.getFragmentClipperConfig()).toBe(before);
     expect(f.off).toHaveBeenCalledOnce();
   });
@@ -112,14 +152,12 @@ describe('content configuration ordering', () => {
     f.state.startOptionsLifecycle();
     f.state.startOptionsLifecycle();
     expect(f.listeners).toHaveLength(1);
-    expect(f.get).toHaveBeenCalledOnce();
+    expect(f.get).not.toHaveBeenCalled();
     window.dispatchEvent(new Event('pagehide'));
-    f.get.mockResolvedValueOnce(disabled);
     window.dispatchEvent(new Event('pageshow'));
-    await settle();
+    f.listeners[1]?.(disabled);
     f.listeners[0]?.(enabled);
-    f.pending.resolve(enabled);
-    await settle();
+    expect(f.get).not.toHaveBeenCalled();
     expect(f.listeners).toHaveLength(2);
     expect(f.state.getFragmentClipperConfig().selectionTriggerMode).toBe('disabled');
   });
