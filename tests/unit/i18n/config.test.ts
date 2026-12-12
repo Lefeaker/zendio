@@ -41,6 +41,19 @@ describe('i18n config', () => {
     expect(resolveLanguage('qps_ploc')).toBe('qps-ploc');
   });
 
+  it.each([
+    ['en_US', 'en-US'],
+    ['en-GB', 'en-GB'],
+    ['pt_PT', 'pt-PT'],
+    ['pt', 'pt-BR'],
+    ['nb-NO', 'no'],
+    ['tl-PH', 'fil'],
+    ['iw-IL', 'he'],
+    ['ar-EG', 'ar']
+  ])('resolves %s to %s', (input, expected) => {
+    expect(resolveLanguage(input)).toBe(expected);
+  });
+
   it('resolves base qps language code', () => {
     expect(resolveLanguage('qps')).toBe('qps-ploc');
   });

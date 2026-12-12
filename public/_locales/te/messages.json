@@ -1,0 +1,11 @@
+{
+  "extName": {
+    "message": "Zendio-All in Obsidian"
+  },
+  "extDescription": {
+    "message": "వెబ్ పేజీలు, వీడియోలు, సంభాషణలను Obsidianలో క్రమబద్ధమైన గమనికలుగా సేవ్ చేయండి."
+  },
+  "clipFullPage": {
+    "message": "మొత్తం పేజీని Obsidianలో సేవ్ చేయి"
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "extName": {
+    "message": "Zendio-All in Obsidian"
+  },
+  "extDescription": {
+    "message": "Αποθηκεύστε ιστοσελίδες, βίντεο και συνομιλίες ως δομημένες σημειώσεις στο Obsidian."
+  },
+  "clipFullPage": {
+    "message": "Αποθήκευση ολόκληρης της σελίδας στο Obsidian"
+  }
+}

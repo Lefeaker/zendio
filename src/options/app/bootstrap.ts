@@ -1,3 +1,4 @@
+import { applyElementLanguage } from '@i18n/elementLanguage';
 import {
   configureI18nStorage,
   createDefaultPageI18nController,
@@ -83,7 +84,7 @@ async function ensureDeclarativeI18nController(): Promise<PageI18nController> {
 function applyOptionsI18n(controller: PageI18nController) {
   const resource = controller.getCurrentResource();
   const root = globalThis.document?.documentElement;
-  if (resource && root) root.lang = resource.language;
+  if (resource && root) applyElementLanguage(root, resource.language);
   setOptionsI18nContext(controller.getBinder(), resource);
   return resource;
 }

@@ -1,0 +1,11 @@
+{
+  "extName": {
+    "message": "Zendio-All in Obsidian"
+  },
+  "extDescription": {
+    "message": "บันทึกหน้าเว็บ วิดีโอ และบทสนทนาเป็นโน้ตที่มีโครงสร้างใน Obsidian"
+  },
+  "clipFullPage": {
+    "message": "บันทึกทั้งหน้าไปยัง Obsidian"
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "extName": {
+    "message": "Zendio-All in Obsidian"
+  },
+  "extDescription": {
+    "message": "Gem websider, videoer og samtaler som strukturerede noter i Obsidian."
+  },
+  "clipFullPage": {
+    "message": "Gem hele siden i Obsidian"
+  }
+}

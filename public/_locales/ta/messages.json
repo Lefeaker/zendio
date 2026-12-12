@@ -1,0 +1,11 @@
+{
+  "extName": {
+    "message": "Zendio-All in Obsidian"
+  },
+  "extDescription": {
+    "message": "இணையப் பக்கங்கள், காணொளிகள் மற்றும் உரையாடல்களை Obsidian-இல் கட்டமைக்கப்பட்ட குறிப்புகளாகச் சேமிக்கவும்."
+  },
+  "clipFullPage": {
+    "message": "முழுப் பக்கத்தையும் Obsidian-இல் சேமி"
+  }
+}

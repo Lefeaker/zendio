@@ -5,7 +5,7 @@
   "version": "0.3.5",
   "default_locale": "en",
   "action": {
-    "default_title": "Clip to Obsidian",
+    "default_title": "__MSG_clipFullPage__",
     "default_icon": {
       "16": "icons/bannerlogo-16.png",
       "32": "icons/bannerlogo-32.png",

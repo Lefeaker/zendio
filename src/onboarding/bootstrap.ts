@@ -1,3 +1,4 @@
+import { applyElementLanguage } from '@i18n/elementLanguage';
 import { mountLearningCenter } from './learning';
 import {
   createDefaultPageI18nController,
@@ -42,7 +43,7 @@ function applyOnboardingDocumentResource(
     return;
   }
 
-  document.documentElement.lang = resource.language;
+  applyElementLanguage(document.documentElement, resource.language);
   document.title = resource.messages.onboardingDocumentTitle || DEFAULT_ONBOARDING_DOCUMENT_TITLE;
   applyOnboardingConnectionGuideCopy(document, onboardingBrowserTarget, resource.messages);
 }

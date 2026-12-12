@@ -1,3 +1,4 @@
+import { applyElementLanguage } from '@i18n/elementLanguage';
 import { startPracticeVideo } from './practiceVideo';
 import { createDefaultPageI18nController, configureI18nStorage } from '../i18n';
 import type { PlatformServices } from '../platform';
@@ -18,7 +19,7 @@ export async function bootstrapPractice(platform: PlatformServices): Promise<voi
   const resource = i18n.getCurrentResource();
   const root = document.getElementById('practiceRoot');
   if (!root || !resource) return;
-  document.documentElement.lang = resource.language;
+  applyElementLanguage(document.documentElement, resource.language);
   const messages = resource.messages;
   document.title = messages.practiceArticleTitle;
   const options = resolveRepository<IOptionsRepository>(DI_TOKENS.IOptionsRepository);

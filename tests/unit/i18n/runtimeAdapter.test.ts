@@ -116,7 +116,7 @@ describe('runtime storage and language services', () => {
     const { createLanguageService } = await import('../../../src/i18n/runtime/languageService');
     const service = createLanguageService({
       storage: null,
-      getNavigator: () => ({ languages: ['nl-NL', 'fr-FR', 'en-US'], language: 'en-US' })
+      getNavigator: () => ({ languages: ['is-IS', 'fr-FR', 'en-US'], language: 'en-US' })
     });
 
     await expect(service.getCurrentLanguage()).resolves.toBe('fr');
@@ -126,7 +126,7 @@ describe('runtime storage and language services', () => {
     const { createLanguageService } = await import('../../../src/i18n/runtime/languageService');
     const service = createLanguageService({
       storage: null,
-      getNavigator: () => ({ languages: ['nl-NL'], language: 'ko-KR' })
+      getNavigator: () => ({ languages: ['is-IS'], language: 'ko-KR' })
     });
 
     await expect(service.getCurrentLanguage()).resolves.toBe('ko');
@@ -136,7 +136,7 @@ describe('runtime storage and language services', () => {
     const { createLanguageService } = await import('../../../src/i18n/runtime/languageService');
     const service = createLanguageService({
       storage: null,
-      getNavigator: () => ({ languages: ['nl-NL'], language: 'sv-SE' }),
+      getNavigator: () => ({ languages: ['is-IS'], language: 'cy-GB' }),
       getChromeI18nLanguage: () => 'ja-JP'
     });
 
@@ -166,7 +166,7 @@ describe('runtime storage and language services', () => {
 
     const service = createLanguageService({
       storage: createStorageAdapter(storage),
-      getNavigator: () => ({ languages: ['nl-NL', 'fr-FR'], language: 'en-US' }),
+      getNavigator: () => ({ languages: ['is-IS', 'fr-FR'], language: 'en-US' }),
       getChromeI18nLanguage: () => 'ja-JP',
       onReadError
     });
@@ -179,8 +179,8 @@ describe('runtime storage and language services', () => {
     const { createLanguageService } = await import('../../../src/i18n/runtime/languageService');
     const service = createLanguageService({
       storage: null,
-      getNavigator: () => ({ languages: ['nl-NL'], language: 'sv-SE' }),
-      getChromeI18nLanguage: () => 'th-TH'
+      getNavigator: () => ({ languages: ['is-IS'], language: 'cy-GB' }),
+      getChromeI18nLanguage: () => 'mt-MT'
     });
 
     await expect(service.getCurrentLanguage()).resolves.toBe(DEFAULT_LANGUAGE);

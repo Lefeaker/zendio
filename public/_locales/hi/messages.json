@@ -1,0 +1,11 @@
+{
+  "extName": {
+    "message": "Zendio-All in Obsidian"
+  },
+  "extDescription": {
+    "message": "वेब पेज, वीडियो और बातचीत को Obsidian में व्यवस्थित नोट्स के रूप में सहेजें।"
+  },
+  "clipFullPage": {
+    "message": "पूरा पेज Obsidian में सहेजें"
+  }
+}

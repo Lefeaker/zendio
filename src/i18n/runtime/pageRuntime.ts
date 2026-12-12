@@ -1,5 +1,6 @@
+import { applyElementLanguage } from '../elementLanguage';
 import { createDomBindingAdapter } from '../adapters/domBindingAdapter';
-import { DEFAULT_LANGUAGE, LANGUAGE_CONFIG, type LangCode } from '../config';
+import { DEFAULT_LANGUAGE, type LangCode } from '../config';
 import type { LocaleDefinition } from '../localeDefinition';
 import type { Messages, RuntimeMessages } from '../messages';
 import { createPageI18nController, type PageI18nController } from '../pageController';
@@ -50,9 +51,7 @@ export function createPageRuntime(options: PageRuntimeOptions): PageRuntime {
       const documentLike = getDocument();
 
       if (documentLike) {
-        const dir = (LANGUAGE_CONFIG[resolved] ?? LANGUAGE_CONFIG[defaultLanguage])?.dir ?? 'ltr';
-        documentLike.documentElement.setAttribute('lang', resolved);
-        documentLike.documentElement.setAttribute('dir', dir);
+        applyElementLanguage(documentLike.documentElement, resolved);
       }
 
       return options

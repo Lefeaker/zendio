@@ -1,0 +1,11 @@
+{
+  "extName": {
+    "message": "Zendio-All in Obsidian"
+  },
+  "extDescription": {
+    "message": "ವೆಬ್ ಪುಟಗಳು, ವೀಡಿಯೊಗಳು ಮತ್ತು ಸಂಭಾಷಣೆಗಳನ್ನು Obsidian ನಲ್ಲಿ ರಚನಾತ್ಮಕ ಟಿಪ್ಪಣಿಗಳಾಗಿ ಉಳಿಸಿ."
+  },
+  "clipFullPage": {
+    "message": "ಇಡೀ ಪುಟವನ್ನು Obsidian ನಲ್ಲಿ ಉಳಿಸಿ"
+  }
+}

@@ -73,6 +73,8 @@ function resolveLanguageCandidates(input?: string): LangCode[] {
     for (const code of runtimeLanguageOrder) {
       if (equalsIgnoreCase(code.split('-')[0], base)) {
         addCandidate(code);
+        // English regional editions all fall back to the generic English catalog.
+        if (equalsIgnoreCase(base, DEFAULT_LANGUAGE)) break;
       }
     }
   }

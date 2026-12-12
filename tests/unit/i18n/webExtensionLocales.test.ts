@@ -1,6 +1,7 @@
-import { readdir } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { loadLocaleDefinition } from '../../../src/i18n/locales';
 import { RELEASE_LANGUAGE_ORDER } from '../../../src/i18n/catalog/languages';
 import { getConfiguredLanguageCodes, getWebExtensionLocaleFolder } from '../../../src/i18n/config';
 
@@ -30,6 +31,22 @@ describe('WebExtension locale folders', () => {
 
     for (const code of RELEASE_LANGUAGE_ORDER) {
       expect(publicFolders.has(getWebExtensionLocaleFolder(code))).toBe(true);
+    }
+  });
+
+  it('localizes the toolbar action with the same full-page command used in the interface', async () => {
+    for (const browser of ['manifest.json', 'manifest.firefox.json']) {
+      expect(JSON.parse(await readFile(join(root, 'public', browser), 'utf8'))).toMatchObject({
+        action: { default_title: '__MSG_clipFullPage__' }
+      });
+    }
+    for (const code of RELEASE_LANGUAGE_ORDER) {
+      const folder = getWebExtensionLocaleFolder(code);
+      const file = await readFile(join(publicLocalesDir, folder, 'messages.json'), 'utf8');
+      const messages = await loadLocaleDefinition(code);
+      expect(JSON.parse(file)).toMatchObject({
+        clipFullPage: { message: messages.runtime.clipFullPage }
+      });
     }
   });
 

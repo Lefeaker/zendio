@@ -1,3 +1,4 @@
+import { RELEASE_LANGUAGE_ORDER } from '../../src/i18n/catalog/languages';
 import { expect, type Locator, type Page } from '@playwright/test';
 import type { StoredOptions } from '../../src/shared/types/options';
 import { testWithExtension as test } from './utils/videoListenerScopeHarness';
@@ -19,7 +20,12 @@ async function expectCapsule(group: Locator, count: number, fill: string) {
         const index = buttons.findIndex((button) => button.getAttribute('aria-pressed') === 'true');
         const track = getComputedStyle(element, '::before');
         const width = Number.parseFloat(track.width);
-        return Math.abs(new DOMMatrixReadOnly(track.transform).m41 - index * width) < 1;
+        return (
+          Math.abs(
+            new DOMMatrixReadOnly(track.transform).m41 -
+              index * width * (getComputedStyle(element).direction === 'rtl' ? -1 : 1)
+          ) < 1
+        );
       })
     )
     .toBe(true);
@@ -210,20 +216,30 @@ test('persists segmented selection and export choices and presents the v0.3.5 ch
   await expect(page.locator('.release-card')).toHaveCount(9);
 });
 
-for (const language of [
-  'zh-CN',
-  'en',
-  'de',
-  'es-ES',
-  'es-419',
-  'fr',
-  'it',
-  'ja',
-  'ko',
-  'pt-BR',
-  'ru',
-  'zh-TW'
-]) {
+test('persists an RTL interface language and restores LTR when switching back', async ({
+  extensionPage,
+  context
+}) => {
+  const page = await context.newPage();
+  await page.goto(new URL('/options/index.html', extensionPage.url()).href);
+  await page.locator('[data-nav-panel="overview"]').click();
+  const select = page.locator('[data-panel-id="overview"] .interface-theme-grid select');
+  await expect(select.locator('option')).toHaveCount(54);
+  await select.selectOption('ar');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'ar');
+  await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
+  await expect
+    .poll(() => page.evaluate(async () => (await chrome.storage.sync.get('language')).language))
+    .toBe('ar');
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
+  await expect(select).toHaveValue('ar');
+  await select.selectOption('en-GB');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en-GB');
+  await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
+});
+
+for (const language of RELEASE_LANGUAGE_ORDER) {
   test(`keeps segmented controls readable in both themes and on narrow screens (${language})`, async ({
     extensionPage,
     context

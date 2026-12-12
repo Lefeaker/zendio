@@ -1,0 +1,11 @@
+{
+  "extName": {
+    "message": "Zendio-All in Obsidian"
+  },
+  "extDescription": {
+    "message": "Sla webpagina’s, video’s en gesprekken op als gestructureerde notities in Obsidian."
+  },
+  "clipFullPage": {
+    "message": "Volledige pagina opslaan in Obsidian"
+  }
+}

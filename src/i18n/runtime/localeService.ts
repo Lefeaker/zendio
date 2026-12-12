@@ -1,3 +1,4 @@
+import { RELEASE_LANGUAGE_ORDER } from '../catalog/languages';
 import { DEFAULT_LANGUAGE, type LangCode } from '../config';
 import { buildPseudoLocaleDefinition } from '../catalog/pseudoLocale';
 import type { LocaleDefinition, LocaleStaticMessages, RuntimeMessages } from '../localeDefinition';
@@ -122,20 +123,11 @@ export function createLocaleService(options: LocaleServiceOptions): LocaleServic
   };
 }
 
-const localeLoaders: LocaleLoaderMap = {
-  en: () => Promise.resolve(en),
-  'zh-CN': () => loadRuntimeLocaleAsset('zh-CN'),
-  ja: () => loadRuntimeLocaleAsset('ja'),
-  de: () => loadRuntimeLocaleAsset('de'),
-  fr: () => loadRuntimeLocaleAsset('fr'),
-  'es-ES': () => loadRuntimeLocaleAsset('es-ES'),
-  'es-419': () => loadRuntimeLocaleAsset('es-419'),
-  it: () => loadRuntimeLocaleAsset('it'),
-  ko: () => loadRuntimeLocaleAsset('ko'),
-  'pt-BR': () => loadRuntimeLocaleAsset('pt-BR'),
-  ru: () => loadRuntimeLocaleAsset('ru'),
-  'zh-TW': () => loadRuntimeLocaleAsset('zh-TW')
-};
+const localeLoaders: LocaleLoaderMap = {};
+for (const code of RELEASE_LANGUAGE_ORDER) {
+  localeLoaders[code] =
+    code === 'en' ? () => Promise.resolve(en) : () => loadRuntimeLocaleAsset(code);
+}
 
 if (process.env.NODE_ENV !== 'production') {
   localeLoaders['qps-ploc'] = () => Promise.resolve(buildPseudoLocaleDefinition());

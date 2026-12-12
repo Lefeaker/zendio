@@ -1,0 +1,11 @@
+{
+  "extName": {
+    "message": "Zendio-All in Obsidian"
+  },
+  "extDescription": {
+    "message": "Išsaugokite tinklalapius, vaizdo įrašus ir pokalbius kaip struktūruotus užrašus programoje „Obsidian“."
+  },
+  "clipFullPage": {
+    "message": "Įrašyti visą puslapį į „Obsidian“"
+  }
+}

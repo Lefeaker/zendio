@@ -1,0 +1,11 @@
+{
+  "extName": {
+    "message": "Zendio-All in Obsidian"
+  },
+  "extDescription": {
+    "message": "احفظ صفحات الويب ومقاطع الفيديو والمحادثات كملاحظات منظّمة في Obsidian."
+  },
+  "clipFullPage": {
+    "message": "حفظ الصفحة كاملة في Obsidian"
+  }
+}

@@ -1,0 +1,218 @@
+{
+  "en": {
+    "httpsUrlHint": "Usually port {httpsPort}, for secure connections",
+    "httpUrlHint": "Usually port {httpPort}, as fallback connection"
+  },
+  "zh-CN": {
+    "httpsUrlHint": "通常端口为 {httpsPort}，适用于安全连接",
+    "httpUrlHint": "通常端口为 {httpPort}，作为备用连接"
+  },
+  "ja": {
+    "httpsUrlHint": "通常はポート {httpsPort}、セキュア接続用",
+    "httpUrlHint": "通常はポート {httpPort}、フォールバック接続用"
+  },
+  "de": {
+    "httpsUrlHint": "Normalerweise Port {httpsPort}, für sichere Verbindungen",
+    "httpUrlHint": "Normalerweise Port {httpPort}, als Fallback-Verbindung"
+  },
+  "fr": {
+    "httpsUrlHint": "Généralement port {httpsPort}, pour les connexions sécurisées",
+    "httpUrlHint": "Généralement port {httpPort}, comme connexion de secours"
+  },
+  "es-ES": {
+    "httpsUrlHint": "Normalmente puerto {httpsPort}, para conexiones seguras",
+    "httpUrlHint": "Normalmente puerto {httpPort}, como conexión de respaldo"
+  },
+  "es-419": {
+    "httpsUrlHint": "Usualmente puerto {httpsPort}, para conexiones seguras",
+    "httpUrlHint": "Usualmente puerto {httpPort}, como conexión de respaldo"
+  },
+  "it": {
+    "httpsUrlHint": "Solitamente porta {httpsPort}, per connessioni sicure",
+    "httpUrlHint": "Solitamente porta {httpPort}, per connessioni di backup"
+  },
+  "ko": {
+    "httpsUrlHint": "일반적으로 포트 {httpsPort}, 보안 연결용",
+    "httpUrlHint": "일반적으로 포트 {httpPort}, 백업 연결용"
+  },
+  "pt-BR": {
+    "httpsUrlHint": "Geralmente porta {httpsPort}, para conexões seguras",
+    "httpUrlHint": "Geralmente porta {httpPort}, como conexão de fallback"
+  },
+  "ru": {
+    "httpsUrlHint": "Обычно порт {httpsPort}, для безопасных соединений",
+    "httpUrlHint": "Обычно порт {httpPort}, как резервное соединение"
+  },
+  "zh-TW": {
+    "httpsUrlHint": "通常是埠 {httpsPort}，用於安全連接",
+    "httpUrlHint": "通常是埠 {httpPort}，用於備用連接"
+  },
+  "en-US": {
+    "httpsUrlHint": "Usually port {httpsPort}, for secure connections",
+    "httpUrlHint": "Usually port {httpPort}, as fallback connection"
+  },
+  "en-GB": {
+    "httpsUrlHint": "Usually port {httpsPort}, for secure connections",
+    "httpUrlHint": "Usually port {httpPort}, as fallback connection"
+  },
+  "fil": {
+    "httpsUrlHint": "Karaniwang port {httpsPort} para sa ligtas na koneksyon",
+    "httpUrlHint": "Karaniwang port {httpPort} para sa alternatibong koneksyon"
+  },
+  "id": {
+    "httpsUrlHint": "Biasanya port {httpsPort} untuk koneksi aman",
+    "httpUrlHint": "Biasanya port {httpPort} untuk koneksi cadangan"
+  },
+  "sw": {
+    "httpsUrlHint": "Kwa kawaida, mlango {httpsPort} kwa muunganisho salama",
+    "httpUrlHint": "Kwa kawaida, mlango {httpPort} kwa muunganisho wa akiba"
+  },
+  "ms": {
+    "httpsUrlHint": "Biasanya port {httpsPort} untuk sambungan selamat",
+    "httpUrlHint": "Biasanya port {httpPort} untuk sambungan sandaran"
+  },
+  "nl": {
+    "httpsUrlHint": "Meestal poort {httpsPort} voor een beveiligde verbinding",
+    "httpUrlHint": "Meestal poort {httpPort} als reserveverbinding"
+  },
+  "vi": {
+    "httpsUrlHint": "Thường dùng cổng {httpsPort} cho kết nối bảo mật",
+    "httpUrlHint": "Thường dùng cổng {httpPort} cho kết nối dự phòng"
+  },
+  "tr": {
+    "httpsUrlHint": "Güvenli bağlantı için genellikle {httpsPort} numaralı bağlantı noktası",
+    "httpUrlHint": "Yedek bağlantı için genellikle {httpPort} numaralı bağlantı noktası"
+  },
+  "ca": {
+    "httpsUrlHint": "Normalment, port {httpsPort} per a connexions segures",
+    "httpUrlHint": "Normalment, port {httpPort} per a la connexió alternativa"
+  },
+  "da": {
+    "httpsUrlHint": "Normalt port {httpsPort} til sikre forbindelser",
+    "httpUrlHint": "Normalt port {httpPort} til reserveforbindelsen"
+  },
+  "et": {
+    "httpsUrlHint": "Turvalise ühenduse port on tavaliselt {httpsPort}",
+    "httpUrlHint": "Varuühenduse port on tavaliselt {httpPort}"
+  },
+  "hr": {
+    "httpsUrlHint": "Za sigurnu vezu obično se koristi port {httpsPort}",
+    "httpUrlHint": "Za pričuvnu vezu obično se koristi port {httpPort}"
+  },
+  "lv": {
+    "httpsUrlHint": "Drošam savienojumam parasti izmanto portu {httpsPort}",
+    "httpUrlHint": "Rezerves savienojumam parasti izmanto portu {httpPort}"
+  },
+  "lt": {
+    "httpsUrlHint": "Saugiam ryšiui paprastai naudojamas prievadas {httpsPort}",
+    "httpUrlHint": "Atsarginiam ryšiui paprastai naudojamas prievadas {httpPort}"
+  },
+  "hu": {
+    "httpsUrlHint": "Biztonságos kapcsolathoz általában a(z) {httpsPort} port",
+    "httpUrlHint": "Tartalék kapcsolathoz általában a(z) {httpPort} port"
+  },
+  "no": {
+    "httpsUrlHint": "Vanligvis port {httpsPort} for sikker tilkobling",
+    "httpUrlHint": "Vanligvis port {httpPort} for reservetilkobling"
+  },
+  "pl": {
+    "httpsUrlHint": "Zwykle port {httpsPort} dla bezpiecznego połączenia",
+    "httpUrlHint": "Zwykle port {httpPort} dla połączenia zapasowego"
+  },
+  "pt-PT": {
+    "httpsUrlHint": "Normalmente, porta {httpsPort} para ligações seguras",
+    "httpUrlHint": "Normalmente, porta {httpPort} para a ligação alternativa"
+  },
+  "ro": {
+    "httpsUrlHint": "De obicei, portul {httpsPort} pentru conexiuni securizate",
+    "httpUrlHint": "De obicei, portul {httpPort} pentru conexiunea de rezervă"
+  },
+  "sk": {
+    "httpsUrlHint": "Pre zabezpečené pripojenie sa bežne používa port {httpsPort}",
+    "httpUrlHint": "Pre záložné pripojenie sa bežne používa port {httpPort}"
+  },
+  "sl": {
+    "httpsUrlHint": "Za varno povezavo se običajno uporabljajo vrata {httpsPort}",
+    "httpUrlHint": "Za nadomestno povezavo se običajno uporabljajo vrata {httpPort}"
+  },
+  "fi": {
+    "httpsUrlHint": "Suojatun yhteyden portti on yleensä {httpsPort}",
+    "httpUrlHint": "Varayhteyden portti on yleensä {httpPort}"
+  },
+  "sv": {
+    "httpsUrlHint": "Vanligtvis port {httpsPort} för säker anslutning",
+    "httpUrlHint": "Vanligtvis port {httpPort} för reservanslutningen"
+  },
+  "cs": {
+    "httpsUrlHint": "Pro zabezpečené připojení se obvykle používá port {httpsPort}",
+    "httpUrlHint": "Pro záložní připojení se obvykle používá port {httpPort}"
+  },
+  "el": {
+    "httpsUrlHint": "Συνήθως η θύρα {httpsPort} για ασφαλείς συνδέσεις",
+    "httpUrlHint": "Συνήθως η θύρα {httpPort} για την εφεδρική σύνδεση"
+  },
+  "bg": {
+    "httpsUrlHint": "Обикновено порт {httpsPort} за защитена връзка",
+    "httpUrlHint": "Обикновено порт {httpPort} за резервна връзка"
+  },
+  "sr": {
+    "httpsUrlHint": "За безбедну везу обично се користи порт {httpsPort}",
+    "httpUrlHint": "За резервну везу обично се користи порт {httpPort}"
+  },
+  "uk": {
+    "httpsUrlHint": "Для захищеного з’єднання зазвичай використовується порт {httpsPort}",
+    "httpUrlHint": "Для резервного з’єднання зазвичай використовується порт {httpPort}"
+  },
+  "he": {
+    "httpsUrlHint": "לחיבור מאובטח משתמשים בדרך כלל ביציאה {httpsPort}",
+    "httpUrlHint": "לחיבור חלופי משתמשים בדרך כלל ביציאה {httpPort}"
+  },
+  "ar": {
+    "httpsUrlHint": "عادةً ما يُستخدم المنفذ {httpsPort} للاتصال الآمن",
+    "httpUrlHint": "عادةً ما يُستخدم المنفذ {httpPort} للاتصال الاحتياطي"
+  },
+  "fa": {
+    "httpsUrlHint": "معمولاً درگاه {httpsPort} برای اتصال امن",
+    "httpUrlHint": "معمولاً درگاه {httpPort} برای اتصال جایگزین"
+  },
+  "mr": {
+    "httpsUrlHint": "सुरक्षित जोडणीसाठी साधारणपणे पोर्ट {httpsPort} वापरला जातो",
+    "httpUrlHint": "पर्यायी जोडणीसाठी साधारणपणे पोर्ट {httpPort} वापरला जातो"
+  },
+  "hi": {
+    "httpsUrlHint": "सुरक्षित कनेक्शन के लिए आम तौर पर पोर्ट {httpsPort}",
+    "httpUrlHint": "वैकल्पिक कनेक्शन के लिए आम तौर पर पोर्ट {httpPort}"
+  },
+  "bn": {
+    "httpsUrlHint": "সুরক্ষিত সংযোগের জন্য সাধারণত পোর্ট {httpsPort} ব্যবহৃত হয়",
+    "httpUrlHint": "বিকল্প সংযোগের জন্য সাধারণত পোর্ট {httpPort} ব্যবহৃত হয়"
+  },
+  "gu": {
+    "httpsUrlHint": "સુરક્ષિત જોડાણ માટે સામાન્ય રીતે પોર્ટ {httpsPort}",
+    "httpUrlHint": "વૈકલ્પિક જોડાણ માટે સામાન્ય રીતે પોર્ટ {httpPort}"
+  },
+  "ta": {
+    "httpsUrlHint": "பாதுகாப்பான இணைப்புக்குப் பொதுவாக {httpsPort} போர்ட்",
+    "httpUrlHint": "மாற்று இணைப்புக்குப் பொதுவாக {httpPort} போர்ட்"
+  },
+  "te": {
+    "httpsUrlHint": "సురక్షిత కనెక్షన్‌కు సాధారణంగా {httpsPort} పోర్ట్",
+    "httpUrlHint": "ప్రత్యామ్నాయ కనెక్షన్‌కు సాధారణంగా {httpPort} పోర్ట్"
+  },
+  "kn": {
+    "httpsUrlHint": "ಸುರಕ್ಷಿತ ಸಂಪರ್ಕಕ್ಕೆ ಸಾಮಾನ್ಯವಾಗಿ {httpsPort} ಪೋರ್ಟ್",
+    "httpUrlHint": "ಪರ್ಯಾಯ ಸಂಪರ್ಕಕ್ಕೆ ಸಾಮಾನ್ಯವಾಗಿ {httpPort} ಪೋರ್ಟ್"
+  },
+  "ml": {
+    "httpsUrlHint": "സുരക്ഷിത കണക്ഷന് സാധാരണയായി {httpsPort} പോർട്ട്",
+    "httpUrlHint": "പകരമുള്ള കണക്ഷന് സാധാരണയായി {httpPort} പോർട്ട്"
+  },
+  "th": {
+    "httpsUrlHint": "ปกติใช้พอร์ต {httpsPort} สำหรับการเชื่อมต่อที่ปลอดภัย",
+    "httpUrlHint": "ปกติใช้พอร์ต {httpPort} สำหรับการเชื่อมต่อสำรอง"
+  },
+  "am": {
+    "httpsUrlHint": "ለአስተማማኝ ግንኙነት ብዙውን ጊዜ ወደብ {httpsPort} ይጠቀማል",
+    "httpUrlHint": "ለተለዋጭ ግንኙነት ብዙውን ጊዜ ወደብ {httpPort} ይጠቀማል"
+  }
+}
