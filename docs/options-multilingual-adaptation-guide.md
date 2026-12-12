@@ -1,6 +1,6 @@
 # 选项页多语言适配真值说明
 
-更新时间：2026-12-12
+更新时间：2026-12-13
 适用范围：`src/options/**`。跨 Options、content、background、export、onboarding、trial 与 parser 的 production copy 总规则见 [`i18n-production-copy-governance.md`](./i18n-production-copy-governance.md)。
 
 维护页的诊断报告由 `maintenance:diagnose` 收集当前表单和 widget 草稿，再经 `buildDiagnosticsReport` 生成。报告默认只包含配置是否存在、数量、受限枚举、数值与端口冲突等检查结果，不序列化原始配置，不显示凭据、用户名、Vault 名称/标识、路径、端点、自定义文本或无效枚举原文。隐私提示、已配置用户名状态及未知值提示均由 runtime catalog 翻译。诊断不会修改草稿或存储；“复制配置”仍是包含密钥的完整备份，两者不可混用。扩展报告时应只增加明确可公开的检查结果，不能把用户配置放进 `rawBlock` 或消息参数；只清除 `apiKey` 无法覆盖自定义 YAML、模板或端点中的私人内容。
@@ -12,6 +12,7 @@
 - `src/options/stitch/content.ts` 仍承载结构性 content truth，但 production body copy 不得靠手写中文默认值维持；native language labels 仅允许保留在语言选择器 option 文本中。
 - Options 若消费 background/content 返回的 user-visible 状态，必须解析 `messageDescriptor`、`errorDescriptor`、`labelDescriptor` 或 `userMessageDescriptor`，并用当前 `Messages` 格式化；不要把 legacy `message` / `userMessage` 字段当成新的中文生产 fallback。
 - 设置页按 `RELEASE_LANGUAGE_ORDER` 展示 54 项语言和地区变体。阿拉伯语、波斯语、希伯来语使用从右到左的界面布局。
+- 新增语言时，在 `src/i18n/catalog/releaseLanguageNames.ts` 登记代码和名称，在 `languages.ts` 设置需要的地区别名、回退语言及书写方向，并在 `portHints.json` 保留可替换的 `{httpsPort}` 和 `{httpPort}`。商店简介、运行时界面和设置页文案分别维护在同一语言目录的 `static.json`、`runtime.json` 和 `schema.json` 中。
 - production selector 禁止出现非 canonical `es` 与 dev-test-only `qps-ploc`。
 
 ## 术语选择
