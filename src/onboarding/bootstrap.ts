@@ -31,6 +31,7 @@ import { LEARNING_PROGRESS_KEY, readLearningProgress } from '../shared/learningP
 import { completedLearningCount, PRACTICE_COURSES } from './progress';
 
 let declarativeI18nController: PageI18nController | null = null;
+let localFolderSupported = true;
 let onboardingBrowserTarget: BrowserTarget = 'chrome';
 let onboardingResourceAssetUrlResolver: ((path: string) => string) | undefined;
 
@@ -45,7 +46,12 @@ function applyOnboardingDocumentResource(
 
   applyElementLanguage(document.documentElement, resource.language);
   document.title = resource.messages.onboardingDocumentTitle || DEFAULT_ONBOARDING_DOCUMENT_TITLE;
-  applyOnboardingConnectionGuideCopy(document, onboardingBrowserTarget, resource.messages);
+  applyOnboardingConnectionGuideCopy(
+    document,
+    onboardingBrowserTarget,
+    resource.messages,
+    localFolderSupported
+  );
 }
 
 async function ensureDeclarativeI18nController(): Promise<PageI18nController> {
@@ -431,6 +437,7 @@ export class OnboardingController {
 
 export async function bootstrapOnboardingApp(): Promise<void> {
   const dependencies = resolveOnboardingDependencies();
+  localFolderSupported = dependencies.localFolderSupported ?? true;
   onboardingBrowserTarget = dependencies.runtime?.getBrowserTarget() ?? 'chrome';
   onboardingResourceAssetUrlResolver = dependencies.runtime
     ? (path) => dependencies.runtime!.getURL(path)

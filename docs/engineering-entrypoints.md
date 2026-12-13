@@ -52,6 +52,19 @@ Linux 的 `playwright-v1` 与 `npm-script-browser-v1` child 统一固定使用 `
 
 所有 direct tool 与 CI/project command 必须经 `scripts/run-bounded-command.mjs` 的固定 profile，或经 `quality-check.mjs`、`verify-preflight.mjs`、两个 shard runner 之一的 direct-root grammar。禁止 `npx`、bare tool、shell/data interpolation、ambient concurrency/env/cwd、caller-selected timeout/descriptor/output policy 与第二套 spawn/queue owner。
 
+## 其他 Chromium 桌面浏览器
+
+Vivaldi、Opera、Perplexity Comet、Brave 共用 Chrome 的 MV3 构建和扩展包。在 macOS 的 `/Applications` 安装对应浏览器后，可单独验证现有 Chrome 生产构建。执行前确认 `build/dist/manifest.json` 的后台入口是 `background.service_worker`。部分 Firefox 构建命令也写入 `build/dist`，切换目标后需重新构建。
+
+```bash
+node scripts/run-bounded-command.mjs --profile npm-script-build-v1 -- build:fast
+node scripts/run-bounded-command.mjs --profile playwright-v1 -- test --config=playwright.chromium-desktop.config.ts
+```
+
+单独验证时在第二条命令后加 `--project=brave`、`--project=opera`、`--project=comet` 或 `--project=vivaldi`。测试使用独立配置目录，核对设置和练习页的目录能力提示、普通网页选区剪藏、下载的 Markdown 内容、重启后的学习进度。Vivaldi 的自动化用例以 `--disable-vivaldi` 启动其 Chromium 引擎，仍须在默认界面检查扩展入口和剪藏。
+
+发布前另在各浏览器默认配置中验证商店安装、工具栏及右键菜单、截图、带附件保存。若能选择目录，请绑定空测试仓库，重启后再保存并核对实际文件和附件。若不能选择目录，请检查 REST 设置提示，用已配置的测试仓库验证连接和写入。已绑定的目录仍应允许管理和解除。Comet 请使用普通网页验证，原生助手侧栏不在此范围。
+
 ## 本地 Firefox 构建
 
 普通源码验收通过既有 build profile 执行固定入口，允许工作树中存在正在验证的改动：

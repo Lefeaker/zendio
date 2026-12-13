@@ -18,6 +18,10 @@
 
 浏览器安装包请查看 [GitHub 最新 Release](https://github.com/Lefeaker/zendio/releases/latest)，按浏览器选择对应附件：Chrome 或 Edge 使用 ZIP，Firefox 需要已签名的 XPI。
 
+**Vivaldi、Opera、Perplexity Comet 和 Brave 桌面版**共用 [Chrome 应用商店安装入口](https://chromewebstore.google.com/detail/eoohmbhdepgknfemajanfaejmonckgmo)。手动安装时，解压 Chrome ZIP，在浏览器的扩展管理页打开开发者模式并加载解压后的目录。
+
+在存储设置中查看第一行仓库。如果有「选择本地目录」，请选择仓库根目录、授权并测试连接。如果浏览器未提供目录选择器（本次 macOS 测试中 Brave 默认如此），可配置 [Obsidian Local REST API](https://github.com/coddingtonbear/obsidian-local-rest-api) 或保存到下载目录。请在允许扩展访问的普通网页上测试剪藏。浏览器内置页面和 Comet 原生助手侧栏不在网页剪藏范围内。
+
 ## v0.3.5 更新
 
 AI 对话保存更完整，图片也能一起带走。
@@ -32,7 +36,7 @@ AI 对话保存更完整，图片也能一起带走。
 
 新来的朋友你们好啊。
 
-- 首次连接仓库时可完成一次真实保存练习，并查看保存结果与文件路径；Chromium 浏览器仅绑定本地目录即可使用，无需填写 REST 地址或密钥。
+- 首次连接仓库时可完成一次真实保存练习，并查看保存结果与文件路径；支持目录访问的 Chromium 浏览器仅绑定本地目录即可使用，无需填写 REST 地址或密钥。
 - 阅读与视频保存失败或结果不确定时保留草稿，重新打开后可核对目标再选择恢复操作；部分保存失败后继续保存时保留已完成的附件。
 - 保存前统一检查附件，避免缺失或无效附件造成不完整导出；普通链接、标题、引用定义与代码中的附件示例保持原文，并正确处理特殊文件名和浏览器重命名。
 - 保存目标预览与实际路由保持一致；连接测试更准确地检查服务与认证，超时会结束等待，修改设置后的旧结果不再覆盖新状态。

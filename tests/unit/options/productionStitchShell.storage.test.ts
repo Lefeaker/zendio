@@ -79,6 +79,38 @@ function withLegacyRootDir<TRest extends NonNullable<StoredOptions['rest']>>(
 describe('mountProductionStitchShell storage', () => {
   beforeEach(setupProductionStitchShellTest);
 
+  it('keeps a stored binding manageable when new directory picks are unavailable', () => {
+    mountProductionStitchShell({
+      controller: asOptionsController(createController()),
+      localFolderSupported: false,
+      initialOptions: {
+        vaultRouter: {
+          defaultVaultId: 'research',
+          vaults: [
+            {
+              id: 'research',
+              name: 'Research Vault',
+              vault: 'Research Vault',
+              httpsUrl: '',
+              httpUrl: '',
+              apiKey: '',
+              enabled: true,
+              isDefault: true,
+              localFolderId: 'previous',
+              localFolderName: 'Previous folder'
+            }
+          ],
+          rules: []
+        }
+      },
+      messages: null,
+      language: 'en'
+    });
+    expect(
+      findCardByTitle('Vault List').querySelector('.local-folder-trigger')?.textContent
+    ).toContain('Previous folder');
+  });
+
   it('renders the default vault switch as enabled and immutable', () => {
     const controller = createController();
     mountProductionStitchShell({

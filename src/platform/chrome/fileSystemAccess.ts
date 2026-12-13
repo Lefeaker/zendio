@@ -25,7 +25,12 @@ import {
 export const chromeFileSystemAccessService: FileSystemAccessService = {
   matchesFile: matchesLocalVaultFile,
   isSupported(): boolean {
-    return isLocalVaultStorageAvailable() && getShowDirectoryPicker() !== undefined;
+    // Privacy policies can throw on property access, before any picker opens.
+    try {
+      return isLocalVaultStorageAvailable() && getShowDirectoryPicker() !== undefined;
+    } catch {
+      return false;
+    }
   },
 
   async chooseDirectory(

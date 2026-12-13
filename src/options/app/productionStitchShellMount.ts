@@ -47,6 +47,7 @@ export function mountProductionStitchShellFromDependencies({
   storage,
   runtime,
   resolveAssetUrl: providedResolveAssetUrl,
+  localFolderSupported,
   browserTarget: providedBrowserTarget,
   now
 }: ProductionStitchShellDependencies): MountedProductionStitchShell {
@@ -64,11 +65,13 @@ export function mountProductionStitchShellFromDependencies({
   const resolveAssetUrl =
     providedResolveAssetUrl ?? createProductionStitchAssetUrlResolver(runtime);
   const browserTarget = providedBrowserTarget ?? runtime?.getBrowserTarget() ?? 'chrome';
+  const canChooseFolder = localFolderSupported ?? browserTarget !== 'firefox';
   const shellState = createProductionStitchShellMutableState({
     initialOptions,
     previewContent: stitchAssets.previewContent,
     language,
     messages,
+    localFolderSupported: canChooseFolder,
     browserTarget
   });
   const themeMediaQuery = createThemeMediaQuery();
@@ -115,6 +118,7 @@ export function mountProductionStitchShellFromDependencies({
       controller,
       optionsRepository: resolvedOptionsRepository,
       browserTarget,
+      localFolderSupported: canChooseFolder,
       messagingRepository: resolvedMessagingRepository,
       usageStatsClient: resolvedUsageStatsClient,
       ...(storage ? { storage } : {}),
@@ -264,6 +268,7 @@ export function mountProductionStitchShellFromDependencies({
           if (shellActive)
             settingsTour = mountSettingsTour({
               root: mountRoot,
+              localFolderSupported: canChooseFolder,
               firefox: browserTarget === 'firefox',
               getMessages: getCurrentMessages,
               scrollToPanel

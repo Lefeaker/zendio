@@ -11,7 +11,8 @@ import { NOTE_TEMPLATE_TOKENS } from './validation';
 export function createAiConfigPrompt(
   m: Messages,
   browser: string,
-  current?: CompleteOptions
+  current?: CompleteOptions,
+  localFolderSupported = true
 ): string {
   const dictionary = {
     product: 'Zendio',
@@ -118,7 +119,11 @@ export function createAiConfigPrompt(
     m.aiConfigPromptRules,
     JSON.stringify(dictionary, null, 2),
     m.templateVariableNote,
-    browser === 'firefox' ? m.settingsVaultFirefox : m.settingsVaultLocal,
+    ...(browser === 'firefox'
+      ? [m.settingsVaultFirefox]
+      : localFolderSupported
+        ? [m.settingsVaultLocal]
+        : []),
     m.settingsVaultRest,
     m.schemaCaptureBehaviorSidebarHighlightsNote,
     m.schemaCaptureSourcesAttachmentGuidancePrefix +

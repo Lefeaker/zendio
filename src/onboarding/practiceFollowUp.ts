@@ -24,7 +24,7 @@ export function selectionSettingsHint(m: Messages): HTMLParagraphElement {
   return p;
 }
 
-export function practiceFollowUp(m: Messages, lesson: PracticeLesson, firefox: boolean) {
+export function practiceFollowUp(m: Messages, lesson: PracticeLesson, vaultGuide: string) {
   const root = document.createElement('section');
   root.className = 'practice-follow-up';
   const paragraph = (text: string) => {
@@ -37,7 +37,7 @@ export function practiceFollowUp(m: Messages, lesson: PracticeLesson, firefox: b
     root.append(settingsGuideLink(m.readingHighlightThemeLabel, 'highlight'));
   } else if (lesson === 'video') {
     paragraph(m.settingsAfterVideo);
-    paragraph(firefox ? m.settingsVaultFirefox : m.settingsVaultLocal);
+    paragraph(vaultGuide);
     for (const [label, step] of [
       [m.settingsConnectVault, 'vault'],
       [m.settingsTourTitle, 'overview'],

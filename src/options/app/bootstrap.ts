@@ -32,6 +32,7 @@ import { bindProductionStitchAuthoritativeRebase } from './productionStitchAutho
 export interface OptionsAppBootstrapDependencies {
   storage: StorageService;
   runtime?: Pick<RuntimeService, 'getURL' | 'getBrowserTarget'>;
+  localFolderSupported?: boolean;
   usageStatsClient?: UsageStatsClientLike;
 }
 
@@ -136,6 +137,9 @@ export async function bootstrapOptionsApp(
   mountedShell = mountProductionStitchShell({
     controller,
     initialOptions: stored,
+    ...(dependencies?.localFolderSupported !== undefined
+      ? { localFolderSupported: dependencies.localFolderSupported }
+      : {}),
     getFooterMeta,
     getFooterView,
     getSettingsView,

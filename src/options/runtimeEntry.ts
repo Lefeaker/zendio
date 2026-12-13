@@ -42,6 +42,9 @@ export async function bootstrapOptionsRuntime(platformServices?: PlatformService
   await bootstrapOptionsApp({
     storage: bootstrapStorage,
     usageStatsClient,
+    ...(platformServices
+      ? { localFolderSupported: platformServices.fileSystemAccess.isSupported() }
+      : {}),
     ...(runtime ? { runtime } : {})
   });
 }

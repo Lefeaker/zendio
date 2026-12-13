@@ -173,6 +173,13 @@ describe('AI configuration contract', () => {
     ])
       expect(() => reviewAiConfiguration(text, current())).toThrow(AiConfigInputError);
   });
+  it('keeps Chromium identity and omits unavailable local setup from the prompt', () => {
+    const prompt = createAiConfigPrompt(en.runtime, 'chrome', undefined, false);
+    expect(prompt).toContain('"browser": "chrome"');
+    expect(prompt).toContain(en.runtime.settingsVaultRest);
+    expect(prompt).not.toContain(en.runtime.settingsVaultLocal);
+    expect(prompt).not.toContain(en.runtime.settingsVaultFirefox);
+  });
   it('generates supported field formats and opt-in public context without connection keys or grants', () => {
     const prompt = createAiConfigPrompt(en.runtime, 'firefox', current());
     expect(prompt).toContain(en.runtime.settingsVaultFirefox);

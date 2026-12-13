@@ -36,6 +36,7 @@ interface ProductionStitchShellRuntimeServicesOptions {
   refreshAppData: () => void;
   render: (scopes: SectionInvalidationRequest) => void;
   scheduleDraftSave: () => void;
+  localFolderSupported?: boolean;
   browserTarget?: string;
 }
 
@@ -63,6 +64,7 @@ export function createProductionStitchShellRuntimeServices(
         repository: optionsRepository,
         getCurrent: () => mergeOptions(controller.getSnapshot() ?? options.getDraft()),
         getMessages: options.getCurrentMessages,
+        localFolderSupported: options.localFolderSupported ?? true,
         browser: options.browserTarget ?? 'chrome',
         isActive: options.isActive,
         beforeApply: async (review) => {

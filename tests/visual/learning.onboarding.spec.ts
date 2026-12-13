@@ -476,21 +476,51 @@ test('installed onboarding learns from a real selection export and keeps progres
   const url = 'http://127.0.0.1:' + address.port + '/article';
   const profile = await mkdtemp(path.join(tmpdir(), 'zendio-learning-'));
   const extensionPath = path.resolve(process.env.PLAYWRIGHT_DIST_DIR ?? 'build/dist');
-  let context = await chromium.launchPersistentContext(profile, {
-    headless: false,
-    acceptDownloads: true,
-    args: [
-      '--headless=new',
-      '--disable-extensions-except=' + extensionPath,
-      '--load-extension=' + extensionPath
-    ]
-  });
+  const { executablePath, args = [] } = testInfo.project.use.launchOptions ?? {};
+  const launch = async () =>
+    chromium.launchPersistentContext(profile, {
+      ...(executablePath ? { executablePath } : {}),
+      headless: false,
+      acceptDownloads: true,
+      args: [
+        ...args,
+        '--headless=new',
+        '--disable-extensions-except=' + extensionPath,
+        '--load-extension=' + extensionPath
+      ]
+    });
+  let context = await launch();
   try {
-    const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'));
+    const isZendio = (worker: { url(): string }) => worker.url().endsWith('/background/index.js');
+    const worker =
+      context.serviceWorkers().find(isZendio) ??
+      (await context.waitForEvent('serviceworker', isZendio));
     const extensionId = worker.url().split('/')[2];
     await worker.evaluate(async () => {
       await chrome.storage.sync.set({ language: 'en' });
     });
+    const settings = await context.newPage();
+    await settings.goto(new URL('/options/index.html', worker.url()).href);
+    const picker = await settings.evaluate(() => {
+      try {
+        return typeof Reflect.get(window, 'showDirectoryPicker') === 'function' && !!indexedDB;
+      } catch {
+        return false;
+      }
+    });
+    await settings.locator('[data-nav-panel="storage"]').click();
+    const panel = settings.locator('[data-panel-id="storage"]');
+    await expect(panel.locator('input[type="password"]').first()).toBeVisible();
+    await expect(panel.locator('.local-folder-trigger')).toHaveCount(picker ? 1 : 0);
+    if (!picker)
+      await expect(panel.locator('.option-support-note').first()).toContainText(
+        'Install and enable'
+      );
+    await settings.goto(new URL('/onboarding/practice.html?lesson=vault', worker.url()).href);
+    await expect(
+      settings.locator('.practice-settings-link:has([data-settings-guide="vault"])')
+    ).toContainText(picker ? 'Select local folder' : 'Install and enable');
+    await settings.close();
     const article = await context.newPage();
     await article.goto(url);
     const guide = await context.newPage();
@@ -569,14 +599,7 @@ test('installed onboarding learns from a real selection export and keeps progres
     await guide.screenshot({ path: testInfo.outputPath('learning-dark.png'), fullPage: true });
     await rm(actualPath, { force: true });
     await context.close();
-    context = await chromium.launchPersistentContext(profile, {
-      headless: false,
-      args: [
-        '--headless=new',
-        '--disable-extensions-except=' + extensionPath,
-        '--load-extension=' + extensionPath
-      ]
-    });
+    context = await launch();
     const resumed = await context.newPage();
     await resumed.goto('chrome-extension://' + extensionId + '/onboarding/index.html');
     await expect(resumed.locator('.learning-count')).toContainText('1 / 5');

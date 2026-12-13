@@ -53,6 +53,27 @@ async function expectCapsule(group: Locator, count: number, fill: string) {
   expect(geometry.fill).toBe(fill);
 }
 
+test('offers REST setup when a Chromium extension page has no directory picker', async ({
+  extensionPage,
+  context
+}) => {
+  await extensionPage.evaluate(() => chrome.storage.sync.set({ language: 'en' }));
+  const page = await context.newPage();
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'showDirectoryPicker', { value: undefined });
+  });
+  await page.goto(new URL('/options/index.html', extensionPage.url()).href);
+  await page.locator('[data-nav-panel="storage"]').click();
+  const panel = page.locator('[data-panel-id="storage"]');
+  await expect(panel.locator('input[type="password"]').first()).toBeVisible();
+  await expect(panel.locator('.local-folder-trigger')).toHaveCount(0);
+  await expect(panel.locator('.option-support-note').first()).toContainText('Install and enable');
+  await expect(panel.locator('.option-support-note a').first()).toHaveAttribute(
+    'href',
+    'https://github.com/coddingtonbear/obsidian-local-rest-api'
+  );
+});
+
 test('saves and reconnects a local-folder-only vault after clearing its REST fields', async ({
   extensionPage,
   context

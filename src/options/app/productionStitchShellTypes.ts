@@ -36,6 +36,7 @@ export interface ProductionStitchShellDependencies {
   storage?: StorageService;
   runtime?: Pick<RuntimeService, 'getURL' | 'getBrowserTarget'>;
   resolveAssetUrl?: ProductionStitchAssetUrlResolver;
+  localFolderSupported?: boolean;
   browserTarget?: SchemaContext['browserTarget'];
   now?: () => number;
 }
