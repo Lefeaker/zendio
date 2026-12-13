@@ -1,3 +1,5 @@
+import { SESSION_PANEL_ICON_PATH } from '@shared/assets/iconPaths';
+import { bindSessionNotebook } from '@content/shared/panels/sessionNotebook';
 import type {
   ReaderPanelCallbacks,
   ReaderPanelHighlight,
@@ -59,6 +61,7 @@ export class ReaderDialogPanel implements UiMountable<
     onChange: (drafts) => this.options.onCommentDraftChange?.(drafts)
   });
   private readonly controller: ReaderDialogPanelController;
+  private notebook?: ReturnType<typeof bindSessionNotebook>;
   private texts: ReaderPanelTexts;
   private highlights: ReaderPanelHighlight[] = [];
   private destination: ExportDestinationSurfacePreview | undefined;
@@ -84,7 +87,13 @@ export class ReaderDialogPanel implements UiMountable<
       createTemplate: () => renderStitchRuntimeSessionTemplate(this.surfaceOptions()),
       isCollapsed: () => this.collapsePersistence.value,
       events: createReaderDialogPanelEventHandlers({
-        callbacks: options.callbacks,
+        callbacks: {
+          ...options.callbacks,
+          onFinish: async () => {
+            await this.notebook?.flush();
+            await options.callbacks.onFinish();
+          }
+        },
         drafts: this.commentDrafts,
         collapse: this.collapsePersistence,
         setEditing: (id) => {
@@ -92,6 +101,13 @@ export class ReaderDialogPanel implements UiMountable<
         }
       })
     });
+    if (options.callbacks.notebook) {
+      this.notebook = bindSessionNotebook(
+        this.controller.handle,
+        options.callbacks.notebook,
+        'reader'
+      );
+    }
     void this.collapsePersistence.restore();
   }
 
@@ -188,12 +204,14 @@ export class ReaderDialogPanel implements UiMountable<
 
   destroy(): void {
     this.collapsePersistence.destroy();
+    this.notebook?.dispose();
     this.controller.dispose();
   }
 
   private rerender(options: { captureDrafts?: boolean } = {}): void {
     if (options.captureDrafts !== false) this.commentDrafts.captureRenderedInputs();
     this.controller.update();
+    this.notebook?.refresh();
     this.focusHighlightNoteInput(this.pendingNoteFocusHighlightId ?? this.editingHighlightId);
   }
   private surfaceOptions() {
@@ -203,7 +221,7 @@ export class ReaderDialogPanel implements UiMountable<
         texts: this.texts,
         highlights: this.highlights.map((item) => this.commentDrafts.withDraft(item)),
         counter: this.formatCounter(this.highlightCount),
-        iconUrl: this.resolveAssetUrl('icons/60x60/zendio_icon_readingt.png'),
+        iconUrl: this.resolveAssetUrl(SESSION_PANEL_ICON_PATH),
         ...(this.destination ? { destination: this.destination } : {}),
         actions: [
           { id: 'reader:finish', label: this.texts.finish, variant: 'primary' as const },

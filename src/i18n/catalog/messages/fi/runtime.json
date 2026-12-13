@@ -711,6 +711,8 @@
   "footerChangelogLink": "Muutosloki",
   "runtimeReloadRequired": "Zendio ladattiin uudelleen. Kopioi kaikki tallentamattomat muistiinpanot ja lataa tämä sivu uudelleen.",
   "sessionFinishRetry": "Yritä uudelleen lopettaa tai peruuttaa lopettaaksesi tämän istunnon.",
+  "sessionClippings": "Leikkeet",
+  "sessionNotebook": "Muistikirja",
   "sessionPanelGuideTitle": "Nopea kärki",
   "sessionPanelGuideResize": "Raahaa vasen reuna vaihtaaksesi leveyden tai yläreunan muuttaaksesi korkeuden.",
   "sessionPanelGuideSettings": "Napsauta vasemman yläreunan kuvaketta avataksesi asetukset uudessa välilehdessä.",

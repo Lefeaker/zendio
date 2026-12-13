@@ -1,4 +1,5 @@
 export interface ReaderPanelCallbacks {
+  notebook?: { read(): string; write(value: string): void };
   onFinish: () => void | Promise<void>;
   onCancel: () => void;
   onSelectDestination?: (id: string) => void | Promise<void>;

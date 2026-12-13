@@ -10,7 +10,7 @@ import type {
 import { createVideoSurfaceContent } from '@content/stitch/runtimeSurfaceContent';
 import { renderStitchRuntimeSurface } from '@content/stitch/runtimeSurfaceRenderer';
 import { VideoDialogPanel } from '@content/video/ui/VideoDialogPanel';
-import { VIDEO_MODE_PANEL_ICON_PATH } from '@shared/assets/iconPaths';
+import { SESSION_PANEL_ICON_PATH } from '@shared/assets/iconPaths';
 import { panelStyleSheetManager } from '@content/shared/panels/styleSheetManager';
 import type { StyleAttachmentHandle } from '@ui/foundation/style-host';
 import type { ExportDestinationSurfacePreview } from '@ui/stitch-runtime';
@@ -241,7 +241,7 @@ describe('VideoDialogPanel', () => {
       '.surface-window-icon-image'
     );
 
-    expect(icon?.getAttribute('src')).toBe(VIDEO_MODE_PANEL_ICON_PATH);
+    expect(icon?.getAttribute('src')).toBe(SESSION_PANEL_ICON_PATH);
 
     panel.destroy();
   });
@@ -257,7 +257,7 @@ describe('VideoDialogPanel', () => {
       '.surface-window-icon-image'
     );
 
-    expect(icon?.getAttribute('src')).toBe(`chrome-extension://mock/${VIDEO_MODE_PANEL_ICON_PATH}`);
+    expect(icon?.getAttribute('src')).toBe(`chrome-extension://mock/${SESSION_PANEL_ICON_PATH}`);
 
     panel.destroy();
   });
@@ -529,7 +529,7 @@ describe('VideoDialogPanel', () => {
         texts,
         captures: [createCapture()],
         counter: '1 capture',
-        iconUrl: VIDEO_MODE_PANEL_ICON_PATH,
+        iconUrl: SESSION_PANEL_ICON_PATH,
         actions: [
           { id: 'video:finish', label: texts.finish, variant: 'primary' },
           { id: 'video:cancel', label: texts.cancel, variant: 'ghost' }

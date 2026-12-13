@@ -98,6 +98,8 @@ test('keeps the clipper comment focus border quiet and opens Options from clippe
   await clipper.locator('[data-action-id="reader"]').click();
   const reader = page.locator('#aiob-reader-panel');
   await expect(reader.locator('[data-highlight-input]')).toHaveCount(1);
+  await expect(reader.locator('.export-destination-setup-link')).toBeHidden();
+  await reader.locator('.export-destination-summary').click();
   await expectVaultSettingsTab(context, reader.locator('.export-destination-setup-link'), page);
   await expectNewOptionsTab(context, reader.locator('a.surface-window-icon'), page);
   await reader.locator('[data-action-id="session:toggleCollapse"]').click();
@@ -125,6 +127,8 @@ test('opens a fresh Options tab from the video header without replacing the capt
   const note = video.locator('[data-capture-input]').first();
   await expect(note).toHaveValue('A video note kept while opening settings');
   await expectNewOptionsTab(context, video.locator('a.surface-window-icon'), page);
+  await expect(video.locator('.export-destination-setup-link')).toBeHidden();
+  await video.locator('.export-destination-summary').click();
   await expectVaultSettingsTab(context, video.locator('.export-destination-setup-link'), page);
   await expect(note).toHaveValue('A video note kept while opening settings');
 });

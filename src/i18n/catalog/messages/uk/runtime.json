@@ -711,6 +711,8 @@
   "footerChangelogLink": "Логін",
   "runtimeReloadRequired": "Zendio перевантажено. Скопіювати будь-які незбережені ноти, потім перезавантажити цю сторінку.",
   "sessionFinishRetry": "Будь ласка, переробляйте або скасуйте, щоб закінчити закриття цієї сесії.",
+  "sessionClippings": "Уривки",
+  "sessionNotebook": "Нотатник",
   "sessionPanelGuideTitle": "Швидкий кінчик",
   "sessionPanelGuideResize": "Перетягніть лівий край, щоб змінити ширину, або верхній край, щоб змінювати висоту.",
   "sessionPanelGuideSettings": "Натисніть іконку вгорі зліва, щоб відкрити налаштування в новій вкладці.",

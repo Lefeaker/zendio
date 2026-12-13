@@ -35,6 +35,7 @@ export interface ExportPayload {
 }
 
 export interface BuildPayloadContext {
+  notebook?: string;
   onPrepared?: (payload: VideoClipData) => void | Promise<void>;
   attachmentProgress?: ClipAttachmentProgress;
   operationId?: string;
@@ -120,14 +121,24 @@ export class VideoSessionExporter {
 
     const bodyLines: string[] = [];
 
-    if (timestampCaptures.length) {
+    const visibleTimestamps = timestampCaptures.filter(
+      (capture) =>
+        !capture.notebookTimestampHidden ||
+        capture.comment ||
+        (capture.screenshotRequested && capture.screenshot)
+    );
+    if (visibleTimestamps.length) {
       bodyLines.push(`## ${ctx.messages.timestampSectionTitle ?? 'Video timestamps'}`, '');
-      timestampCaptures.forEach((capture, index) => {
+      visibleTimestamps.forEach((capture, index) => {
         const label = this.formatTime(capture.timeSec);
         const comment = capture.comment ? ` ${capture.comment}` : '';
-        bodyLines.push(`${index + 1}. [${label}](${capture.url})${comment}`);
+        if (!capture.notebookTimestampHidden)
+          bodyLines.push(`${index + 1}. [${label}](${capture.url})${comment}`);
+        else if (capture.comment) bodyLines.push(capture.comment);
         if (capture.screenshot && capture.screenshotRequested === true) {
-          bodyLines.push(`\t![Screenshot](aiob-attachment:${capture.screenshot.id})`);
+          bodyLines.push(
+            `${capture.notebookTimestampHidden ? '' : '\t'}![Screenshot](aiob-attachment:${capture.screenshot.id})`
+          );
         }
         bodyLines.push('');
       });
@@ -154,7 +165,7 @@ export class VideoSessionExporter {
     const markdown = body ? `${frontMatter}\n\n${body}\n` : `${frontMatter}\n\n`;
 
     const payload: ExportPayload = {
-      markdown,
+      markdown: ctx.notebook ? markdown.trimEnd() + '\n\n' + ctx.notebook : markdown,
       title,
       type: 'video',
       meta: {
@@ -168,9 +179,15 @@ export class VideoSessionExporter {
         ...(ctx.exportDestination ? { exportDestination: ctx.exportDestination } : {})
       }
     };
+    let images: ClipAttachment[] = [];
+    if (ctx.notebook) {
+      const { collectNotebookImages } = await import('../shared/panels/notebookImages');
+      images = await collectNotebookImages(ctx.notebook, 'video');
+    }
     const attachments = await serializeVideoScreenshotAttachments(
       requestedScreenshotCaptures,
-      payload
+      payload,
+      images
     );
     if (attachments.length) payload.meta.attachments = attachments;
     return payload;

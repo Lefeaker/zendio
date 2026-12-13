@@ -2,6 +2,11 @@ export type VideoAddCaptureSource = 'button' | 'note-input';
 export type VideoScreenshotState = 'off' | 'pending' | 'on';
 
 export interface VideoPanelCallbacks {
+  notebook?: {
+    read(): string;
+    write(value: string): void;
+    video?: import('@content/shared/panels/notebookVideoCaptures').NotebookVideoCaptures;
+  };
   onAddCapture: (source?: VideoAddCaptureSource) => void | Promise<void>;
   onFinish: () => void | Promise<void>;
   onCancel: () => void;

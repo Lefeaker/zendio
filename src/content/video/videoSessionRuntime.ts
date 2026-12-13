@@ -29,6 +29,7 @@ import {
   ingestVideoSessionTextCapture
 } from './sessionOperations';
 import {
+  hideNotebookTimestamp,
   removeVideoSessionCapture,
   submitVideoSessionCaptureEdit,
   toggleVideoSessionCaptureScreenshot
@@ -279,6 +280,20 @@ export class VideoSession {
         fragmentHighlightCoordinator: this.fragmentHighlightCoordinator,
         assertRestorePage,
         panelCallbacks: {
+          notebook: {
+            video: {
+              readCaptures: () =>
+                this.state.captures.filter((capture) => capture.kind === 'timestamp'),
+              toggleScreenshot: (id) => void this.toggleCaptureScreenshot(id),
+              focusTimestamp: (id) => focusVideoSessionCapture(this.operationContext, id),
+              hideTimestamp: (id) => void hideNotebookTimestamp(this.operationContext, id)
+            },
+            read: () => this.state.notebook,
+            write: (value) => {
+              this.state.notebook = value;
+              void this.draftController.scheduleSave().catch(() => this.applyHint('failure'));
+            }
+          },
           onAddCapture: (source) => this.handleAddCapture(source),
           onFinish: () => this.finish(),
           onCancel: () => this.cancel(),

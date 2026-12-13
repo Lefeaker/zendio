@@ -129,6 +129,7 @@ export class VideoSessionPlatformController {
     this.syncPlatformAdapter();
     const currentKey = this.deps.state.storageKey;
 
+    if (currentKey !== previousKey) this.deps.state.notebook = '';
     if (!currentKey) {
       this.deps.state.captures = [];
       this.deps.state.videoTitle = this.extractVideoTitle();

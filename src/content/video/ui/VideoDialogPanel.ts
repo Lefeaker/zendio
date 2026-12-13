@@ -1,3 +1,4 @@
+import { bindSessionNotebook } from '@content/shared/panels/sessionNotebook';
 import type {
   VideoPanelCallbacks,
   VideoPanelCapture,
@@ -25,7 +26,7 @@ import {
 } from './videoDialogSurface';
 import { VideoDialogPanelController } from './videoDialogPanelController';
 import { createVideoDialogPanelEventHandlers } from './videoDialogPanelEvents';
-import { VIDEO_MODE_PANEL_ICON_PATH } from '@shared/assets/iconPaths';
+import { SESSION_PANEL_ICON_PATH } from '@shared/assets/iconPaths';
 
 interface VideoDialogPanelOptions {
   callbacks: VideoPanelCallbacks;
@@ -58,6 +59,7 @@ export class VideoDialogPanel implements UiMountable<
   });
   private readonly controller: VideoDialogPanelController;
   private disposeKeyboardIsolation: (() => void) | null = null;
+  private notebook?: ReturnType<typeof bindSessionNotebook>;
   private texts: VideoPanelTexts;
   private captures: VideoPanelCapture[] = [];
   private destination: ExportDestinationSurfacePreview | undefined;
@@ -88,7 +90,13 @@ export class VideoDialogPanel implements UiMountable<
       createTemplate: () => renderVideoDialogSurfaceTemplate(this.surfaceContent()),
       isCollapsed: () => this.collapsePersistence.value,
       events: createVideoDialogPanelEventHandlers({
-        callbacks: options.callbacks,
+        callbacks: {
+          ...options.callbacks,
+          onFinish: async () => {
+            await this.notebook?.flush();
+            await options.callbacks.onFinish();
+          }
+        },
         root: this.renderRoot,
         drafts: this.commentDrafts,
         collapse: this.collapsePersistence,
@@ -99,6 +107,13 @@ export class VideoDialogPanel implements UiMountable<
         cancelActiveEditor: () => this.cancelActiveEditor()
       })
     });
+    if (options.callbacks.notebook) {
+      this.notebook = bindSessionNotebook(
+        this.controller.handle,
+        options.callbacks.notebook,
+        'video'
+      );
+    }
     void this.collapsePersistence.restore();
   }
 
@@ -181,6 +196,7 @@ export class VideoDialogPanel implements UiMountable<
     this.cancelActiveEditor();
     this.invalidation.dispose();
     this.collapsePersistence.destroy();
+    this.notebook?.dispose();
     this.controller.dispose();
     this.disposeKeyboardIsolation?.();
     this.disposeKeyboardIsolation = null;
@@ -190,6 +206,7 @@ export class VideoDialogPanel implements UiMountable<
     if (options.captureDrafts !== false) this.commentDrafts.captureRenderedInputs();
     const focused = this.focusedCaptureId();
     this.controller.update();
+    this.notebook?.refresh();
     if (focused) this.queueCaptureInputFocus(focused);
   }
   private surfaceContent() {
@@ -197,7 +214,7 @@ export class VideoDialogPanel implements UiMountable<
       texts: this.texts,
       captures: this.captures.map((item) => this.commentDrafts.withDraft(item)),
       counter: this.formatCounter(this.captureCount),
-      iconUrl: this.resolveAssetUrl(VIDEO_MODE_PANEL_ICON_PATH),
+      iconUrl: this.resolveAssetUrl(SESSION_PANEL_ICON_PATH),
       destination: this.destination,
       editingCaptureId: this.editingCaptureId
     });

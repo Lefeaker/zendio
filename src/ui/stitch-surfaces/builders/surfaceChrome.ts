@@ -157,12 +157,23 @@ export function exportDestinationRow(
   } = {
     saveToLabel: RUNTIME_SURFACE_FALLBACK_MESSAGES.schemaRuntimeSurfaceSaveToLabel,
     configureVaultLabel: RUNTIME_SURFACE_FALLBACK_MESSAGES.schemaRuntimeSurfaceConfigureVaultLabel
-  }
+  },
+  setupInMenu = false
 ): NodeSchema | null {
   if (!destination) {
     return null;
   }
 
+  const setup =
+    !destination.hasConfiguredVault && destination.setupUrl
+      ? element('a', {
+          className: 'export-destination-setup-link',
+          text: labels.configureVaultLabel,
+          href: destination.setupUrl,
+          target: '_blank',
+          rel: 'noopener noreferrer'
+        })
+      : null;
   const row = div('export-destination-row', [
     element('details', { className: 'export-destination-menu' }, [
       element('summary', { className: 'export-destination-summary' }, [
@@ -182,40 +193,38 @@ export function exportDestinationRow(
           className: 'export-destination-options',
           onClick: { id: 'export-destination:select' }
         },
-        destination.options.map((option) =>
-          element(
-            'button',
-            {
-              className: ['export-destination-option', option.selected ? 'is-selected' : '']
-                .filter(Boolean)
-                .join(' '),
-              type: 'button',
-              dataset: {
-                actionId: 'export-destination:select',
-                destinationId: option.id
-              }
-            },
-            [
-              element('span', { className: 'export-destination-option-label', text: option.label }),
-              element('span', {
-                className: 'export-destination-option-path',
-                text: option.path,
-                title: option.path
-              })
-            ]
-          )
-        )
+        [
+          ...destination.options.map((option) =>
+            element(
+              'button',
+              {
+                className: ['export-destination-option', option.selected ? 'is-selected' : '']
+                  .filter(Boolean)
+                  .join(' '),
+                type: 'button',
+                dataset: {
+                  actionId: 'export-destination:select',
+                  destinationId: option.id
+                }
+              },
+              [
+                element('span', {
+                  className: 'export-destination-option-label',
+                  text: option.label
+                }),
+                element('span', {
+                  className: 'export-destination-option-path',
+                  text: option.path,
+                  title: option.path
+                })
+              ]
+            )
+          ),
+          setupInMenu ? setup : null
+        ]
       )
     ]),
-    !destination.hasConfiguredVault && destination.setupUrl
-      ? element('a', {
-          className: 'export-destination-setup-link',
-          text: labels.configureVaultLabel,
-          href: destination.setupUrl,
-          target: '_blank',
-          rel: 'noopener noreferrer'
-        })
-      : null
+    setupInMenu ? null : setup
   ]);
   row.onClick = { id: 'surface:openOptions' };
   return row;
@@ -237,7 +246,7 @@ export function sessionFooterBar(
 ): NodeSchema {
   return div(classNames.session.footerBar, [
     linked ?? null,
-    exportDestinationRow(destination, destinationLabels),
+    exportDestinationRow(destination, destinationLabels, true),
     surfaceFooter([
       div(classNames.session.footerCounter, [counter]),
       div(

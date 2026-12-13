@@ -20,6 +20,7 @@ const AVAILABLE_HIGHLIGHT_THEMES: ReadonlyArray<ReaderHighlightTheme> = [
 ];
 
 export class ReaderSessionState {
+  notebook = '';
   highlights: ReaderHighlightRecord[] = [];
   exporting = false;
   ending = false;

@@ -711,6 +711,8 @@
   "footerChangelogLink": "Čanđelj",
   "runtimeReloadRequired": "Zendio je prepušten. Kopirajte bilo kakve nezaboravne beleške, a zatim ponovno preuzmite ovu stranicu.",
   "sessionFinishRetry": "Molimo povući Završetak ili otkazati za završetak zatvaranja ove sesije.",
+  "sessionClippings": "Isječci",
+  "sessionNotebook": "Bilježnica",
   "sessionPanelGuideTitle": "Brzi tip",
   "sessionPanelGuideResize": "Držite lijevog kraja da biste promijenili širinu, ili gornji kraj da biste promijenjali visinu.",
   "sessionPanelGuideSettings": "Kliknite na ikonu na gornjoj lijevoj strani kako biste otvorili postavke u novoj kartici.",

@@ -299,6 +299,7 @@ export async function ingestExternalReaderHighlight(
 
 function readerExportSnapshotId(context: ReaderSessionOperationContext): string {
   return sessionExportSnapshotId({
+    ...(context.state.notebook ? { notebook: context.state.notebook } : {}),
     ...createReaderSessionDraftPayload({
       highlights: context.state.highlights,
       commentDrafts: context.panelCoordinator.snapshotCommentDrafts(),
@@ -335,7 +336,7 @@ export async function finishReaderSession(
     return;
   }
 
-  if (!context.state.highlights.length) {
+  if (!context.state.highlights.length && !context.state.notebook?.trim()) {
     context.panelCoordinator.applyHint('noHighlights', 0);
     return;
   }
@@ -413,6 +414,7 @@ export async function finishReaderSession(
           context.state.highlights,
           context.highlightManager
         );
+        const notebook = context.state.notebook;
         const snapshotId = readerExportSnapshotId(context);
         const pageTitle = context.doc.title || new URL(context.url).hostname;
         const documentClone =
@@ -440,6 +442,16 @@ export async function finishReaderSession(
           highlights,
           ...(documentClone !== undefined && { documentClone })
         });
+        if (notebook) {
+          const { collectNotebookImages } = await import('../shared/panels/notebookImages');
+          const images = await collectNotebookImages(notebook, 'reader');
+          if (images.length)
+            payload.meta = {
+              ...payload.meta,
+              attachments: [...(payload.meta?.attachments ?? []), ...images]
+            };
+          payload.markdown = payload.markdown.trimEnd() + '\n\n' + notebook;
+        }
         if (exportDestination) {
           payload.meta = {
             ...payload.meta,

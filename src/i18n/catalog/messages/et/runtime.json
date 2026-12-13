@@ -711,6 +711,8 @@
   "footerChangelogLink": "Changelog",
   "runtimeReloadRequired": "Zendio laaditi uuesti. Kopeeri salvestamata märkmed ja lae see lehekülg uuesti.",
   "sessionFinishRetry": "Palun lõpeta või tühista, et lõpetada seanss.",
+  "sessionClippings": "Väljavõtted",
+  "sessionNotebook": "Märkmik",
   "sessionPanelGuideTitle": "Kiire vihje",
   "sessionPanelGuideResize": "Lohista vasak serv, et muuta laiust, või ülemine serv kõrguse muutmiseks.",
   "sessionPanelGuideSettings": "Klõpsa vasakul ülaosas asuvale ikoonile, et avada seadistused uuel kaardil.",

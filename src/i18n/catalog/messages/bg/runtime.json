@@ -711,6 +711,8 @@
   "footerChangelogLink": "Changelog",
   "runtimeReloadRequired": "Zendio Беше презареден. Копирайте всички незаписани бележки, след което презаредете тази страница.",
   "sessionFinishRetry": "Моля, опитайте отново да завършите или отмените сесията.",
+  "sessionClippings": "Откъси",
+  "sessionNotebook": "Бележник",
   "sessionPanelGuideTitle": "Бърз връх",
   "sessionPanelGuideResize": "Плъзнете левия ръб, за да промените ширината, или горния край, за да се промени височината.",
   "sessionPanelGuideSettings": "Щракнете върху иконата в горния ляв ъгъл, за да отворите настройките в нов подпрозорец.",

@@ -9,6 +9,8 @@ type RuntimeSurfaceFallbackMessageKey =
   | 'learningUpdateSaveError'
   | 'settingsTitle'
   | 'infoDialogConfirm'
+  | 'sessionClippings'
+  | 'sessionNotebook'
   | 'sessionPanelGuideTitle'
   | 'sessionPanelGuideResize'
   | 'sessionPanelGuideSettings'
@@ -79,6 +81,8 @@ export const RUNTIME_SURFACE_FALLBACK_MESSAGES = {
   learningUpdateStart: 'Explore the tutorials',
   learningUpdateDismiss: 'Dismiss',
   learningUpdateSaveError: 'Could not save your preference. Please try again.',
+  sessionClippings: 'Clippings',
+  sessionNotebook: 'Notebook',
   sessionPanelGuideTitle: 'Quick tip',
   sessionPanelGuideResize:
     'Drag the left edge to change the width, or the top edge to change the height.',

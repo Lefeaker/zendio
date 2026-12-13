@@ -711,6 +711,8 @@
   "footerChangelogLink": "Registre de canvis",
   "runtimeReloadRequired": "Zendio ha estat recàrrega. Copia qualsevol notes sense desar, després torna a carregar aquesta pàgina. @ info: status",
   "sessionFinishRetry": "Torneu- ho a intentar Finalitza o Cancel· la per acabar de tancar aquesta sessió.",
+  "sessionClippings": "Fragments",
+  "sessionNotebook": "Bloc de notes",
   "sessionPanelGuideTitle": "Consell ràpid",
   "sessionPanelGuideResize": "Arrossegueu la vora esquerra per canviar l' amplada, o la vora superior per canviar l 'alçada.",
   "sessionPanelGuideSettings": "Cliqueu la icona a la part superior esquerra per obrir els arranjaments en una nova pestanya.",

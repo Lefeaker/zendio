@@ -711,6 +711,8 @@
   "footerChangelogLink": "Чангелог",
   "runtimeReloadRequired": "Zendio je ponovo preuzeta. Копирајте било какве незаштићене белешке, а затим поново преузети ову страницу.",
   "sessionFinishRetry": "Молимо вас да повучете завршетак или отклањање да бисте завршили затварање ове сесије.",
+  "sessionClippings": "Исечци",
+  "sessionNotebook": "Бележница",
   "sessionPanelGuideTitle": "Брзи тип",
   "sessionPanelGuideResize": "Скрените леви крај да бисте променили ширину, или горњи крај да би се променила висина.",
   "sessionPanelGuideSettings": "Кликните на икону у горњем левом делу да бисте отворили подешавања у новој табели.",

@@ -711,6 +711,8 @@
   "footerChangelogLink": "Jurnal de modificare",
   "runtimeReloadRequired": "Zendio a fost reîncărcat. Copiați orice note nesalvate, apoi reîncărcați această pagină.",
   "sessionFinishRetry": "Vă rugăm să rejudecați Termină sau Anulează pentru a termina închiderea acestei sesiuni.",
+  "sessionClippings": "Fragmente",
+  "sessionNotebook": "Carnet de notițe",
   "sessionPanelGuideTitle": "Vârf rapid",
   "sessionPanelGuideResize": "Trageți marginea stângă pentru a schimba lățimea, sau marginea de sus pentru a schimba înălțimea.",
   "sessionPanelGuideSettings": "Faceţi clic pe pictograma din stânga sus pentru a deschide setările într-o filă nouă.",

@@ -711,6 +711,8 @@
   "footerChangelogLink": "Changelog",
   "runtimeReloadRequired": "Zendio bol znovu nabitý. Skopírujte všetky neuložené poznámky, potom znovu načítajte túto stránku.",
   "sessionFinishRetry": "Prosím, znovu skúste dokončiť alebo Zrušiť ukončiť toto sedenie.",
+  "sessionClippings": "Úryvky",
+  "sessionNotebook": "Poznámkový blok",
   "sessionPanelGuideTitle": "Rýchly tip",
   "sessionPanelGuideResize": "Presuňte ľavý okraj, aby ste zmenili šírku, alebo horný okraj, aby sa zmenila výška.",
   "sessionPanelGuideSettings": "Kliknutím na ikonu v ľavom hornom rohu otvoríte nastavenia v novej karte.",

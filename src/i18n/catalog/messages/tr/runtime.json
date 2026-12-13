@@ -711,6 +711,8 @@
   "footerChangelogLink": "Changelog",
   "runtimeReloadRequired": "Zendio yeniden yüklendi. Bu sayfayı yeniden yükleyin. herhangi bir yanlış notu kopyalayın.",
   "sessionFinishRetry": "Lütfen bu seansı kapatmayı veya iptal etmeyi bırakın.",
+  "sessionClippings": "Alıntılar",
+  "sessionNotebook": "Not defteri",
   "sessionPanelGuideTitle": "Hızlı ipucu",
   "sessionPanelGuideResize": "Arka kenarını genişliği değiştirmek için sürükleyin veya yüksekliği değiştirmek için üst kenar.",
   "sessionPanelGuideSettings": "Yeni bir sekmede açık ayarları açmak için üstteki simgeye tıklayın.",

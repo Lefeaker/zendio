@@ -711,6 +711,8 @@
   "footerChangelogLink": "Entri Changelog",
   "runtimeReloadRequired": "Zendio diisi ulang. Salin nota yang belum disimpan, lalu muat ulang halaman ini.",
   "sessionFinishRetry": "Sila coba lagi Selesai atau Batal untuk menyelesaikan penutupan sesi ini.",
+  "sessionClippings": "Petikan",
+  "sessionNotebook": "Buku nota",
   "sessionPanelGuideTitle": "Kiat cepat",
   "sessionPanelGuideResize": "Di tepi kiri untuk mengubah lebar, atau tepi atas untuk mengubah tinggi.",
   "sessionPanelGuideSettings": "Klik ikon di kiri atas untuk membuka pengaturan di tab baru.",

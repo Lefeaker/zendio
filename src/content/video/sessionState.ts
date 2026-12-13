@@ -12,6 +12,7 @@ import type {
 } from '../../shared/sessionDrafts/exportAttempt';
 
 export class VideoSessionState {
+  notebook = '';
   captures: VideoCapture[] = [];
   commentDrafts: Record<string, string> = {};
   videoElement: HTMLVideoElement | null = null;

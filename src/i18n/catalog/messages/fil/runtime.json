@@ -711,6 +711,8 @@
   "footerChangelogLink": "Changelog",
   "runtimeReloadRequired": "Zendio ay reloaded. I-copy ang anumang hindi nai-save na mga tala, at pagkatapos ay i-reload ang pahinang ito.",
   "sessionFinishRetry": "Mangyaring muling subukan Magtapos o I-cancel upang tapusin ang pagsasara ng session na ito.",
+  "sessionClippings": "Mga sipi",
+  "sessionNotebook": "Kuwaderno",
   "sessionPanelGuideTitle": "Mabilis na tip",
   "sessionPanelGuideResize": "I-drag ang kaliwang gilid upang baguhin ang lapad, o ang tuktok na gilid upang magbago ang taas.",
   "sessionPanelGuideSettings": "I-click ang icon sa kaliwang tuktok upang buksan ang mga setting sa isang bagong tab.",

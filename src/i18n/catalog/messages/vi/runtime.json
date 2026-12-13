@@ -711,6 +711,8 @@
   "footerChangelogLink": "Bản ghi thay đổi",
   "runtimeReloadRequired": "Zendio đã được nạp đạn lại. Sao chép bất cứ ghi chú nào chưa lưu, rồi tải lại trang này.",
   "sessionFinishRetry": "Hãy thử lại kết thúc hoặc thôi để kết thúc phiên chạy này.",
+  "sessionClippings": "Trích đoạn",
+  "sessionNotebook": "Sổ tay",
   "sessionPanelGuideTitle": "Mẹo nhanh",
   "sessionPanelGuideResize": "Kéo cạnh trái để thay đổi chiều rộng, hay cạnh trên để thay đổi độ cao.",
   "sessionPanelGuideSettings": "Nhấn vào biểu tượng ở bên trái trên để mở thiết lập trong một thẻ mới.",

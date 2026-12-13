@@ -141,3 +141,72 @@ scenarios.forEach(({ mode, language, title, dark }) => {
     await expect(reopened.locator(`#aiob-${mode}-panel .session-first-use-guide`)).toBeHidden();
   });
 });
+
+for (const mode of ['reader', 'video'] as const) {
+  test(`${mode} switches the whole body from the header without losing edits at narrow width`, async ({
+    context,
+    extensionPage
+  }, testInfo) => {
+    await extensionPage.evaluate(async () => {
+      await chrome.storage.sync.set({ language: 'zh-CN' });
+      await chrome.storage.local.set({
+        'aiob.sessionPanel.width': 400,
+        'aiob.sessionPanel.height': 500,
+        'aiob.firstUse.readerPanel.v1': true,
+        'aiob.firstUse.videoPanel.v1': true
+      });
+    });
+    const video = mode === 'video';
+    const options = {
+      ...createOptionsFixture({ selectionTriggerMode: 'disabled' }),
+      interfaceTheme: video ? 'dark' : 'light'
+    };
+    const { page, tabId } = await openFixtureWithRuntime(
+      context,
+      extensionPage,
+      video ? YOUTUBE_URL : 'https://session-notebook.test/reading',
+      video
+        ? youtubeFixtureHtml()
+        : '<title>视觉层级</title><p>先选出最重要的一句话，再决定其他信息放在哪里。</p>',
+      options
+    );
+    if (video) {
+      await openVideoPanelFromControlBar(page, '留白可以强调重点。', {
+        captureScreenshotEnabled: false
+      });
+      await expandVideoPanel(page);
+    } else await startReader(page, extensionPage, tabId);
+    const panel = page.locator(`#aiob-${mode}-panel`);
+    const modal = panel.locator('.resource-modal--session');
+    const change = panel.locator('.session-notebook-toggle');
+    const input = panel.locator(video ? '[data-capture-input]' : '[data-highlight-input]').first();
+    const text = '把说明文字放在标题下方。';
+    await input.fill(text);
+    await expect(change).toHaveAccessibleName('笔记本');
+    await modal.screenshot({ path: testInfo.outputPath(mode + '-list.png') });
+    await change.press('Enter');
+    const editor = panel.getByRole('textbox', { name: '笔记本' });
+    await expect(editor).toBeFocused();
+    await expect(input).toBeHidden();
+    await expect(change).toHaveAccessibleName('摘录');
+    const note =
+      '## 版式设计笔记\n\n先确认阅读顺序，再调整视觉层级。\n\n- 标题与正文拉开字重\n- 相关信息放在一起';
+    await editor.fill(note);
+    await expect(modal).toHaveCSS('width', '400px');
+    await expect(modal).toHaveCSS('height', '500px');
+    await expect(panel.locator('.surface-window-body')).toBeInViewport();
+    expect(
+      await editor.evaluate((el) => el.clientWidth / (el.parentElement?.clientWidth || 1))
+    ).toBeGreaterThan(0.95);
+    await modal.screenshot({ path: testInfo.outputPath(mode + '-notes.png') });
+    await panel.locator('[data-action-id="session:toggleCollapse"]').click();
+    await expect(change).toBeHidden();
+    await panel.locator('.surface-window-brand').click();
+    await expect(editor).toBeVisible();
+    await expect(editor).toHaveValue(note);
+    await change.click();
+    await expect(input).toHaveValue(text);
+    await change.click();
+    await expect(editor).toHaveValue(note);
+  });
+}

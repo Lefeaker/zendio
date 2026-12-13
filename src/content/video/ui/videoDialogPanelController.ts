@@ -10,7 +10,10 @@ import {
   bindSessionItemPreviewExpansion,
   prepareSessionItemPreviews
 } from '@content/shared/panels/sessionItemPreviewExpansion';
-import { bindSessionPanelResize } from '@content/shared/panels/sessionPanelResize';
+import {
+  applyPersistedPanelDimensions,
+  bindSessionPanelResize
+} from '@content/shared/panels/sessionPanelResize';
 import { preserveSessionPanelIcon } from '@content/shared/panels/sessionPanelIconPersistence';
 import {
   createKeyedSessionList,
@@ -135,11 +138,14 @@ export class VideoDialogPanelController {
   }
 
   private applyPresentation(source: HTMLElement): void {
+    const collapsed = this.options.isCollapsed();
+    const expanding = !collapsed && this.handle.sessionModal.classList.contains('is-collapsed');
     this.handle.updateSessionPresentation({
-      collapsed: this.options.isCollapsed(),
+      collapsed,
       expandLabel: source.dataset.expandPanelLabel ?? 'Expand panel',
       collapseLabel: source.dataset.collapsePanelLabel ?? 'Collapse panel'
     });
+    if (expanding) applyPersistedPanelDimensions(this.handle.sessionModal);
   }
 }
 

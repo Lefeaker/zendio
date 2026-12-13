@@ -140,7 +140,7 @@ export function videoFooterBar(
 ): NodeSchema {
   return div(classNames.session.footerBar, [
     linked ?? null,
-    exportDestinationRow(destination, destinationLabels),
+    exportDestinationRow(destination, destinationLabels, true),
     surfaceFooter([
       div(classNames.session.footerCounter, [counter]),
       div(

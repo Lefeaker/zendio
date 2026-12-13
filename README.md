@@ -54,6 +54,7 @@ Hello to everyone who's new here.
 - Chrome and Edge can save directly to a folder you select. A local folder alone is a valid vault target; no REST URL or API key is required. Firefox uses the Obsidian Local REST API for direct vault writes.
 - Markdown downloads are available when you do not want to connect a vault.
 - Video mode supports YouTube and Bilibili timestamp notes, captured text fragments, screenshot status dots, and screenshot attachments on export.
+- In a reading or video session, use ⇄ next to the collapse button to switch between clippings and a full-panel Markdown notebook. Paste images at the cursor. Notes are saved with the draft and can be exported alone or alongside clippings. In a video notebook, press Delete twice to remove a timestamp link. Delete a selected screenshot to hide it and click the orange dot to restore it.
 - Recent unsaved reader and video drafts can be restored for the latest 48 hours, up to the latest 5 pages and 20 recoverable items per page.
 - Article, video, fragment, reading-session, and AI-chat notes each have dedicated path templates and YAML preview behavior.
 - Support, feedback, contact, changelog, Terms of Use, and Privacy Policy resources are available from Options and first-run setup.

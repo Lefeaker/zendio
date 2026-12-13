@@ -711,6 +711,8 @@
   "footerChangelogLink": "Changelog",
   "runtimeReloadRequired": "Zendio werd herladen. Kopieer alle niet opgeslagen notities en herlaad deze pagina.",
   "sessionFinishRetry": "Probeer deze sessie opnieuw af te ronden of Annuleren om af te sluiten.",
+  "sessionClippings": "Fragmenten",
+  "sessionNotebook": "Notitieblok",
   "sessionPanelGuideTitle": "Snelle tip",
   "sessionPanelGuideResize": "Sleep de linkerrand om de breedte te veranderen, of de bovenrand om de hoogte te veranderen.",
   "sessionPanelGuideSettings": "Klik op het pictogram linksboven om instellingen te openen in een nieuw tabblad.",

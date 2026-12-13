@@ -213,3 +213,156 @@
 [data-learning-update] .resource-modal--session:not(.is-collapsed) .session-first-use-guide {
   display: none;
 }
+
+/* Shared Reader / Video window. Keep the menu opaque above the frosted panel. */
+.resource-modal--session .surface-window {
+  --text: light-dark(#18192a, #fafaff);
+  --runtime-muted: light-dark(#37384d, #e1e1ee);
+  --runtime-subtle: light-dark(#494b60, #c9cadc);
+  --runtime-line: light-dark(#34324b21, #ffffff26);
+  --accent: light-dark(#523bb9, #c0b4ff);
+  --success: light-dark(#09856d, #6bdfc6);
+  --warning: light-dark(#ce6707, #ffaf59);
+  --radius-xl: 19px;
+  --session-header-title-offset-y: 0;
+  --session-header-subtitle-offset-y: 0;
+  --session-header-collapse-offset-y: 0;
+  --session-body-padding-y: 12px;
+  --session-body-padding-x: 16px;
+  border: 0;
+  border-radius: var(--radius-xl);
+  box-shadow:
+    inset 0 0 0 1px light-dark(#ffffffab, #ffffff26),
+    0 14px 36px -8px #11122933, 0 3px 8px #15152d0c;
+}
+
+@supports (backdrop-filter: blur(1px)) {
+  @media (prefers-reduced-transparency: no-preference) and (prefers-contrast: no-preference) {
+    .resource-modal--session .surface-window {
+      background: light-dark(rgb(251 251 255 / 80%), rgb(21 21 36 / 84%));
+      backdrop-filter: blur(32px) saturate(130%);
+    }
+  }
+}
+
+.resource-modal--session .surface-window-header,
+.resource-modal--session .surface-window-body,
+.resource-modal--session .surface-window-footer {
+  background: transparent;
+}
+.resource-modal--session:not(.is-collapsed) .surface-window-header {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 12px 12px 12px 16px;
+}
+.resource-modal--session:not(.is-collapsed) .surface-heading-copy {
+  margin-inline-start: var(--space-2);
+}
+.resource-modal--session .surface-window-title {
+  min-width: 0;
+  flex-shrink: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.resource-modal--session .surface-window-subtitle {
+  flex: 1 2 auto;
+  text-transform: none;
+  letter-spacing: normal;
+  font-weight: 400;
+  font-size: var(--font-size-xs);
+}
+
+.session-notebook-toggle,
+.resource-modal--session:not(.is-collapsed) .session-panel-collapse-trigger {
+  display: inline-grid;
+  place-items: center;
+  align-self: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  color: var(--runtime-muted);
+}
+.session-notebook-toggle > span:empty,
+.resource-modal--session.is-collapsed .session-notebook-toggle,
+.resource-modal--session:not(.is-collapsed) .session-notebook-open .session-first-use-guide {
+  display: none;
+}
+.session-notebook-toggle > span {
+  display: flex;
+}
+.session-notebook-toggle svg {
+  width: 18px;
+  height: 18px;
+  stroke-width: 1.8;
+}
+.session-notebook-toggle + .session-panel-collapse-trigger {
+  grid-column: 4;
+}
+.session-notebook-open .session-notebook-toggle,
+.session-notebook-toggle:hover,
+.resource-modal--session:not(.is-collapsed) .session-panel-collapse-trigger:hover {
+  background: var(--runtime-chip);
+  color: var(--accent);
+}
+.session-notebook-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+}
+.resource-modal--session.floating-bottom-right:has(.session-notebook-open) {
+  --session-panel-default-max-height: min(72vh, 720px);
+}
+.resource-modal--session .session-footer-bar .surface-window-footer {
+  padding: 6px 16px 14px;
+  border: 0;
+}
+.resource-modal--session .session-footer-actions .btn {
+  border: 0;
+  border-radius: 10px;
+  min-height: 36px;
+  padding-inline: 12px;
+  font-size: var(--font-size-md);
+  font-weight: 550;
+}
+.resource-modal--session .session-footer-actions .btn.primary {
+  order: 1;
+  color: light-dark(#fff, #171332);
+  background: light-dark(#6349dc, #c0b4ff);
+}
+.resource-modal--session .session-footer-actions .btn.primary:hover {
+  background: light-dark(#523bb9, #d0c7ff);
+}
+.resource-modal--session .session-counter {
+  font-weight: 450;
+}
+.resource-modal--session .export-destination-row {
+  margin-inline: var(--space-2-5);
+  border-top: 1px solid var(--runtime-line);
+  padding-block: var(--space-2);
+}
+.resource-modal--session .export-destination-summary {
+  background: transparent;
+  border: 0;
+}
+.resource-modal--session .export-destination-label {
+  color: var(--text);
+}
+.resource-modal--session .export-destination-label::after {
+  content: '';
+  display: inline-block;
+  margin: 0 8px 3px;
+  width: 5px;
+  height: 5px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
+.resource-modal--session .export-destination-setup-link {
+  padding: var(--space-3);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

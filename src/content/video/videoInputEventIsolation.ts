@@ -1,5 +1,6 @@
 export const VIDEO_INPUT_TARGET_SELECTORS = [
   '[data-capture-input]',
+  '.session-notebook-editor',
   '[data-aiob-video-control-bar-note-input="true"]'
 ] as const;
 

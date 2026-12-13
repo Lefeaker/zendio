@@ -711,6 +711,8 @@
   "footerChangelogLink": "बदलाचा आलेख",
   "runtimeReloadRequired": "Zendio पुन्हा लोड केले गेले. जतन न केलेल्या कोणत्याही नोंदी कॉपी करा, नंतर हे पृष्ठ पुन्हा लोड करा.",
   "sessionFinishRetry": "हे सत्र संपवण्यासाठी कृपया समाप्त किंवा रद्द करण्याचा पुन्हा प्रयत्न करा.",
+  "sessionClippings": "उतारे",
+  "sessionNotebook": "नोंदवही",
   "sessionPanelGuideTitle": "त्वरित टीप",
   "sessionPanelGuideResize": "रुंदी बदलण्यासाठी डाव्या काठाला किंवा उंची बदलण्यासाठी वरच्या काठाला खेचा.",
   "sessionPanelGuideSettings": "नवीन टॅबमध्ये सेटिंग्ज उघडण्यासाठी वरच्या डावीकडील चिन्हावर क्लिक करा.",
