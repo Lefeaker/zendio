@@ -88,6 +88,26 @@ describe('report-performance-hotspots', () => {
 
   it('keeps the exact normalized budget transitions and every other budget unchanged', () => {
     const registeredBudgets = readRegisteredBudgets();
+    const notebookChanges: Array<[string, number | null, number]> = [
+      ['src/content/video/videoSessionCaptureMutations.ts', null, 261],
+      ['src/content/reader/ui/ReaderDialogPanel.ts', null, 267],
+      ['src/content/video/ui/VideoDialogPanel.ts', null, 267],
+      ['src/content/video/videoSessionDraftSync.ts', null, 252],
+      ['src/content/reader/readerSessionDraftController.ts', 275, 279],
+      ['src/i18n/generated/messages.generated.ts', 1378, 1380],
+      ['src/content/video/videoSessionRuntime.ts', 569, 584],
+      ['src/content/reader/session.ts', 648, 657],
+      ['src/content/reader/sessionOperations.ts', 823, 835],
+      ['src/content/video/videoSessionDraftController.ts', 417, 420],
+      ['src/content/reader/sessionDrafts.ts', 304, 306],
+      ['src/content/video/videoSessionExporter.ts', 275, 290],
+      ['src/content/video/sessionDrafts.ts', 253, 258]
+    ];
+    for (const [file, before, after] of notebookChanges) {
+      expect(registeredBudgets.get(file)).toBe(after);
+      if (before === null) registeredBudgets.delete(file);
+      else registeredBudgets.set(file, before);
+    }
     // v0.3.5 adds six generated release-note declarations without changing runtime budgets.
     expect(registeredBudgets.get('src/i18n/generated/messages.generated.ts')).toBe(1378);
     registeredBudgets.set('src/i18n/generated/messages.generated.ts', 1372);
@@ -336,8 +356,8 @@ describe('report-performance-hotspots', () => {
     expect(source).toContain('src/content/video/videoScreenshotPreparationRequestStore.ts');
     expect(source).toContain('src/background/listeners/runtimeMessages.ts');
     expect(source).toContain('src/content/video/videoCaptureMutationTransaction.ts');
-    expect(source).not.toContain('src/content/reader/ui/ReaderDialogPanel.ts');
-    expect(source).not.toContain('src/content/video/ui/VideoDialogPanel.ts');
+    expect(source).toContain('src/content/reader/ui/ReaderDialogPanel.ts');
+    expect(source).toContain('src/content/video/ui/VideoDialogPanel.ts');
     expect(source).toContain('src/dev/contentOrchestratorHarness.ts');
   });
 

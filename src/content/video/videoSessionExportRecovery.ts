@@ -12,6 +12,7 @@ export function videoExportSnapshotId(context: SnapshotContext): string {
   return sessionExportSnapshotId(
     buildVideoSessionDraftPayload({
       retentionPolicy: { maxItemsPerPage: null },
+      notebook: context.state.notebook,
       captures: context.state.captures,
       commentDrafts: context.state.commentDrafts,
       platform: context.state.platform,

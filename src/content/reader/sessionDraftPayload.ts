@@ -61,6 +61,7 @@ export function createReaderSessionDraftId(now = Date.now()): string {
 }
 
 export function buildReaderSessionDraftEnvelope(args: {
+  notebook?: string;
   draftId: string;
   createdAt: number;
   now?: number;
@@ -74,7 +75,8 @@ export function buildReaderSessionDraftEnvelope(args: {
   status: SessionDraftStatus;
 }): ReaderSessionDraftEnvelope | null {
   const { highlights, commentDrafts } = createReaderSessionDraftPayload(args);
-  if (highlights.length === 0 && Object.keys(commentDrafts).length === 0) return null;
+  if (!args.notebook && highlights.length === 0 && Object.keys(commentDrafts).length === 0)
+    return null;
   const updatedAt = args.now ?? Date.now();
   return {
     schemaVersion: SESSION_DRAFT_SCHEMA_VERSION,
@@ -89,6 +91,7 @@ export function buildReaderSessionDraftEnvelope(args: {
     status: args.status,
     payload: {
       mode: 'reader',
+      ...(args.notebook ? { notebook: args.notebook } : {}),
       ...(args.exportAttempt ? { exportAttempt: args.exportAttempt } : {}),
       url: args.pageUrl,
       title: args.pageTitle,
@@ -100,6 +103,7 @@ export function buildReaderSessionDraftEnvelope(args: {
 }
 
 export function buildReaderSessionDraftState(args: {
+  notebook?: string;
   draftId: string | null;
   createdAt: number | null;
   pageUrl: string;

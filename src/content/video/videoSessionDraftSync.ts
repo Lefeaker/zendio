@@ -117,6 +117,7 @@ export function buildVideoDraftEnvelopeFromRuntime(
 ): VideoSessionDraftEnvelope | null {
   if (
     !options.allowEmpty &&
+    !runtime.state.notebook &&
     runtime.state.captures.length === 0 &&
     Object.keys(runtime.state.commentDrafts).length === 0 &&
     runtime.destinationState.metadata === undefined
@@ -131,6 +132,7 @@ export function buildVideoDraftEnvelopeFromRuntime(
     updatedAt: Date.now(),
     status: options.status ?? identity.pendingStatus,
     payload: buildVideoSessionDraftPayload({
+      notebook: runtime.state.notebook,
       captures: runtime.state.captures,
       ...(runtime.state.exportAttempt ? { exportAttempt: runtime.state.exportAttempt } : {}),
       commentDrafts: runtime.state.commentDrafts,

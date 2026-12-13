@@ -1,3 +1,4 @@
+import { bindSessionNotebook } from '@content/shared/panels/sessionNotebook';
 import type {
   VideoPanelCallbacks,
   VideoPanelCapture,
@@ -58,6 +59,7 @@ export class VideoDialogPanel implements UiMountable<
   });
   private readonly controller: VideoDialogPanelController;
   private disposeKeyboardIsolation: (() => void) | null = null;
+  private notebook?: ReturnType<typeof bindSessionNotebook>;
   private texts: VideoPanelTexts;
   private captures: VideoPanelCapture[] = [];
   private destination: ExportDestinationSurfacePreview | undefined;
@@ -88,7 +90,13 @@ export class VideoDialogPanel implements UiMountable<
       createTemplate: () => renderVideoDialogSurfaceTemplate(this.surfaceContent()),
       isCollapsed: () => this.collapsePersistence.value,
       events: createVideoDialogPanelEventHandlers({
-        callbacks: options.callbacks,
+        callbacks: {
+          ...options.callbacks,
+          onFinish: async () => {
+            await this.notebook?.flush();
+            await options.callbacks.onFinish();
+          }
+        },
         root: this.renderRoot,
         drafts: this.commentDrafts,
         collapse: this.collapsePersistence,
@@ -99,6 +107,13 @@ export class VideoDialogPanel implements UiMountable<
         cancelActiveEditor: () => this.cancelActiveEditor()
       })
     });
+    if (options.callbacks.notebook) {
+      this.notebook = bindSessionNotebook(
+        this.controller.handle,
+        options.callbacks.notebook,
+        'video'
+      );
+    }
     void this.collapsePersistence.restore();
   }
 
@@ -181,6 +196,7 @@ export class VideoDialogPanel implements UiMountable<
     this.cancelActiveEditor();
     this.invalidation.dispose();
     this.collapsePersistence.destroy();
+    this.notebook?.dispose();
     this.controller.dispose();
     this.disposeKeyboardIsolation?.();
     this.disposeKeyboardIsolation = null;
@@ -190,6 +206,7 @@ export class VideoDialogPanel implements UiMountable<
     if (options.captureDrafts !== false) this.commentDrafts.captureRenderedInputs();
     const focused = this.focusedCaptureId();
     this.controller.update();
+    this.notebook?.refresh();
     if (focused) this.queueCaptureInputFocus(focused);
   }
   private surfaceContent() {

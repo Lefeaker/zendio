@@ -273,7 +273,7 @@ export async function finishVideoSession(
   if (context.state.exporting || context.state.saving) {
     return;
   }
-  if (!context.state.captures.length) {
+  if (!context.state.captures.length && !context.state.notebook?.trim()) {
     context.applyHint('noCaptures');
     return;
   }
@@ -358,6 +358,7 @@ export async function finishVideoSession(
               rebuild: 'video-v1' as const
             };
       const exportInput = {
+        notebook: context.state.notebook,
         onPrepared: async (
           payload: import('../../shared/repositories/IVideoRepository').VideoClipData
         ) => {

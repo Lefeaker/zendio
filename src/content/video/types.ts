@@ -31,6 +31,7 @@ export interface VideoTimestampCapture {
   url: string;
   comment: string;
   createdAt: number;
+  notebookTimestampHidden?: true;
   screenshotRequested?: boolean;
   screenshot?: VideoCaptureScreenshot;
   screenshotRef?: VideoScreenshotCacheRef;

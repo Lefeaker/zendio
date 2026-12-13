@@ -104,6 +104,13 @@ export class ReaderSession {
     this.panelCoordinator = this.dependencies.createPanelCoordinator({
       viewFactory: this.dependencies.viewFactory,
       callbacks: {
+        notebook: {
+          read: () => this.state.notebook,
+          write: (value) => {
+            this.state.notebook = value;
+            this.autosaveCommentDraftMutation();
+          }
+        },
         onFinish: () => this.finish(),
         onCancel: () => this.cancel(),
         onSelectDestination: (id) => this.selectDestination(id),
@@ -183,6 +190,7 @@ export class ReaderSession {
           pageUrl: this.url,
           sendMessage: sessionDraftSender,
           getPageTitle: () => this.getDraftPageTitle(),
+          getNotebook: () => this.state.notebook,
           getHighlights: () => this.state.highlights,
           getExportAttempt: () => this.state.exportAttempt,
           getCommentDrafts: () => this.panelCoordinator.snapshotCommentDrafts(),
@@ -366,6 +374,7 @@ export class ReaderSession {
           highlights: loadedDraft.payload.highlights
         });
 
+        this.state.notebook = loadedDraft.payload.notebook ?? '';
         this.state.exportAttempt = loadedDraft.payload.exportAttempt;
         this.destinationState.applyMetadata(loadedDraft.payload.destination);
         this.panelCoordinator.hydrateCommentDrafts(loadedDraft.payload.commentDrafts);

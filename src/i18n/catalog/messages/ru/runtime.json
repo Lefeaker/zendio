@@ -711,6 +711,8 @@
   "footerChangelogLink": "Журнал изменений",
   "runtimeReloadRequired": "Zendio был перезагружен. Скопируйте несохранённые заметки и обновите страницу.",
   "sessionFinishRetry": "Завершение прервано. Повторно нажмите «Завершить» или «Отмена».",
+  "sessionClippings": "Выдержки",
+  "sessionNotebook": "Блокнот",
   "sessionPanelGuideTitle": "Подсказка",
   "sessionPanelGuideResize": "Потяните за левый край, чтобы изменить ширину, или за верхний, чтобы изменить высоту.",
   "sessionPanelGuideSettings": "Нажмите на значок в левом верхнем углу, чтобы открыть настройки в новой вкладке.",

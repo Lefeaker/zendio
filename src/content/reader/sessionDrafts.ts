@@ -62,6 +62,7 @@ const ReaderDraftHighlightSchema = z.object({
 const ReaderDraftPayloadSchema = z.object({
   exportAttempt: z.unknown().optional(),
   mode: z.literal('reader'),
+  notebook: z.string().optional(),
   url: z.string().url(),
   title: z.string(),
   destination: z
@@ -202,6 +203,7 @@ async function loadReaderDraftCandidate(
     ...(readSessionExportAttempt(parsed.data.exportAttempt)
       ? { exportAttempt: readSessionExportAttempt(parsed.data.exportAttempt)! }
       : {}),
+    ...(parsed.data.notebook ? { notebook: parsed.data.notebook } : {}),
     url: parsed.data.url,
     title: parsed.data.title,
     highlights: parsed.data.highlights,

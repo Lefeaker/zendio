@@ -13,6 +13,7 @@ import {
   openFixtureWithRuntime,
   openVideoPanelFromControlBar,
   expandVideoPanel,
+  selectFixtureText,
   findCurrentTabId,
   youtubeFixtureHtml,
   YOUTUBE_URL
@@ -1065,3 +1066,184 @@ for (const scenario of [
     );
   });
 }
+
+for (const mode of ['reader', 'video'] as const) {
+  test(`${mode} notebook survives switching and reload and exports without clippings`, async ({
+    context,
+    extensionPage
+  }, testInfo) => {
+    test.slow();
+    const fixture = await openFixtureWithRuntime(
+      context,
+      extensionPage,
+      mode === 'reader' ? 'https://session-notebook.test/article' : YOUTUBE_URL,
+      mode === 'reader'
+        ? '<title>Notebook</title><p id="selectable">An article excerpt.</p>'
+        : youtubeFixtureHtml(),
+      createOptionsFixture({ selectionTriggerMode: 'disabled' })
+    );
+    const { page, tabId } = fixture;
+    await page.bringToFront();
+    await expect(page.locator('html')).toHaveAttribute('data-aiob-content-runtime', 'true');
+    if (mode === 'reader') {
+      await selectFixtureText(page);
+      await extensionPage.evaluate(
+        (id) => chrome.tabs.sendMessage(id, { action: 'clipSelection' }),
+        tabId
+      );
+      await page.locator('[data-action-id="reader"]').click();
+    } else {
+      await extensionPage.evaluate(
+        (id) => chrome.tabs.sendMessage(id, { action: 'startVideoMode' }),
+        tabId
+      );
+    }
+    if (mode === 'video') await expandVideoPanel(page);
+    const panel = page.locator(`#aiob-${mode}-panel`);
+    const openNotebook = panel.getByRole('button', { name: 'Notebook', exact: true });
+    const editor = panel.getByRole('textbox', { name: 'Notebook' });
+    await panel.locator('.export-destination-row summary').click();
+    await panel.locator('[data-destination-id="downloads"]').click();
+    await openNotebook.click();
+    let note = '# Review\n\n- First thought\n- 第二个想法';
+    await editor.fill(note);
+    const png =
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jX1sAAAAASUVORK5CYII=';
+    await editor.evaluate((element, content) => {
+      const bytes = Uint8Array.from(atob(content), (ch) => ch.charCodeAt(0));
+      const data = new DataTransfer();
+      data.items.add(new File([bytes], 'diagram.png', { type: 'image/png' }));
+      element.dispatchEvent(
+        new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true })
+      );
+    }, png);
+    await expect(editor).toHaveValue(/!\[diagram.png\]\(aiob-attachment:/);
+    note = await editor.inputValue();
+    await panel.getByRole('button', { name: 'Clippings', exact: true }).click();
+    await expect(editor).toBeHidden();
+    if (mode === 'reader') await panel.locator('[data-action-id="reader:delete"]').click();
+    await openNotebook.click();
+    await expect(editor).toHaveValue(note);
+    await expect
+      .poll(async () => (await recoveryDrafts(extensionPage, page.url()))[0]?.record.payload, {
+        timeout: 15000
+      })
+      .toMatchObject({ notebook: note, [mode === 'reader' ? 'highlights' : 'captures']: [] });
+    await page.reload();
+    await injectContentRuntime(extensionPage, tabId);
+    await expect(panel).toBeAttached({ timeout: 20_000 });
+    if (mode === 'video') await expandVideoPanel(page);
+    await openNotebook.click();
+    await expect(editor).toHaveValue(note);
+    await expect(panel.locator('.session-notebook-images img')).toHaveJSProperty('naturalWidth', 1);
+    await panel
+      .locator('.resource-modal--session')
+      .screenshot({ path: testInfo.outputPath('notebook.png') });
+    await panel.locator(`[data-action-id="${mode}:finish"]`).click();
+    const downloads = () =>
+      extensionPage.evaluate(async () =>
+        (await chrome.downloads.search({ state: 'complete' })).map((item) => item.filename)
+      );
+    await expect.poll(downloads, { timeout: 30000 }).toHaveLength(2);
+    const files = await downloads();
+    const markdown = await readFile(files.find((file) => file.endsWith('.md'))!, 'utf8');
+    expect(markdown).toContain('# Review');
+    expect(markdown).toContain('![diagram.png]');
+    expect(markdown).not.toContain('aiob-attachment:');
+    expect(await readFile(files.find((file) => file.endsWith('.png'))!)).toEqual(
+      Buffer.from(png, 'base64')
+    );
+    await expect(panel).toHaveCount(0);
+  });
+}
+
+test('notebook timestamp selection and screenshot visibility are independent', async ({
+  context,
+  extensionPage
+}) => {
+  test.slow();
+  const { page, tabId } = await openFixtureWithRuntime(
+    context,
+    extensionPage,
+    YOUTUBE_URL,
+    youtubeFixtureHtml()
+  );
+  await installVideoScreenshotProbe(extensionPage, tabId);
+  await openVideoPanelFromControlBar(page, 'Screenshot note', { captureScreenshotEnabled: true });
+  await expect
+    .poll(async () => (await readVideoScreenshotProbe(extensionPage, tabId)).pendingBlobCallbacks)
+    .toBe(1);
+  await releasePendingVideoScreenshotBlobs(extensionPage, tabId, 'success');
+  await expandVideoPanel(page);
+  await page.getByRole('button', { name: 'Notebook', exact: true }).click();
+  const dot = page.locator('.session-notebook-dot');
+  const image = page.locator('.session-notebook-screenshot');
+  await expect(dot).toHaveAttribute('aria-pressed', 'true');
+  await expect(image).toBeVisible();
+  const readScreenshot = () =>
+    image.evaluate(async (node) => {
+      const data = await (await fetch((node as HTMLImageElement).src)).arrayBuffer();
+      return Array.from(new Uint8Array(data));
+    });
+  const originalBytes = await readScreenshot();
+  expect(originalBytes.length).toBeGreaterThan(0);
+  await image.press('Backspace');
+  await expect(dot).toHaveAttribute('aria-pressed', 'false');
+  await expect(image).toBeHidden();
+  const savedTimestamp = async () => {
+    const draft = (await recoveryDrafts(extensionPage, page.url()))[0]?.record.payload as
+      | VideoSessionDraftPayloadShape
+      | undefined;
+    return draft?.captures.find((capture) => capture.kind === 'timestamp');
+  };
+  await expect
+    .poll(savedTimestamp, { timeout: 15000 })
+    .toMatchObject({ kind: 'timestamp', screenshotRef: expect.any(Object) });
+  await expect
+    .poll(async () => (await savedTimestamp())?.screenshotRequested ?? false, { timeout: 15000 })
+    .toBe(false);
+  await page.reload();
+  await injectContentRuntime(extensionPage, tabId);
+  await expect(page.locator('#aiob-video-panel')).toBeAttached({ timeout: 20_000 });
+  await expandVideoPanel(page);
+  await page.getByRole('button', { name: 'Notebook', exact: true }).click();
+  await expect(dot).toHaveAttribute('aria-pressed', 'false');
+  await expect(image).toBeHidden();
+  await dot.click();
+  await expect(image).toBeVisible();
+  await expect(dot).toHaveAttribute('aria-pressed', 'true');
+  expect(await readScreenshot()).toEqual(originalBytes);
+  const link = page.locator('.session-notebook-link');
+  await expect(link).toHaveAttribute('href', /[?&]t=42/);
+  await link.focus();
+  await link.press('Backspace');
+  expect(await link.evaluate((node) => node.ownerDocument.getSelection()?.toString())).toBe(
+    await link.textContent()
+  );
+  await link.press('Backspace');
+  await expect(link).toBeHidden();
+  await expect(image).toBeVisible();
+  const editor = page.locator('.session-notebook-editor');
+  const timestamp = '[01:23](https://example.org/watch?t=83)';
+  await editor.fill('a' + timestamp);
+  await editor.press('Backspace');
+  await expect(editor).toHaveValue('a' + timestamp);
+  await editor.press('Backspace');
+  await expect(editor).toHaveValue('a');
+  await page.locator('.export-destination-row summary').click();
+  await page.locator('[data-destination-id="downloads"]').click();
+  await page.locator('[data-action-id="video:finish"]').click();
+  const files = () =>
+    extensionPage.evaluate(async () =>
+      (await chrome.downloads.search({ state: 'complete' })).map((item) => item.filename)
+    );
+  await expect.poll(files, { timeout: 30000 }).toHaveLength(2);
+  const names = await files();
+  const markdown = await readFile(names.find((name) => name.endsWith('.md'))!, 'utf8');
+  expect(markdown).toContain('Screenshot note');
+  expect(markdown).toContain('![Screenshot]');
+  expect(markdown).not.toMatch(/\[\d+:\d{2}\]\(/);
+  expect([...(await readFile(names.find((name) => !name.endsWith('.md'))!))]).toEqual(
+    originalBytes
+  );
+});

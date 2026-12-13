@@ -31,6 +31,7 @@ export interface ExportPayload {
 }
 
 export interface BuildPayloadContext {
+  notebook?: string;
   onPrepared?: (payload: VideoClipData) => void | Promise<void>;
   attachmentProgress?: ClipAttachmentProgress;
   operationId?: string;
@@ -84,6 +85,10 @@ export class VideoSessionExporter {
     const { attachments: serializedScreenshots, attachmentIds: screenshotAttachmentIds } =
       await serializeVideoScreenshotAttachments(requestedScreenshotCaptures);
 
+    if (ctx.notebook) {
+      const { collectNotebookImages } = await import('../shared/panels/notebookImages');
+      serializedScreenshots.push(...(await collectNotebookImages(ctx.notebook, 'video')));
+    }
     const defaultTitle =
       ctx.platform === 'youtube'
         ? 'YouTube Video'
@@ -118,14 +123,24 @@ export class VideoSessionExporter {
 
     const bodyLines: string[] = [];
 
-    if (timestampCaptures.length) {
+    const visibleTimestamps = timestampCaptures.filter(
+      (capture) =>
+        !capture.notebookTimestampHidden ||
+        capture.comment ||
+        (capture.screenshotRequested && capture.screenshot)
+    );
+    if (visibleTimestamps.length) {
       bodyLines.push(`## ${ctx.messages.timestampSectionTitle ?? 'Video timestamps'}`, '');
-      timestampCaptures.forEach((capture, index) => {
+      visibleTimestamps.forEach((capture, index) => {
         const label = this.formatTime(capture.timeSec);
         const comment = capture.comment ? ` ${capture.comment}` : '';
-        bodyLines.push(`${index + 1}. [${label}](${capture.url})${comment}`);
+        if (!capture.notebookTimestampHidden)
+          bodyLines.push(`${index + 1}. [${label}](${capture.url})${comment}`);
+        else if (capture.comment) bodyLines.push(capture.comment);
         if (capture.screenshot && screenshotAttachmentIds.has(capture.screenshot.id)) {
-          bodyLines.push(`\t![Screenshot](aiob-attachment:${capture.screenshot.id})`);
+          bodyLines.push(
+            `${capture.notebookTimestampHidden ? '' : '\t'}![Screenshot](aiob-attachment:${capture.screenshot.id})`
+          );
         }
         bodyLines.push('');
       });
@@ -152,7 +167,7 @@ export class VideoSessionExporter {
     const markdown = body ? `${frontMatter}\n\n${body}\n` : `${frontMatter}\n\n`;
 
     return {
-      markdown,
+      markdown: ctx.notebook ? markdown.trimEnd() + '\n\n' + ctx.notebook : markdown,
       title,
       type: 'video',
       meta: {
