@@ -20,6 +20,7 @@ export interface ContentRuntimeState {
   getLastSelectionSnapshot(): SelectionSnapshot | null;
   setLastSelectionSnapshot(snapshot: SelectionSnapshot | null): void;
   resetSelectionTracking(): void;
+  withSelectionConfig(action: () => void): void;
   startOptionsLifecycle(): void;
   stopOptionsLifecycle(): void;
   refreshFragmentConfig(): Promise<void>;
@@ -42,18 +43,29 @@ export function createContentRuntimeState(
   let lastSelectionSnapshot: SelectionSnapshot | null = null;
   let configRevision = 0;
   let lifecycleStarted = false;
+  let awaitingSnapshot = false;
+  let pendingSelection: (() => void) | null = null;
   let stopOptionsSubscription: (() => void) | null = null;
+
+  function applyFragmentConfig(config: FragmentClipperOptions): void {
+    fragmentClipperConfig = config;
+    selectionModifierTrigger.reset();
+    awaitingSnapshot = false;
+    const selection = pendingSelection;
+    pendingSelection = null;
+    selection?.();
+  }
 
   const startOptionsSubscription = (): void => {
     if (stopOptionsSubscription) {
       return;
     }
+    awaitingSnapshot = true;
     let active = true;
     const unsubscribe = optionsRepository.onChange((snapshot) => {
       if (!active) return;
       configRevision += 1;
-      fragmentClipperConfig = normalizeFragmentConfig(snapshot.fragmentClipper);
-      selectionModifierTrigger.reset();
+      applyFragmentConfig(normalizeFragmentConfig(snapshot.fragmentClipper));
     });
     stopOptionsSubscription = () => {
       active = false;
@@ -63,6 +75,8 @@ export function createContentRuntimeState(
 
   const stopOptionsSubscriptionIfNeeded = (): void => {
     configRevision += 1;
+    pendingSelection = null;
+    awaitingSnapshot = false;
     stopOptionsSubscription?.();
     stopOptionsSubscription = null;
   };
@@ -71,8 +85,7 @@ export function createContentRuntimeState(
     const revision = ++configRevision;
     const next = await loadFragmentConfig(optionsRepository);
     if (revision !== configRevision) return;
-    fragmentClipperConfig = next;
-    selectionModifierTrigger.reset();
+    applyFragmentConfig(next);
   }
 
   const handlePageHide = (): void => {
@@ -98,6 +111,7 @@ export function createContentRuntimeState(
   function resetSelectionTracking(): void {
     selectionModifierTrigger.reset();
     lastSelectionSnapshot = null;
+    pendingSelection = null;
   }
 
   return {
@@ -116,6 +130,14 @@ export function createContentRuntimeState(
       lastSelectionSnapshot = snapshot;
     },
     resetSelectionTracking,
+    withSelectionConfig(action) {
+      if (!awaitingSnapshot) {
+        action();
+        return;
+      }
+      if (!pendingSelection) void refreshFragmentConfig();
+      pendingSelection = action;
+    },
     startOptionsLifecycle,
     stopOptionsLifecycle,
     refreshFragmentConfig

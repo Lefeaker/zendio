@@ -52,6 +52,7 @@ function createRuntimeState(mode: 'full' | 'selection'): ContentRuntimeState {
     getLastSelectionSnapshot: () => null,
     setLastSelectionSnapshot: vi.fn(),
     resetSelectionTracking: vi.fn(),
+    withSelectionConfig: (action) => action(),
     startOptionsLifecycle: vi.fn(),
     stopOptionsLifecycle: vi.fn(),
     refreshFragmentConfig: vi.fn(async () => undefined)

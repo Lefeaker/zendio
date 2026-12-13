@@ -139,7 +139,12 @@ export async function runFirefoxSaveRetryScenario({
   }`;
   const click = async (selector) => {
     await until(
-      () => execute(`${deepQuery}; return Boolean(query(arguments[0]));`, [selector]),
+      () =>
+        execute(
+          `${deepQuery}; const button = query(arguments[0]);
+          return Boolean(button?.checkVisibility() && !button.disabled);`,
+          [selector]
+        ),
       selector
     );
     await execute(`${deepQuery}; query(arguments[0]).click();`, [selector]);

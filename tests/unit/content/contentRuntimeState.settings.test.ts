@@ -147,6 +147,39 @@ describe('content configuration ordering', () => {
     expect(f.off).toHaveBeenCalledOnce();
   });
 
+  it('reads the saved trigger on an early gesture when no subscription snapshot arrives', async () => {
+    const f = fixture();
+    const selected = vi.fn<(mode: string) => void>();
+    f.state.startOptionsLifecycle();
+    f.state.withSelectionConfig(() =>
+      selected(f.state.getFragmentClipperConfig().selectionTriggerMode)
+    );
+    expect(selected).not.toHaveBeenCalled();
+    f.pending.resolve(enabled);
+    await vi.waitFor(() => expect(selected).toHaveBeenCalledWith('direct'));
+    expect(f.get).toHaveBeenCalledOnce();
+  });
+
+  it('handles the latest selection with the first saved snapshot and drops suspended gestures', () => {
+    const f = fixture();
+    const stale = vi.fn();
+    const applied: string[] = [];
+    const select = () => applied.push(f.state.getFragmentClipperConfig().selectionTriggerMode);
+    f.state.startOptionsLifecycle();
+    f.state.withSelectionConfig(stale);
+    f.state.withSelectionConfig(select);
+    expect(applied).toEqual([]);
+    f.listeners[0]?.(enabled);
+    f.state.withSelectionConfig(select);
+    expect(applied).toEqual(['direct', 'direct']);
+    window.dispatchEvent(new Event('pagehide'));
+    window.dispatchEvent(new Event('pageshow'));
+    f.state.withSelectionConfig(stale);
+    f.state.stopOptionsLifecycle();
+    f.listeners[1]?.(enabled);
+    expect(stale).not.toHaveBeenCalled();
+  });
+
   it('is idempotent and refreshes once on BFCache resume', () => {
     const f = fixture();
     f.state.startOptionsLifecycle();
