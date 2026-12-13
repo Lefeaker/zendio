@@ -1,16 +1,22 @@
 import { createPrimitiveButtonElement } from '@ui/primitives/button';
-import { createTextareaElement } from '@ui/primitives/textarea';
-import { bindNotebookVideoCaptures, type NotebookVideoCaptures } from './notebookVideoCaptures';
-import { bindNotebookClipboard } from './notebookClipboard';
-import { selectTimestampForDeletion } from './notebookTimestampDeletion';
+import type { NotebookVideoCaptures } from './notebookVideoCaptures';
+import { createNotebookEditor } from './notebookEditor';
+import { notebookBody, type NotebookDraft } from './notebookDocument';
 import type { NotebookMode } from './notebookImages';
 import { createContentI18nTranslator, getContentI18nResource } from '@content/i18n/context';
 import { RUNTIME_SURFACE_FALLBACK_MESSAGES as messages } from '@i18n/catalog/runtimeSurfaceFallbackMessages';
 import type { RuntimeSurfaceHandle } from '@content/stitch/runtimeSurfaceRenderer';
 
+export interface NotebookModel {
+  read(): NotebookDraft;
+  source(): Promise<string>;
+  write(markdown: string, base: string): void;
+  video?: NotebookVideoCaptures;
+}
+
 export function bindSessionNotebook(
   { root, itemList, collapseTrigger, sessionWindow, status }: RuntimeSurfaceHandle,
-  model: { read(): string; write(value: string): void; video?: NotebookVideoCaptures },
+  model: NotebookModel,
   mode: NotebookMode
 ) {
   const doc = root.ownerDocument;
@@ -19,32 +25,56 @@ export function bindSessionNotebook(
     iconName: 'ArrowRightLeft',
     classSlots: ['session-notebook-toggle']
   });
-  const editor = createTextareaElement({
-    classSlots: ['session-notebook-editor'],
-    placeholder: 'Markdown…'
-  });
+  const editor = doc.createElement('div');
+  editor.className = 'session-notebook-editor';
+  editor.contentEditable = 'true';
+  editor.setAttribute('role', 'textbox');
+  editor.setAttribute('aria-multiline', 'true');
   const sheet = doc.createElement('div');
   sheet.className = 'session-notebook-sheet';
-  const captures = doc.createElement('div');
-  captures.className = 'session-notebook-captures';
-  const gallery = doc.createElement('div');
-  gallery.className = 'session-notebook-images';
-  sheet.append(captures, editor, gallery);
-  const video = model.video && bindNotebookVideoCaptures(captures, model.video);
-  const clipboard = bindNotebookClipboard(editor, gallery, mode, (value) => model.write(value));
+  const error = doc.createElement('div');
+  error.setAttribute('role', 'alert');
+  sheet.append(editor, error);
+  let base = '';
+  let revision = 0;
+  const report = () => {
+    error.textContent = getContentI18nResource()?.get('errorContentStorageOperationFailed') ?? '⚠';
+  };
+  const documentEditor = createNotebookEditor(
+    editor,
+    mode,
+    model.video,
+    (markdown) => {
+      error.textContent = '';
+      model.write(markdown, base);
+    },
+    report
+  );
   collapseTrigger.before(toggle);
   itemList.before(sheet);
   sheet.hidden = true;
   let listScroll = 0;
   let noteScroll = 0;
-  editor.addEventListener('beforeinput', (event) => {
-    if (
-      event.isComposing ||
-      !/^delete(Content|Word|SoftLine|HardLine)(Backward|Forward)$/u.test(event.inputType)
-    )
-      return;
-    if (selectTimestampForDeletion(editor, event.inputType)) event.preventDefault();
-  });
+
+  async function load(focus = false) {
+    const current = ++revision;
+    if (focus) editor.setAttribute('aria-busy', 'true');
+    try {
+      const next = await model.source();
+      if (current !== revision || sheet.hidden) return;
+      base = next;
+      documentEditor.refresh(notebookBody(next, model.read()));
+      const entering = editor.getAttribute('aria-busy') === 'true';
+      editor.removeAttribute('aria-busy');
+      if (entering) {
+        editor.focus({ preventScroll: true });
+        documentEditor.end();
+        editor.scrollTop = noteScroll;
+      }
+    } catch {
+      if (current === revision) report();
+    }
+  }
 
   function updateLabels() {
     const t = createContentI18nTranslator(getContentI18nResource());
@@ -64,44 +94,33 @@ export function bindSessionNotebook(
     const editing = sheet.hidden;
     const body = itemList.parentElement;
     if (editing) listScroll = body?.scrollTop ?? 0;
-    else noteScroll = sheet.scrollTop;
+    else noteScroll = editor.scrollTop;
     sheet.hidden = !editing;
     itemList.hidden = editing;
     sessionWindow.classList.toggle('session-notebook-open', editing);
     updateLabels();
     if (editing) {
-      video?.refresh();
-      clipboard.refresh();
-      sheet.scrollTop = noteScroll;
-      editor.focus({ preventScroll: true });
+      void load(true);
     } else if (body) {
+      revision++;
       body.scrollTop = listScroll;
     }
   };
 
   function refresh() {
     updateLabels();
-    const value = model.read();
-    if (value !== editor.value) editor.value = value;
-    if (!sheet.hidden) {
-      video?.refresh();
-      clipboard.refresh();
-    }
+    if (!sheet.hidden) void load();
   }
 
-  editor.oninput = () => {
-    model.write(editor.value);
-    clipboard.refresh();
-  };
   refresh();
   return {
     refresh,
-    flush: clipboard.flush,
+    flush: documentEditor.flush,
     dispose() {
+      revision++;
       sessionWindow.classList.remove('session-notebook-open');
       toggle.remove();
-      clipboard.dispose();
-      video?.dispose();
+      documentEditor.dispose();
       sheet.remove();
       itemList.hidden = false;
     }

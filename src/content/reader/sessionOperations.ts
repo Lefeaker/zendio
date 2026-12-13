@@ -1,3 +1,4 @@
+import { notebookFields } from '@content/shared/panels/notebookDocument';
 import {
   createSessionExportAttempt,
   prepareSessionExportDispatch,
@@ -39,7 +40,7 @@ import type { ReaderSessionDependencies } from './sessionTypes';
 export { createDetachedReaderHighlight } from './sessionOperationSelection';
 export { trackReaderUsageEvent } from './sessionOperationTelemetry';
 
-interface ReaderSessionOperationContext {
+export interface ReaderSessionOperationContext {
   session: object;
   doc: Document;
   url: string;
@@ -299,7 +300,7 @@ export async function ingestExternalReaderHighlight(
 
 function readerExportSnapshotId(context: ReaderSessionOperationContext): string {
   return sessionExportSnapshotId({
-    ...(context.state.notebook ? { notebook: context.state.notebook } : {}),
+    ...notebookFields(context.state),
     ...createReaderSessionDraftPayload({
       highlights: context.state.highlights,
       commentDrafts: context.panelCoordinator.snapshotCommentDrafts(),
@@ -414,7 +415,7 @@ export async function finishReaderSession(
           context.state.highlights,
           context.highlightManager
         );
-        const notebook = context.state.notebook;
+        const note = notebookFields(context.state);
         const snapshotId = readerExportSnapshotId(context);
         const pageTitle = context.doc.title || new URL(context.url).hostname;
         const documentClone =
@@ -442,15 +443,9 @@ export async function finishReaderSession(
           highlights,
           ...(documentClone !== undefined && { documentClone })
         });
-        if (notebook) {
-          const { collectNotebookImages } = await import('../shared/panels/notebookImages');
-          const images = await collectNotebookImages(notebook, 'reader');
-          if (images.length)
-            payload.meta = {
-              ...payload.meta,
-              attachments: [...(payload.meta?.attachments ?? []), ...images]
-            };
-          payload.markdown = payload.markdown.trimEnd() + '\n\n' + notebook;
+        if (note.notebook !== undefined) {
+          const { applyReaderNotebook } = await import('./readerNotebook');
+          await applyReaderNotebook(payload, note);
         }
         if (exportDestination) {
           payload.meta = {

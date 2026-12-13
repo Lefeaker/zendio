@@ -1,3 +1,4 @@
+import { notebookFields } from '@content/shared/panels/notebookDocument';
 import { snapshotVideoExportCaptures } from './videoSessionExporter';
 import {
   canContinueVideoExport,
@@ -356,7 +357,7 @@ export async function finishVideoSession(
               rebuild: 'video-v1' as const
             };
       const exportInput = {
-        notebook: context.state.notebook,
+        ...notebookFields(context.state),
         onPrepared: async (
           payload: import('../../shared/repositories/IVideoRepository').VideoClipData
         ) => {

@@ -1,3 +1,4 @@
+import { notebookFields, type NotebookDraft } from '@content/shared/panels/notebookDocument';
 import {
   readSessionExportAttempt,
   type SessionExportAttempt
@@ -62,8 +63,7 @@ export interface VideoSessionDraftPayloadShape extends VideoSessionDraftPayload 
   captures: VideoSessionDraftCaptureDraft[];
 }
 
-export interface BuildVideoSessionDraftPayloadArgs {
-  notebook?: string;
+export interface BuildVideoSessionDraftPayloadArgs extends NotebookDraft {
   captures: VideoCapture[];
   commentDrafts: SessionCommentDraftSnapshot;
   destination?: ExportDestinationMetadata;
@@ -124,7 +124,7 @@ export function buildVideoSessionDraftPayload(
 
   return {
     mode: 'video',
-    ...(args.notebook ? { notebook: args.notebook } : {}),
+    ...notebookFields(args),
     ...(args.exportAttempt ? { exportAttempt: args.exportAttempt } : {}),
     platform: args.platform,
     videoId: args.videoId,

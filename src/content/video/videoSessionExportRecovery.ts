@@ -1,3 +1,4 @@
+import { notebookFields } from '@content/shared/panels/notebookDocument';
 import { snapshotVideoExportCaptures } from './videoSessionExporter';
 import { sessionExportSnapshotId } from '../../shared/sessionDrafts/exportAttempt';
 import { buildVideoSessionDraftPayload } from './sessionDrafts';
@@ -12,7 +13,7 @@ export function videoExportSnapshotId(context: SnapshotContext): string {
   return sessionExportSnapshotId(
     buildVideoSessionDraftPayload({
       retentionPolicy: { maxItemsPerPage: null },
-      notebook: context.state.notebook,
+      ...notebookFields(context.state),
       captures: context.state.captures,
       commentDrafts: context.state.commentDrafts,
       platform: context.state.platform,

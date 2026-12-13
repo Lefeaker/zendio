@@ -13,6 +13,7 @@ import type {
 
 export class VideoSessionState {
   notebook = '';
+  notebookBase: string | undefined;
   captures: VideoCapture[] = [];
   commentDrafts: Record<string, string> = {};
   videoElement: HTMLVideoElement | null = null;

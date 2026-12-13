@@ -123,7 +123,7 @@ export class ReaderSessionDraftController {
       createdAt: this.draftCreatedAt,
       pageUrl: this.options.pageUrl,
       pageTitle: this.options.getPageTitle(),
-      notebook: this.options.getNotebook?.() ?? '',
+      ...this.options.getNotebook?.(),
       highlights: this.options.getHighlights(),
       commentDrafts: this.options.getCommentDrafts(),
       ...(this.options.getExportAttempt?.()
@@ -256,7 +256,7 @@ export class ReaderSessionDraftController {
 
   private hasPersistableDraftContent(): boolean {
     return (
-      Boolean(this.options.getNotebook?.()) ||
+      Boolean(this.options.getNotebook?.().notebook) ||
       hasPersistableReaderSessionDraftContent(
         this.options.getHighlights(),
         this.options.getCommentDrafts()

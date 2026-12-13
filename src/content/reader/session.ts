@@ -1,3 +1,4 @@
+import { notebookFields, notebookModel } from '@content/shared/panels/notebookDocument';
 import { assertSessionDraftRestorePage } from '../sessionDrafts/sessionDraftClientState';
 import { createSessionEndingCoordinator } from '../sessionMutations/sessionEndingCoordinator';
 import { setSessionPanelRecovery } from '../shared/panels/sessionPanelRecovery';
@@ -105,13 +106,12 @@ export class ReaderSession {
     this.panelCoordinator = this.dependencies.createPanelCoordinator({
       viewFactory: this.dependencies.viewFactory,
       callbacks: {
-        notebook: {
-          read: () => this.state.notebook,
-          write: (value) => {
-            this.state.notebook = value;
-            this.autosaveCommentDraftMutation();
-          }
-        },
+        notebook: notebookModel(
+          this.state,
+          async () =>
+            (await import('./readerNotebook')).readerNotebookSource(this.operationContext),
+          () => this.autosaveCommentDraftMutation()
+        ),
         onFinish: () => this.finish(),
         onCancel: () => this.cancel(),
         onSelectDestination: (id) => this.selectDestination(id),
@@ -190,7 +190,7 @@ export class ReaderSession {
           pageUrl: this.url,
           sendMessage: sessionDraftSender,
           getPageTitle: () => this.getDraftPageTitle(),
-          getNotebook: () => this.state.notebook,
+          getNotebook: () => notebookFields(this.state),
           getHighlights: () => this.state.highlights,
           getExportAttempt: () => this.state.exportAttempt,
           getCommentDrafts: () => this.panelCoordinator.snapshotCommentDrafts(),
@@ -380,7 +380,7 @@ export class ReaderSession {
           highlights: loadedDraft.payload.highlights
         });
 
-        this.state.notebook = loadedDraft.payload.notebook ?? '';
+        Object.assign(this.state, notebookFields(loadedDraft.payload));
         this.state.exportAttempt = loadedDraft.payload.exportAttempt;
         this.destinationState.applyMetadata(loadedDraft.payload.destination);
         this.panelCoordinator.hydrateCommentDrafts(loadedDraft.payload.commentDrafts);

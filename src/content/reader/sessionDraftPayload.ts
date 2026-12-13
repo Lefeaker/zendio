@@ -1,3 +1,5 @@
+import { z } from 'zod';
+import { notebookFields } from '@content/shared/panels/notebookDocument';
 import type { SessionExportAttempt } from '../../shared/sessionDrafts/exportAttempt';
 import {
   SESSION_DRAFT_SCHEMA_VERSION,
@@ -61,7 +63,8 @@ export function createReaderSessionDraftId(now = Date.now()): string {
 }
 
 export function buildReaderSessionDraftEnvelope(args: {
-  notebook?: string;
+  notebook?: string | undefined;
+  notebookBase?: string | undefined;
   draftId: string;
   createdAt: number;
   now?: number;
@@ -91,7 +94,7 @@ export function buildReaderSessionDraftEnvelope(args: {
     status: args.status,
     payload: {
       mode: 'reader',
-      ...(args.notebook ? { notebook: args.notebook } : {}),
+      ...notebookFields(args),
       ...(args.exportAttempt ? { exportAttempt: args.exportAttempt } : {}),
       url: args.pageUrl,
       title: args.pageTitle,
@@ -103,7 +106,8 @@ export function buildReaderSessionDraftEnvelope(args: {
 }
 
 export function buildReaderSessionDraftState(args: {
-  notebook?: string;
+  notebook?: string | undefined;
+  notebookBase?: string | undefined;
   draftId: string | null;
   createdAt: number | null;
   pageUrl: string;
@@ -134,3 +138,12 @@ export function hasPersistableReaderSessionDraftContent(
 ): boolean {
   return highlights.length > 0 || Object.keys(commentDrafts).length > 0;
 }
+
+export const ReaderDraftHighlightSchema = z.object({
+  id: z.string().min(1),
+  selectedHtml: z.string(),
+  selectedText: z.string(),
+  comment: z.string(),
+  fragmentUrl: z.string(),
+  createdAt: z.number().int().nonnegative().finite()
+});

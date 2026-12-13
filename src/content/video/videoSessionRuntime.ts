@@ -1,3 +1,4 @@
+import { createVideoNotebook } from './videoNotebookModel';
 import { assertSessionDraftRestorePage } from '../sessionDrafts/sessionDraftClientState';
 import { showVideoExportRecovery } from './sessionOperations';
 import { createSessionEndingCoordinator } from '../sessionMutations/sessionEndingCoordinator';
@@ -29,7 +30,6 @@ import {
   ingestVideoSessionTextCapture
 } from './sessionOperations';
 import {
-  hideNotebookTimestamp,
   removeVideoSessionCapture,
   submitVideoSessionCaptureEdit,
   toggleVideoSessionCaptureScreenshot
@@ -280,20 +280,10 @@ export class VideoSession {
         fragmentHighlightCoordinator: this.fragmentHighlightCoordinator,
         assertRestorePage,
         panelCallbacks: {
-          notebook: {
-            video: {
-              readCaptures: () =>
-                this.state.captures.filter((capture) => capture.kind === 'timestamp'),
-              toggleScreenshot: (id) => void this.toggleCaptureScreenshot(id),
-              focusTimestamp: (id) => focusVideoSessionCapture(this.operationContext, id),
-              hideTimestamp: (id) => void hideNotebookTimestamp(this.operationContext, id)
-            },
-            read: () => this.state.notebook,
-            write: (value) => {
-              this.state.notebook = value;
-              void this.draftController.scheduleSave().catch(() => this.applyHint('failure'));
-            }
-          },
+          notebook: createVideoNotebook(
+            () => this.operationContext,
+            (id) => void this.toggleCaptureScreenshot(id)
+          ),
           onAddCapture: (source) => this.handleAddCapture(source),
           onFinish: () => this.finish(),
           onCancel: () => this.cancel(),

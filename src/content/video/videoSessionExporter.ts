@@ -1,5 +1,6 @@
 import { formatDateTime } from '../clipper/utils/datetime';
-import { buildReaderHighlightsMarkdown } from '../reader/utils/markdownBuilder';
+import { videoBody, expandFrames, sortForExport } from './videoNotebookBody';
+import { notebookBody } from '../shared/panels/notebookDocument';
 import { generateYamlFrontMatter } from '../../shared/utils/yamlGenerator';
 import type { VideoCapture, VideoFragmentCapture, VideoTimestampCapture } from './types';
 import type { VideoSessionMessages } from './sessionMessages';
@@ -36,6 +37,7 @@ export interface ExportPayload {
 
 export interface BuildPayloadContext {
   notebook?: string;
+  notebookBase?: string | undefined;
   onPrepared?: (payload: VideoClipData) => void | Promise<void>;
   attachmentProgress?: ClipAttachmentProgress;
   operationId?: string;
@@ -68,25 +70,13 @@ export class VideoSessionExporter {
   constructor(private readonly videoRepository: IVideoRepository) {}
 
   async buildPayload(ctx: BuildPayloadContext): Promise<ExportPayload> {
-    const sorted = snapshotVideoExportCaptures(ctx.captures).sort((a, b) => {
-      const aTime = typeof a.timeSec === 'number' ? a.timeSec : Number.MAX_SAFE_INTEGER;
-      const bTime = typeof b.timeSec === 'number' ? b.timeSec : Number.MAX_SAFE_INTEGER;
-      if (aTime === bTime) {
-        return a.createdAt - b.createdAt;
-      }
-      return aTime - bTime;
-    });
-
+    const sorted = sortForExport(snapshotVideoExportCaptures(ctx.captures));
     const timestampCaptures = sorted.filter(
       (capture): capture is VideoTimestampCapture => capture.kind === 'timestamp'
     );
     const fragmentCaptures = sorted.filter(
       (capture): capture is VideoFragmentCapture => capture.kind === 'fragment'
     );
-    const requestedScreenshotCaptures = timestampCaptures.filter(
-      (capture) => capture.screenshotRequested === true
-    );
-
     const defaultTitle =
       ctx.platform === 'youtube'
         ? 'YouTube Video'
@@ -119,53 +109,15 @@ export class VideoSessionExporter {
       }
     );
 
-    const bodyLines: string[] = [];
-
-    const visibleTimestamps = timestampCaptures.filter(
-      (capture) =>
-        !capture.notebookTimestampHidden ||
-        capture.comment ||
-        (capture.screenshotRequested && capture.screenshot)
+    const source = videoBody(sorted, ctx.messages, pageUrl, title);
+    const { body, requestedScreenshotCaptures } = expandFrames(
+      notebookBody(source, ctx),
+      timestampCaptures
     );
-    if (visibleTimestamps.length) {
-      bodyLines.push(`## ${ctx.messages.timestampSectionTitle ?? 'Video timestamps'}`, '');
-      visibleTimestamps.forEach((capture, index) => {
-        const label = this.formatTime(capture.timeSec);
-        const comment = capture.comment ? ` ${capture.comment}` : '';
-        if (!capture.notebookTimestampHidden)
-          bodyLines.push(`${index + 1}. [${label}](${capture.url})${comment}`);
-        else if (capture.comment) bodyLines.push(capture.comment);
-        if (capture.screenshot && capture.screenshotRequested === true) {
-          bodyLines.push(
-            `${capture.notebookTimestampHidden ? '' : '\t'}![Screenshot](aiob-attachment:${capture.screenshot.id})`
-          );
-        }
-        bodyLines.push('');
-      });
-    }
-
-    if (fragmentCaptures.length) {
-      const fragmentMarkdown = this.buildFragmentsMarkdown(fragmentCaptures, pageUrl, title);
-      if (fragmentMarkdown) {
-        if (bodyLines.length) {
-          bodyLines.push('');
-        }
-        bodyLines.push(
-          `## ${ctx.messages.fragmentSectionTitle ?? 'Captured fragments'}`,
-          '',
-          fragmentMarkdown.trim()
-        );
-      }
-    }
-
-    const body = bodyLines
-      .join('\n')
-      .replace(/\n{3,}/g, '\n\n')
-      .trim();
     const markdown = body ? `${frontMatter}\n\n${body}\n` : `${frontMatter}\n\n`;
 
     const payload: ExportPayload = {
-      markdown: ctx.notebook ? markdown.trimEnd() + '\n\n' + ctx.notebook : markdown,
+      markdown,
       title,
       type: 'video',
       meta: {
@@ -182,7 +134,7 @@ export class VideoSessionExporter {
     let images: ClipAttachment[] = [];
     if (ctx.notebook) {
       const { collectNotebookImages } = await import('../shared/panels/notebookImages');
-      images = await collectNotebookImages(ctx.notebook, 'video');
+      images = await collectNotebookImages(body, 'video');
     }
     const attachments = await serializeVideoScreenshotAttachments(
       requestedScreenshotCaptures,
@@ -229,55 +181,6 @@ export class VideoSessionExporter {
     return data;
   }
 
-  private buildFragmentsMarkdown(
-    captures: VideoFragmentCapture[],
-    pageUrl: string,
-    pageTitle: string
-  ): string {
-    try {
-      const { markdown } = buildReaderHighlightsMarkdown({
-        pageTitle,
-        pageUrl,
-        highlights: captures.map((capture, index) => ({
-          selectedHtml: capture.selectedHtml,
-          selectedText: capture.selectedText,
-          comment: capture.comment,
-          fragmentUrl: capture.fragmentUrl,
-          footnoteIndex: index + 1
-        }))
-      });
-      const marker = '\n---\n\n';
-      const markerIndex = markdown.indexOf(marker);
-      if (markerIndex !== -1) {
-        return markdown.slice(markerIndex + marker.length).trim();
-      }
-      const doubleNewline = markdown.indexOf('\n\n');
-      if (doubleNewline !== -1) {
-        return markdown.slice(doubleNewline + 2).trim();
-      }
-      return markdown.trim();
-    } catch {
-      return captures
-        .map((capture) => {
-          const label = this.buildFragmentLabel(capture.selectedText);
-          const commentPart = capture.comment ? `\n  - ${capture.comment}` : '';
-          return `- ${label}${commentPart}`;
-        })
-        .join('\n');
-    }
-  }
-
-  private buildFragmentLabel(text: string, limit = 80): string {
-    const normalized = text.replace(/\s+/g, ' ').trim();
-    if (!normalized) {
-      return '[empty]';
-    }
-    if (normalized.length <= limit) {
-      return normalized;
-    }
-    return `${normalized.slice(0, limit - 3)}...`;
-  }
-
   private mapPlatform(platform: VideoPlatform): 'youtube' | 'bilibili' | 'other' {
     if (platform === 'youtube') {
       return 'youtube';
@@ -286,13 +189,6 @@ export class VideoSessionExporter {
       return 'bilibili';
     }
     return 'other';
-  }
-
-  private formatTime(totalSeconds: number): string {
-    const minutes = Math.floor(totalSeconds / 60);
-    const seconds = totalSeconds % 60;
-    const paddedSeconds = seconds.toString().padStart(2, '0');
-    return `${minutes}:${paddedSeconds}`;
   }
 
   private deriveDomain(url: string): string {

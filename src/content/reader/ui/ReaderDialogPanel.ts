@@ -196,10 +196,9 @@ export class ReaderDialogPanel implements UiMountable<
   }
   isEditing(): boolean {
     const active = this.renderRoot.shadowRoot?.activeElement;
-    return (
-      active instanceof HTMLInputElement &&
-      active.dataset.highlightInput === this.editingHighlightId
-    );
+    if (active instanceof HTMLInputElement)
+      return active.dataset.highlightInput === this.editingHighlightId;
+    return Boolean(active?.closest('.session-notebook-editor'));
   }
 
   destroy(): void {

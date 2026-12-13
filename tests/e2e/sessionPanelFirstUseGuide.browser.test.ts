@@ -191,7 +191,23 @@ for (const mode of ['reader', 'video'] as const) {
     await expect(change).toHaveAccessibleName('摘录');
     const note =
       '## 版式设计笔记\n\n先确认阅读顺序，再调整视觉层级。\n\n- 标题与正文拉开字重\n- 相关信息放在一起';
-    await editor.fill(note);
+    await expect(editor).toContainText(text);
+    if (video) await expect(editor.locator('.session-notebook-link')).toBeVisible();
+    else await expect(editor.locator('mark')).toHaveCount(1);
+    await editor.press('ControlOrMeta+End');
+    await editor.press('Enter');
+    await page.keyboard.insertText(note);
+    await expect(editor.locator('h2').last()).toHaveText('版式设计笔记');
+    const ime = await context.newCDPSession(page);
+    await ime.send('Input.imeSetComposition', {
+      text: 'zhong',
+      selectionStart: 5,
+      selectionEnd: 5
+    });
+    await ime.send('Input.insertText', { text: '，区分主次。' });
+    await ime.detach();
+    await expect(editor).toContainText('相关信息放在一起，区分主次。');
+    await expect(editor).not.toContainText('zhong');
     await expect(modal).toHaveCSS('width', '400px');
     await expect(modal).toHaveCSS('height', '500px');
     await expect(panel.locator('.surface-window-body')).toBeInViewport();
@@ -203,10 +219,12 @@ for (const mode of ['reader', 'video'] as const) {
     await expect(change).toBeHidden();
     await panel.locator('.surface-window-brand').click();
     await expect(editor).toBeVisible();
-    await expect(editor).toHaveValue(note);
+    await expect(editor).toContainText('相关信息放在一起');
+    await expect(editor).toContainText(text);
     await change.click();
     await expect(input).toHaveValue(text);
     await change.click();
-    await expect(editor).toHaveValue(note);
+    await expect(editor).toContainText('相关信息放在一起');
+    await expect(editor).toContainText(text);
   });
 }

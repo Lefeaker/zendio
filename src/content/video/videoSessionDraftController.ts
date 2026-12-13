@@ -188,6 +188,8 @@ export class VideoSessionDraftController implements VideoSessionDraftRuntimePort
       telemetryCaptures = hydrated.captures;
       this.options.state.notebook =
         typeof draft.payload.notebook === 'string' ? draft.payload.notebook : '';
+      this.options.state.notebookBase =
+        typeof draft.payload.notebookBase === 'string' ? draft.payload.notebookBase : undefined;
       this.options.state.captures = hydrated.captures;
       this.options.state.exportAttempt = hydrated.exportAttempt;
       applyVideoSessionCommentDrafts(this.options.state, hydrated.commentDrafts, {

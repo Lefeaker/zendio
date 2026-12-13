@@ -1,91 +1,67 @@
-import { getContentI18nResource } from '@content/i18n/context';
 import { serializedAttachmentContentToBlob } from '@shared/attachments/clipAttachmentBinary';
-import {
-  loadNotebookImage,
-  notebookImageIds,
-  storeNotebookImage,
-  type NotebookMode
-} from './notebookImages';
+import { loadNotebookImage, storeNotebookImage, type NotebookMode } from './notebookImages';
+import type { NotebookSpan } from './notebookTimestampDeletion';
 
 export function bindNotebookClipboard(
-  editor: HTMLTextAreaElement,
-  gallery: HTMLElement,
+  editor: HTMLElement,
   mode: NotebookMode,
-  write: (value: string) => void
+  selection: () => NotebookSpan,
+  read: () => string,
+  insert: (range: NotebookSpan, value: string) => void,
+  report: () => void
 ) {
-  const doc = editor.ownerDocument;
   const abort = new AbortController();
-  const error = doc.createElement('div');
-  error.setAttribute('role', 'alert');
-  gallery.after(error);
-  const images = new Map<string, { img: HTMLImageElement; url?: string }>();
+  const urls = new Map<string, Promise<string>>();
+  const frames = new Map<Blob, string>();
   let pending = Promise.resolve();
-  function report() {
-    error.textContent = getContentI18nResource()?.get('errorContentStorageOperationFailed') ?? '⚠';
-  }
-  function refresh() {
-    const ids = notebookImageIds(editor.value);
-    for (const [id, item] of images) {
-      if (ids.includes(id)) continue;
-      if (item.url) URL.revokeObjectURL(item.url);
-      item.img.remove();
-      images.delete(id);
+  function preview(img: HTMLImageElement, id: string) {
+    let url = urls.get(id);
+    if (!url) {
+      url = loadNotebookImage(id, mode).then((attachment) => {
+        const blob = serializedAttachmentContentToBlob(
+          { kind: 'base64', binary: attachment.content },
+          attachment.mimeType
+        );
+        return URL.createObjectURL(blob);
+      });
+      urls.set(id, url);
     }
-    for (const [index, id] of ids.entries()) {
-      let item = images.get(id);
-      if (!item) {
-        const img = doc.createElement('img');
-        img.alt = '🖼';
-        item = { img };
-        images.set(id, item);
-        const entry = item;
-        void loadNotebookImage(id, mode)
-          .then((attachment) => {
-            if (images.get(id) !== entry) return;
-            const blob = serializedAttachmentContentToBlob(
-              { kind: 'base64', binary: attachment.content },
-              attachment.mimeType
-            );
-            img.src = entry.url = URL.createObjectURL(blob);
-          })
-          .catch(() => {
-            if (images.get(id) === entry) report();
-          });
-      }
-      if (gallery.children[index] !== item.img)
-        gallery.insertBefore(item.img, gallery.children[index] ?? null);
-    }
+    void url
+      .then((value) => {
+        if (!abort.signal.aborted && editor.contains(img)) img.src = value;
+      })
+      .catch(() => {
+        urls.delete(id);
+        if (editor.contains(img)) report();
+      });
   }
-  function paste(event: ClipboardEvent) {
-    const files = Array.from(event.clipboardData?.files ?? []).filter((file) =>
+  function paste(e: ClipboardEvent) {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!editor.isContentEditable) return;
+    const files = Array.from(e.clipboardData?.files ?? []).filter((file) =>
       file.type.startsWith('image/')
     );
-    if (!files.length || editor.readOnly) return;
-    event.preventDefault();
-    event.stopPropagation();
-    const original = editor.value,
-      start = editor.selectionStart,
-      end = editor.selectionEnd;
+    const range = selection();
+    const original = read();
+    if (!files.length) {
+      const text = e.clipboardData?.getData('text/plain');
+      if (text) insert(range, text.replace(/\r\n?/gu, '\n'));
+      return;
+    }
     pending = pending
       .then(async () => {
-        const links = [];
+        const links: string[] = [];
         for (const file of files) {
           const id = await storeNotebookImage(file, mode, abort.signal);
-          links.push(
-            '![' + file.name.replace(/[[\]\\\r\n]/gu, '_') + '](aiob-attachment:' + id + ')'
-          );
+          const name = file.name.replace(/[[\]\\\r\n]/gu, '_');
+          links.push('![' + name + '](aiob-attachment:' + id + ')');
         }
         if (abort.signal.aborted) return;
-        const unchanged = editor.value === original;
-        editor.setRangeText(
-          links.join('\n'),
-          unchanged ? start : Math.min(start, editor.value.length),
-          unchanged ? end : Math.min(start, editor.value.length),
-          unchanged ? 'end' : 'preserve'
-        );
-        write(editor.value);
-        error.textContent = '';
-        refresh();
+        // Never overwrite text typed while the worker was storing an image.
+        const at = selection().to;
+        const target = read() === original ? range : { from: at, to: at };
+        insert(target, links.join('\n'));
       })
       .catch(() => {
         if (!abort.signal.aborted) report();
@@ -93,14 +69,24 @@ export function bindNotebookClipboard(
   }
   editor.addEventListener('paste', paste);
   return {
-    refresh,
+    preview,
+    frame: (blob: Blob) => {
+      let value = frames.get(blob);
+      if (!value) {
+        value = URL.createObjectURL(blob);
+        frames.set(blob, value);
+      }
+      return value;
+    },
     flush: () => pending,
-    dispose() {
+    dispose: () => {
       abort.abort();
       editor.removeEventListener('paste', paste);
-      for (const item of images.values()) if (item.url) URL.revokeObjectURL(item.url);
-      images.clear();
-      error.remove();
+      for (const url of urls.values())
+        void url.then((value) => URL.revokeObjectURL(value)).catch(() => {});
+      for (const value of frames.values()) URL.revokeObjectURL(value);
+      frames.clear();
+      urls.clear();
     }
   };
 }
