@@ -193,6 +193,7 @@ describe('video listener scope jsdom fixtures', () => {
     expect(afterOpen.popover?.noteInputIsFirstFocusable).toBe(true);
     expect(afterOpen.popover?.focusableOrder).toEqual([
       'note-input',
+      'button',
       'toggle:autoPauseEnabled',
       'toggle:captureScreenshotEnabled'
     ]);

@@ -81,7 +81,10 @@
   width: 100%;
   box-sizing: border-box;
   min-height: 34px;
+  grid-area: 1 / 1;
+  min-width: 0;
   padding: 7px 9px;
+  padding-inline-end: 36px;
   border: 1px solid rgba(255, 255, 255, 0.16);
   border-radius: 8px;
   background: rgba(255, 255, 255, 0.08);
@@ -99,6 +102,31 @@
   border-color: var(--aiob-video-control-accent);
   box-shadow: 0 0 0 2px rgba(139, 92, 246, 0.28);
   outline: 0;
+}
+
+.aiob-video-control-bar-popover__submit {
+  grid-area: 1 / 1;
+  place-self: center end;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin-inline-end: 4px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.58);
+  cursor: pointer;
+}
+
+.aiob-video-control-bar-popover__submit:is(:hover, :focus-visible) {
+  color: rgba(255, 255, 255, 0.92);
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.aiob-video-control-bar-popover__submit:focus-visible {
+  outline: 1px solid currentColor;
 }
 
 .aiob-video-control-bar-popover__option {

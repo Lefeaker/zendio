@@ -589,6 +589,29 @@ describe('ensureVideoControlBarButton', () => {
     expect(popover.style.top).toBe('83px');
   });
 
+  it('captures the typed note once from the inline Enter button', () => {
+    mountYoutubeControls();
+    const onPrimaryAction = vi.fn();
+    ensureVideoControlBarButton({
+      doc: document,
+      url: 'https://www.youtube.com/watch?v=abc123',
+      label: '开启视频笔记',
+      shortcut: '',
+      preferences: { autoPauseEnabled: false, captureScreenshotEnabled: true },
+      onPrimaryAction
+    });
+    clickControlBarButton();
+    const { popover, input } = getPopoverNoteInput();
+    input.value = '  记录这个时间点  ';
+    queryRequired<HTMLButtonElement>('button', popover).click();
+    expect(onPrimaryAction).toHaveBeenCalledTimes(1);
+    expect(onPrimaryAction).toHaveBeenCalledWith(
+      { autoPauseEnabled: false, captureScreenshotEnabled: true },
+      { comment: '记录这个时间点', source: 'note-input' }
+    );
+    expect(popover.isConnected).toBe(false);
+  });
+
   it('submits the typed note on Enter with current preferences', () => {
     mountYoutubeControls();
     const onPrimaryAction = vi.fn();
