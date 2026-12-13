@@ -67,7 +67,7 @@ function createBaseManifest(options = {}) {
     version,
     default_locale: 'en',
     action: {
-      default_title: 'Clip to Obsidian',
+      default_title: '__MSG_clipFullPage__',
       default_icon: clone(SHARED_ACTION_ICONS)
     },
     icons: clone(SHARED_ICONS),

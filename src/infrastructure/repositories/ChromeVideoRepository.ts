@@ -1,4 +1,4 @@
-import { awaitClipSaveResult } from '../../shared/types/clipResult';
+import { awaitClipSaveResult, CLIP_SAVE_ACK_TIMEOUT_MS } from '../../shared/types/clipResult';
 import type { IVideoRepository, VideoClipData } from '../../shared/repositories/IVideoRepository';
 import type { IOptionsRepository, IMessagingRepository } from '../../shared/repositories';
 import type { VideoOptions } from '../../shared/types/options';
@@ -57,7 +57,9 @@ export class ChromeVideoRepository implements IVideoRepository {
   }
 
   async sendVideoClip(clip: VideoClipData): Promise<ClipResult> {
-    return awaitClipSaveResult(() => this.messagingRepo.send({ type: 'videoClip', data: clip }));
+    return awaitClipSaveResult(() =>
+      this.messagingRepo.send({ type: 'videoClip', data: clip }, CLIP_SAVE_ACK_TIMEOUT_MS)
+    );
   }
 
   onConfigChange(callback: (config: VideoOptions) => void): () => void {

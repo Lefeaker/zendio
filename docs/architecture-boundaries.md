@@ -20,6 +20,8 @@ Options runtime 在 Chrome storage 可用分支将调用方的 storage、messagi
 
 验证命令：`npm run audit:platform-services:report`
 
+AI 对话的文档准备阶段持有来源页面与快照。它在导出的克隆节点上按原文档基址解析相对和协议相对的普通链接，来源没有 HTTP(S) 基址时使用请求 URL。转移到独立文档后，解析器直接读取已经定下的链接目标。原页面、绝对链接和笔记内部锚点保持原样；链接解析不参与图片请求。Grok、DeepSeek 和 ChatGPT 的重复采样比较实际导出的链接目标，忽略被对应解析器丢弃的控件和代码块中的链接。
+
 ## 2. UI 分层边界
 
 - `src/ui/foundation/*`：横切真值，不承载业务。
@@ -71,6 +73,18 @@ Options runtime 在 Chrome storage 可用分支将调用方的 storage、messagi
 - `src/content/sessionDrafts/sessionDraftRepository.ts` 是 session draft restore 选择的唯一仓储边界；`discarded` 与 `exported` 属于 terminal 状态，允许留存在 exact storage key / index 中作为 cleanup evidence，但不得被 `loadLatest` 或 `listCandidates` 恢复。
 - Reader / video cancel 与 export success 必须先写入 exact-key terminal draft envelope，再执行 cleanup / success analytics；terminal 写入失败必须保留 mounted session 与 retryable visible state。
 - 已知 exact storage key 时不得用 draft id 做清理范围，因为同一 `draftId` 可能与不同 page / owner context 的 durable draft 共存。
+- 草稿恢复调度与 Reader / Video 接收端共享同一套规范化页面身份。切页使认领失效时，释放旧租约并重新调度当前页面的恢复。
+- 普通剪藏与视频提示从配置订阅的首份快照初始化，BFCache 恢复后重新订阅。Reader、Video 与视频提示共用内容端语言资源，各自的生命周期结束时取消订阅。
+
+## 5.2 截图缓存与后台草稿服务
+
+- `src/shared/videoScreenshotCache/` 拥有截图值模型、缓存引用、仓储端口、消息协议和纯索引策略；不依赖 content、background 或 storage adapter。截图与页面 capture 的组合仍在 `src/content/video/types.ts`。
+- `src/infrastructure/videoScreenshotCache/` 实现仓储、IndexedDB Blob store 和旧 storage.local 适配器。旧索引读写及串行队列属于该适配器；共享 policy 只计算保留/移除集合。数据库名、版本、storage key 与消息格式保持兼容。
+- `src/background/services/videoScreenshotCacheService.ts` 组合仓储并处理消息；`src/content/video/videoScreenshotCacheClientRepository.ts` 通过共享协议访问后台，页面不导入持久化实现。旧 content 缓存实现入口已移除。
+- `src/background/listeners/sessionDraftMessages.ts` 负责请求解析、可信发送方与路由；`sessionDraftLegacyMigration.ts` 负责旧草稿校验、迁移提交和清理，`sessionDraftStoreMutations.ts` 统一 mutation identity 与转换描述，`sessionDraftOwnerLivenessProbe.ts` 持有实际存活探测。后台服务不再经 listener 反向获取这些实现。
+- 终态结果类型由 `sessionDraftTerminalState.ts` 持有；引导步骤类型由 `practiceLessonTypes.ts` 持有。状态/类型模块不反向依赖消费它们的 finalizer 或 view。
+- `src/dev/contentOrchestratorHarness.ts` 已直接加载 Reader / Video 会话，面板 factory 同样直接引用；不为已加载组件增加动态导入包装。该测试入口仍排除在生产构建之外。
+- 回归沿用缓存 repository、IndexedDB 和草稿 store 单测，以及已安装扩展的 `videoScreenshotCacheMigration.browser.test.ts`、`videoScreenshotCacheOperations.browser.test.ts`、`sessionDraftConcurrency.browser.test.ts` 与 `sessionLifecycleRecovery.browser.test.ts`。
 
 ## 6. registry 式协调的当前口径
 

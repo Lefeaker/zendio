@@ -888,6 +888,7 @@
   "saveFailurePermission": "Acceso denegado. Revisa los permisos de la carpeta e inténtalo de nuevo.",
   "saveFailureConnection": "No se puede conectar. Revisa la conexión e inténtalo de nuevo.",
   "saveFailureValidation": "Revisa el contenido y el destino e inténtalo de nuevo.",
+  "saveFailureAttachmentCapacity": "Hay demasiados archivos adjuntos o son demasiado grandes. Reduce las capturas o divide la exportación.",
   "saveFailureClassification": "La clasificación falló. Revisa sus ajustes e inténtalo de nuevo.",
   "saveFailureExtraction": "No se pudo preparar el contenido. Se conservan tus cambios.",
   "saveFailureWrite": "No se pudo escribir el archivo. Revisa el destino e inténtalo de nuevo.",

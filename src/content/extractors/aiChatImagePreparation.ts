@@ -1,3 +1,4 @@
+import { MAX_CLIP_ATTACHMENT_COUNT } from '../../shared/attachments/clipPayloadBudget';
 import type { BinaryClipAttachment } from '../../shared/types/clip';
 import { extractionErrors } from '../../shared/errors/extractionErrors';
 import type {
@@ -5,7 +6,7 @@ import type {
   ChatPlatformParser,
   ParseConfig
 } from '../../third_party/ai-chat-exporter/types';
-import { aiChatSnapshotSignature } from './aiChatSnapshotSignature';
+import { aiChatSnapshotSignature, cloneAIChatSnapshot } from './aiChatSnapshotSignature';
 import { imageContentSignature } from '../../third_party/ai-chat-exporter/shared/messageImages';
 import { loadAIChatImage } from './aiChatImageResource';
 
@@ -114,18 +115,15 @@ export class AIChatImagePreparation {
       images.reduce((sum, image) => sum + descriptorCharacters(image), 0) > MAX_SOURCE_CHARACTERS
     )
       this.fail('ai_chat_image_capacity_exceeded');
-    return aiChatSnapshotSignature(
-      root,
-      this.parser.id,
-      JSON.stringify(
-        images.map((image) => [
-          image.slotKey,
-          image.sourceUrl,
-          image.alt,
-          imageContentSignature(image.node)
-        ])
-      )
+    const signature = JSON.stringify(
+      images.map((image) => [
+        image.slotKey,
+        image.sourceUrl,
+        image.alt,
+        imageContentSignature(image.node)
+      ])
     );
+    return aiChatSnapshotSignature(root, this.parser.id, signature, this.sourceUrl);
   }
 
   clone<T extends Node & ParentNode>(root: T, scopeKey: string): T {
@@ -146,7 +144,7 @@ export class AIChatImagePreparation {
       this.occurrenceCharacters > MAX_SOURCE_CHARACTERS
     )
       this.fail('ai_chat_image_capacity_exceeded');
-    const clone = root.cloneNode(true) as T;
+    const clone = cloneAIChatSnapshot(root, this.sourceUrl);
     for (const candidate of candidates) {
       const node = candidate.node;
       const raw =
@@ -227,7 +225,7 @@ export class AIChatImagePreparation {
             const canonicalFile = this.files.get(file.id);
             if (canonicalFile) return canonicalFile;
             if (
-              this.files.size >= 50 ||
+              this.files.size >= MAX_CLIP_ATTACHMENT_COUNT ||
               this.encodedBytes + file.content.data.length > MAX_ENCODED_BYTES
             )
               this.fail('ai_chat_image_capacity_exceeded');

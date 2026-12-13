@@ -118,6 +118,8 @@ function createStore(
     keyPath: options.indexKeyPath ?? 'pageKey',
     unique: options.unique ?? false,
     multiEntry: options.multiEntry ?? false,
+    count: () => new FixtureRequest<number>(0),
+    getAllKeys: () => new FixtureRequest<IDBValidKey[]>([]),
     getAll: () => new FixtureRequest<object[]>([])
   };
   const store: IndexedDbObjectStore = {
@@ -132,7 +134,8 @@ function createStore(
     put: () => new FixtureRequest<IDBValidKey>('key'),
     get: () => new FixtureRequest<object | undefined>(undefined),
     delete: () => new FixtureRequest<undefined>(undefined),
-    getAll: () => new FixtureRequest<object[]>([])
+    getAll: () => new FixtureRequest<object[]>([]),
+    count: () => new FixtureRequest<number>(0)
   };
   return { store, index };
 }

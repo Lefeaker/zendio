@@ -16,6 +16,7 @@ type Scenario = {
   lastHeight?: number;
   changingUi?: 'hidden' | 'aria-hidden' | 'button';
   contentChanges?: boolean;
+  linkChanges?: 'citation' | 'control';
   semanticChanges?: 'code' | 'language' | 'math';
   codeSource?: 'generic-header' | 'language-change' | 'content-change';
 };
@@ -115,6 +116,13 @@ function virtualHistory(scenario: Scenario = {}) {
           } else {
             body.innerHTML = `<span class="katex"><span class="katex-mathml"><math><semantics><annotation encoding="application/x-tex">x^${changed ? 3 : 2}</annotation></semantics></math></span><span aria-hidden="true">visual math</span></span>`;
           }
+        }
+        if (role === 'assistant' && index === 2 && scenario.linkChanges) {
+          const link = doc.createElement('a');
+          link.href = loadedStart === 0 && top > 0 ? '/citation/v2' : '/citation/v1';
+          link.textContent = 'Citation';
+          if (scenario.linkChanges === 'control') link.setAttribute('data-testid', 'chat-toolbar');
+          body.append(link);
         }
         if (role === 'assistant' && loadedStart === 0 && top > 0 && index === 2) {
           if (scenario.contentChanges) body.textContent = 'CHANGED_ANSWER';
@@ -234,6 +242,21 @@ describe('ChatGPT long history preparation', () => {
     expect(result.markdown).not.toContain('TRANSIENT_UI');
     for (let index = 0; index < 6; index += 1) expect(result.markdown).toContain(`ANSWER_${index}`);
     expect(owner.scrollTop).toBe(owner.scrollHeight - owner.clientHeight);
+  });
+
+  it('rejects an edited citation destination in an overlapping turn', async () => {
+    const { doc } = virtualHistory({ linkChanges: 'citation' });
+    await expect(extractor().extract({ document: doc, url: doc.URL })).rejects.toMatchObject({
+      code: 'EXTRACTION_AI_CHAT_PREPARATION_INCOMPLETE',
+      context: { parserDiagnosticCodes: ['chatgpt_history_content_changed'] }
+    });
+  });
+
+  it('ignores href changes in a discarded toolbar link', async () => {
+    const { doc } = virtualHistory({ linkChanges: 'control' });
+    const result = await extractor().extract({ document: doc, url: doc.URL });
+    expect(result.meta?.messageCount).toBe(12);
+    expect(result.markdown).not.toContain('Citation');
   });
 
   it('still rejects changed conversation text in an overlapping turn', async () => {

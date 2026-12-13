@@ -1,0 +1,11 @@
+{
+  "extName": {
+    "message": "Zendio-All in Obsidian"
+  },
+  "extDescription": {
+    "message": "Clip webpages, videos and conversations to Obsidian and save them as structured notes."
+  },
+  "clipFullPage": {
+    "message": "Clip full page to Obsidian"
+  }
+}

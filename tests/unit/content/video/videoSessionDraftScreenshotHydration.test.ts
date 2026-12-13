@@ -6,7 +6,7 @@ import type { VideoCaptureScreenshot, VideoTimestampCapture } from '@content/vid
 import {
   createVideoScreenshotCacheStorageKey,
   type VideoScreenshotCacheRef
-} from '@content/video/videoScreenshotCacheTypes';
+} from '../../../../src/shared/videoScreenshotCache/types';
 
 function createScreenshot(timeSec: number): VideoCaptureScreenshot {
   const blob = new Blob([`frame-${timeSec}`], { type: 'image/jpeg' });

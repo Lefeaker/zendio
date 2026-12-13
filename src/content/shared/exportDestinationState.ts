@@ -3,6 +3,7 @@ import {
   createExportDestinationMetadata,
   parseExportDestinationMetadata,
   parseExportDestinationId,
+  exportDestinationId,
   type ExportDestinationMetadata,
   type ExportDestinationSelection
 } from '@shared/exportDestination';
@@ -141,21 +142,17 @@ export class ContentExportDestinationState {
 
       try {
         const requestedSelection = this.selectionIsExplicit ? this.selection : null;
-        let preview = buildExportDestinationPreview({
+        const preview = buildExportDestinationPreview({
           options,
           payload: this.createPayload(),
           selection: requestedSelection,
+          ...(this.preview &&
+          requestedSelection &&
+          this.preview.id === exportDestinationId(requestedSelection)
+            ? { selectionLabel: this.preview.label }
+            : {}),
           ...(this.setupUrl ? { setupUrl: this.setupUrl } : {})
         });
-        if (requestedSelection?.kind === 'vault' && preview.kind === 'downloads') {
-          preview = buildExportDestinationPreview({
-            options,
-            payload: this.createPayload(),
-            selection: null,
-            ...(this.setupUrl ? { setupUrl: this.setupUrl } : {})
-          });
-          this.selectionIsExplicit = false;
-        }
         this.preview = preview;
         this.selection = parseExportDestinationId(preview.id);
         return {

@@ -1,12 +1,12 @@
-import { ensureContentI18n } from '../i18n/context';
-import type { ReaderHighlightTheme } from '../../shared/types/options';
+import type { CompleteOptions, ReaderHighlightTheme } from '@shared/types/options';
+import { normalizeFragmentConfig } from '../clipper/services/fragmentConfig';
+import { resolveHighlightTheme } from './fragmentHighlighter';
+import type { VideoSessionOperationContext } from './videoSessionOperationContext';
+import { ensureContentI18n, subscribeContentI18n } from '../i18n/context';
 import type { VideoSessionState } from './sessionState';
-import type { VideoSessionDependencies } from './sessionTypes';
 import type { VideoSessionDomController, VideoSessionDomListenerHandlers } from './sessionDom';
 import type { VideoSessionMessages } from './sessionMessages';
 import type { VideoSessionLifecycle } from './sessionLifecycle';
-import type { VideoSessionPlatformController } from './sessionPlatformController';
-import type { VideoSessionOperationContext } from './videoSessionOperationContext';
 import type { FragmentHighlightCoordinator } from './fragmentHighlightCoordinator';
 import type { SelectionCaptureController } from './selectionCaptureController';
 import type { VideoHintState } from './videoHintManager';
@@ -14,37 +14,26 @@ import type { VideoPanelCallbacks } from './application/videoPanelModel';
 import type { VideoDestinationBootstrap } from './application/videoSessionPort';
 import type { ContentExportDestinationState } from '../shared/exportDestinationState';
 import type { ExportDestinationSurfacePreview } from '@ui/stitch-runtime';
-import {
-  loadVideoSessionFragmentConfig,
-  loadVideoSessionMessages,
-  watchVideoSessionLanguage
-} from './sessionLocalization';
-import { watchVideoSessionHighlightTheme } from './sessionOperations';
+import { mapVideoSessionMessages } from './sessionLocalization';
 
 export async function initializeVideoSessionEnvironment(args: {
   doc: Document;
   state: VideoSessionState;
-  dependencies: VideoSessionDependencies;
   dom: VideoSessionDomController;
   interactionHandlers: VideoSessionDomListenerHandlers;
   selectionCaptureController: SelectionCaptureController;
-  fragmentHighlightCoordinator: FragmentHighlightCoordinator;
   refreshHint: () => void;
   updateMessages: (messages: VideoSessionMessages) => void;
   updatePanelTexts: (messages: VideoSessionMessages['panel']) => void;
 }): Promise<void> {
-  args.state.controller = await ensureContentI18n(args.doc);
-  args.state.controller.registerDynamic(() => {
-    void refreshVideoSessionMessages(args.updateMessages, args.updatePanelTexts, args.refreshHint);
-  });
-  await refreshVideoSessionMessages(args.updateMessages, args.updatePanelTexts, args.refreshHint);
+  await ensureContentI18n(args.doc);
   args.state.stopLanguageWatcher?.();
-  args.state.stopLanguageWatcher = watchVideoSessionLanguage(args.dependencies.storage, () => {
-    void refreshVideoSessionMessages(args.updateMessages, args.updatePanelTexts, args.refreshHint);
+  args.state.stopLanguageWatcher = subscribeContentI18n((resource) => {
+    const messages = mapVideoSessionMessages(resource.messages);
+    args.updateMessages(messages);
+    args.updatePanelTexts(messages.panel);
+    args.refreshHint();
   });
-  args.state.fragmentConfig = await loadVideoSessionFragmentConfig(
-    args.dependencies.optionsRepository
-  );
   args.dom.registerInteractionHandlers(args.interactionHandlers);
   args.selectionCaptureController.start();
 }
@@ -52,17 +41,14 @@ export async function initializeVideoSessionEnvironment(args: {
 export async function finalizeVideoSessionStart(args: {
   state: VideoSessionState;
   dom: VideoSessionDomController;
-  messages: VideoSessionMessages;
+  getMessages: () => VideoSessionMessages;
   initialCollapsed?: boolean;
   destinationState: Pick<ContentExportDestinationState, 'applyMetadata' | 'refresh'>;
   destinationBootstrap: VideoDestinationBootstrap | undefined;
-  platformController: VideoSessionPlatformController;
   lifecycle: VideoSessionLifecycle;
-  operationContext: VideoSessionOperationContext;
   fragmentHighlightCoordinator: FragmentHighlightCoordinator;
-  highlightThemePromise: Promise<ReaderHighlightTheme>;
+  assertRestorePage?: () => void;
   panelCallbacks: VideoPanelCallbacks;
-  applyHighlightTheme: (theme: ReaderHighlightTheme) => void;
   applyHint: (state: VideoHintState) => void;
   refreshContext: () => Promise<void>;
 }): Promise<void> {
@@ -70,23 +56,18 @@ export async function finalizeVideoSessionStart(args: {
     args.destinationState,
     args.destinationBootstrap
   );
-  const highlightTheme = await args.highlightThemePromise;
+  args.assertRestorePage?.();
 
-  args.state.highlightTheme = highlightTheme;
-  args.applyHighlightTheme(args.state.highlightTheme);
-  args.dom.mountPanel(args.panelCallbacks, args.messages.panel, {
+  args.dom.mountPanel(args.panelCallbacks, args.getMessages().panel, {
     initialCollapsed: Boolean(args.initialCollapsed),
     ...(initialDestination ? { initialDestination } : {})
   });
   args.applyHint('noVideo');
 
   await args.refreshContext();
+  args.assertRestorePage?.();
 
   args.lifecycle.start();
-
-  watchVideoSessionHighlightTheme(args.operationContext, (theme) =>
-    args.applyHighlightTheme(theme)
-  );
 
   args.fragmentHighlightCoordinator.ensureStartedForFragments();
   if (args.state.captures.some((capture) => capture.kind === 'fragment')) {
@@ -105,11 +86,46 @@ export async function prepareVideoSessionDestinationBootstrap(
   return state.refresh();
 }
 
-async function refreshVideoSessionMessages(
-  updateMessages: (messages: VideoSessionMessages) => void,
-  updatePanelTexts: (messages: VideoSessionMessages['panel']) => void,
-  refreshHint: () => void
+export async function watchVideoSessionPreferences(
+  context: VideoSessionOperationContext,
+  applyHighlightTheme: (theme: ReaderHighlightTheme) => void
 ): Promise<void> {
-  const messages = await loadVideoSessionMessages(updatePanelTexts, refreshHint);
-  updateMessages(messages);
+  const { state, dependencies, fragmentHighlightCoordinator, fragmentSelectionController } =
+    context;
+  state.stopOptionsWatcher?.();
+  let active = true;
+  let receivedOptions = false;
+  const applyOptions = (options: CompleteOptions) => {
+    const previousConfig = state.fragmentConfig;
+    const config = normalizeFragmentConfig(options.fragmentClipper);
+    state.fragmentConfig = config;
+    if (
+      previousConfig?.selectionTriggerMode !== config.selectionTriggerMode ||
+      previousConfig.selectionModifierKeys[0] !== config.selectionModifierKeys[0]
+    ) {
+      fragmentSelectionController.handleWindowBlur();
+    }
+    const theme = resolveHighlightTheme(options.readingSession?.highlightTheme);
+    if (state.highlightTheme === theme) return;
+    state.highlightTheme = theme;
+    applyHighlightTheme(theme);
+    fragmentHighlightCoordinator.scheduleRestore();
+  };
+  const unsubscribe = dependencies.optionsRepository.onChange((options) => {
+    if (!active) return;
+    receivedOptions = true;
+    applyOptions(options);
+  });
+  state.stopOptionsWatcher = () => {
+    active = false;
+    unsubscribe();
+  };
+
+  if (receivedOptions) return;
+  try {
+    const options = await dependencies.optionsRepository.get();
+    if (active && !receivedOptions) applyOptions(options);
+  } catch (error) {
+    console.warn('[VideoSession] Failed to load initial preferences:', error);
+  }
 }

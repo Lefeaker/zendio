@@ -2,6 +2,7 @@ import type { FailureCategory } from './analytics';
 import type { UserVisibleMessageDescriptor } from '../i18n/userVisibleMessageDescriptor';
 import { isObjectRecord } from '../guards';
 import { z } from 'zod';
+import { MAX_CLIP_ATTACHMENT_COUNT } from '../attachments/clipPayloadBudget';
 
 /** Small historical confirmations; contains no attachment bytes or write replay job. */
 export const ClipAttachmentProgressSchema = z
@@ -9,7 +10,7 @@ export const ClipAttachmentProgressSchema = z
     operationId: z.string().regex(/^op_[a-z0-9]{6,24}$/u),
     planId: z.string().regex(/^[a-f0-9]{64}$/u),
     storageTarget: z.enum(['downloads', 'local-folder', 'rest-api']),
-    total: z.number().int().min(1).max(50),
+    total: z.number().int().min(1).max(MAX_CLIP_ATTACHMENT_COUNT),
     phase: z.enum(['attachments', 'note']),
     blocked: z.boolean().optional(),
     confirmed: z
@@ -25,7 +26,7 @@ export const ClipAttachmentProgressSchema = z
             .optional()
         })
       )
-      .max(50)
+      .max(MAX_CLIP_ATTACHMENT_COUNT)
   })
   .superRefine((value, context) => {
     if (
@@ -142,6 +143,8 @@ export function preserveClipAttachmentProgress(
     : failure;
 }
 
+export const CLIP_SAVE_ACK_TIMEOUT_MS = 150_000;
+
 /** Content must recover even when a message channel never settles. This does not retry it. */
 export async function awaitClipSaveResult(action: () => Promise<unknown>): Promise<ClipSaveResult> {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -152,7 +155,10 @@ export async function awaitClipSaveResult(action: () => Promise<unknown>): Promi
     return await Promise.race([
       result,
       new Promise<ClipSaveResult>((resolve) => {
-        timer = setTimeout(() => resolve(createClipSaveFailure('unknown', 'timeout')), 150_000);
+        timer = setTimeout(
+          () => resolve(createClipSaveFailure('unknown', 'timeout')),
+          CLIP_SAVE_ACK_TIMEOUT_MS
+        );
       })
     ]);
   } finally {

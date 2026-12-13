@@ -4,5 +4,8 @@
   },
   "extDescription": {
     "message": "面向 Obsidian 的网页、视频与对话剪藏插件，支持保存结构化笔记。"
+  },
+  "clipFullPage": {
+    "message": "剪藏整个页面到 Obsidian"
   }
 }

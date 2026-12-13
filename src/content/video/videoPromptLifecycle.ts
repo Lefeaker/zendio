@@ -1,7 +1,7 @@
 import { DEFAULT_RUNTIME_MESSAGES, type Messages } from '@i18n';
 import type { VideoOptions } from '../../shared/types/options';
 import { detectVideoIdentity } from './utils';
-import { ensureContentI18n, getContentI18nResource, getContentMessages } from '../i18n/context';
+import { ensureContentI18n, subscribeContentI18n } from '../i18n/context';
 import type { VideoPromptDependencies, VideoPromptSessionLike } from './videoPromptDependencies';
 import {
   matchesSupportedVideoHost,
@@ -40,7 +40,6 @@ import {
   resolveControlBarPreferences,
   resolvePromptLabel,
   resolvePromptShortcut,
-  startLanguageWatcher,
   startVideoConfigWatcher
 } from './videoPromptSettingsWatcher';
 import { createVideoPromptControlTargetLifecycle } from './videoPromptControlTargetLifecycle';
@@ -74,14 +73,13 @@ function getRuntimeService() {
   return getVideoPromptDependencies().runtime;
 }
 
-function getStorageService() {
-  return getVideoPromptDependencies().storage;
-}
-
 let promptEnabled = true;
 let promptSuppressed = false;
 let lastEvaluatedUrl = '';
-let messagesCache: Messages | null = null;
+let messages = DEFAULT_RUNTIME_MESSAGES;
+let watcherGeneration = 0;
+let promptSettingsReady = false;
+let promptLocaleReady = false;
 let sessionStarting = false;
 let stopLanguageWatcher: (() => void) | null = null;
 let resizeListenerRegistered = false;
@@ -96,7 +94,7 @@ let controlBarTexts = toControlBarTexts(DEFAULT_RUNTIME_MESSAGES);
 const promptMountLifecycle = createVideoPromptMountLifecycle({
   getDocument: () => document,
   getWindow: () => window,
-  getMessages: () => getPromptMessages(),
+  getMessages: () => messages,
   getLabel: () => promptButtonLabel,
   getShortcut: () => promptShortcut,
   getIconUrl: () => {
@@ -167,46 +165,18 @@ function toControlBarTexts(
   };
 }
 
-function cachePromptMessages(messages: Messages): Messages {
-  messagesCache = messages;
-  controlBarTexts = toControlBarTexts(messages);
-  return messages;
-}
-
-async function getPromptMessages(): Promise<Messages> {
-  if (!messagesCache) {
-    await ensureContentI18n(document);
-    const resource = getContentI18nResource();
-    return cachePromptMessages(resource?.messages ?? (await getContentMessages()));
-  }
-  return messagesCache;
-}
-
-function invalidatePromptMessages(): void {
-  messagesCache = null;
+function evaluateReadyPrompt(): void {
+  if (promptSettingsReady && promptLocaleReady) evaluatePrompt(true);
 }
 
 function refreshForNavigationChange(): void {
   promptSuppressed = false;
-  evaluatePrompt(true);
+  evaluateReadyPrompt();
 }
 
 function setupNavigationWatcher(): void {
   navigationWatcher?.stop();
   navigationWatcher = watchVideoNavigation(document, refreshForNavigationChange);
-}
-
-async function refreshSettings(): Promise<void> {
-  try {
-    const config = await getVideoRepository().getVideoConfig();
-    applyVideoSettings(config);
-  } catch {
-    promptEnabled = true;
-    promptButtonLabel = VIDEO_PROMPT_DEFAULT_LABEL;
-    promptShortcut = VIDEO_PROMPT_DEFAULT_SHORTCUT;
-    controlBarPreferences = { ...VIDEO_CONTROL_BAR_DEFAULT_PREFERENCES };
-    promptMountLifecycle.updatePromptDomLabels();
-  }
 }
 
 function evaluatePrompt(force = false): void {
@@ -339,37 +309,46 @@ async function captureFromControlBar(
   }
 }
 
-function setupVideoConfigListener(): void {
+function setupVideoConfigListener(onApplied: () => void): void {
   stopSettingsWatcher?.();
-
-  const applyConfig = (config?: VideoOptions) => {
+  stopSettingsWatcher = startVideoConfigWatcher(getVideoRepository(), (config) => {
     applyVideoSettings(config);
-    evaluatePrompt(true);
-  };
-
-  stopSettingsWatcher = startVideoConfigWatcher(getVideoRepository(), applyConfig);
+    onApplied();
+  });
 }
 
 function setupVideoConfigListenerForTests(): () => void {
-  setupVideoConfigListener();
+  setupVideoConfigListener(() => evaluatePrompt(true));
   return () => {
     stopSettingsWatcher?.();
     stopSettingsWatcher = null;
   };
 }
 
-function setupLanguageListener(): void {
-  stopLanguageWatcher?.();
-  stopLanguageWatcher = startLanguageWatcher(getStorageService(), () => {
-    void (async () => {
-      invalidatePromptMessages();
-      try {
-        await getPromptMessages();
-      } finally {
-        evaluatePrompt(true);
-      }
-    })();
+async function startPromptWatchers(): Promise<void> {
+  if (stopSettingsWatcher) return;
+  const generation = ++watcherGeneration;
+  setupVideoConfigListener(() => {
+    promptSettingsReady = true;
+    evaluateReadyPrompt();
   });
+  setupNavigationWatcher();
+
+  try {
+    await ensureContentI18n(document);
+  } catch (error) {
+    console.warn('[VideoPrompt] Failed to load language:', error);
+  }
+  if (generation !== watcherGeneration) return;
+
+  stopLanguageWatcher = subscribeContentI18n((resource) => {
+    messages = resource.messages;
+    controlBarTexts = toControlBarTexts(messages);
+    promptMountLifecycle.updatePromptDomLabels();
+    evaluateReadyPrompt();
+  });
+  promptLocaleReady = true;
+  evaluateReadyPrompt();
 }
 
 function handlePageHide(): void {
@@ -377,16 +356,15 @@ function handlePageHide(): void {
   promptMountLifecycle.removePrompt();
 }
 
-function handlePageShow(): void {
-  if (!videoPromptDependencies || !matchesSupportedVideoHost(window.location.href)) {
+function handlePageShow(event: PageTransitionEvent): void {
+  if (
+    !event.persisted ||
+    !videoPromptDependencies ||
+    !matchesSupportedVideoHost(window.location.href)
+  ) {
     return;
   }
-  setupVideoConfigListener();
-  setupLanguageListener();
-  setupNavigationWatcher();
-  void refreshSettings();
-  void promptMountLifecycle.loadPromptPosition();
-  evaluatePrompt(true);
+  void startPromptWatchers();
 }
 
 function ensureLifecycleListeners(): void {
@@ -400,6 +378,9 @@ function ensureLifecycleListeners(): void {
 }
 
 function teardownPromptWatchers(): void {
+  watcherGeneration += 1;
+  promptSettingsReady = false;
+  promptLocaleReady = false;
   stopSettingsWatcher?.();
   stopSettingsWatcher = null;
   stopLanguageWatcher?.();
@@ -424,19 +405,13 @@ export async function initVideoPrompt(dependencies?: VideoPromptDependencies): P
     return;
   }
 
-  await getPromptMessages();
-  await refreshSettings();
-  await promptMountLifecycle.loadPromptPosition();
-  setupVideoConfigListener();
-  setupLanguageListener();
-  setupNavigationWatcher();
   ensureLifecycleListeners();
   if (!resizeListenerRegistered) {
     window.addEventListener('resize', promptMountLifecycle.handleWindowResize, { passive: true });
     resizeListenerRegistered = true;
   }
 
-  evaluatePrompt(true);
+  await startPromptWatchers();
 }
 
 function applyVideoSettings(video?: VideoOptions): void {

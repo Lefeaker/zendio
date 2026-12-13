@@ -759,7 +759,7 @@ describe('ReaderSession mutations', () => {
 
     expect(context.view.updateDestination).toHaveBeenLastCalledWith(
       expect.objectContaining({
-        id: 'research',
+        id: 'vault:research',
         kind: 'vault',
         label: 'Research Vault'
       })
@@ -777,7 +777,7 @@ describe('ReaderSession mutations', () => {
 
     expect(context.view.updateDestination).toHaveBeenLastCalledWith(
       expect.objectContaining({
-        id: 'research',
+        id: 'vault:research',
         kind: 'vault',
         label: 'Research Vault'
       })

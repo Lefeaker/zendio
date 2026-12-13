@@ -91,6 +91,10 @@ Reader 初始化与编辑共用现有 mutation runner：本次划选先更新列
 
 Reader / Video 首次导出将既有 `exportAttempt.startedAt` 作为可选 `exportStartedAt` 随 operationId 写入冻结 payload，Video 经原 repository 消息 adapter 传入 ClipMeta。pathResolver 用该时间展开日期与时分秒 token，显式续存保持原路径，新选择再次保存则创建新的操作身份和时间。每次实际发送仍获得本次网络请求预算，不能把冻结的文件命名时间当成网络截止时间。缺少时间字段的旧消息仍以当前 dispatch 时间解析，不迁移旧部分进度；存在但无效的时间字段在 ClipMeta 边界拒绝。草稿保留额度和清理语义未变。
 
+预览和后台写入共用 `shared/exportDestination.resolveExportPath`；后台 `pathResolver` 保留兼容入口。模板只扫描一次，标题里的 `$&`、`$'`、反引号和字面 `{yyyy}` 不作为替换语法再次解释。`shared/paths/notePathTemplate` 按完整段计算180字符预算，只缩短标题/slug替换值，保留模板固定文本、日期、扩展名及生成标题的时间/操作身份后缀，避免截断Unicode代理对；固定部分本身超额时返回validation失败。Clipper对话框预览和提交共用当次operationId及exportStartedAt，Reader使用已有exportAttempt生成标题，同秒不同操作具有不同名称，同一冻结payload重试保持原名称。正文保留完整页面标题；不含标题token、主动复用固定路径的自定义模板仍保留原语义。
+
+显式Vault选择属于会话意图。配置刷新可移除失效目标的可选项，但保留原ID和可用的显示名称；用户重新选择后才改变目标。后台在创建写入session前拒绝缺失、禁用或不可写的显式目标，通过既有validation结果保留Reader/Video会话；不会自动换到另一Vault或Downloads。UI中真实Vault以`vault:`加百分号编码ID表示，metadata仍携带原始vaultId；主REST以独立`kind: primary-vault`表示。`downloads`、`default-vault`、`primary-vault`等真实Vault ID无需重命名，删除后也不会变成内置目标。无ID的旧vault消息继续自动路由；旧的含糊`default-vault`消息仅在存在该真实Vault时有效，否则要求重新选择，不猜测其历史含义。`exportTitleRoutes.browser.test.ts`回读Downloads、原生OPFS和loopback REST实际文件，覆盖固定同秒的两个片段、长标题自定义模板，以及特殊ID删除后零写入与重新选择后的成功。固定Date仅为测试故障条件，原生计时器和实际保存流程保留。
+
 原内容、目标或解析计划改变、确认的下载已不存在时拒绝续存并保留进度与内容。冻结最终 payload 仅在当前会话内持有，保存已确认、用户选择新导出或计划被拒绝后释放。新 Video 导出在既有 attempt 中记录 `rebuild: video-v1`，正文 `clipped_at` 与 payload timestamp 使用同一 `startedAt`；重载或关闭页面后，用户明确继续时可从完全匹配的保留草稿及既有 IndexedDB 截图缓存重建原输入，后台仍先核对包含内容、字节和目标的完整 planId，再跳过已确认附件。不持久复制 Markdown、截图 bytes 或新任务队列。缓存尚未载入时只读取原 refs；缺失或读取失败保留历史进度，不能用重新截取的画面替代原字节。旧 Video attempt、Reader 全文快照丢失、草稿受保留上限截断或其他输入变化时继续显示不可续存。48 小时、5 个页面、20 条条目保留策略不变。普通“完成”、恢复草稿和迟到 ACK 都不会自动续写；未确认的写入仍可能已经发生，用户继续前需核对原目标，旧确认不能清除新的编辑。续传先完成本地 Markdown、YAML 和附件准备，再在实际发送前等待既有草稿将原确认前缀持久化为不可再续。本地生成失败保留原进度，修正配置后仍可明确继续；持久化失败不得发送。只有明确返回的新附件进度才能重新开放继续。续传确认丢失时，同页和重开都保留未知结果，只能核对后选择再次保存或确认已保存，不能使用旧前缀再次续传。
 
 `sessionLifecycleRecovery.browser.test.ts` 复用原 `videoListenerScopeHarness` 的独立 profile；该 fixture 在启动前以原生 Preferences 绑定本用例下载目录，与 `exportTitleSinks` 使用相同方式。CDP 只以 `behavior: default` 撤销 Playwright 的自动重命名/禁用策略，不指定下载目录。实际文件保留在测试输出目录供回读，不能用 CDP 下载目录设置代替 `chrome.downloads` 的原生目录配置。重载、关闭再打开、缺失缓存、旧 attempt、目标计划变化和丢失 ACK 均核对真实输出或未发生额外写入。
@@ -226,3 +230,14 @@ Options repository. That state is temporary: the next consumer access binds the
 registered repository and hydrates the cache once. A broken registered repository
 still produces a diagnostic. The cache does not register fallback repositories or
 start a polling loop.
+
+### 配置通知与初始化读取的顺序
+
+content 的划选配置直接归一化并应用 Options repository 发布的完整快照，不在通知之后再次发起读取。
+显式刷新和初始化读取只在其间没有较新读取、通知或生命周期停止时生效；较旧读取失败产生的默认值也不能覆盖新设置。
+`pagehide` 取消订阅并作废在途结果，`pageshow` 重新订阅及加载，重复启动不重复注册。
+Video 提示入口先订阅配置，再读取初始化值；收到配置通知或停止 watcher 后，迟到的初始化结果与失败回退均失效。
+这些约束只使用各消费者现有生命周期内的状态，不增加持久化版本或跨模块协调器。
+
+确定性竞态回归为 `contentRuntimeState.settings.test.ts` 和 `videoPromptSettingsWatcher.test.ts`；
+`videoListenerScope.browser.test.ts` 继续验证真实扩展的划选模式和控制条设置交互。

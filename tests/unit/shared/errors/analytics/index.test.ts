@@ -52,6 +52,9 @@ const getAnalyticsConfigManagerMock = vi.hoisted(() =>
     getConfig: () => currentAnalyticsConfig
   }))
 );
+const refreshAnalyticsConfigMock = vi.hoisted(() =>
+  vi.fn(() => Promise.resolve(currentAnalyticsConfig))
+);
 const shouldReportErrorsMock = vi.hoisted(() => vi.fn(() => true));
 const createGoogleAnalyticsReporterMock = vi.hoisted(() =>
   vi.fn((_config: GoogleAnalyticsConfig) => ({ id: 'ga' }))
@@ -74,6 +77,7 @@ const getErrorHandlerInstanceMock = vi.hoisted(() =>
 vi.mock('../../../../../src/shared/errors/analytics/analyticsConfig', () => ({
   getAnalyticsConfigManager: getAnalyticsConfigManagerMock,
   initializeAnalyticsConfig: initializeAnalyticsConfigMock,
+  refreshAnalyticsConfig: refreshAnalyticsConfigMock,
   shouldReportErrors: shouldReportErrorsMock
 }));
 
@@ -145,6 +149,8 @@ describe('error analytics initialization', () => {
     expect(firstReporterConfig?.resolveAnalyticsConfig).toBeTypeOf('function');
     expect(secondReporterConfig?.resolveAnalyticsConfig).toBeTypeOf('function');
     expect(firstReporterConfig?.resolveAnalyticsConfig?.()).toBe(currentAnalyticsConfig);
+    expect(firstReporterConfig?.refreshAnalyticsConfig).toBe(refreshAnalyticsConfigMock);
+    expect(secondReporterConfig?.refreshAnalyticsConfig).toBe(refreshAnalyticsConfigMock);
     expect(firstReporterConfig).not.toHaveProperty('clientId');
     expect(firstReporterConfig).not.toHaveProperty('sessionId');
     expect(secondReporterConfig).not.toHaveProperty('clientId');

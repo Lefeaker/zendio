@@ -10,7 +10,7 @@ export const MAX_LINE_BUDGETS = new Map([
   // Image capture stays with its transcript/resource owners; exact measured sizes.
   // This registers semantic guards and static SVG validation, not runtime budget changes.
   ['src/content/extractors/aiChatDocumentPreparer.ts', 322],
-  ['src/content/extractors/aiChatImagePreparation.ts', 288],
+  ['src/content/extractors/aiChatImagePreparation.ts', 289],
   ['src/shared/attachments/aiChatImageBytes.ts', 308],
   // Grok traversal advances through already mounted rows while preserving overlap.
   // Register the cohesive owner's exact size; runtime and build limits stay fixed.
@@ -29,9 +29,9 @@ export const MAX_LINE_BUDGETS = new Map([
   // owners. Review the accepted lifecycle changes as a whole, without slicing
   // coherent functions solely to stay below the 250-line discovery threshold.
   ['src/background/listeners/sessionDraftMessages.ts', 260],
-  ['src/background/services/sessionDraftOwnerLivenessProbe.ts', 266],
+  ['src/background/services/sessionDraftOwnerLivenessProbe.ts', 347],
   ['src/background/services/sessionDraftStore.ts', 274],
-  ['src/background/services/sessionDraftStoreMutations.ts', 267],
+  ['src/background/services/sessionDraftStoreMutations.ts', 284],
   ['src/content/reader/readerSessionDraftController.ts', 275],
   ['src/shared/sessionDrafts/index.ts', 251],
   ['src/shared/sessionDrafts/pageIdentity.ts', 251],
@@ -51,7 +51,7 @@ export const MAX_LINE_BUDGETS = new Map([
   // Compact review and first-run navigation add three catalog labels.
   // Options topics add 18 labels/descriptions; existing shell/navigation owners
   // below forward explicit section navigation to the guide.
-  ['src/i18n/generated/messages.generated.ts', 1378],
+  ['src/i18n/generated/messages.generated.ts', 1379],
   ['src/i18n/generated/locales/fr.generated.ts', 785],
   ['src/i18n/generated/locales/es-419.generated.ts', 777],
   ['src/i18n/generated/locales/es-ES.generated.ts', 777],
@@ -119,13 +119,17 @@ export const MAX_LINE_BUDGETS = new Map([
   // 2026-06-13 final combined integration: queue now carries explicit visible
   // capture request tracking while preserving the lazy screenshot preparation split.
   ['src/content/video/videoScreenshotPreparationQueue.ts', 401],
+  // 2026-11-17: schema/model and persistence owners move out of content;
+  // legacy index I/O stays with the legacy adapter. Runtime budgets are unchanged.
   // 2026-06-14 video screenshot cache P02: storage repository is lazy-owned by
   // draft restore/write-through milestones and keeps image bytes outside drafts.
-  ['src/content/video/videoScreenshotCacheRepository.ts', 423],
-  ['src/content/video/videoScreenshotCacheTypes.ts', 299],
+  ['src/infrastructure/videoScreenshotCache/repository.ts', 423],
+  ['src/shared/videoScreenshotCache/types.ts', 319],
+  ['src/infrastructure/videoScreenshotCache/legacyRepository.ts', 268],
   // 2026-06-17 video screenshot cache P09: background-owned IndexedDB blob store
   // keeps screenshot bytes outside storage.local and owns the DOM IDB facade.
-  ['src/background/services/videoScreenshotCacheIndexedDbStore.ts', 331],
+  ['src/infrastructure/videoScreenshotCache/indexedDbStore.ts', 400],
+  ['src/shared/storage/indexedDbTypes.ts', 252],
   // 2026-06-17 video screenshot cache main integration: draft screenshot restore,
   // terminal cleanup, and best-effort cache maintenance stay in a focused helper.
   ['src/content/video/videoSessionDraftScreenshotCache.ts', 251],
@@ -153,10 +157,10 @@ export const MAX_LINE_BUDGETS = new Map([
   ['src/shared/errors/analytics/analyticsConfig.ts', 330],
   ['src/dev/contentOrchestratorHarness.ts', 359],
   ['src/options/app/productionStitchShellActionRuntime.ts', 358],
-  ['src/background/services/obsidianWriter.ts', 423],
+  ['src/background/services/obsidianWriter.ts', 428],
   ['src/background/vault-router.ts', 422],
   ['src/shared/state/globalStateManager.ts', 345],
-  ['src/content/reader/sessionOperations.ts', 823],
+  ['src/content/reader/sessionOperations.ts', 824],
   ['src/i18n/config.ts', 343],
   ['src/content/ui/supportPrompt.ts', 345],
   ['src/options/services/connectionTester.ts', 368],
@@ -186,18 +190,19 @@ export const MAX_LINE_BUDGETS = new Map([
   ['src/options/stitch/schema/settings/capture-behavior.ts', 271],
   ['src/content/video/videoPromptRenderer.ts', 291],
   ['src/options/stitch/schema/settings/output.ts', 333],
-  ['src/content/reader/utils/markdownBuilder.ts', 288],
+  ['src/content/reader/utils/markdownBuilder.ts', 297],
   ['src/options/app/productionStitchShellState.ts', 254],
   ['src/content/bootstrap.ts', 252],
   ['src/platform/chrome/contextMenus.ts', 285],
   ['src/content/shared/panels/sessionPanelResize.ts', 284],
   // Learning records the actual write receipt and download IDs at both existing commit points.
-  ['src/background/application/clipProcessor.ts', 637],
+  ['src/background/application/clipProcessor.ts', 644],
   // Guided practice owns one observer/receipt lifecycle; keep its exact source budget.
   ['src/onboarding/practiceCoach.ts', 315],
   // Vault practice adds browser-specific setup and actual-destination completion UI.
   ['src/onboarding/practiceView.ts', 258],
-  ['src/infrastructure/restClient.ts', 289],
+  ['src/infrastructure/restClient.ts', 332],
+  ['src/platform/chrome/localVaultCore.ts', 356],
   ['src/shared/services/yamlConfigSanitize.ts', 277],
   // 2026-08-11 U02A owner transfer/current truth: keep the legacy Options
   // renderer at 286 lines and register its runtime successor at 276 lines.
@@ -278,7 +283,7 @@ export const MAX_LINE_BUDGETS = new Map([
   ['src/shared/analytics/analyticsTransport.ts', 269],
   // Save recovery keeps frozen capture inputs and optional attempt metadata in
   // the existing exporter/draft owners; these are exact reviewed line counts.
-  ['src/content/video/videoSessionExporter.ts', 275],
+  ['src/content/video/videoSessionExporter.ts', 289],
   ['src/content/video/sessionDrafts.ts', 253],
   // 2026-06-18 GA telemetry acceptance: reader/video export shape telemetry
   // adds small guarded hotspots around existing mutation and completion flows.

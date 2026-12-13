@@ -1,3 +1,4 @@
+import { RequestInterruptedError } from '../../../../src/shared/utils/requestDeadline';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const chooseLocalVaultDirectoryMock = vi.hoisted(() =>
@@ -10,6 +11,7 @@ const isLocalVaultStorageAvailableMock = vi.hoisted(() => vi.fn(() => true));
 const ensureLocalVaultPermissionMock = vi.hoisted(() => vi.fn(() => Promise.resolve('granted')));
 const queryLocalVaultPermissionMock = vi.hoisted(() => vi.fn(() => Promise.resolve('granted')));
 const writeLocalVaultFileMock = vi.hoisted(() => vi.fn(() => Promise.resolve(undefined)));
+const matchesLocalVaultFileMock = vi.hoisted(() => vi.fn(() => Promise.resolve(false)));
 const writeLocalVaultFileInOffscreenMock = vi.hoisted(() =>
   vi.fn(() => Promise.resolve(undefined))
 );
@@ -21,7 +23,8 @@ vi.mock('../../../../src/platform/chrome/localVaultCore', () => ({
   ensureLocalVaultPermission: ensureLocalVaultPermissionMock,
   isLocalVaultStorageAvailable: isLocalVaultStorageAvailableMock,
   queryLocalVaultPermission: queryLocalVaultPermissionMock,
-  writeLocalVaultFile: writeLocalVaultFileMock
+  writeLocalVaultFile: writeLocalVaultFileMock,
+  matchesLocalVaultFile: matchesLocalVaultFileMock
 }));
 
 vi.mock('../../../../src/platform/chrome/localVaultOffscreenClient', () => ({
@@ -57,8 +60,12 @@ describe('chromeFileSystemAccessService', () => {
     });
   });
 
-  it('uses the offscreen writer when direct local vault writing fails', async () => {
-    const directError = new Error('permission lost in service worker');
+  it('uses the offscreen writer only for a known pre-write preparation failure', async () => {
+    const { LocalVaultWritePreparationError } =
+      await import('../../../../src/platform/interfaces/fileSystemAccess');
+    const directError = new LocalVaultWritePreparationError(
+      new Error('permission lost in service worker')
+    );
     writeLocalVaultFileMock.mockRejectedValue(directError);
     const { chromeFileSystemAccessService } =
       await import('../../../../src/platform/chrome/fileSystemAccess');
@@ -66,13 +73,33 @@ describe('chromeFileSystemAccessService', () => {
       folderId: 'folder-1',
       filePath: 'Inbox/test.md',
       content: '# note',
-      contentType: 'text/markdown; charset=utf-8'
+      contentType: 'text/markdown; charset=utf-8',
+      deadlineAt: Date.now() + 60_000
     };
 
     await expect(chromeFileSystemAccessService.writeFile(request)).resolves.toBeUndefined();
 
     expect(writeLocalVaultFileMock).toHaveBeenCalledWith(request);
     expect(writeLocalVaultFileInOffscreenMock).toHaveBeenCalledWith(request);
+  });
+
+  it.each([
+    new Error('write acknowledgement uncertain'),
+    new RequestInterruptedError(true),
+    new RequestInterruptedError(false)
+  ])('never replays a failed or interrupted write in offscreen: %s', async (error) => {
+    writeLocalVaultFileMock.mockRejectedValue(error);
+    const { chromeFileSystemAccessService } =
+      await import('../../../../src/platform/chrome/fileSystemAccess');
+    await expect(
+      chromeFileSystemAccessService.writeFile({
+        folderId: 'folder-1',
+        filePath: 'note.md',
+        content: 'content',
+        contentType: 'text/markdown'
+      })
+    ).rejects.toBe(error);
+    expect(writeLocalVaultFileInOffscreenMock).not.toHaveBeenCalled();
   });
 
   it('preflights local vault permission without writing a test file', async () => {

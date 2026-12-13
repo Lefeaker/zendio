@@ -1,4 +1,5 @@
 import type { VaultConfig } from './vault';
+import type { LocalVaultPermissionPromptMessage } from './localVaultPermission';
 import type { RestOptions } from './options';
 import type { AppError } from '../errors/types';
 import type { SerializedClipAttachmentBinaryContent } from '../attachments/clipAttachmentBinary';
@@ -50,7 +51,6 @@ export interface ClipPayload {
 }
 
 export const SHOW_SUPPORT_PROMPT = 'SHOW_SUPPORT_PROMPT';
-export const SHOW_LOCAL_VAULT_PERMISSION_PROMPT = 'SHOW_LOCAL_VAULT_PERMISSION_PROMPT';
 
 export interface SupportPromptProgress {
   value: number;
@@ -78,42 +78,6 @@ export interface SupportPromptMessage {
   errorMessage?: string;
   error?: AppError;
   progress?: SupportPromptProgress;
-}
-
-export interface LocalVaultPermissionPromptMessage {
-  type: typeof SHOW_LOCAL_VAULT_PERMISSION_PROMPT;
-  folderId: string;
-  folderName?: string;
-  vaultName?: string;
-}
-
-export interface LocalVaultPermissionPromptResponse {
-  action: 'granted' | 'use-rest' | 'cancelled';
-  permissionState?: 'granted' | 'prompt' | 'denied' | 'missing' | 'unsupported';
-  persistRest?: boolean;
-  errorMessage?: string;
-}
-
-export function isLocalVaultPermissionPromptMessage(
-  message: unknown
-): message is LocalVaultPermissionPromptMessage {
-  if (!isObjectRecord(message)) {
-    return false;
-  }
-
-  if (message.type !== SHOW_LOCAL_VAULT_PERMISSION_PROMPT) {
-    return false;
-  }
-  if (!isNonEmptyString(message.folderId)) {
-    return false;
-  }
-  if (!isOptionalString(message.folderName)) {
-    return false;
-  }
-  if (!isOptionalString(message.vaultName)) {
-    return false;
-  }
-  return true;
 }
 
 function isSupportPromptStatus(value: unknown): value is SupportPromptMessage['status'] {

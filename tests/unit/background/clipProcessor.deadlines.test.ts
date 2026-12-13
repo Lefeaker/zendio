@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { DEFAULT_OPTIONS } from '../../../src/shared/config';
 import type { ClipPayload } from '../../../src/shared/types';
 import type { Options } from '../../../src/background/store';
+import { classifyForClipSave } from '../../../src/background/application/clipClassificationMetadata';
 import { registerService, resetGlobalRegistry, TOKENS } from '../../../src/shared/di';
 import { createPreviewPlatformServices } from '../../../src/platform/preview/services';
 import { createFetchRestClient } from '../../../src/infrastructure/restClient';
@@ -126,7 +127,11 @@ it('includes classification time in the save deadline and sends no PUT after it 
   vi.stubGlobal('fetch', request);
   useTransport(request);
   try {
-    const result = processClipPayload(payload()).catch(clipProcessingFailureResult);
+    const original = payload();
+    const result = processClipPayload({
+      ...original,
+      markdown: `---\ntags: []\n---\n\n${original.markdown}`
+    }).catch(clipProcessingFailureResult);
     await vi.advanceTimersByTimeAsync(120_000);
     await expect(result).resolves.toMatchObject({
       outcome: 'failed',
@@ -136,6 +141,92 @@ it('includes classification time in the save deadline and sends no PUT after it 
     expect(request).toHaveBeenCalledOnce();
     expect(request.mock.calls[0]?.[1]?.method).toBe('POST');
     expect(request.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it.each([false, true])(
+  'writes classification and respects reserved fields (custom=%s)',
+  async (custom) => {
+    options.classifier = { ...DEFAULT_OPTIONS.classifier, provider: 'openai', enabled: true };
+    if (custom) {
+      options.yamlConfig = {
+        globalFields: [{ name: 'classification_topics', enabled: false, type: 'array' }]
+      };
+    }
+    const classifier = vi.fn<typeof fetch>().mockImplementation(() =>
+      Promise.resolve(
+        new Response(
+          JSON.stringify({
+            choices: [
+              {
+                message: {
+                  content: JSON.stringify({
+                    type: 'documentation',
+                    tags: ['existing', '#science'],
+                    topics: ['Physics']
+                  })
+                }
+              }
+            ]
+          })
+        )
+      )
+    );
+    const sink = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 200 }));
+    vi.stubGlobal('fetch', classifier);
+    useTransport(sink);
+    try {
+      await processClipPayload({
+        ...payload(),
+        markdown: '---\ntype: "video"\ntags: ["existing"]\n---\n\nBody',
+        meta: { platform: 'youtube' }
+      });
+      expect(classifier).toHaveBeenCalledOnce();
+      expect(sink.mock.calls[0]?.[1]?.body).toBe(
+        '---\ntype: "video"\ntags: ["existing","science"]\n' +
+          (custom ? '' : 'classification_topics: ["Physics"]\n') +
+          'classification_type: "documentation"\n---\n\nBody'
+      );
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  }
+);
+
+it('skips classification when Downloads discards the only platform placeholder', async () => {
+  options.classifier = { ...DEFAULT_OPTIONS.classifier, provider: 'openai', enabled: true };
+  options.templates.video = 'Sources/{platform}/{title}.md';
+  const classifier = vi.fn<typeof fetch>();
+  vi.stubGlobal('fetch', classifier);
+  try {
+    await classifyForClipSave(
+      options,
+      {
+        ...payload(),
+        markdown: '# video',
+        meta: { exportDestination: { kind: 'downloads' } }
+      },
+      {}
+    );
+    expect(classifier).not.toHaveBeenCalled();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it('does not send content to the classifier if the YAML and path do not consume its result', async () => {
+  options.classifier = { ...DEFAULT_OPTIONS.classifier, provider: 'openai', enabled: true };
+  const classifier = vi.fn<typeof fetch>();
+  const sink = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 200 }));
+  vi.stubGlobal('fetch', classifier);
+  useTransport(sink);
+  try {
+    const markdown = '---\ntitle: "Original"\n---\n\nBody';
+    await processClipPayload({ ...payload(), markdown, meta: { platform: 'youtube' } });
+    expect(classifier).not.toHaveBeenCalled();
+    expect(sink.mock.calls[0]?.[1]?.body).toBe(markdown);
   } finally {
     vi.unstubAllGlobals();
   }
@@ -211,4 +302,54 @@ it.each([
   expect(digest).toHaveBeenCalledOnce();
   expect(request).not.toHaveBeenCalled();
   expect(failure.attachmentProgress).toEqual(original);
+});
+
+it('local writes stop after the first pending attachment exceeds the operation deadline', async () => {
+  options.rest.localFolderId = 'local-deadline-folder';
+  const platform = createPreviewPlatformServices();
+  platform.fileSystemAccess.queryPermission = () => Promise.resolve('granted');
+  let finishFirst = () => {};
+  const write = vi
+    .fn()
+    .mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          finishFirst = resolve;
+        })
+    )
+    .mockResolvedValue(undefined);
+  platform.fileSystemAccess.writeFile = write;
+  registerService(TOKENS.platformServices, () => platform);
+  const pending = processClipPayload(payload()).catch(clipProcessingFailureResult);
+  const reply = awaitClipSaveResult(() => pending);
+  await vi.waitFor(() => expect(write).toHaveBeenCalledTimes(1));
+  await vi.advanceTimersByTimeAsync(150_000);
+  await expect(reply).resolves.toMatchObject({
+    success: false,
+    outcome: 'unknown',
+    failureCategory: 'timeout'
+  });
+  finishFirst();
+  await vi.advanceTimersByTimeAsync(0);
+  await pending;
+  expect(write).toHaveBeenCalledTimes(1);
+});
+
+it('local writes reject an already cancelled request without starting a file', async () => {
+  const platform = createPreviewPlatformServices();
+  platform.fileSystemAccess.queryPermission = () => Promise.resolve('granted');
+  const write = vi.fn().mockResolvedValue(undefined);
+  platform.fileSystemAccess.writeFile = write;
+  registerService(TOKENS.platformServices, () => platform);
+  const controller = new AbortController();
+  controller.abort();
+  const { createVaultWriteSession } =
+    await import('../../../src/background/services/obsidianWriter');
+  await expect(
+    createVaultWriteSession(
+      { ...options.rest, localFolderId: 'local-deadline-folder' },
+      { signal: controller.signal, deadlineAt: Date.now() - 1 }
+    )
+  ).rejects.toMatchObject({ name: 'RequestInterruptedError' });
+  expect(write).not.toHaveBeenCalled();
 });

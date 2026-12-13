@@ -44,6 +44,8 @@ export interface IndexedDbIndex {
   readonly unique: boolean;
   readonly multiEntry: boolean;
   getAll(query?: IDBValidKey | IDBKeyRange | null): IndexedDbRequest<object[]>;
+  getAllKeys(query?: IDBValidKey | IDBKeyRange | null): IndexedDbRequest<IDBValidKey[]>;
+  count(query?: IDBValidKey | IDBKeyRange | null): IndexedDbRequest<number>;
 }
 export interface IndexedDbObjectStore {
   readonly keyPath: string | string[] | null;
@@ -59,6 +61,7 @@ export interface IndexedDbObjectStore {
   get(query: IDBValidKey | IDBKeyRange): IndexedDbRequest<object | undefined>;
   delete(query: IDBValidKey | IDBKeyRange): IndexedDbRequest<undefined>;
   getAll(): IndexedDbRequest<object[]>;
+  count(): IndexedDbRequest<number>;
 }
 
 export interface IndexedDbTransaction {

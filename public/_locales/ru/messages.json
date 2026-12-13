@@ -4,5 +4,8 @@
   },
   "extDescription": {
     "message": "Клиппер веб-страниц, видео и диалогов для структурированных заметок в Obsidian."
+  },
+  "clipFullPage": {
+    "message": "Сохранить полную страницу в Obsidian"
   }
 }

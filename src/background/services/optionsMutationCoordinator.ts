@@ -55,16 +55,11 @@ const createDefaultOperationId = (): string =>
   typeof globalThis.crypto?.randomUUID === 'function'
     ? `options-${globalThis.crypto.randomUUID()}`
     : `options-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
-function platformQuotaBytesPerItem(): number | undefined {
-  const candidate = globalThis.chrome?.storage?.sync?.QUOTA_BYTES_PER_ITEM;
-  if (typeof candidate === 'number' && Number.isFinite(candidate) && candidate > 0)
-    return candidate;
-  return undefined;
-}
 function resolveQuotaBytesPerItem(configured?: number): number {
-  const candidates = [DEFAULT_OPTIONS_QUOTA_BYTES_PER_ITEM, configured, platformQuotaBytesPerItem()]
-    .filter((value): value is number => typeof value === 'number')
-    .filter((value) => Number.isFinite(value) && value > 0);
+  const platformQuota = globalThis.chrome?.storage?.sync?.QUOTA_BYTES_PER_ITEM;
+  const candidates = [DEFAULT_OPTIONS_QUOTA_BYTES_PER_ITEM, configured, platformQuota].filter(
+    (value): value is number => typeof value === 'number' && Number.isFinite(value) && value > 0
+  );
   return Math.min(...candidates);
 }
 const readPath = (
@@ -118,8 +113,10 @@ function resolveVaultContext(
   command: OptionsMutationCommand
 ): { repository: DeviceLocalVaultBindingRepository; source: 'rest' | 'vaultRouter' } | null {
   if (!hasVaultBindings(repository)) return null;
-  const roots = command.kind === 'patch' ? command.patches.map(({ path }) => path[0]) : [];
-  if (command.kind === 'patch' && !roots.some((root) => root === 'rest' || root === 'vaultRouter'))
+  if (
+    command.kind === 'patch' &&
+    !command.patches.some(({ path }) => path[0] === 'rest' || path[0] === 'vaultRouter')
+  )
     return null;
   const source =
     command.kind === 'replace' && !('vaultRouter' in command.replacement) ? 'rest' : 'vaultRouter';
@@ -130,9 +127,6 @@ export class OptionsMutationCoordinator {
   private initialization: Promise<void> | undefined;
   private readonly quotaBytesPerItem: number;
   private readonly maxExternalDriftRetries: number;
-  private readonly createOperationId: () => string;
-  private readonly yieldAfterWrite: () => Promise<void>;
-  private readonly deviceLocalPrivacyCommitter: DeviceLocalPrivacyCommitter | undefined;
   constructor(
     private readonly repository: OptionsRawStorageRepository,
     private readonly options: OptionsMutationCoordinatorOptions = {}
@@ -140,19 +134,22 @@ export class OptionsMutationCoordinator {
     this.quotaBytesPerItem = resolveQuotaBytesPerItem(options.quotaBytesPerItem);
     this.maxExternalDriftRetries =
       options.maxExternalDriftRetries ?? DEFAULT_EXTERNAL_DRIFT_RETRIES;
-    this.createOperationId = options.createOperationId ?? createDefaultOperationId;
-    this.yieldAfterWrite =
-      options.yieldAfterWrite ??
-      (() => new Promise<void>((resolve) => globalThis.setTimeout(resolve, 0)));
-    this.deviceLocalPrivacyCommitter = options.deviceLocalPrivacyCommitter;
   }
-  execute(command: OptionsMutationCommand): Promise<OptionsMutationSuccessResult> {
-    return this.initialize().then(() => this.enqueue(() => this.executeQueued(command)));
+  async execute(
+    command: OptionsMutationCommand,
+    clearAnalyticsData?: () => Promise<void>
+  ): Promise<OptionsMutationSuccessResult> {
+    await this.initialize();
+    return this.enqueue(async () => {
+      const result = await this.executeQueued(command);
+      await clearAnalyticsData?.();
+      return result;
+    });
   }
   initialize(): Promise<void> {
     if (this.initialization) return this.initialization;
     const pending = this.enqueue(async () => {
-      await this.deviceLocalPrivacyCommitter?.recover?.();
+      await this.options.deviceLocalPrivacyCommitter?.recover?.();
       await this.options.deviceLocalVaultCleanupJournal?.recover();
       await this.executeQueued({ kind: 'migrate' }, false);
     });
@@ -199,12 +196,13 @@ export class OptionsMutationCoordinator {
     recoverVault = true
   ): Promise<OptionsMutationSuccessResult> {
     if (recoverVault) await this.options.deviceLocalVaultCleanupJournal?.recover();
-    const operationId = this.createOperationId();
-    const vaultResult = this.deviceLocalPrivacyCommitter
+    const operationId = (this.options.createOperationId ?? createDefaultOperationId)();
+    const { deviceLocalPrivacyCommitter } = this.options;
+    const vaultResult = deviceLocalPrivacyCommitter
       ? await executeDeviceLocalVaultBindingMutation(
           command,
           resolveVaultContext(this.repository, command),
-          this.deviceLocalPrivacyCommitter,
+          deviceLocalPrivacyCommitter,
           this.quotaBytesPerItem,
           operationId,
           this.options.deviceLocalVaultCleanupJournal,
@@ -212,9 +210,9 @@ export class OptionsMutationCoordinator {
         )
       : null;
     if (vaultResult) return vaultResult;
-    if (this.deviceLocalPrivacyCommitter) {
+    if (deviceLocalPrivacyCommitter) {
       try {
-        const result = await this.deviceLocalPrivacyCommitter.execute(
+        const result = await deviceLocalPrivacyCommitter.execute(
           command,
           (raw, queuedCommand) => this.applyCommand(raw, queuedCommand),
           this.quotaBytesPerItem
@@ -273,7 +271,7 @@ export class OptionsMutationCoordinator {
     };
   }
   private async deleteLegacyUsageStatsRootQueued(): Promise<OptionsMutationSuccessResult> {
-    const operationId = this.createOperationId();
+    const operationId = (this.options.createOperationId ?? createDefaultOperationId)();
     return this.writeWithRetry(operationId, (raw) => {
       if (!Object.prototype.hasOwnProperty.call(raw, 'usageStats')) {
         return { next: raw, verification: { kind: 'full', expected: raw } };
@@ -318,7 +316,8 @@ export class OptionsMutationCoordinator {
       }
       try {
         await this.repository.writeRaw(next);
-        await this.yieldAfterWrite();
+        await (this.options.yieldAfterWrite?.() ??
+          new Promise<void>((resolve) => globalThis.setTimeout(resolve, 0)));
         const readback = normalizeRaw(await this.repository.readRaw());
         if (optionsVerificationMatches(readback, verification)) {
           return {

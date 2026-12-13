@@ -28,7 +28,6 @@ import { getService } from '../../di';
 import { TOKENS } from '../../di/tokens';
 import type { PlatformServices } from '@platform/types';
 
-// GA4 配置接口
 export interface GoogleAnalyticsConfig extends Pick<
   AnalyticsConfig,
   'measurementId' | 'enabled' | 'transportMode' | 'proxyEndpoint' | 'userConsent'
@@ -39,6 +38,7 @@ export interface GoogleAnalyticsConfig extends Pick<
   reportingInterval?: number;
   batchSize?: number;
   resolveAnalyticsConfig?: () => AnalyticsConfig;
+  refreshAnalyticsConfig?: () => Promise<AnalyticsConfig>;
 }
 
 // GA4 事件参数接口
@@ -77,6 +77,7 @@ export class GoogleAnalyticsReporter implements ErrorReporter {
     this.extensionVersion = this.getExtensionVersion();
     this.eventQueue = createAnalyticsEventQueue({
       getConfig: () => this.createTransportConfig(),
+      ...(config.refreshAnalyticsConfig ? { refreshConfig: config.refreshAnalyticsConfig } : {}),
       send: (eventName, params, transportConfig) =>
         sendAnalyticsTransportEvent(eventName, params, transportConfig, {
           extensionVersion: this.extensionVersion
@@ -140,7 +141,7 @@ export class GoogleAnalyticsReporter implements ErrorReporter {
 
   private createTransportConfig(): AnalyticsConfig {
     const liveConfig = this.resolveLiveAnalyticsConfig();
-    const liveConsent = liveConfig?.userConsent ?? this.config.userConsent;
+    const liveConsent = liveConfig ? liveConfig.userConsent : this.config.userConsent;
     const clientId = liveConfig?.clientId ?? this.fallbackIdentity.clientId ?? this.config.clientId;
     const sessionId =
       liveConfig?.sessionId ?? this.fallbackIdentity.sessionId ?? this.config.sessionId;

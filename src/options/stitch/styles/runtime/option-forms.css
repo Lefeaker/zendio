@@ -202,7 +202,7 @@
   content: '';
   position: absolute;
   top: var(--space-1);
-  left: var(--space-1);
+  inset-inline-start: var(--space-1);
   width: calc((100% - var(--space-2)) / var(--segment-count));
   height: calc(100% - var(--space-2));
   border-radius: var(--radius-full);
@@ -210,6 +210,10 @@
   box-shadow: var(--shadow-focus);
   transform: translateX(calc(var(--segment-index) * 100%));
   transition: transform var(--motion-base) var(--ease-standard);
+}
+
+.chips.segmented-control:dir(rtl)::before {
+  transform: translateX(calc(var(--segment-index) * -100%));
 }
 
 .chips.segmented-control > .chip {

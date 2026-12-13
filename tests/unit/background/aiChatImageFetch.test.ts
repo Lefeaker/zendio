@@ -1,3 +1,4 @@
+import { isAIChatImageFetchRequest } from '../../../src/shared/types/aiChatImageMessages';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   fetchAIChatImage,
@@ -245,4 +246,78 @@ describe('observed Kimi signed image redirect exception', () => {
     await pending;
     expect(cancel).toHaveBeenCalledOnce();
   });
+});
+
+describe('legacy Firefox isolated document identity', () => {
+  const documentToken = 'c5e50e73-9e50-4ba9-b8d8-c46b3bcc4fef';
+  const legacySender = {
+    id: sender.id,
+    tabId: 1,
+    frameId: 0,
+    url: sourceUrl,
+    origin: sender.origin
+  };
+  const current = { tabId: 1, frameId: 0, url: sourceUrl, documentToken };
+  const legacyInput = { ...input, documentToken };
+
+  it('fetches with an isolated document token on engines without native documentId', async () => {
+    const deps = dependencies();
+    const resolveSourceDocument = vi.fn().mockResolvedValue(current);
+    deps.resolveSourceDocument = resolveSourceDocument;
+    expect((await fetchAIChatImage(legacyInput, legacySender, deps)).content.data).toBe(gif.base64);
+    expect(resolveSourceDocument).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    { ...current, documentToken: 'c5e50e73-9e50-4ba9-b8d8-c46b3bcc4fee' },
+    { ...current, frameId: 1 },
+    { ...current, tabId: 2 },
+    { ...current, url: sourceUrl + '/other' },
+    { tabId: 1, frameId: 0, url: sourceUrl }
+  ])('rejects a legacy document mismatch %# before network access', async (snapshot) => {
+    const deps = dependencies();
+    deps.resolveSourceDocument = vi.fn().mockResolvedValue(snapshot);
+    await expect(fetchAIChatImage(legacyInput, legacySender, deps)).rejects.toMatchObject({
+      code: 'AI_CHAT_IMAGE_SOURCE'
+    });
+    expect(deps.fetch).not.toHaveBeenCalled();
+  });
+
+  it('discards bytes if the same URL was loaded into a new document during fetch', async () => {
+    const deps = dependencies();
+    deps.resolveSourceDocument = vi
+      .fn()
+      .mockResolvedValueOnce(current)
+      .mockResolvedValueOnce({
+        ...current,
+        documentToken: 'c5e50e73-9e50-4ba9-b8d8-c46b3bcc4fee'
+      });
+    await expect(fetchAIChatImage(legacyInput, legacySender, deps)).rejects.toMatchObject({
+      code: 'AI_CHAT_IMAGE_SOURCE'
+    });
+    expect(deps.fetch).toHaveBeenCalledOnce();
+  });
+
+  it('does not let a matching token bypass native document identity', async () => {
+    const deps = dependencies();
+    deps.resolveSourceDocument = vi
+      .fn()
+      .mockResolvedValue({ ...current, documentId: 'replacement' });
+    await expect(fetchAIChatImage(legacyInput, sender, deps)).rejects.toMatchObject({
+      code: 'AI_CHAT_IMAGE_SOURCE'
+    });
+    expect(deps.fetch).not.toHaveBeenCalled();
+  });
+
+  it.each(['', 'forged', 'x'.repeat(512), 1, null])(
+    'rejects malformed token %# before network access',
+    async (documentToken) => {
+      const deps = dependencies();
+      const malformed = { ...input, documentToken };
+      expect(isAIChatImageFetchRequest(malformed)).toBe(false);
+      if (isAIChatImageFetchRequest(malformed))
+        await fetchAIChatImage(malformed, legacySender, deps);
+      expect(deps.fetch).not.toHaveBeenCalled();
+    }
+  );
 });

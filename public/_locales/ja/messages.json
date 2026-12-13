@@ -4,5 +4,8 @@
   },
   "extDescription": {
     "message": "Web、動画、会話をObsidian向けの構造化ノートとして保存するクリッパー。"
+  },
+  "clipFullPage": {
+    "message": "ページ全体を Obsidian にクリップ"
   }
 }

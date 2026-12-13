@@ -1,0 +1,11 @@
+{
+  "extName": {
+    "message": "Zendio-All in Obsidian"
+  },
+  "extDescription": {
+    "message": "Simpan halaman web, video, dan percakapan sebagai catatan terstruktur di Obsidian."
+  },
+  "clipFullPage": {
+    "message": "Simpan seluruh halaman ke Obsidian"
+  }
+}

@@ -9,6 +9,7 @@ type RuntimeFallbackMessageKey =
   | 'saveFailurePermission'
   | 'saveFailureConnection'
   | 'saveFailureValidation'
+  | 'saveFailureAttachmentCapacity'
   | 'saveFailureClassification'
   | 'saveFailureExtraction'
   | 'saveFailureWrite'
@@ -115,6 +116,8 @@ export const RUNTIME_FALLBACK_MESSAGES = {
   saveFailurePermission: 'Access was denied. Check folder permissions and try again.',
   saveFailureConnection: 'Cannot connect. Check the connection and try again.',
   saveFailureValidation: 'Check the content and save destination, then try again.',
+  saveFailureAttachmentCapacity:
+    'Too many or too large attachments. Remove some screenshots or split this export.',
   saveFailureClassification:
     'Content classification failed. Check classification settings and try again.',
   saveFailureExtraction: 'Content could not be prepared. Keep your edits and try again.',

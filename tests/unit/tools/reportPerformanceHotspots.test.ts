@@ -88,6 +88,70 @@ describe('report-performance-hotspots', () => {
 
   it('keeps the exact normalized budget transitions and every other budget unchanged', () => {
     const registeredBudgets = readRegisteredBudgets();
+    // Cache owners move without relaxing existing repository/IDB budgets.
+    for (const [current, previous, currentBudget, previousBudget] of [
+      [
+        'src/infrastructure/videoScreenshotCache/repository.ts',
+        'src/content/video/videoScreenshotCacheRepository.ts',
+        423,
+        423
+      ],
+      [
+        'src/infrastructure/videoScreenshotCache/indexedDbStore.ts',
+        'src/background/services/videoScreenshotCacheIndexedDbStore.ts',
+        400,
+        400
+      ],
+      [
+        'src/shared/videoScreenshotCache/types.ts',
+        'src/content/video/videoScreenshotCacheTypes.ts',
+        319,
+        299
+      ]
+    ] as const) {
+      expect(registeredBudgets.get(current)).toBe(currentBudget);
+      expect(registeredBudgets.has(previous)).toBe(false);
+      registeredBudgets.delete(current);
+      registeredBudgets.set(previous, previousBudget);
+    }
+    expect(
+      registeredBudgets.get('src/infrastructure/videoScreenshotCache/legacyRepository.ts')
+    ).toBe(268);
+    registeredBudgets.delete('src/infrastructure/videoScreenshotCache/legacyRepository.ts');
+    // Probe implementation and mutation identity return to their existing service owners.
+    expect(registeredBudgets.get('src/background/services/sessionDraftOwnerLivenessProbe.ts')).toBe(
+      347
+    );
+    registeredBudgets.set('src/background/services/sessionDraftOwnerLivenessProbe.ts', 266);
+    expect(registeredBudgets.get('src/background/services/sessionDraftStoreMutations.ts')).toBe(
+      284
+    );
+    registeredBudgets.set('src/background/services/sessionDraftStoreMutations.ts', 267);
+    // Shared capacity policy and one localized preparation failure.
+    expect(registeredBudgets.get('src/content/video/videoSessionExporter.ts')).toBe(289);
+    registeredBudgets.set('src/content/video/videoSessionExporter.ts', 275);
+    expect(registeredBudgets.get('src/content/extractors/aiChatImagePreparation.ts')).toBe(289);
+    registeredBudgets.set('src/content/extractors/aiChatImagePreparation.ts', 288);
+    expect(registeredBudgets.get('src/i18n/generated/messages.generated.ts')).toBe(1379);
+    registeredBudgets.set('src/i18n/generated/messages.generated.ts', 1378);
+    // Native writes own deadline checks and abort-before-close semantics.
+    expect(registeredBudgets.get('src/background/services/obsidianWriter.ts')).toBe(428);
+    registeredBudgets.set('src/background/services/obsidianWriter.ts', 423);
+    expect(registeredBudgets.get('src/platform/chrome/localVaultCore.ts')).toBe(356);
+    registeredBudgets.set('src/platform/chrome/localVaultCore.ts', 298);
+    // Continuation preflight stays with the existing processor and target adapters.
+    expect(registeredBudgets.get('src/background/application/clipProcessor.ts')).toBe(644);
+    registeredBudgets.set('src/background/application/clipProcessor.ts', 637);
+    expect(registeredBudgets.get('src/infrastructure/restClient.ts')).toBe(332);
+    registeredBudgets.set('src/infrastructure/restClient.ts', 289);
+    expect(registeredBudgets.get('src/platform/chrome/localVaultCore.ts')).toBe(298);
+    registeredBudgets.delete('src/platform/chrome/localVaultCore.ts');
+    expect(
+      registeredBudgets.get('src/background/services/videoScreenshotCacheIndexedDbStore.ts')
+    ).toBe(400);
+    registeredBudgets.set('src/background/services/videoScreenshotCacheIndexedDbStore.ts', 331);
+    expect(registeredBudgets.get('src/shared/storage/indexedDbTypes.ts')).toBe(252);
+    registeredBudgets.delete('src/shared/storage/indexedDbTypes.ts');
     // v0.3.5 adds six generated release-note declarations without changing runtime budgets.
     expect(registeredBudgets.get('src/i18n/generated/messages.generated.ts')).toBe(1378);
     registeredBudgets.set('src/i18n/generated/messages.generated.ts', 1372);
@@ -122,7 +186,9 @@ describe('report-performance-hotspots', () => {
     // One new preparation error key extends the generated catalog, not runtime source budgets.
     expect(registeredBudgets.get('src/i18n/generated/messages.generated.ts')).toBe(1371);
     registeredBudgets.set('src/i18n/generated/messages.generated.ts', 1370);
-    expect(registeredBudgets.get('src/content/reader/sessionOperations.ts')).toBe(823);
+    expect(registeredBudgets.get('src/content/reader/sessionOperations.ts')).toBe(824);
+    expect(registeredBudgets.get('src/content/reader/utils/markdownBuilder.ts')).toBe(297);
+    registeredBudgets.set('src/content/reader/utils/markdownBuilder.ts', 288);
     registeredBudgets.set('src/content/reader/sessionOperations.ts', 819);
     expect(registeredBudgets.get('src/content/video/videoSessionExporter.ts')).toBe(275);
     registeredBudgets.set('src/content/video/videoSessionExporter.ts', 274);

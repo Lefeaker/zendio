@@ -11,7 +11,12 @@ import {
   buildFootnote,
   ensureListWrapped
 } from '../../clipper/utils/markdown';
-import { generateClipperTitle, formatDateTime } from '../../clipper/utils/datetime';
+import {
+  generateClipperTitle,
+  formatDateTime,
+  createClipperExportIdentity,
+  type ClipperExportIdentity
+} from '../../clipper/utils/datetime';
 import type { ClipPayload } from '@shared/types/clip';
 import { generateYamlFrontMatter } from '@shared/utils/yamlGenerator';
 import {
@@ -36,6 +41,7 @@ export interface ReaderHighlightInput {
 }
 
 export interface ReaderMarkdownParams {
+  exportIdentity?: ClipperExportIdentity;
   pageTitle: string;
   pageUrl: string;
   highlights: ReaderHighlightInput[];
@@ -53,9 +59,10 @@ interface HighlightSectionResult {
 
 export function buildReaderHighlightsMarkdown(params: ReaderMarkdownParams): ReaderMarkdownPayload {
   const { pageTitle, pageUrl, highlights } = params;
-  const now = new Date();
+  const identity = params.exportIdentity ?? createClipperExportIdentity();
+  const now = new Date(identity.exportStartedAt);
   const clippedAt = formatDateTime(now);
-  const clipTitle = generateClipperTitle(pageTitle, now);
+  const clipTitle = generateClipperTitle(pageTitle, now, identity.operationId);
 
   const { body, footnotes } = buildHighlightSection(pageUrl, highlights, {
     includeFragmentLinks: true
@@ -92,6 +99,7 @@ export function buildReaderHighlightsMarkdown(params: ReaderMarkdownParams): Rea
     title: clipTitle,
     markdown,
     meta: {
+      ...identity,
       url: pageUrl,
       domain,
       highlightCount: highlights.length,
@@ -106,9 +114,10 @@ export function buildReaderHighlightsMarkdown(params: ReaderMarkdownParams): Rea
 
 export function buildReaderFullMarkdown(params: ReaderFullMarkdownParams): ReaderMarkdownPayload {
   const { pageTitle, pageUrl, highlights, documentClone } = params;
-  const now = new Date();
+  const identity = params.exportIdentity ?? createClipperExportIdentity();
+  const now = new Date(identity.exportStartedAt);
   const clippedAt = formatDateTime(now);
-  const clipTitle = generateClipperTitle(pageTitle, now);
+  const clipTitle = generateClipperTitle(pageTitle, now, identity.operationId);
 
   const { footnotes } = buildHighlightSection(pageUrl, highlights);
 
@@ -196,6 +205,7 @@ export function buildReaderFullMarkdown(params: ReaderFullMarkdownParams): Reade
     title: clipTitle,
     markdown,
     meta: {
+      ...identity,
       url: pageUrl,
       domain,
       highlightCount: highlights.length,

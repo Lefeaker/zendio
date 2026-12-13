@@ -1,4 +1,4 @@
-import { buildClosedCommandEnvironment } from '../config/commandBoundaryProfiles.mjs';
+import { buildVerifiedProjectEnvironment } from '../config/commandBoundaryProfiles.mjs';
 
 const GA_BUILD_ENVIRONMENT_KEYS = Object.freeze([
   'ZENDIO_GA_MEASUREMENT_ID',
@@ -18,5 +18,5 @@ export function omitGaBuildEnvironment(environment) {
 }
 
 export function buildQualityCommandEnvironment(environment) {
-  return buildClosedCommandEnvironment(omitGaBuildEnvironment(environment));
+  return buildVerifiedProjectEnvironment(omitGaBuildEnvironment(environment));
 }

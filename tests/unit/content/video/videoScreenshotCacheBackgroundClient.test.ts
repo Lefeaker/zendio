@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { serializeBlobAttachmentContent } from '@shared/attachments/clipAttachmentBinary';
 import { createSessionDraftStoragePolicy } from '@shared/sessionDrafts';
 import { createVideoScreenshotCacheClientRepository } from '@content/video/videoScreenshotCacheClientRepository';
-import { createVideoScreenshotCacheRepository } from '@content/video/videoScreenshotCacheRepository';
+import { createVideoScreenshotCacheRepository } from '../../../../src/infrastructure/videoScreenshotCache/repository';
 import {
   normalizeVideoScreenshotCacheBlobEntry,
   pruneVideoScreenshotCacheBlobMetadataEntries,
@@ -12,7 +12,7 @@ import {
   type VideoScreenshotCacheBlobEntry,
   type VideoScreenshotCacheBlobMetadata,
   type VideoScreenshotCacheBlobStore
-} from '@content/video/videoScreenshotCacheStore';
+} from '../../../../src/shared/videoScreenshotCache/store';
 import type { VideoCaptureScreenshot } from '@content/video/types';
 import type { MessagingService } from '@platform/interfaces/messaging';
 import type { StorageAreaService } from '@platform/interfaces/storage';
@@ -20,13 +20,13 @@ import {
   VIDEO_SCREENSHOT_CACHE_INDEX_KEY,
   createVideoScreenshotCacheStorageKey,
   type VideoScreenshotCacheRef
-} from '@content/video/videoScreenshotCacheTypes';
+} from '../../../../src/shared/videoScreenshotCache/types';
 import {
   VIDEO_SCREENSHOT_CACHE_MESSAGE,
   type SerializedVideoScreenshotCacheScreenshot,
   type VideoScreenshotCacheMessage,
   type VideoScreenshotCacheResponse
-} from '@content/video/videoScreenshotCacheMessages';
+} from '../../../../src/shared/videoScreenshotCache/messages';
 import {
   createBackgroundVideoScreenshotCacheHandler,
   type BackgroundVideoScreenshotCacheHandler
@@ -102,6 +102,19 @@ class MemoryBlobStore implements VideoScreenshotCacheBlobStore {
 
   constructor(options: { delayPageReads?: boolean } = {}) {
     this.delayPageReads = options.delayPageReads === true;
+  }
+
+  async save(
+    entry: VideoScreenshotCacheBlobEntry,
+    policy: Parameters<VideoScreenshotCacheBlobStore['prune']>[0]
+  ): Promise<string[]> {
+    const replaced = (await this.listByPageKey(entry.pageKey))
+      .filter((value) => value.captureId === entry.captureId && value.key !== entry.key)
+      .map((value) => value.key);
+    await this.put(entry);
+    await this.deleteMany(replaced);
+    const result = await this.prune(policy);
+    return [...replaced, ...result.removedKeys];
   }
 
   put(entry: VideoScreenshotCacheBlobEntry): Promise<void> {

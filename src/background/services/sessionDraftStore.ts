@@ -1,7 +1,6 @@
 import type * as Storage from '../../platform/interfaces/storage';
 import * as Draft from '../../shared/sessionDrafts';
-import { migrateLegacyVideoCapture } from '../listeners/sessionDraftMessages';
-import { sessionDraftMutationIdentity } from '../listeners/sessionDraftMessages';
+import { migrateLegacyVideoCapture } from './sessionDraftLegacyMigration';
 import {
   createSessionDraftMutationQueue,
   cleanupInvalidRecords,
@@ -14,6 +13,7 @@ import {
 } from './sessionDraftMutationQueue';
 import {
   describeSessionDraftEnvelopeMutation,
+  sessionDraftMutationIdentity,
   withoutLegacyOwner,
   type SessionDraftEnvelopeMutationRequest
 } from './sessionDraftStoreMutations';

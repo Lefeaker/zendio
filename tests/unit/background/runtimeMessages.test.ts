@@ -1,9 +1,14 @@
 import { createClipSaveFailure, isClipFailureCategory } from '../../../src/shared/types/clipResult';
-import type { ClipResultResponse } from '../../../src/shared/types';
+import {
+  SHOW_LOCAL_VAULT_PERMISSION_PROMPT,
+  type ClipPayload,
+  type ClipResultResponse
+} from '../../../src/shared/types';
+import type { ClipProcessingHooks } from '../../../src/background/application/clipProcessor';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ConnectionTestResult } from '../../../src/shared/types/connection';
 import type { CaptureVisibleTabScreenshotResponse } from '../../../src/shared/types/videoScreenshotMessages';
-import type { VideoScreenshotCacheResponse } from '../../../src/content/video/videoScreenshotCacheMessages';
+import type { VideoScreenshotCacheResponse } from '../../../src/shared/videoScreenshotCache/messages';
 import type { StorageService } from '../../../src/platform/interfaces/storage';
 import type { MessageListener } from '../../../src/platform/interfaces/messaging';
 import type { RuntimeMessageListenerDependencies } from '../../../src/background/listeners/runtimeMessageDependencies';
@@ -37,7 +42,9 @@ const trackActivationMilestoneIfNeededMock = vi.hoisted(() =>
 );
 const handleErrorMock = vi.hoisted(() => vi.fn(() => Promise.resolve(undefined)));
 const processClipPayloadMock = vi.hoisted(() =>
-  vi.fn(() => Promise.resolve({ filePath: 'Video/example.md' }))
+  vi.fn((_payload: ClipPayload, _hooks?: ClipProcessingHooks) =>
+    Promise.resolve({ filePath: 'Video/example.md' })
+  )
 );
 type UntrustedValue = Parameters<typeof asType>[0];
 type FailureCarrier = { failureCategory?: UntrustedValue };
@@ -79,6 +86,9 @@ const dispatchFailedMock = vi.hoisted(() =>
 vi.mock('../../../src/background/pipelines/clipPipeline', () => ({
   createClipPipelineDependencies: createClipPipelineDependenciesMock,
   handleClipResult: handleClipResultMock
+}));
+vi.mock('../../../src/background/services/localVaultPermissionPrompts', () => ({
+  isLocalVaultPermissionPromptSuppressed: () => Promise.resolve(false)
 }));
 vi.mock('../../../src/background/pipelines/connectionTest', () => ({
   handleConnectionTest: handleConnectionTestMock,
@@ -1117,6 +1127,33 @@ describe('runtime message listener', () => {
     expect(trackUsageEventMock).not.toHaveBeenCalled();
   });
 
+  it('uses the sender tab for Video repository permission requests', async () => {
+    const { registerRuntimeMessageListener } =
+      await import('../../../src/background/listeners/runtimeMessages');
+    const deps = createDependencies();
+    const ask = vi
+      .fn<
+        NonNullable<
+          RuntimeMessageListenerDependencies['clipPipeline']['requestLocalVaultPermission']
+        >
+      >()
+      .mockResolvedValue({ action: 'cancelled' });
+    registerRuntimeMessageListener({
+      ...deps,
+      clipPipeline: { ...deps.clipPipeline, requestLocalVaultPermission: ask }
+    });
+    await listener?.({ type: 'videoClip', data: { content: '# video' } }, { tabId: 12 });
+    const hooks = processClipPayloadMock.mock.lastCall?.[1];
+    const input = { folderId: 'bound-folder', deadlineAt: Date.now() + 5_000 };
+    await expect(hooks?.requestLocalVaultPermission?.(input)).resolves.toEqual({
+      action: 'cancelled'
+    });
+    expect(ask).toHaveBeenCalledExactlyOnceWith(12, {
+      type: SHOW_LOCAL_VAULT_PERMISSION_PROMPT,
+      ...input
+    });
+  });
+
   it('returns clip results for repository video export messages', async () => {
     const { registerRuntimeMessageListener } =
       await import('../../../src/background/listeners/runtimeMessages');
@@ -1150,28 +1187,31 @@ describe('runtime message listener', () => {
     );
 
     expect(result).toEqual({ success: true, outcome: 'saved', filePath: 'Video/example.md' });
-    expect(processClipPayloadMock).toHaveBeenCalledWith({
-      markdown: '# video',
-      title: 'Video title',
-      type: 'video',
-      meta: {
-        operationId: 'op_saved12345',
-        exportStartedAt: 1_792_089_599_000,
-        url: 'https://youtube.com/watch?v=1',
-        sourceUrl: 'https://youtube.com/watch?v=1',
-        platform: 'youtube',
-        timestampCount: 2,
-        attachments: [
-          {
-            id: 'shot-1',
-            fileName: 'file-20260509194226985.jpg',
-            mimeType: 'image/jpeg',
-            dataUrl: 'data:image/jpeg;base64,aaa'
-          }
-        ],
-        exportDestination: { kind: 'downloads' }
-      }
-    });
+    expect(processClipPayloadMock).toHaveBeenCalledWith(
+      {
+        markdown: '# video',
+        title: 'Video title',
+        type: 'video',
+        meta: {
+          operationId: 'op_saved12345',
+          exportStartedAt: 1_792_089_599_000,
+          url: 'https://youtube.com/watch?v=1',
+          sourceUrl: 'https://youtube.com/watch?v=1',
+          platform: 'youtube',
+          timestampCount: 2,
+          attachments: [
+            {
+              id: 'shot-1',
+              fileName: 'file-20260509194226985.jpg',
+              mimeType: 'image/jpeg',
+              dataUrl: 'data:image/jpeg;base64,aaa'
+            }
+          ],
+          exportDestination: { kind: 'downloads' }
+        }
+      },
+      expect.any(Object)
+    );
   });
 
   it.each(['bad-time', null, -1, 8_640_000_000_000_001])(
@@ -1229,28 +1269,31 @@ describe('runtime message listener', () => {
     );
 
     expect(result).toEqual({ success: true, outcome: 'saved', filePath: 'Video/example.md' });
-    expect(processClipPayloadMock).toHaveBeenCalledWith({
-      markdown: '# video',
-      title: 'Video title',
-      type: 'video',
-      meta: {
-        url: 'https://youtube.com/watch?v=1',
-        sourceUrl: 'https://youtube.com/watch?v=1',
-        platform: 'youtube',
-        attachments: [
-          {
-            id: 'shot-2',
-            fileName: 'file-20260509194226985.jpg',
-            mimeType: 'image/jpeg',
-            content: {
-              encoding: 'base64',
-              data: 'Zm9v',
-              byteLength: 3
+    expect(processClipPayloadMock).toHaveBeenCalledWith(
+      {
+        markdown: '# video',
+        title: 'Video title',
+        type: 'video',
+        meta: {
+          url: 'https://youtube.com/watch?v=1',
+          sourceUrl: 'https://youtube.com/watch?v=1',
+          platform: 'youtube',
+          attachments: [
+            {
+              id: 'shot-2',
+              fileName: 'file-20260509194226985.jpg',
+              mimeType: 'image/jpeg',
+              content: {
+                encoding: 'base64',
+                data: 'Zm9v',
+                byteLength: 3
+              }
             }
-          }
-        ]
-      }
-    });
+          ]
+        }
+      },
+      expect.any(Object)
+    );
   });
 
   it('preserves structured failure categories for repository video export failures', async () => {
@@ -1321,21 +1364,29 @@ describe('runtime message listener', () => {
       outcome: 'saved',
       filePath: 'Video/example.md'
     });
-    expect(processClipPayloadMock).toHaveBeenNthCalledWith(1, {
-      markdown: '# clip',
-      title: 'Clip title',
-      meta: { url: 'https://example.com' }
-    });
-    expect(processClipPayloadMock).toHaveBeenNthCalledWith(2, {
-      markdown: '# reading',
-      title: 'Reading title',
-      type: 'clipper',
-      meta: {
-        url: 'https://reader.example.com',
-        readerMode: true,
-        exportMode: 'highlights'
-      }
-    });
+    expect(processClipPayloadMock).toHaveBeenNthCalledWith(
+      1,
+      {
+        markdown: '# clip',
+        title: 'Clip title',
+        meta: { url: 'https://example.com' }
+      },
+      expect.any(Object)
+    );
+    expect(processClipPayloadMock).toHaveBeenNthCalledWith(
+      2,
+      {
+        markdown: '# reading',
+        title: 'Reading title',
+        type: 'clipper',
+        meta: {
+          url: 'https://reader.example.com',
+          readerMode: true,
+          exportMode: 'highlights'
+        }
+      },
+      expect.any(Object)
+    );
   });
 
   it('rejects malformed clip payloads through existing error responses', async () => {

@@ -131,6 +131,8 @@ export function createRuntimeSurfaceHandle(
     itemList,
     status,
     patchChrome(nextRoot) {
+      root.lang = nextRoot.lang;
+      root.dir = nextRoot.dir;
       patchNamedElement(root, nextRoot, '.surface-window-icon-image');
       patchNamedElement(root, nextRoot, '.surface-window-title');
       patchNamedElement(root, nextRoot, '.surface-window-subtitle');

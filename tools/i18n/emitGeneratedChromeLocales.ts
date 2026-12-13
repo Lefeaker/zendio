@@ -49,10 +49,16 @@ export function emitGeneratedChromeLocales(compiled: CompiledCatalog): Map<strin
 
   for (const language of localeCodes) {
     const folder = getWebExtensionLocaleFolder(language);
+    if (!folder) continue;
     const messages = buildLocaleMessages(compiled, language);
+    // The toolbar and the full-page context menu invoke the same command.
+    const clipFullPage = compiled.locales[language]?.clipFullPage;
+    const browserMessages = clipFullPage
+      ? { ...messages, clipFullPage: { message: clipFullPage } }
+      : messages;
     artifacts.set(
       `public/_locales/${folder}/messages.json`,
-      `${JSON.stringify(messages, null, 2)}\n`
+      `${JSON.stringify(browserMessages, null, 2)}\n`
     );
   }
 

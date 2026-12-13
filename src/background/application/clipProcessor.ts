@@ -11,12 +11,11 @@ import { clipAttachmentPlanId, matchesLegacyClipAttachmentPlanId } from './clipA
 import { learningCoursesForExport, recordLearningExport } from '../services/learningProgress';
 import { getOptions } from '../store';
 import { RUNTIME_FALLBACK_MESSAGES } from '../../i18n/catalog/runtimeFallbackMessages';
-import { classifyClip } from '../services/classificationService';
+import { classifyForClipSave, classifiedNoteWriter } from './clipClassificationMetadata';
 import type { ClassificationResult } from '../services/classificationService';
 import type {
   LocalVaultFallbackReason,
-  LocalVaultPermissionPromptRequest,
-  LocalVaultPermissionPromptResult,
+  VaultWriteSessionOptions,
   VaultStorageTarget
 } from '../services/obsidianWriter';
 import { recordClipUsage } from '../services/usageStats';
@@ -66,9 +65,7 @@ export interface ClipProcessingHooks {
   /** Cancels outbound network requests and the current native download; local writes keep their owner. */
   signal?: AbortSignal;
   onProgress?: (progress: ClipProcessingProgress) => void;
-  requestLocalVaultPermission?: (
-    request: LocalVaultPermissionPromptRequest
-  ) => Promise<LocalVaultPermissionPromptResult>;
+  requestLocalVaultPermission?: VaultWriteSessionOptions['requestLocalVaultPermission'];
 }
 
 type BackgroundStage = UsageEventParamMap['background_stage_completed']['stage'];
@@ -224,8 +221,9 @@ export async function processClipPayload(
     });
     const options = await getOptions();
     const classification = await completeStage('classify', () =>
-      classifyClip(options, payload, requestOptions)
+      classifyForClipSave(options, payload, requestOptions)
     );
+    const finalizeMarkdown = classifiedNoteWriter(options, payload, classification);
 
     const routed = await completeStage('route', async () => {
       hooks.onProgress?.({
@@ -295,6 +293,7 @@ export async function processClipPayload(
         filePath: routed.filePath,
         sourceMarkdown: payload.markdown,
         prepared: routed.prepared,
+        finalizeMarkdown,
         ...(attachmentProgress ? { attachmentProgress } : {}),
         completeStage,
         requestOptions
@@ -361,6 +360,28 @@ export async function processClipPayload(
       return result;
     }
 
+    if (attachmentProgress?.confirmed.length) {
+      const progress = attachmentProgress;
+      await withRequestDeadline(REST_WRITE_TIMEOUT_MS, requestOptions, async (request) => {
+        for (const attachment of routed.prepared.attachments.slice(0, progress.confirmed.length)) {
+          request.check();
+          const expected = serializedAttachmentContentToBlob(
+            attachment.content,
+            attachment.mimeType
+          );
+          const matches = await routed.writeSession.matchesAttachment(
+            attachment.outputPath,
+            expected
+          );
+          request.check();
+          if (!matches) {
+            progress.blocked = true;
+            throw new Error('CLIP_ATTACHMENT_OUTPUT_CHANGED');
+          }
+        }
+      });
+    }
+
     if (routed.prepared.attachments.length) {
       hooks.onProgress?.({
         value: 68,
@@ -389,7 +410,7 @@ export async function processClipPayload(
       message: createClipProgressMessage('supportProgressWritingNote')
     });
     await completeStage('write_markdown', () =>
-      routed.writeSession.writeMarkdown(routed.filePath, routed.prepared.markdown)
+      routed.writeSession.writeMarkdown(routed.filePath, finalizeMarkdown(routed.prepared.markdown))
     );
 
     void runBestEffortEffect(
@@ -584,9 +605,6 @@ function resolveFailureCategory(
     }
     if (error.code === 'LOCAL_VAULT_WRITE_FAILED') {
       return 'write';
-    }
-    if (error.code.includes('TIMEOUT')) {
-      return 'timeout';
     }
   }
 

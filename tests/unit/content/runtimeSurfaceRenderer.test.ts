@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getService, TOKENS } from '@shared/di';
 import type { PlatformServices } from '@platform/types';
 import { patchExportDestinationRow } from '@content/shared/exportDestinationDom';
+import { RELEASE_LANGUAGE_ORDER } from '@i18n/catalog/languages';
 import { createI18nResource } from '@i18n/resource';
 import { getMessagesForLanguage, type I18nResource } from '@i18n';
 import { loadRuntimeLocaleAsset } from '@i18n/runtime/assets';
@@ -155,70 +156,62 @@ describe('runtimeSurfaceRenderer content translation context', () => {
     getContentI18nResourceMock.mockReturnValue(null);
   });
 
-  it.each<I18nResource['language']>([
-    'en',
-    'zh-CN',
-    'zh-TW',
-    'de',
-    'fr',
-    'ja',
-    'ko',
-    'it',
-    'pt-BR',
-    'ru',
-    'es-ES',
-    'es-419'
-  ])('renders already localized session counters once in %s', async (language) => {
-    const messages = await getMessagesForLanguage(language);
-    getContentI18nResourceMock.mockReturnValue(
-      createI18nResource({ language, messages, fallbackChain: [] })
-    );
-    for (const count of [4, 0, 1]) {
-      const readerCounter =
-        count === 0
-          ? messages.readerPanelCounterZero
-          : messages.readerPanelCounter.replace('{count}', String(count));
-      const videoCounter =
-        count === 0
-          ? messages.videoPanelCounterZero
-          : messages.videoPanelCounter.replace('{count}', String(count));
-      const reader = renderStitchRuntimeSurface({
-        surfaceId: 'reader',
-        appData: createReaderSurfaceContent({
-          texts: READER_MESSAGES.panel,
-          highlights: [],
-          counter: readerCounter,
-          actions: [],
-          iconUrl: 'icons/60x60/zendio_icon_readingt.png'
-        })
-      });
-      const video = renderStitchRuntimeSurface({
-        surfaceId: 'video',
-        appData: createVideoSurfaceContent({
-          texts: VIDEO_MESSAGES.panel,
-          captures: [],
-          counter: videoCounter,
-          actions: [],
-          iconUrl: 'icons/60x60/zendio_icon_videot.png'
-        })
-      });
-      expect([
-        reader.querySelector('.session-counter')?.textContent,
-        video.querySelector('.session-counter')?.textContent
-      ]).toEqual([readerCounter, videoCounter]);
-      for (const panel of [reader, video]) {
-        expect(panel.querySelector('.session-first-use-guide-title')?.textContent).toBe(
-          messages.sessionPanelGuideTitle
-        );
-        expect(panel.querySelector('.session-first-use-guide-resize')?.textContent).toBe(
-          messages.sessionPanelGuideResize
-        );
-        expect(panel.querySelector('.session-first-use-guide-settings')?.textContent).toBe(
-          messages.sessionPanelGuideSettings
-        );
+  it.each(RELEASE_LANGUAGE_ORDER)(
+    'renders already localized session counters once in %s',
+    async (language) => {
+      const messages = await getMessagesForLanguage(language);
+      getContentI18nResourceMock.mockReturnValue(
+        createI18nResource({ language, messages, fallbackChain: [] })
+      );
+      for (const count of [4, 0, 1]) {
+        const readerCounter =
+          count === 0
+            ? messages.readerPanelCounterZero
+            : messages.readerPanelCounter.replace('{count}', String(count));
+        const videoCounter =
+          count === 0
+            ? messages.videoPanelCounterZero
+            : messages.videoPanelCounter.replace('{count}', String(count));
+        const reader = renderStitchRuntimeSurface({
+          surfaceId: 'reader',
+          appData: createReaderSurfaceContent({
+            texts: READER_MESSAGES.panel,
+            highlights: [],
+            counter: readerCounter,
+            actions: [],
+            iconUrl: 'icons/60x60/zendio_icon_readingt.png'
+          })
+        });
+        const video = renderStitchRuntimeSurface({
+          surfaceId: 'video',
+          appData: createVideoSurfaceContent({
+            texts: VIDEO_MESSAGES.panel,
+            captures: [],
+            counter: videoCounter,
+            actions: [],
+            iconUrl: 'icons/60x60/zendio_icon_videot.png'
+          })
+        });
+        expect([
+          reader.querySelector('.session-counter')?.textContent,
+          video.querySelector('.session-counter')?.textContent
+        ]).toEqual([readerCounter, videoCounter]);
+        for (const panel of [reader, video]) {
+          expect(panel.lang).toBe(language);
+          expect(panel.dir).toBe(['ar', 'fa', 'he', 'ur'].includes(language) ? 'rtl' : 'ltr');
+          expect(panel.querySelector('.session-first-use-guide-title')?.textContent).toBe(
+            messages.sessionPanelGuideTitle
+          );
+          expect(panel.querySelector('.session-first-use-guide-resize')?.textContent).toBe(
+            messages.sessionPanelGuideResize
+          );
+          expect(panel.querySelector('.session-first-use-guide-settings')?.textContent).toBe(
+            messages.sessionPanelGuideSettings
+          );
+        }
       }
     }
-  });
+  );
 
   it('updates guide language without replacing its button or changing acknowledgement state', async () => {
     const appData = createSurfaceContent();

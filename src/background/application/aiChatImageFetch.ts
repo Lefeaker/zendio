@@ -21,7 +21,8 @@ import { resolveAIChatPlatformByUrl } from '../../third_party/ai-chat-exporter/p
 export interface AIChatImageSourceDocument {
   tabId: number;
   frameId: number;
-  documentId: string;
+  documentId?: string;
+  documentToken?: string;
   url: string;
 }
 export interface AIChatImageFetchDependencies {
@@ -48,7 +49,7 @@ export async function fetchAIChatImage(
         (sender.tabId ?? -1) < 0 ||
         !Number.isInteger(sender.frameId) ||
         (sender.frameId ?? -1) < 0 ||
-        !sender.documentId ||
+        (!sender.documentId && !input.documentToken) ||
         !sender.url
       )
         throw new AIChatImageResourceError('AI_CHAT_IMAGE_SENDER');
@@ -70,7 +71,9 @@ export async function fetchAIChatImage(
           !current ||
           current.tabId !== sender.tabId ||
           current.frameId !== sender.frameId ||
-          current.documentId !== sender.documentId ||
+          (sender.documentId
+            ? current.documentId !== sender.documentId
+            : current.documentToken !== input.documentToken) ||
           current.url !== source.href
         )
           throw new AIChatImageResourceError('AI_CHAT_IMAGE_SOURCE');

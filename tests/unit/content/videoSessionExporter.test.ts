@@ -6,7 +6,10 @@ import {
   type VideoSessionMessages
 } from '@content/video/sessionMessages';
 import type { VideoCapture, VideoCaptureScreenshot } from '@content/video/types';
-import { VideoSessionExporter } from '@content/video/videoSessionExporter';
+import {
+  VideoSessionExporter,
+  type BuildPayloadContext
+} from '@content/video/videoSessionExporter';
 import type { ClipResult } from '@shared/repositories/IClipRepository';
 import type { IVideoRepository, VideoClipData } from '@shared/repositories/IVideoRepository';
 import {
@@ -16,7 +19,7 @@ import {
 
 function createBlobLike(text: string): Blob {
   const bytes = new TextEncoder().encode(text);
-  const blob = new Blob([], { type: 'image/jpeg' });
+  const blob = new Blob([text], { type: 'image/jpeg' });
   Object.defineProperty(blob, 'arrayBuffer', {
     configurable: true,
     value: vi.fn(() =>
@@ -26,13 +29,11 @@ function createBlobLike(text: string): Blob {
   return blob;
 }
 
-function createFailingBlob(_text: string): Blob {
-  const blob = new Blob([], { type: 'image/jpeg' });
-  Object.defineProperty(blob, 'arrayBuffer', {
-    configurable: true,
-    value: vi.fn().mockRejectedValue(new Error('blob read failed'))
-  });
-  return blob;
+function createFailingBlob(text: string) {
+  const blob = new Blob([text], { type: 'image/jpeg' });
+  const read = vi.fn().mockRejectedValue(new Error('blob read failed'));
+  Object.defineProperty(blob, 'arrayBuffer', { configurable: true, value: read });
+  return { blob, read };
 }
 
 describe('VideoSessionExporter', () => {
@@ -276,7 +277,7 @@ describe('VideoSessionExporter', () => {
       id: 'shot-legacy',
       fileName: 'file-20260314100000001.jpg',
       mimeType: 'image/jpeg',
-      dataUrl: 'data:image/jpeg;base64,frame',
+      dataUrl: 'data:image/jpeg;base64,ZnJhbWU=',
       capturedAt: 2
     } satisfies VideoCaptureScreenshot;
 
@@ -306,137 +307,55 @@ describe('VideoSessionExporter', () => {
         id: 'shot-legacy',
         fileName: 'file-20260314100000001.jpg',
         mimeType: 'image/jpeg',
-        dataUrl: 'data:image/jpeg;base64,frame'
+        dataUrl: 'data:image/jpeg;base64,ZnJhbWU='
       }
     ]);
   });
 
-  it('omits missing requested screenshots without attachments or recapture work', async () => {
-    const exporter = new VideoSessionExporter(videoRepository);
-    const messages: VideoSessionMessages = { ...DEFAULT_SESSION_MESSAGES };
-
-    const payload = await exporter.buildPayload({
-      captures: [
-        {
-          kind: 'timestamp',
-          id: 'ts-1',
-          timeSec: 42,
-          url: 'https://example.com/watch?t=42',
-          comment: 'Frame note',
-          createdAt: 1,
-          screenshotRequested: true
-        }
-      ],
-      videoTitle: 'Example',
-      canonicalUrl: 'https://example.com/watch',
-      videoUrl: 'https://example.com/watch',
-      platform: 'youtube',
-      messages,
-      storageKey: 'video:1'
-    });
-
-    expect(payload.markdown).not.toContain('![Screenshot]');
-    expect(payload.meta).not.toHaveProperty('attachments');
-
-    await exporter.export({
-      captures: [
-        {
-          kind: 'timestamp',
-          id: 'ts-1',
-          timeSec: 42,
-          url: 'https://example.com/watch?t=42',
-          comment: 'Frame note',
-          createdAt: 1,
-          screenshotRequested: true
-        }
-      ],
-      videoTitle: 'Example',
-      canonicalUrl: 'https://example.com/watch',
-      videoUrl: 'https://example.com/watch',
-      platform: 'youtube',
-      messages,
-      storageKey: 'video:1'
-    });
-
-    const [clipPayload] = sendVideoClipMock.mock.calls.at(-1) ?? [];
-    expect(clipPayload?.attachments).toBeUndefined();
-    expect(clipPayload?.content).not.toContain('![Screenshot]');
-  });
-
-  it('skips screenshot attachments and markdown markers when Blob serialization fails', async () => {
-    const exporter = new VideoSessionExporter(videoRepository);
-    const messages: VideoSessionMessages = { ...DEFAULT_SESSION_MESSAGES };
-    const screenshotBlob = createFailingBlob('frame');
-
-    const payload = await exporter.buildPayload({
-      captures: [
-        {
-          kind: 'timestamp',
-          id: 'ts-1',
-          timeSec: 42,
-          url: 'https://example.com/watch?t=42',
-          comment: 'Frame note',
-          createdAt: 1,
-          screenshotRequested: true,
-          screenshot: {
-            id: 'shot-1',
-            fileName: 'file-20260314100000000.jpg',
-            mimeType: 'image/jpeg',
-            content: {
-              kind: 'blob',
-              blob: screenshotBlob,
-              byteLength: 5
-            },
-            capturedAt: 1
-          }
-        }
-      ],
-      videoTitle: 'Example',
-      canonicalUrl: 'https://example.com/watch',
-      videoUrl: 'https://example.com/watch',
-      platform: 'youtube',
-      messages,
-      storageKey: 'video:1'
-    });
-
-    expect(payload.markdown).not.toContain('![Screenshot]');
-    expect(payload.meta).not.toHaveProperty('attachments');
-
-    await exporter.export({
-      captures: [
-        {
-          kind: 'timestamp',
-          id: 'ts-1',
-          timeSec: 42,
-          url: 'https://example.com/watch?t=42',
-          comment: 'Frame note',
-          createdAt: 1,
-          screenshotRequested: true,
-          screenshot: {
-            id: 'shot-1',
-            fileName: 'file-20260314100000000.jpg',
-            mimeType: 'image/jpeg',
-            content: {
-              kind: 'blob',
-              blob: screenshotBlob,
-              byteLength: 5
-            },
-            capturedAt: 1
-          }
-        }
-      ],
-      videoTitle: 'Example',
-      canonicalUrl: 'https://example.com/watch',
-      videoUrl: 'https://example.com/watch',
-      platform: 'youtube',
-      messages,
-      storageKey: 'video:1'
-    });
-
-    const [clipPayload] = sendVideoClipMock.mock.calls.at(-1) ?? [];
-    expect(clipPayload?.attachments).toBeUndefined();
-    expect(clipPayload?.content).not.toContain('![Screenshot]');
-  });
+  it.each(['missing', 'encoding-failed'])(
+    'rejects %s requested screenshots before preparation or dispatch',
+    async (failure) => {
+      const exporter = new VideoSessionExporter(videoRepository);
+      const { blob: screenshotBlob, read } = createFailingBlob('frame');
+      const capture: VideoCapture = {
+        kind: 'timestamp',
+        id: 'ts-1',
+        timeSec: 42,
+        url: 'https://example.com/watch?t=42',
+        comment: 'Frame note',
+        createdAt: 1,
+        screenshotRequested: true
+      };
+      if (failure === 'encoding-failed') {
+        capture.screenshot = {
+          id: 'shot-1',
+          fileName: 'file-20260314100000000.jpg',
+          mimeType: 'image/jpeg',
+          content: { kind: 'blob', blob: screenshotBlob, byteLength: 5 },
+          capturedAt: 1
+        };
+      }
+      const input: BuildPayloadContext = {
+        captures: [capture],
+        videoTitle: 'Example',
+        canonicalUrl: 'https://example.com/watch',
+        videoUrl: 'https://example.com/watch',
+        platform: 'youtube',
+        messages: { ...DEFAULT_SESSION_MESSAGES },
+        storageKey: 'video:1'
+      };
+      const onPrepared = vi.fn();
+      await expect(exporter.buildPayload(input)).rejects.toThrow('CLIP_EXTRACTION_FAILED');
+      await expect(exporter.export({ ...input, onPrepared })).rejects.toThrow(
+        'CLIP_EXTRACTION_FAILED'
+      );
+      expect(onPrepared).not.toHaveBeenCalled();
+      expect(sendVideoClipMock).not.toHaveBeenCalled();
+      expect(capture.comment).toBe('Frame note');
+      expect(capture.screenshotRequested).toBe(true);
+      if (failure === 'encoding-failed') expect(read).toHaveBeenCalledTimes(2);
+    }
+  );
 
   it('separates video timestamp entries with blank lines and nests screenshots under each item', async () => {
     const exporter = new VideoSessionExporter(videoRepository);
@@ -458,7 +377,7 @@ describe('VideoSessionExporter', () => {
             id: 'shot-1',
             fileName: 'file-20260509202351868.jpg',
             mimeType: 'image/jpeg',
-            dataUrl: 'data:image/jpeg;base64,frame',
+            dataUrl: 'data:image/jpeg;base64,ZnJhbWU=',
             capturedAt: 1
           }
         },
@@ -474,7 +393,7 @@ describe('VideoSessionExporter', () => {
             id: 'shot-2',
             fileName: 'file-20260509202403524.jpg',
             mimeType: 'image/jpeg',
-            dataUrl: 'data:image/jpeg;base64,frame2',
+            dataUrl: 'data:image/jpeg;base64,ZnJhbWUy',
             capturedAt: 2
           }
         },

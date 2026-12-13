@@ -28,7 +28,12 @@ export async function withRequestDeadline<T>(
   const controller = new AbortController();
   const deadlineAt = Math.min(Date.now() + timeoutMs, options.deadlineAt ?? Infinity);
   const abort = (timedOut: boolean) => controller.abort(new RequestInterruptedError(timedOut));
-  const cancel = () => abort(false);
+  const cancel = () =>
+    controller.abort(
+      options.signal?.reason instanceof RequestInterruptedError
+        ? options.signal.reason
+        : new RequestInterruptedError(false)
+    );
   const request: ActiveRequest = {
     signal: controller.signal,
     check() {

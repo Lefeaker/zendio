@@ -1,4 +1,4 @@
-import { VIDEO_SCREENSHOT_CACHE_MAX_CONTENT_BYTES } from './videoScreenshotCacheTypes';
+import { VIDEO_SCREENSHOT_CACHE_MAX_CONTENT_BYTES } from '../../shared/videoScreenshotCache/types';
 
 export const SCREENSHOT_MIME_TYPE = 'image/jpeg';
 export const SCREENSHOT_DATA_URL_PREFIX = `data:${SCREENSHOT_MIME_TYPE};base64,`;

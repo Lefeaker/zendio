@@ -1,3 +1,4 @@
+import { createLazyLocalVaultPermissionPrompt } from './runtime/localVaultPermissionPromptLoader';
 import { watchContentRuntimeConnection } from './runtime/contentRuntimeConnection';
 import { createSelectionController } from './clipper/services/selectionController';
 import { createClipperDialogPromptGateway } from './clipper/presentation/clipperDialogPrompt';
@@ -16,7 +17,6 @@ import { createContentSelectionTracker } from './runtime/contentSelectionTracker
 import { createContentRuntime } from './runtime/bootstrapRuntime';
 import {
   createLazyExtractorRegistry,
-  createLazyLocalVaultPermissionPrompt,
   createLazyReaderSessionFactory,
   createLazySupportPrompt,
   createLazyVideoSessionFactory,
@@ -109,7 +109,6 @@ function initializeClipperRuntime(): void {
       runtimeState.setLastSelectionSnapshot(snapshot);
     }
   });
-  void runtimeState.refreshFragmentConfig();
   void initializeVideoPromptOnDemand(
     {
       optionsRepository: primaryOptionsRepository,
@@ -182,6 +181,7 @@ function initializeClipperRuntime(): void {
         () => getReaderSession<Session>(document)?.suspendForReload?.(),
         () => getVideoSession<Session>(document)?.suspendForReload?.(),
         stopDraftRestore,
+        () => localVaultPermissionPrompt.cancel(),
         () => sessionDraftLeaseOwners.clear(),
         stopRuntimeThemeSync,
         () => runtime.stop()
@@ -197,7 +197,9 @@ function initializeClipperRuntime(): void {
   });
   window.addEventListener(
     'pagehide',
-    () => {
+    (event) => {
+      localVaultPermissionPrompt.cancel();
+      if (event.persisted) return;
       stopConnectionWatch();
       stopDraftRestore();
       sessionDraftLeaseOwners.clear();

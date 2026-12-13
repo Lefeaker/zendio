@@ -1,0 +1,11 @@
+{
+  "extName": {
+    "message": "Zendio-All in Obsidian"
+  },
+  "extDescription": {
+    "message": "Web sayfalarını, videoları ve konuşmaları Obsidian’a yapılandırılmış notlar olarak kaydedin."
+  },
+  "clipFullPage": {
+    "message": "Tüm sayfayı Obsidian’a kaydet"
+  }
+}

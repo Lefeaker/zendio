@@ -238,7 +238,12 @@ describe('ChromeOptionsRepository', () => {
       };
       let currentBindings = publicationBindings0;
       let journal: DeviceLocalVaultRecoveryTransactionV3 | undefined;
-      let journalReads = 0;
+      const reads = vi.spyOn(repo, 'get');
+      const waitForRead = async (previous: number) => {
+        await vi.waitFor(() => expect(reads.mock.calls.length).toBeGreaterThan(previous));
+        for (const read of reads.mock.results.slice(previous))
+          if (read.type === 'return') await read.value;
+      };
       let syncChange: OptionsStorageChange | undefined;
       const localChanges = new Map<string, OptionsStorageChange>();
       mockStorage.sync.get.mockImplementation(() => Promise.resolve(structuredClone(raw)));
@@ -248,7 +253,6 @@ describe('ChromeOptionsRepository', () => {
       });
       mockStorage.local.get.mockImplementation((key) => {
         if (key === DEVICE_LOCAL_VAULT_CLEANUP_JOURNAL_KEY) {
-          journalReads += 1;
           return Promise.resolve(structuredClone(journal));
         }
         if (key === 'analytics_user_consent') return Promise.resolve(structuredClone(consent));
@@ -266,6 +270,7 @@ describe('ChromeOptionsRepository', () => {
       await vi.waitFor(() => expect(callback).toHaveBeenCalledTimes(1));
       callback.mockClear();
 
+      const beforePrepared = reads.mock.calls.length;
       journal = await publicationTransaction('prepared');
       raw = publicationPortable1;
       consent = { ...consent, analytics: true, timestamp: 2 };
@@ -275,7 +280,7 @@ describe('ChromeOptionsRepository', () => {
       localChanges.get('deviceLocalVaultBindings')?.(currentBindings, {
         newValue: currentBindings
       });
-      await vi.waitFor(() => expect(journalReads).toBeGreaterThanOrEqual(5));
+      await waitForRead(beforePrepared);
       expect(callback).not.toHaveBeenCalled();
 
       journal = await publicationTransaction('local-committed');
@@ -288,11 +293,12 @@ describe('ChromeOptionsRepository', () => {
       expect(callback.mock.lastCall?.[0]?.privacyPreferences?.analytics).toBe(true);
       expect(callback.mock.lastCall?.[0]?.rest.localFolderId).toBe('folder-new');
 
+      const beforeOpen = reads.mock.calls.length;
       journal = undefined;
       localChanges.get(DEVICE_LOCAL_VAULT_CLEANUP_JOURNAL_KEY)?.(undefined, {
         newValue: undefined
       });
-      await vi.waitFor(() => expect(journalReads).toBeGreaterThanOrEqual(9));
+      await waitForRead(beforeOpen);
       expect(callback).toHaveBeenCalledTimes(1);
     });
 
@@ -1239,6 +1245,87 @@ describe('ChromeOptionsRepository', () => {
   });
 
   describe('error handling around notifications', () => {
+    it('coalesces ten queued invalidations into one authoritative read and publication', async () => {
+      mockStorage.sync.get.mockResolvedValue(DEFAULT_COMPLETE_OPTIONS);
+      const callback = vi.fn<(options: CompleteOptions) => void>();
+      const stop = repo.onChange(callback);
+      await vi.waitFor(() => expect(callback).toHaveBeenCalledTimes(1));
+      callback.mockClear();
+      mockStorage.sync.get.mockClear();
+      const updated = { ...DEFAULT_COMPLETE_OPTIONS, interfaceTheme: 'dark' };
+      mockStorage.sync.get.mockResolvedValue(updated);
+      const watcher = mockStorage.sync.watchKey.mock.calls[0]?.[1];
+      if (!watcher) throw new Error('Missing watcher');
+      for (let index = 0; index < 10; index++) watcher(updated, { newValue: updated });
+      await vi.waitFor(() => expect(callback).toHaveBeenCalledTimes(1));
+      expect(callback.mock.calls[0]?.[0].interfaceTheme).toBe('dark');
+      expect(mockStorage.sync.get).toHaveBeenCalledTimes(1);
+      stop();
+    });
+
+    it('reads only the newest queued state after an in-flight older read', async () => {
+      mockStorage.sync.get.mockResolvedValue(DEFAULT_COMPLETE_OPTIONS);
+      const callback = vi.fn<(options: CompleteOptions) => void>();
+      const stop = repo.onChange(callback);
+      await vi.waitFor(() => expect(callback).toHaveBeenCalledTimes(1));
+      callback.mockClear();
+      mockStorage.sync.get.mockClear();
+      let release = (_value: CompleteOptions) => {};
+      const updated = { ...DEFAULT_COMPLETE_OPTIONS, interfaceTheme: 'dark' };
+      mockStorage.sync.get
+        .mockImplementationOnce(
+          () =>
+            new Promise<CompleteOptions>((resolve) => {
+              release = resolve;
+            })
+        )
+        .mockResolvedValue(updated);
+      const watcher = mockStorage.sync.watchKey.mock.calls[0]?.[1];
+      if (!watcher) throw new Error('Missing watcher');
+      watcher(DEFAULT_COMPLETE_OPTIONS, {});
+      await vi.waitFor(() => expect(mockStorage.sync.get).toHaveBeenCalledTimes(1));
+      for (let index = 0; index < 10; index++) watcher(updated, { newValue: updated });
+      release(DEFAULT_COMPLETE_OPTIONS);
+      await vi.waitFor(() => expect(callback).toHaveBeenCalledTimes(1));
+      expect(callback.mock.calls[0]?.[0].interfaceTheme).toBe('dark');
+      expect(mockStorage.sync.get).toHaveBeenCalledTimes(2);
+      stop();
+    });
+
+    it('does not begin a queued hydration after the final listener unsubscribes', async () => {
+      mockStorage.sync.get.mockResolvedValue(DEFAULT_COMPLETE_OPTIONS);
+      const callback = vi.fn();
+      const stop = repo.onChange(callback);
+      stop();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(mockStorage.sync.get).not.toHaveBeenCalled();
+      expect(callback).not.toHaveBeenCalled();
+    });
+
+    it('computes one publication signature while isolating each subscriber snapshot', async () => {
+      const snapshot = { ...DEFAULT_COMPLETE_OPTIONS };
+      vi.spyOn(repo, 'get').mockResolvedValue(snapshot);
+      const stringify = vi.spyOn(JSON, 'stringify');
+      const expectedVault = snapshot.rest.vault;
+      try {
+        const mutate = vi.fn((options: CompleteOptions) => {
+          options.rest.vault = 'listener-local';
+        });
+        const observe = vi.fn<(options: CompleteOptions) => void>();
+        const first = repo.onChange(mutate),
+          second = repo.onChange(observe);
+        await vi.waitFor(() => expect(observe).toHaveBeenCalledTimes(1));
+        expect(observe.mock.calls[0]?.[0].rest.vault).toBe(expectedVault);
+        expect(snapshot.rest.vault).toBe(expectedVault);
+        expect(observe.mock.calls[0]?.[0]).not.toBe(mutate.mock.calls[0]?.[0]);
+        expect(stringify.mock.calls.filter((call) => call[0] === snapshot)).toHaveLength(1);
+        first();
+        second();
+      } finally {
+        stringify.mockRestore();
+      }
+    });
+
     it('suppresses late initial hydration after unsubscribe', async () => {
       let resolveInitial: ((value: CompleteOptions) => void) | undefined;
       mockStorage.sync.get.mockReturnValue(

@@ -42,6 +42,7 @@ describe('YAML overrides integration flow', () => {
           Promise.reject(new Error('File System Access unavailable in tests.')),
         queryPermission: () => Promise.resolve('unsupported'),
         ensurePermission: () => Promise.resolve('unsupported'),
+        matchesFile: () => Promise.reject(new Error('File System Access unavailable in tests.')),
         writeFile: () => Promise.reject(new Error('File System Access unavailable in tests.')),
         removeDirectory: () => Promise.resolve(undefined)
       }

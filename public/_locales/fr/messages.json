@@ -4,5 +4,8 @@
   },
   "extDescription": {
     "message": "Clipper web, vidéo et conversation pour enregistrer des notes structurées dans Obsidian."
+  },
+  "clipFullPage": {
+    "message": "Sauvegarder la page complète dans Obsidian"
   }
 }

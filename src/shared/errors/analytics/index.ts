@@ -21,6 +21,7 @@ import { getSentryBuildConfig } from './sentryConfig';
 import {
   getAnalyticsConfigManager,
   initializeAnalyticsConfig,
+  refreshAnalyticsConfig,
   shouldReportErrors
 } from './analyticsConfig';
 import { createAnalyticsTransportConfig } from '../../analytics/analyticsRuntimeConfig';
@@ -79,7 +80,8 @@ export async function initializeErrorAnalytics(
         batchSize: config.batchSize,
         ...(config.proxyEndpoint ? { proxyEndpoint: config.proxyEndpoint } : {}),
         ...(config.userConsent ? { userConsent: config.userConsent } : {}),
-        resolveAnalyticsConfig: () => getAnalyticsConfigManager().getConfig()
+        resolveAnalyticsConfig: () => getAnalyticsConfigManager().getConfig(),
+        refreshAnalyticsConfig
       });
 
       registerReporter('ga', targetErrorHandler.addReporter(gaReporter));

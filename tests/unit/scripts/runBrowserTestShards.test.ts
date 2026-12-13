@@ -62,30 +62,37 @@ describe('browser shard command graph', () => {
         dependsOn: []
       },
       {
+        id: 'build:browser-shard-dist',
+        name: 'fresh browser shard dist',
+        profile: 'npm-script-build-v1',
+        args: ['build:dev'],
+        dependsOn: ['verify-runtime']
+      },
+      {
         id: 'shard:yaml',
         name: 'browser shard yaml',
         profile: 'playwright-v1',
         args: ['test', 'tests/visual/yaml-config.interaction.spec.ts'],
-        dependsOn: ['verify-runtime']
+        dependsOn: ['build:browser-shard-dist']
       },
       {
         id: 'shard:reader-panel',
         name: 'browser shard reader-panel',
         profile: 'playwright-v1',
         args: ['test', 'tests/e2e/readerPanelFlow.test.ts', '--config=playwright.reader.config.ts'],
-        dependsOn: ['verify-runtime']
+        dependsOn: ['build:browser-shard-dist']
       },
       {
         id: 'shard:smoke',
         name: 'browser shard smoke',
         profile: 'playwright-v1',
         args: ['test', 'tests/visual/migration-harness.spec.ts', '--project=chromium-desktop'],
-        dependsOn: ['verify-runtime']
+        dependsOn: ['build:browser-shard-dist']
       }
     ]);
     expect(
       createBrowserShardTaskGraph('visual')
-        .tasks.slice(1)
+        .tasks.slice(2)
         .map((task) => task.args)
     ).toEqual(
       ['chromium-desktop', 'chromium-tablet', 'chromium-mobile'].map((project) => [
@@ -110,9 +117,10 @@ describe('browser shard command graph', () => {
           'test',
           '--config=playwright.bundled-chromium.config.ts',
           '--project=chromium-desktop',
-          'tests/e2e/sessionDraftConcurrency.browser.test.ts',
-          'tests/e2e/sessionLifecycleRecovery.browser.test.ts',
           'tests/e2e/optionsCrossContextMutation.browser.test.ts',
+          'tests/e2e/sessionDraftConcurrency.browser.test.ts',
+          'tests/e2e/contentIdleCss.browser.test.ts',
+          'tests/e2e/uiPrimitiveTokenParity.browser.test.ts',
           'tests/e2e/videoScreenshotCacheMigration.browser.test.ts'
         ],
         dependsOn: ['build:bundled-dist']
@@ -125,6 +133,8 @@ describe('browser shard command graph', () => {
           'test',
           '--config=playwright.bundled-chromium.config.ts',
           '--project=chromium-desktop',
+          'tests/visual/learning.onboarding.spec.ts',
+          'tests/visual/ai.configuration.spec.ts',
           'tests/visual/options.stitch-secondary.parity.spec.ts',
           'tests/visual/preview.runtime.alignment.spec.ts',
           'tests/visual/preview.task-success.layout.spec.ts',
@@ -136,16 +146,22 @@ describe('browser shard command graph', () => {
   });
 
   it('owns fixed, isolated output directories instead of accepting caller-selected paths', () => {
-    const environment = createBrowserShardEnvironment('shard:reader-panel', {
-      HOME: '/private/home',
-      PLAYWRIGHT_DIST_DIR: '../../caller-dist',
-      PLAYWRIGHT_OUTPUT_DIR: '../../caller-output',
-      PLAYWRIGHT_HTML_REPORT_DIR: '../../caller-report'
-    });
+    const environment = createBrowserShardEnvironment(
+      'shard:reader-panel',
+      {
+        HOME: '/private/home',
+        PLAYWRIGHT_DIST_DIR: '../../caller-dist',
+        PLAYWRIGHT_WEB_SERVER_PORT: '9999',
+        PLAYWRIGHT_OUTPUT_DIR: '../../caller-output',
+        PLAYWRIGHT_HTML_REPORT_DIR: '../../caller-report'
+      },
+      { coordinatorOwnsBuild: true }
+    );
 
+    expect(environment).not.toHaveProperty('PLAYWRIGHT_WEB_SERVER_PORT');
     expect(environment).toMatchObject({
       PLAYWRIGHT_SKIP_WEB_SERVER_BUILD: '1',
-      PLAYWRIGHT_DIST_DIR: 'build/dist',
+      PLAYWRIGHT_DIST_DIR: 'build/dist-browser-shards',
       PLAYWRIGHT_OUTPUT_DIR: 'test-results/browser-shards/reader-panel',
       PLAYWRIGHT_HTML_REPORT_DIR: 'build/reports/playwright-shards/reader-panel'
     });
@@ -331,17 +347,74 @@ describe('browser shard command graph', () => {
     }
   });
 
-  it('executes the graph through injected bounded handles without a second queue', async () => {
-    const started: string[] = [];
-    const startCommand = (task: BrowserShardTask) => {
-      started.push(task.id);
-      return successfulHandle(task.profile);
-    };
+  it.each(['e2e', 'visual'] as const)(
+    'builds one fresh %s dist under the lease before admitting any shard',
+    async (suite) => {
+      const events: string[] = [];
+      const result = await main([suite], {
+        environment: { BUILD_DIST_DIR: '/unrelated-dist', PLAYWRIGHT_DIST_DIR: '/stale-dist' },
+        startCommandOperation: (invocation, { environment }) => {
+          if (invocation.profileId === 'node-script-standard-v1') events.push('runtime');
+          if (invocation.profileId === 'npm-script-build-v1') {
+            events.push('build');
+            expect(environment.BUILD_DIST_DIR).toBe('build/dist-browser-shards');
+            expect(invocation.arguments).toEqual(['build:dev']);
+          }
+          if (invocation.profileId === 'playwright-v1') {
+            events.push('shard');
+            expect(environment.PLAYWRIGHT_DIST_DIR).toBe('build/dist-browser-shards');
+            expect(environment.PLAYWRIGHT_SKIP_WEB_SERVER_BUILD).toBe('1');
+          }
+          return successfulHandle(invocation.profileId);
+        },
+        acquireBuildLeaseOperation: () => {
+          events.push('lease:acquire');
+          return Promise.resolve(() => {
+            events.push('lease:release');
+            return Promise.resolve();
+          });
+        }
+      });
+      expect(result.ok).toBe(true);
+      expect(events).toEqual([
+        'lease:acquire',
+        'runtime',
+        'build',
+        'shard',
+        'shard',
+        'shard',
+        'lease:release'
+      ]);
+    }
+  );
 
-    const result = await main(['e2e'], { startCommand });
-
-    expect(result.ok).toBe(true);
-    expect(started).toEqual(['verify-runtime', 'shard:yaml', 'shard:reader-panel', 'shard:smoke']);
+  it('retains the lease if failed cleanup leaves a runner able to access its build', async () => {
+    let released = false;
+    const result = await main(['e2e'], {
+      acquireBuildLeaseOperation: () =>
+        Promise.resolve(() => {
+          released = true;
+          return Promise.resolve();
+        }),
+      startCommand(task) {
+        const handle = successfulHandle(task.profile);
+        if (task.id !== 'build:browser-shard-dist') return handle;
+        return {
+          ...handle,
+          completion: handle.completion.then((command) => ({
+            ...command,
+            ok: false,
+            terminalReason: 'timeout',
+            cleanupTimedOut: true as const,
+            closeObserved: false,
+            pipeDrainObserved: false,
+            escalation: [{ signal: 'SIGTERM', delivered: false, errorCode: 'EPERM' }]
+          }))
+        };
+      }
+    });
+    expect(result.ok).toBe(false);
+    expect(released).toBe(false);
   });
 
   it('cancels a real active Playwright composite after the first browser shard failure', async () => {
@@ -363,7 +436,9 @@ describe('browser shard command graph', () => {
         {
           environment,
           resolveProfile(profileId) {
-            if (task.id === 'verify-runtime') return { ...guardSpec, profileId };
+            if (task.id === 'verify-runtime' || task.id === 'build:browser-shard-dist') {
+              return { ...guardSpec, profileId };
+            }
             return {
               ...(profileId === 'node-script-standard-v1' ? guardSpec : leafSpec),
               profileId
@@ -375,22 +450,39 @@ describe('browser shard command graph', () => {
       return handle;
     };
 
-    const result = await main(['e2e'], { startCommand });
+    // The fixture uses real children but does not build the active checkout.
+    const rootDir = await mkdtemp(join(tmpdir(), 'zendio-playwright-shard-cancel-'));
+    try {
+      const result = await main(['e2e'], {
+        startCommand,
+        acquireBuildLeaseOperation: () => acquirePlaywrightBuildLease({ rootDir })
+      });
 
-    expect(result.ok).toBe(false);
-    expect(started).toEqual(['verify-runtime', 'shard:yaml', 'shard:reader-panel']);
-    expect(observed.get('shard:yaml')).toMatchObject({
-      terminalReason: 'nonzero',
-      exitCode: 7
-    });
-    expect(observed.get('shard:reader-panel')).toMatchObject({
-      ok: false,
-      terminalReason: 'nonzero',
-      cancelled: true,
-      closeObserved: true,
-      pipeDrainObserved: true
-    });
-    expect(started).not.toContain('shard:smoke');
+      expect(result.ok).toBe(false);
+      expect(started).toEqual([
+        'verify-runtime',
+        'build:browser-shard-dist',
+        'shard:yaml',
+        'shard:reader-panel'
+      ]);
+      expect(observed.get('shard:yaml')).toMatchObject({
+        terminalReason: 'nonzero',
+        exitCode: 7
+      });
+      expect(observed.get('shard:reader-panel')).toMatchObject({
+        ok: false,
+        terminalReason: 'nonzero',
+        cancelled: true,
+        closeObserved: true,
+        pipeDrainObserved: true
+      });
+      expect(started).not.toContain('shard:smoke');
+      await expect(access(resolvePlaywrightBuildLeaseDir(rootDir))).rejects.toMatchObject({
+        code: 'ENOENT'
+      });
+    } finally {
+      await rm(rootDir, { recursive: true, force: true });
+    }
   });
 
   it('rejects unknown suites before a command can start', async () => {

@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createSessionDraftStore } from '../../../src/background/services/sessionDraftStore';
 import { handleSessionDraftMessage } from '../../../src/background/listeners/sessionDraftMessages';
 import { createSessionDraftOwnerLivenessProbe } from '../../../src/background/services/sessionDraftOwnerLivenessProbe';
@@ -20,6 +20,14 @@ import {
 import { asType } from '../../utils/typeHelpers';
 import type { TabsService } from '../../../src/platform/interfaces/tabs';
 
+const firefoxApi = vi.hoisted(() => {
+  vi.resetModules();
+  const runtime: { getDocumentId?: () => string } = {};
+  return { runtime, tabs: { get: vi.fn(), sendMessage: vi.fn() } };
+});
+vi.mock('../../../src/platform/firefox/utils', () => ({ ensureFirefox: () => firefoxApi }));
+import { firefoxTabsService } from '../../../src/platform/firefox/tabs';
+
 const draft: SessionDraftSaveRequest['draft'] = {
   draftId: 'document-draft',
   mode: 'reader',
@@ -36,7 +44,10 @@ const saveRequest: SessionDraftSaveRequest = {
   draft
 };
 
-function fixture(receiver: 'alive' | 'gone' = 'alive') {
+function fixture(
+  receiver: 'alive' | 'gone' = 'alive',
+  tabs?: Pick<TabsService, 'get' | 'sendMessage'>
+) {
   const memory = createMemoryStorageArea();
   const keys = new Set<string>();
   const area = {
@@ -58,10 +69,12 @@ function fixture(receiver: 'alive' | 'gone' = 'alive') {
         : Promise.resolve({ probeId: message.probeId, active: false })
     )
   );
-  const probe = createSessionDraftOwnerLivenessProbe({
-    get: () => Promise.resolve(asType<chrome.tabs.Tab>({ id: 7 })),
-    sendMessage
-  });
+  const probe = createSessionDraftOwnerLivenessProbe(
+    tabs ?? {
+      get: () => Promise.resolve(asType<chrome.tabs.Tab>({ id: 7 })),
+      sendMessage
+    }
+  );
   const created = createSessionDraftStore(area, { ownerLivenessProbe: probe });
   if (!created.ok) throw new Error(created.code);
   const send = (request: SessionDraftRequest, documentId = 'document-A') =>
@@ -155,5 +168,67 @@ describe('session draft document ownership', () => {
     ]);
     expect(results.filter((r) => r?.outcome === 'claimed')).toHaveLength(1);
     expect(results.filter((r) => r?.outcome === 'conflict')).toHaveLength(1);
+  });
+});
+
+describe('Firefox draft recovery through the native tabs adapter', () => {
+  beforeEach(() => {
+    firefoxApi.runtime.getDocumentId = () => 'document-B';
+    firefoxApi.tabs.get.mockResolvedValue({ id: 7 });
+    firefoxApi.tabs.sendMessage.mockReset();
+  });
+
+  it('recovers an unexpired draft after the original document disappears', async () => {
+    const f = fixture('alive', firefoxTabsService);
+    await saved(f);
+    firefoxApi.tabs.sendMessage.mockRejectedValue(
+      new Error('Could not establish connection. Receiving end does not exist.')
+    );
+    const result = await f.send(
+      { operation: 'selectAndClaim', requestId: 'recover', mode: 'reader', pageUrl: draft.pageUrl },
+      'document-B'
+    );
+    expect(result).toMatchObject({ outcome: 'claimed', envelope: { payload: draft.payload } });
+    expect(firefoxApi.tabs.sendMessage).toHaveBeenCalledWith(7, expect.anything(), {
+      frameId: 0,
+      documentId: 'document-A'
+    });
+  });
+
+  it('does not steal an unexpired draft from a still-live document', async () => {
+    const f = fixture('alive', firefoxTabsService);
+    await saved(f);
+    firefoxApi.tabs.sendMessage.mockImplementation((_tab: number, message: { probeId: string }) =>
+      Promise.resolve({ probeId: message.probeId, active: true })
+    );
+    expect(
+      await f.send(
+        {
+          operation: 'selectAndClaim',
+          requestId: 'recover',
+          mode: 'reader',
+          pageUrl: draft.pageUrl
+        },
+        'document-B'
+      )
+    ).toMatchObject({ outcome: 'conflict' });
+  });
+
+  it('retains the liveness fence if a document-bound draft is opened on older Firefox', async () => {
+    delete firefoxApi.runtime.getDocumentId;
+    const f = fixture('alive', firefoxTabsService);
+    await saved(f);
+    expect(
+      await f.send(
+        {
+          operation: 'selectAndClaim',
+          requestId: 'recover',
+          mode: 'reader',
+          pageUrl: draft.pageUrl
+        },
+        'document-B'
+      )
+    ).toMatchObject({ outcome: 'conflict', code: 'OWNER_LIVENESS_UNAVAILABLE' });
+    expect(firefoxApi.tabs.sendMessage).not.toHaveBeenCalled();
   });
 });

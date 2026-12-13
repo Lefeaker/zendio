@@ -172,6 +172,15 @@ addBrowserClassToHtml(); // 添加 .is-firefox 类
 
 ## 🧪 测试
 
+### 开发构建验证
+
+构建沿用本地依赖安装时的 `ZENDIO_LOCAL_ATTEMPT_ROOT`（其中包含经过验证的空 npm 配置），或 CI 已绑定的配置；无需发布授权或干净提交。
+
+在修改中的工作树执行 `node scripts/run-bounded-command.mjs --profile npm-script-build-v1 -- build:firefox`，
+由生产构建执行完整 quality 后生成 Firefox 产物。若本轮已有外层 quality，使用同一 profile 的
+`build:firefox:isolated` 可写入固定 `build/dist-firefox`，避免覆盖 Chromium 测试产物。
+这些本地构建不授予发布资格；发布验收继续使用以下独立流程。
+
 ### 本地发布工件验证
 
 普通 `package:firefox:isolated` 输出不能直接当作发布证据。以下本地合成配置验收始终是
@@ -430,3 +439,18 @@ It preserves the attempt root and npm configuration authority for the bounded co
 profile, which validates those inputs before closing the child environment.
 Ambient HTTP(S) proxies remain forbidden; this does not relax the generic command
 execution policy or the protected signing/submission boundary.
+
+## 文档身份与 AI 图片回退
+
+Firefox 153 起提供 `MessageSender.documentId`、`tabs.sendMessage` 的文档目标和
+`runtime.getDocumentId`。平台适配器以 `runtime.getDocumentId` 的原生可用性判断能否发送文档定向消息，
+保留草稿租约的原始文档 ID。旧版本遇到带文档 ID 的租约仍拒绝降级到 frame 广播，避免误判另一个文档的存活状态。
+
+支持范围内的 Firefox 142–152 没有原生文档 ID。Grok 跨域图片及 Kimi 签名图片的后台回退使用扩展
+isolated world 中的随机文档 token：content 仅在回退时生成，background 按可信 sender 的 tab/frame
+在同一 isolated world 读取，并在下载前后核对 token 和完整来源 URL。token 不写入 DOM、网页主世界或存储；
+导航产生的新文档不能承接旧请求。有原生 documentId 时始终采用原生文档目标，token 不能绕过该校验。
+图片域名、重定向、字节上限和截止时间规则保持一致。
+
+相关回归覆盖 `sessionDraftDocumentOwnership.test.ts`、`aiChatImageSourceDocument.test.ts`、
+`aiChatImageFetch.test.ts` 与 `aiChatImageResource.test.ts`。单元测试中的新版能力模拟不等同于新版 Firefox 实机验收。

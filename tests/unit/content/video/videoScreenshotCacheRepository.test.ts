@@ -2,20 +2,20 @@
 
 import { describe, expect, it } from 'vitest';
 import type { StorageAreaService } from '@platform/interfaces/storage';
-import { createVideoScreenshotCacheRepository } from '@content/video/videoScreenshotCacheRepository';
+import { createVideoScreenshotCacheRepository } from '../../../../src/infrastructure/videoScreenshotCache/repository';
 import {
   normalizeVideoScreenshotCacheBlobEntry,
   pruneVideoScreenshotCacheBlobMetadataEntries,
   sortVideoScreenshotCacheBlobMetadataNewestFirst,
   type VideoScreenshotCacheBlobEntry,
   type VideoScreenshotCacheBlobStore
-} from '@content/video/videoScreenshotCacheStore';
+} from '../../../../src/shared/videoScreenshotCache/store';
 import {
   VIDEO_SCREENSHOT_CACHE_INDEX_KEY,
   normalizeVideoScreenshotCacheEntry,
   normalizeVideoScreenshotCacheIndex,
   type VideoScreenshotCacheRef
-} from '@content/video/videoScreenshotCacheTypes';
+} from '../../../../src/shared/videoScreenshotCache/types';
 import type { VideoCaptureScreenshot } from '@content/video/types';
 
 const BASE_TIME = 2_000_000_000_000;
@@ -83,6 +83,19 @@ class MemoryBlobStore implements VideoScreenshotCacheBlobStore {
 
   constructor(options: { delayPageReads?: boolean } = {}) {
     this.delayPageReads = options.delayPageReads === true;
+  }
+
+  async save(
+    entry: VideoScreenshotCacheBlobEntry,
+    policy: Parameters<VideoScreenshotCacheBlobStore['prune']>[0]
+  ): Promise<string[]> {
+    const replaced = (await this.listByPageKey(entry.pageKey))
+      .filter((value) => value.captureId === entry.captureId && value.key !== entry.key)
+      .map((value) => value.key);
+    await this.put(entry);
+    await this.deleteMany(replaced);
+    const result = await this.prune(policy);
+    return [...replaced, ...result.removedKeys];
   }
 
   put(entry: VideoScreenshotCacheBlobEntry): Promise<void> {

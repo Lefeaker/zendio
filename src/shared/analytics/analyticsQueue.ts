@@ -29,6 +29,7 @@ export interface AnalyticsQueueFlushResult {
 
 export interface AnalyticsEventQueueOptions {
   getConfig: () => AnalyticsConfig;
+  refreshConfig?: () => Promise<AnalyticsConfig>;
   send?: (
     eventName: AnalyticsEventName,
     params: Record<string, AnalyticsPrimitive> | undefined,
@@ -58,176 +59,171 @@ export function createAnalyticsEventQueue(
 ): AnalyticsEventQueue {
   const now = options.now ?? Date.now;
   const send = options.send ?? sendAnalyticsTransportEvent;
+  const readConsentConfig = options.refreshConfig ?? options.getConfig;
   const storage = options.storage;
   const maxEntries = normalizePositiveInteger(
     options.maxEntries,
     DEFAULT_ANALYTICS_QUEUE_MAX_ENTRIES
   );
   const maxAgeMs = normalizePositiveInteger(options.maxAgeMs, DEFAULT_ANALYTICS_QUEUE_MAX_AGE_MS);
+  const bound = (values: readonly AnalyticsQueueEntry[]) =>
+    boundPersistedAnalyticsQueueEntries(values, now(), maxEntries, maxAgeMs);
   let entries: AnalyticsQueueEntry[] = [];
   let lastFlushAt = 0;
   let entrySequence = 0;
+  let generation = 0;
   let hydrated = false;
   let hydrationPromise: Promise<void> | null = null;
+  let activeFlush: Promise<AnalyticsQueueFlushResult> | null = null;
+  let storageTail = Promise.resolve();
 
-  const persistEntries = async (): Promise<void> => {
-    if (storage) {
-      await storage.save(entries.map(clonePersistedAnalyticsQueueEntry));
-    }
-  };
-
-  const hydrate = async (): Promise<void> => {
+  // Storage is ordered independently of transport, so clear never waits for a network reply.
+  function writeStorage(operation: () => Promise<void>): Promise<void> {
+    const completion = storageTail.then(operation);
+    storageTail = completion.catch(() => undefined);
+    return completion;
+  }
+  function persistEntries(expectedGeneration: number): Promise<void> {
+    return writeStorage(async () => {
+      if (!storage) return;
+      while (expectedGeneration === generation) {
+        const snapshot = entries;
+        await storage.save(snapshot.map(clonePersistedAnalyticsQueueEntry));
+        if (snapshot === entries) return;
+      }
+    });
+  }
+  async function hydrate(): Promise<void> {
     if (hydrated || !storage) {
       hydrated = true;
       return;
     }
-    if (hydrationPromise) {
-      await hydrationPromise;
-      return;
-    }
-    hydrationPromise = (async () => {
-      entries = boundPersistedAnalyticsQueueEntries(
-        [...(await storage.load()).map(clonePersistedAnalyticsQueueEntry), ...entries],
-        now(),
-        maxEntries,
-        maxAgeMs
-      ) as AnalyticsQueueEntry[];
+    if (hydrationPromise) return hydrationPromise;
+    const expectedGeneration = generation;
+    const loading = (async () => {
+      const loaded = await storage.load();
+      if (expectedGeneration !== generation) return;
+      entries = bound([...loaded.map(clonePersistedAnalyticsQueueEntry), ...entries]);
       hydrated = true;
     })();
+    hydrationPromise = loading;
     try {
-      await hydrationPromise;
+      await loading;
     } finally {
-      hydrationPromise = null;
+      if (hydrationPromise === loading) hydrationPromise = null;
     }
-  };
-
-  return {
-    hydrate,
-    enqueue(eventName, params) {
-      if (!isAllowedAnalyticsEventName(eventName)) {
-        return false;
-      }
-      const parsedParams = parseAnalyticsEventParams(eventName, params ?? {});
-      if (parsedParams === null) {
-        return false;
-      }
-      entries = boundPersistedAnalyticsQueueEntries(
-        [
-          ...entries,
-          {
-            id: `analytics-queue-${now()}-${entrySequence++}`,
-            eventName,
-            enqueuedAt: now(),
-            attemptCount: 0,
-            ...(Object.keys(parsedParams).length > 0 ? { params: parsedParams } : {})
-          }
-        ],
-        now(),
-        maxEntries,
-        maxAgeMs
-      ) as AnalyticsQueueEntry[];
-      return true;
-    },
-    async flush(flushOptions = {}) {
-      await hydrate();
-      const config = options.getConfig();
-      const currentTime = now();
-      const reportingInterval = normalizePositiveInteger(config.reportingInterval, 30000);
-      const batchSize = normalizePositiveInteger(config.batchSize, 1);
-      entries = boundPersistedAnalyticsQueueEntries(
-        entries,
-        currentTime,
-        maxEntries,
-        maxAgeMs
-      ) as AnalyticsQueueEntry[];
-      if (!flushOptions.force && lastFlushAt > 0 && currentTime - lastFlushAt < reportingInterval) {
-        const result = {
-          sent: 0,
-          skipped: entries.length > 0 ? 1 : 0,
-          failed: 0,
-          remaining: entries.length
-        };
-        await persistEntries();
-        return result;
-      }
-
-      const batch: AnalyticsQueueEntry[] = [];
-      const deferredEntries: AnalyticsQueueEntry[] = [];
-      for (const entry of entries) {
-        if (entry.nextAttemptAt !== undefined && entry.nextAttemptAt > currentTime) {
-          deferredEntries.push(entry);
-        } else if (batch.length < batchSize) {
-          batch.push(entry);
-        } else {
-          deferredEntries.push(entry);
-        }
-      }
-      if (batch.length === 0) {
-        const result = {
-          sent: 0,
-          skipped: entries.length > 0 ? 1 : 0,
-          failed: 0,
-          remaining: entries.length
-        };
-        await persistEntries();
-        return result;
-      }
-
-      const retryEntries: AnalyticsQueueEntry[] = [];
-      let sent = 0;
-      let skipped = 0;
-      let failed = 0;
+  }
+  async function flushBatch(
+    expectedGeneration: number,
+    force: boolean
+  ): Promise<AnalyticsQueueFlushResult> {
+    let sent = 0;
+    let skipped = 0;
+    let failed = 0;
+    await hydrate();
+    if (expectedGeneration !== generation)
+      return { sent, skipped, failed, remaining: entries.length };
+    const batchConfig = options.getConfig();
+    const currentTime = now();
+    const reportingInterval = normalizePositiveInteger(batchConfig.reportingInterval, 30000);
+    const batchSize = normalizePositiveInteger(batchConfig.batchSize, 1);
+    entries = bound(entries);
+    const rateLimited = !force && lastFlushAt > 0 && currentTime - lastFlushAt < reportingInterval;
+    const batch = rateLimited
+      ? []
+      : entries
+          .filter(
+            (entry) => entry.nextAttemptAt === undefined || entry.nextAttemptAt <= currentTime
+          )
+          .slice(0, batchSize);
+    if (!batch.length && entries.length) skipped = 1;
+    try {
       for (const entry of batch) {
+        if (expectedGeneration !== generation) break;
+        const config = await readConsentConfig();
+        if (expectedGeneration !== generation) break;
+        if (!entries.includes(entry)) continue;
         if (!hasConsentForAnalyticsEvent(config, entry.eventName)) {
+          entries = entries.filter((item) => item !== entry);
           skipped += 1;
           continue;
         }
         const result = await send(entry.eventName, entry.params, config);
-        if (result.status === 'sent') {
-          sent += 1;
-        } else if (result.status === 'failed') {
-          failed += 1;
-          retryEntries.push({
-            ...entry,
-            attemptCount: entry.attemptCount + 1,
-            nextAttemptAt:
-              currentTime +
-              resolveAnalyticsQueueRetryBackoffMs(
-                entry.attemptCount + 1,
-                reportingInterval,
-                options.retryBackoffMs
-              )
-          });
+        if (result.status === 'sent') sent += 1;
+        else if (result.status === 'failed') failed += 1;
+        else skipped += 1;
+        if (expectedGeneration !== generation) break;
+        const mayRetry =
+          result.status === 'failed' &&
+          hasConsentForAnalyticsEvent(await readConsentConfig(), entry.eventName);
+        if (expectedGeneration !== generation) break;
+        // Replace only this batch member; later enqueues and capacity evictions remain authoritative.
+        if (mayRetry) {
+          entries = entries.map((item) =>
+            item !== entry
+              ? item
+              : {
+                  ...entry,
+                  attemptCount: entry.attemptCount + 1,
+                  nextAttemptAt:
+                    currentTime +
+                    resolveAnalyticsQueueRetryBackoffMs(
+                      entry.attemptCount + 1,
+                      reportingInterval,
+                      options.retryBackoffMs
+                    )
+                }
+          );
         } else {
-          skipped += 1;
+          entries = entries.filter((item) => item !== entry);
         }
       }
+    } finally {
+      if (expectedGeneration === generation) {
+        if (batch.length) lastFlushAt = currentTime;
+        await persistEntries(expectedGeneration);
+      }
+    }
+    return { sent, skipped, failed, remaining: entries.length };
+  }
 
-      entries = boundPersistedAnalyticsQueueEntries(
-        [...retryEntries, ...deferredEntries],
-        currentTime,
-        maxEntries,
-        maxAgeMs
-      ) as AnalyticsQueueEntry[];
-      lastFlushAt = currentTime;
-      await persistEntries();
-      return { sent, skipped, failed, remaining: entries.length };
+  return {
+    hydrate,
+    enqueue(eventName, params) {
+      if (!isAllowedAnalyticsEventName(eventName)) return false;
+      const parsedParams = parseAnalyticsEventParams(eventName, params ?? {});
+      if (parsedParams === null) return false;
+      entries = bound([
+        ...entries,
+        {
+          id: `analytics-queue-${now()}-${entrySequence++}`,
+          eventName,
+          enqueuedAt: now(),
+          attemptCount: 0,
+          ...(Object.keys(parsedParams).length > 0 ? { params: parsedParams } : {})
+        }
+      ]);
+      return true;
     },
-    async clear() {
+    flush(flushOptions = {}) {
+      if (activeFlush) return activeFlush;
+      const flushing = flushBatch(generation, flushOptions.force === true).finally(() => {
+        if (activeFlush === flushing) activeFlush = null;
+      });
+      activeFlush = flushing;
+      return flushing;
+    },
+    clear() {
+      generation += 1;
       entries = [];
       lastFlushAt = 0;
       hydrated = true;
       hydrationPromise = null;
-      if (storage) {
-        await storage.clear();
-      }
+      activeFlush = null;
+      return writeStorage(() => storage?.clear() ?? Promise.resolve());
     },
-    size() {
-      return entries.length;
-    },
-    snapshot() {
-      return entries.map(clonePersistedAnalyticsQueueEntry);
-    }
+    size: () => entries.length,
+    snapshot: () => entries.map(clonePersistedAnalyticsQueueEntry)
   };
 }
 

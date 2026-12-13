@@ -5,6 +5,7 @@ import type { VaultConfig } from '../types/vault';
 import type { VideoClipData } from './IVideoRepository';
 import type { ReadingClipData } from './IReaderRepository';
 import type { TrackUsageEventPayload } from '../types/analytics';
+import type { OptionsMutationRequest } from '../types/optionsMutationMessages';
 
 /**
  * 消息通信接口
@@ -18,10 +19,11 @@ export interface IMessagingRepository {
   /**
    * 发送消息到 Background Service Worker
    * @param message 要发送的消息
+   * @param timeout 可选的操作等待预算（毫秒）；未指定时使用普通消息的默认时限
    * @returns Promise<T> 响应数据
    * @throws MessagingError 当消息发送失败或超时时
    */
-  send<T>(message: Message): Promise<T>;
+  send<T>(message: Message, timeout?: number): Promise<T>;
 
   /**
    * 监听来自其他上下文的消息
@@ -39,6 +41,7 @@ export type Message =
   | { type: 'videoClip'; data: VideoClipData }
   | { type: 'readingClip'; data: ReadingClipData }
   | TrackUsageEventPayload
+  | OptionsMutationRequest
   | { type: 'connection_test'; config: RestConfig }
   | { type: 'TEST_CONNECTION'; rest?: Partial<RestOptions> }
   | { type: 'TEST_VAULT_CONNECTION'; vaultId: string; vault: VaultConfig };

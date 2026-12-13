@@ -368,6 +368,7 @@ test('Reader and Video session panels retain stable incremental shells', async (
 });
 
 const B10_VAULT_ID = 'live-runtime-vault';
+const B10_VAULT_VIEW_ID = 'vault:live-runtime-vault';
 const B10_LIVE_VAULT_NAME = 'Current Live Vault';
 const B10_RENAMED_VAULT_NAME = 'Live Renamed Vault';
 type B10MutationResponse = { success: boolean };
@@ -581,7 +582,7 @@ async function expectB10Destination(page: Page, marker: string, label: string): 
           )
         )
     )
-    .toEqual([B10_VAULT_ID, 'downloads']);
+    .toEqual([B10_VAULT_VIEW_ID, 'downloads']);
 }
 
 async function readB10VideoDraft(extensionPage: ExtensionEvaluator, pageUrl: string) {
@@ -722,7 +723,7 @@ test('adds the localized Clipper setup link when the last configured vault disap
             )
           )
       )
-      .toEqual([B10_VAULT_ID, 'downloads']);
+      .toEqual([B10_VAULT_VIEW_ID, 'downloads']);
     await expect(root.locator('.export-destination-setup-link')).toHaveCount(0);
 
     await clearB10Vaults(background);
@@ -831,7 +832,7 @@ testWithExtension(
     await vault.page
       .locator('[data-stitch-surface="clipper"] textarea')
       .fill('Explicit Vault A comment');
-    await selectB10ClipperDestination(vault.page, B10_VAULT_ID);
+    await selectB10ClipperDestination(vault.page, B10_VAULT_VIEW_ID);
     await setB10OtherDefaultKeepingSelectedVault(extensionPage);
     await expect
       .poll(() =>
@@ -843,7 +844,7 @@ testWithExtension(
             )
           )
       )
-      .toEqual([B10_VAULT_ID, 'other-default-vault', 'downloads']);
+      .toEqual([B10_VAULT_VIEW_ID, 'vault:other-default-vault', 'downloads']);
     await expect(
       vault.page.locator('[data-stitch-surface="clipper"] .export-destination-label')
     ).toHaveText(B10_LIVE_VAULT_NAME);
@@ -1488,7 +1489,7 @@ type F07MatrixCase = {
   viewport: { width: number; height: number };
   language: 'en' | 'zh-CN';
   theme: 'light' | 'dark';
-  destinationId: typeof B10_VAULT_ID | 'downloads';
+  destinationId: typeof B10_VAULT_VIEW_ID | 'downloads';
   expectedLabel: string;
   expectedEyebrow: 'Save to' | '保存到';
   activationKey: ContentCorrectionKey;
@@ -1507,7 +1508,7 @@ const F07_CASES: F07MatrixCase[] = [
     viewport: { width: 1440, height: 1000 },
     language: 'en',
     theme: 'light',
-    destinationId: B10_VAULT_ID,
+    destinationId: B10_VAULT_VIEW_ID,
     expectedLabel: F07_LONG_VAULT_NAME,
     expectedEyebrow: 'Save to',
     activationKey: 'Enter',
@@ -1543,7 +1544,7 @@ const F07_CASES: F07MatrixCase[] = [
     viewport: { width: 390, height: 844 },
     language: 'en',
     theme: 'light',
-    destinationId: B10_VAULT_ID,
+    destinationId: B10_VAULT_VIEW_ID,
     expectedLabel: F07_LONG_VAULT_NAME,
     expectedEyebrow: 'Save to',
     activationKey: 'Space',
@@ -1555,7 +1556,7 @@ const F07_CASES: F07MatrixCase[] = [
     viewport: { width: 1440, height: 1000 },
     language: 'en',
     theme: 'dark',
-    destinationId: B10_VAULT_ID,
+    destinationId: B10_VAULT_VIEW_ID,
     expectedLabel: F07_LONG_VAULT_NAME,
     expectedEyebrow: 'Save to',
     activationKey: 'Enter',
@@ -1827,7 +1828,7 @@ test('keeps the installed Video destination row stable through the native player
       };
     });
     expect(beforePlayer).toEqual({
-      optionIds: [B10_VAULT_ID, 'downloads'],
+      optionIds: [B10_VAULT_VIEW_ID, 'downloads'],
       summaryFocused: true,
       summaryFocusVisible: true
     });
@@ -1881,7 +1882,7 @@ test('keeps the installed Video destination row stable through the native player
       detailsRetained: true,
       summaryRetained: true,
       optionsRetained: true,
-      optionIds: [B10_VAULT_ID, 'downloads'],
+      optionIds: [B10_VAULT_VIEW_ID, 'downloads'],
       uniqueOptionIds: true,
       selectedIds: ['downloads'],
       menuOpen: false,

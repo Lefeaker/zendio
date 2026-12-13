@@ -21,7 +21,13 @@ const LockSchema = z.object({
   )
 });
 
+const browserShardRoutes = {
+  'test:e2e:browser:parallel': 'node scripts/run-browser-test-shards.mjs e2e',
+  'visual:test:parallel': 'node scripts/run-browser-test-shards.mjs visual'
+};
+
 const exactTransitions = {
+  ...browserShardRoutes,
   'audit:active-documents:check': 'node tools/report-active-document-contract.mjs --check',
   'audit:active-documents:report': 'node tools/report-active-document-contract.mjs --report',
   'audit:github-actions-supply-chain:check':
@@ -80,7 +86,7 @@ describe('package command-boundary routes', () => {
     ]);
   });
 
-  it('freezes the exact eighteen script-value transitions', () => {
+  it('freezes exact managed script routes', () => {
     const { scripts } = readPackage();
 
     expect(
@@ -121,6 +127,7 @@ describe('package command-boundary routes', () => {
   it('keeps every test and visual entry behind a runtime-owning route', () => {
     const { scripts } = readPackage();
     const managed = 'node scripts/run-bounded-command.mjs --profile ';
+    const directBrowserOwners = Object.values(browserShardRoutes);
     const guardedNames = Object.keys(scripts).filter(
       (name) => name === 'test' || name.startsWith('test:') || name.startsWith('visual:')
     );
@@ -130,6 +137,7 @@ describe('package command-boundary routes', () => {
       expect(
         value.startsWith('npm run verify:runtime && ') ||
           value.startsWith(managed) ||
+          directBrowserOwners.includes(value) ||
           value === 'node scripts/verify-preflight.mjs',
         `${name} must retain a runtime-owning route`
       ).toBe(true);

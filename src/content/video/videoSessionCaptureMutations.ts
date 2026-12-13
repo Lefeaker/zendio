@@ -20,7 +20,7 @@ import {
   filterUnreferencedVideoDraftScreenshotRefs,
   removeVideoDraftCachedScreenshotRefs
 } from './videoSessionDraftScreenshotCache';
-import type { VideoScreenshotCacheRef } from './videoScreenshotCacheTypes';
+import type { VideoScreenshotCacheRef } from '../../shared/videoScreenshotCache/types';
 
 export function runVideoSessionCaptureMutation<Result>(
   context: VideoSessionOperationContext,

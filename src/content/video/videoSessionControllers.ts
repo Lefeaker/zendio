@@ -21,7 +21,7 @@ import type { VideoCaptureScreenshot } from './types';
 import type {
   VideoScreenshotCacheRepository,
   VideoScreenshotCacheSaveResult
-} from './videoScreenshotCacheRepository';
+} from '../../shared/videoScreenshotCache/contracts';
 import { emitVideoUsageEvent } from './videoCaptureMutationTransaction';
 import type { DocumentMutationHubApi } from '../runtime/documentMutationTypes';
 

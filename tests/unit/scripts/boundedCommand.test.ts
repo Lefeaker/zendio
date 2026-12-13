@@ -1,4 +1,4 @@
-import { spawn, spawnSync, type SpawnOptions } from 'node:child_process';
+import { ChildProcess, spawn, spawnSync, type SpawnOptions } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
   chmodSync,
@@ -19,6 +19,7 @@ import {
   writeFileSync
 } from 'node:fs';
 import { tmpdir, uptime } from 'node:os';
+import { PassThrough } from 'node:stream';
 import { dirname, join, relative, resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { buildZipFixture } from '../../utils/zipFixtureBuilder';
@@ -98,6 +99,7 @@ const ATTEMPT_CONFIG_PROPAGATION_CASES: Array<[CommandBoundaryProfileId, string[
   ]
 ];
 const VERIFIED_NPM_LIFECYCLE_CONFIG_KEYS = [
+  'npm_config_allow_scripts',
   'npm_config_cache',
   'npm_config_global_prefix',
   'npm_config_globalconfig',
@@ -202,6 +204,7 @@ function verifiedNpmLifecycleEnvironment({
     NPM_CONFIG_USERCONFIG: userconfig,
     PWD: resolve('.'),
     npm_command: 'run-script',
+    npm_config_allow_scripts: '',
     npm_config_cache: join(home, '.npm'),
     npm_config_global_prefix: runtimePrefix,
     npm_config_globalconfig: globalconfig,
@@ -241,6 +244,12 @@ function temporaryRoot(): string {
   chmodSync(root, 0o700);
   temporaryRoots.push(root);
   return root;
+}
+
+// CI fixtures model a clean checkout, independently of the developer's local .env files.
+// Other directories still use the real private attempt roots created by each fixture.
+function readCiFixtureDirectory(path: string): string[] {
+  return path === resolve('.') ? ['package.json', 'package-lock.json'] : readdirSync(path);
 }
 
 function ciInstallFixture(jobClass = 'generic-v1', timeout = '30', job = 'unit-contract') {
@@ -286,7 +295,10 @@ function ciInstallFixture(jobClass = 'generic-v1', timeout = '30', job = 'unit-c
     environment,
     output,
     runnerTemp,
-    operations: { readUptimeCentiseconds: () => 100010 }
+    operations: {
+      readUptimeCentiseconds: () => 100010,
+      readDirectoryOperation: readCiFixtureDirectory
+    }
   };
 }
 
@@ -920,10 +932,15 @@ function pendingFirefoxStoreLeafSpec(
   };
 }
 
-function spawnAfter(action: () => void, afterClose?: () => void): typeof spawn {
+function spawnAfter(
+  action: () => void,
+  afterClose?: () => void,
+  onSpawn?: (child: ReturnType<typeof spawn>) => void
+): typeof spawn {
   const operation = (command: string, args: readonly string[], options: SpawnOptions) => {
     action();
     const child = spawn(command, args, options);
+    onSpawn?.(child);
     if (afterClose) child.once('close', afterClose);
     return child;
   };
@@ -992,7 +1009,10 @@ function protectedCiInstallFixture(browser: 'chrome' | 'edge' | 'firefox') {
       ZENDIO_JOB_TIMEOUT_MINUTES: timeout,
       ZENDIO_RUNNER_ENVIRONMENT: 'github-hosted'
     }),
-    operations: { readUptimeCentiseconds: () => 200010 }
+    operations: {
+      readUptimeCentiseconds: () => 200010,
+      readDirectoryOperation: readCiFixtureDirectory
+    }
   };
 }
 
@@ -1043,7 +1063,10 @@ function prepareCiInstallFixture(browser: 'chrome' | 'firefox') {
       ZENDIO_JOB_TIMEOUT_MINUTES: timeout,
       ZENDIO_RUNNER_ENVIRONMENT: 'github-hosted'
     }),
-    operations: { readUptimeCentiseconds: () => 300010 }
+    operations: {
+      readUptimeCentiseconds: () => 300010,
+      readDirectoryOperation: readCiFixtureDirectory
+    }
   };
 }
 
@@ -2060,20 +2083,23 @@ describe('bounded command ownership', () => {
     ).toThrow('STORE_CREDENTIAL_FORBIDDEN');
   });
 
-  it('blocks every root .env-prefixed entry before creating a CI attempt or invoking npm', () => {
-    const fixture = ciInstallFixture('generic-v1', '30');
-    const attemptRoot = join(
-      fixture.runnerTemp,
-      `zendio-ci-node-${fixture.environment.GITHUB_RUN_ID}-${fixture.environment.GITHUB_RUN_ATTEMPT}-${fixture.environment.GITHUB_JOB}`
-    );
-    expect(() =>
-      resolveCommandProfile('github-ci-install-v1', [], {
-        environment: fixture.environment,
-        operations: { ...fixture.operations, readDirectoryOperation: () => ['.env.dangling'] }
-      })
-    ).toThrow('CI_ENV_FILE_FORBIDDEN');
-    expect(existsSync(attemptRoot)).toBe(false);
-  });
+  it.each(['.env', '.env.production.local', '.env.dangling'])(
+    'blocks root %s before creating a CI attempt or invoking npm',
+    (entry) => {
+      const fixture = ciInstallFixture('generic-v1', '30');
+      const attemptRoot = join(
+        fixture.runnerTemp,
+        `zendio-ci-node-${fixture.environment.GITHUB_RUN_ID}-${fixture.environment.GITHUB_RUN_ATTEMPT}-${fixture.environment.GITHUB_JOB}`
+      );
+      expect(() =>
+        resolveCommandProfile('github-ci-install-v1', [], {
+          environment: fixture.environment,
+          operations: { ...fixture.operations, readDirectoryOperation: () => [entry] }
+        })
+      ).toThrow('CI_ENV_FILE_FORBIDDEN');
+      expect(existsSync(attemptRoot)).toBe(false);
+    }
+  );
 
   it('routes active R03 fixed files through owned profiles and blocks generic bypasses', () => {
     const root = realpathSync(temporaryRoot());
@@ -2195,6 +2221,61 @@ describe('bounded command ownership', () => {
         { environment }
       )
     ).toThrow('RELEASE_PATH_OUTSIDE_ATTEMPT');
+  });
+
+  it.each(['run', 'run-script'])(
+    'verifies npm %s lifecycle before handing environment to quality',
+    async (command) => {
+      const { buildQualityCommandEnvironment } =
+        await import('../../../scripts/utils/buildQualityCommandEnvironment.mjs');
+      const environment = verifiedNpmLifecycleEnvironment({
+        event: 'build:firefox',
+        extra: { npm_command: command }
+      });
+      const result = buildQualityCommandEnvironment(environment);
+      expect(result.NPM_CONFIG_USERCONFIG).toBe(environment.NPM_CONFIG_USERCONFIG);
+      expect(result.NPM_CONFIG_GLOBALCONFIG).toBe(environment.NPM_CONFIG_GLOBALCONFIG);
+      expect(result).not.toHaveProperty('npm_config_cache');
+      for (const override of [
+        { npm_config_registry: 'https://injected.invalid/' },
+        { npm_config_allow_scripts: '*' },
+        { npm_config_prefix: '/tmp/injected' },
+        { npm_lifecycle_script: 'node injected.mjs' },
+        { npm_command: 'install' },
+        { npm_config_noproxy: '*' },
+        { HTTPS_PROXY: 'http://injected.invalid' }
+      ])
+        expect(() => buildQualityCommandEnvironment({ ...environment, ...override })).toThrow();
+    }
+  );
+
+  it('admits fixed noncredentialed Firefox builds without release context and rejects caller overrides', () => {
+    const environment = cleanEnvironment();
+    for (const alias of [
+      'build:firefox',
+      'build:firefox:fast',
+      'build:firefox:dev',
+      'build:firefox:isolated'
+    ]) {
+      const command = resolveCommandProfile('npm-script-build-v1', [alias], { environment });
+      expect(command.argv).toContain(alias);
+      expect(() =>
+        resolveCommandProfile('npm-script-build-v1', [alias, '--', '--outdir', '/tmp/override'], {
+          environment
+        })
+      ).toThrow('NPM_SCRIPT_ARGUMENTS_INVALID');
+      expect(() =>
+        resolveCommandProfile('npm-script-standard-v1', [alias], { environment })
+      ).toThrow('NPM_SCRIPT_INVALID');
+    }
+    for (const alias of ['build:firefox:prod:ga', 'package:firefox', 'release:firefox']) {
+      expect(() => resolveCommandProfile('npm-script-build-v1', [alias], { environment })).toThrow(
+        'NPM_SCRIPT_INVALID'
+      );
+    }
+    expect(packageJson.scripts['build:firefox:isolated']).toBe(
+      'node scripts/build.mjs --mode=prod --skip-checks --firefox --outdir build/dist-firefox'
+    );
   });
 
   it('admits the seven G01 audit aliases only through the standard npm profile', () => {
@@ -5129,6 +5210,120 @@ describe('bounded command ownership', () => {
     expect(overflow.output.stdout).toMatchObject({ bytes: 70000, overflow: true });
   });
 
+  it.skipIf(process.platform === 'win32')(
+    'keeps overflow failure and waits for real close and drain after TERM is denied',
+    async () => {
+      const environment = cleanEnvironment();
+      const stdout = new PassThrough();
+      const child = new ChildProcess();
+      Object.defineProperties(child, {
+        pid: { value: 12345 },
+        stdout: { value: stdout }
+      });
+      const signalProcessGroup = vi.fn(() => {
+        throw Object.assign(new Error('signal denied'), { code: 'EPERM' });
+      });
+      const handle = startBoundedCommand(
+        { profileId: 'fixture-v1', arguments: ['success'] },
+        { environment, spawnOperation: () => child, signalProcessGroup }
+      );
+      expect(() => stdout.write(Buffer.alloc(70000))).not.toThrow();
+      let settled = false;
+      void handle.completion.then(() => {
+        settled = true;
+      });
+      await Promise.resolve();
+      expect(settled).toBe(false);
+
+      child.emit('exit', 0, null);
+      const drained = new Promise<void>((resolve) => stdout.once('end', resolve));
+      stdout.end();
+      await drained;
+      child.emit('close', 0, null);
+      expect(await handle.completion).toMatchObject({
+        ok: false,
+        terminalReason: 'output-overflow',
+        exitCode: 0,
+        escalation: [{ signal: 'SIGTERM', delivered: false, errorCode: 'EPERM' }],
+        closeObserved: true,
+        pipeDrainObserved: true
+      });
+      expect(signalProcessGroup.mock.calls).toEqual([[-12345, 'SIGTERM']]);
+    }
+  );
+
+  it.skipIf(process.platform === 'win32')(
+    'reports a bounded cleanup failure after denied TERM and KILL without pretending to drain',
+    async () => {
+      const environment = cleanEnvironment();
+      const stdout = new PassThrough();
+      const child = new ChildProcess();
+      Object.defineProperties(child, {
+        pid: { value: 12345 },
+        stdout: { value: stdout }
+      });
+      const signalProcessGroup = vi.fn(() => {
+        throw Object.assign(new Error('signal denied'), { code: 'EPERM' });
+      });
+      const spec = resolveCommandProfile('fixture-v1', ['success'], { environment });
+      const handle = startBoundedCommand(
+        { profileId: 'fixture-v1', arguments: ['success'] },
+        {
+          environment,
+          spawnOperation: () => child,
+          signalProcessGroup,
+          resolveProfile: () => ({ ...spec, limits: { ...spec.limits, termMs: 1, killMs: 1 } })
+        }
+      );
+      expect(handle.cancel()).toBe(true);
+      expect(await handle.completion).toMatchObject({
+        ok: false,
+        terminalReason: 'cancelled',
+        escalation: [
+          { signal: 'SIGTERM', delivered: false, errorCode: 'EPERM' },
+          { signal: 'SIGKILL', delivered: false, errorCode: 'EPERM' }
+        ],
+        cleanupTimedOut: true,
+        closeObserved: false,
+        pipeDrainObserved: false
+      });
+      expect(stdout.destroyed).toBe(true);
+      expect(signalProcessGroup.mock.calls).toEqual([
+        [-12345, 'SIGTERM'],
+        [-12345, 'SIGKILL']
+      ]);
+    }
+  );
+
+  it.skipIf(process.platform === 'win32')(
+    'does not reuse a disappeared process group ID for escalation',
+    async () => {
+      const environment = cleanEnvironment();
+      const child = new ChildProcess();
+      Object.defineProperty(child, 'pid', { value: 12345 });
+      const signalProcessGroup = vi.fn(() => {
+        throw Object.assign(new Error('group disappeared'), { code: 'ESRCH' });
+      });
+      const spec = resolveCommandProfile('fixture-v1', ['success'], { environment });
+      const handle = startBoundedCommand(
+        { profileId: 'fixture-v1', arguments: ['success'] },
+        {
+          environment,
+          spawnOperation: () => child,
+          signalProcessGroup,
+          resolveProfile: () => ({ ...spec, limits: { ...spec.limits, termMs: 1, killMs: 1 } })
+        }
+      );
+      expect(handle.cancel()).toBe(true);
+      expect(await handle.completion).toMatchObject({
+        ok: false,
+        escalation: [{ signal: 'SIGTERM', delivered: false }],
+        closeObserved: false
+      });
+      expect(signalProcessGroup.mock.calls).toEqual([[-12345, 'SIGTERM']]);
+    }
+  );
+
   it('delegates cancellation to the active runtime guard and waits for real close and drain', async () => {
     const environment = cleanEnvironment();
     const guardSpec = resolveCommandProfile('fixture-v1', ['ignore-term', '5000'], {
@@ -5137,10 +5332,25 @@ describe('bounded command ownership', () => {
     const leafSpec = resolveCommandProfile('fixture-v1', ['success', 'leaf-must-not-start'], {
       environment
     });
+    let signalReady = () => {};
+    const guardReady = new Promise<void>((resolveReady) => {
+      signalReady = resolveReady;
+    });
     const handle = startBoundedCommand(
       { profileId: 'vitest-v1', arguments: ['run'] },
       {
         environment,
+        spawnOperation: spawnAfter(
+          () => {},
+          undefined,
+          (child) => {
+            let output = '';
+            child.stdout?.on('data', (chunk: Buffer) => {
+              output += chunk.toString();
+              if (output.includes('term-handler-ready\n')) signalReady();
+            });
+          }
+        ),
         resolveProfile(profileId) {
           return {
             ...(profileId === 'vitest-v1' ? leafSpec : guardSpec),
@@ -5151,7 +5361,12 @@ describe('bounded command ownership', () => {
     );
 
     const guardChild = await waitForActiveChild(handle);
-    await new Promise((resolvePromise) => setTimeout(resolvePromise, 50));
+    await Promise.race([
+      guardReady,
+      handle.completion.then(() => {
+        throw new Error('TEST_GUARD_EXITED_BEFORE_READY');
+      })
+    ]);
     expect(handle.cancel('cancelled')).toBe(true);
     const result = await handle.completion;
 

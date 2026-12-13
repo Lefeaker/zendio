@@ -45,7 +45,7 @@ export function readChatGPTTurns(owner: HTMLElement): ChatGPTTurn[] {
       element,
       signature:
         Array.from(element.querySelectorAll(BODY_SELECTOR))
-          .map(chatGPTContentSignature)
+          .map((body) => chatGPTContentSignature(body))
           .join('\u0000') + imageContentSignature(element),
       top: owner.scrollTop + element.getBoundingClientRect().top - ownerTop
     }));

@@ -2,6 +2,7 @@ import type { StoredOptions as SchemaStoredOptions } from '../schemas/options.sc
 import { isObjectRecord, type ObjectRecord } from '../guards/object';
 import type {
   CompleteOptions,
+  PrivacyPreferencesOptions,
   InterfaceTheme,
   StoredOptions,
   VideoScreenshotAttachmentOptions
@@ -59,7 +60,6 @@ type FieldPatchRoots = Pick<
   | 'pageSummary'
   | 'readingOverlaySummary'
   | 'subtitleTranslation'
-  | 'privacyPreferences'
 >;
 
 type FieldPatch = {
@@ -78,7 +78,16 @@ type ScreenshotAttachmentPatch = {
   };
 }[keyof VideoScreenshotAttachmentOptions];
 
-export type OptionsPatch = WholeRootPatch | FieldPatch | ScreenshotAttachmentPatch;
+type PrivacyPreferencePatch = {
+  readonly path: readonly ['privacyPreferences', keyof PrivacyPreferencesOptions];
+  readonly value: WritableValue<boolean>;
+};
+
+export type OptionsPatch =
+  | WholeRootPatch
+  | FieldPatch
+  | ScreenshotAttachmentPatch
+  | PrivacyPreferencePatch;
 
 export type OptionsMutationCommand =
   | {
@@ -92,7 +101,7 @@ export type OptionsMutationCommand =
 export interface OptionsMutationRequest {
   readonly type: typeof OPTIONS_MUTATION_MESSAGE_TYPE;
   readonly requestId: string;
-  readonly command: OptionsMutationCommand;
+  readonly command: OptionsMutationCommand | { readonly kind: 'clearAnalyticsData' };
 }
 
 export interface OptionsMutationSuccessResult {
@@ -138,7 +147,7 @@ function isRequestId(value: ObjectValue): value is string {
 
 export function createOptionsMutationRequest(
   requestId: string,
-  command: OptionsMutationCommand
+  command: OptionsMutationRequest['command']
 ): OptionsMutationRequest {
   return { type: OPTIONS_MUTATION_MESSAGE_TYPE, requestId, command };
 }

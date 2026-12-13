@@ -48,7 +48,7 @@ describe('i18n storage fallbacks', () => {
   });
 
   it('uses the configured runtime language provider when navigator candidates are unsupported', async () => {
-    vi.stubGlobal('navigator', { languages: ['nl-NL'], language: 'sv-SE' });
+    vi.stubGlobal('navigator', { languages: ['is-IS'], language: 'cy-GB' });
     const { configureI18nRuntimeLanguageProvider, configureI18nStorage, getCurrentLanguage } =
       await import('../../../src/i18n');
     configureI18nRuntimeLanguageProvider(() => 'ja-JP');

@@ -112,19 +112,21 @@ export function initClipFlow(options: InitClipFlowOptions): ClipFlowHandlers {
   return {
     handleClip,
     handleAutoSelectionClip: (event) =>
-      handleAutoSelectionClip(
-        doc,
-        runtimeState,
-        selectionTracker,
-        () => {
-          queueNextClipAnalyticsSource(
-            runtimeState.getFragmentClipperConfig().selectionTriggerMode === 'modifier'
-              ? 'shortcut'
-              : 'unknown'
-          );
-          return handleClip();
-        },
-        event
+      runtimeState.withSelectionConfig(() =>
+        handleAutoSelectionClip(
+          doc,
+          runtimeState,
+          selectionTracker,
+          () => {
+            queueNextClipAnalyticsSource(
+              runtimeState.getFragmentClipperConfig().selectionTriggerMode === 'modifier'
+                ? 'shortcut'
+                : 'unknown'
+            );
+            return handleClip();
+          },
+          event
+        )
       ),
     handleModifierKey: (event) => handleModifierKey(runtimeState, event),
     handleWindowBlur: () => handleWindowBlur(runtimeState),

@@ -217,7 +217,8 @@ export function collectTrackedAnalyticsSourceContract(projectRoot = rootDir) {
       'createAnalyticsEventQueue',
       'sendAnalyticsTransportEvent',
       'resolveAnalyticsConfig',
-      'liveConfig?.userConsent ?? this.config.userConsent'
+      'liveConfig ? liveConfig.userConsent : this.config.userConsent',
+      'refreshConfig: config.refreshAnalyticsConfig'
     ]),
     runtimeCallsGoogleEndpointsDirectly: hasAny(analyticsTransport, [
       'google-analytics.com/mp/collect',
@@ -553,7 +554,7 @@ function validatePrivacyWiring() {
     hasAll(persistence, [
       "createAnalyticsEventMessage('privacy_consent_changed'",
       'persistPrivacyConsentAction',
-      'setAnalyticsConsent',
+      'refreshAnalyticsConfig',
       'updateErrorAnalyticsConfig'
     ])
   ) {
@@ -563,7 +564,11 @@ function validatePrivacyWiring() {
   }
 
   if (
-    hasAll(persistence, ['prepareAnalyticsDataClearedEvent', 'clearAnalyticsPrivacyData']) &&
+    hasAll(persistence, [
+      'prepareAnalyticsDataClearedEvent',
+      'clearAnalyticsDataAction',
+      'clearAnalyticsPrivacyData'
+    ]) &&
     hasAll(finalAnalyticsEvent, ["'analytics_data_cleared'", 'sendAnalyticsTransportEvent']) &&
     hasAll(shellActionRuntime, [
       'trackResourceOpen',

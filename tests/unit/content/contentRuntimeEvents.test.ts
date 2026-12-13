@@ -42,6 +42,7 @@ function createRuntimeState(mode: FragmentSelectionTriggerMode): ContentRuntimeS
     getLastSelectionSnapshot: () => null,
     setLastSelectionSnapshot: vi.fn(),
     resetSelectionTracking: () => selectionTrigger.reset(),
+    withSelectionConfig: (action) => action(),
     startOptionsLifecycle: vi.fn(),
     stopOptionsLifecycle: vi.fn(),
     refreshFragmentConfig: vi.fn(async () => undefined)

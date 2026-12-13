@@ -1,9 +1,16 @@
 import type { Options } from '../store';
+import type {
+  LocalVaultPermissionPromptRequest,
+  LocalVaultPermissionPromptResponse
+} from '../../shared/types/localVaultPermission';
+import { hasRestWriteTarget } from '../../shared/vaultConnection';
 import {
   RequestInterruptedError,
+  withRequestDeadline,
   type RequestDeadlineOptions
 } from '../../shared/utils/requestDeadline';
 import { runBestEffortEffect } from '../../shared/errors/bestEffortEffect';
+import { REST_WRITE_TIMEOUT_MS } from '../../shared/interfaces/restClient';
 import type { RestClient, RestConnection } from '../../shared/interfaces/restClient';
 import { getService } from '../../shared/di';
 import { TOKENS } from '../../shared/di/tokens';
@@ -37,25 +44,18 @@ export interface VaultWriteSession {
   target: VaultWriteTargetInfo;
   writeMarkdown(filePath: string, markdown: string): Promise<void>;
   writeAttachment(filePath: string, content: BodyInit | Blob, mimeType: string): Promise<void>;
-}
-
-export interface LocalVaultPermissionPromptRequest {
-  folderId: string;
-  folderName?: string;
-  vaultName?: string;
-}
-
-export interface LocalVaultPermissionPromptResult {
-  action: 'granted' | 'use-rest' | 'cancelled';
-  permissionState?: LocalVaultPermissionState;
-  persistRest?: boolean;
-  errorMessage?: string;
+  matchesAttachment(filePath: string, expected: Blob): Promise<boolean>;
 }
 
 export interface VaultWriteSessionOptions extends RequestDeadlineOptions {
   requestLocalVaultPermission?: (
-    request: LocalVaultPermissionPromptRequest
-  ) => Promise<LocalVaultPermissionPromptResult>;
+    request: LocalVaultPermissionPromptRequest,
+    signal?: AbortSignal
+  ) => Promise<LocalVaultPermissionPromptResponse>;
+}
+
+class LocalVaultPermissionError extends Error {
+  readonly failureCategory = 'permission';
 }
 
 type LocalVaultUserMessageKey = 'localVaultWriteFailed' | 'localVaultWriteReauthorizationRequired';
@@ -97,84 +97,83 @@ export async function createVaultWriteSession(
   const restClient = platform.restClient ?? getObsidianRestClient();
   const connection = toRestConnection(rest);
 
-  if (!rest.localFolderId) {
+  const folderId = rest.localFolderId;
+  if (!folderId) {
     return createRestWriteSession(restClient, connection, options, { storageTarget: 'rest-api' });
   }
 
-  try {
-    const permission = await platform.fileSystemAccess.queryPermission(rest.localFolderId);
-    if (permission === 'granted') {
-      return createLocalWriteSession(platform, rest, {
-        storageTarget: 'local-folder',
-        ...(rest.localFolderName ? { localFolderName: rest.localFolderName } : {})
-      });
+  const deadlineAt = Math.min(options.deadlineAt ?? Infinity, Date.now() + REST_WRITE_TIMEOUT_MS);
+  const folder = rest.localFolderName ? { localFolderName: rest.localFolderName } : {};
+  const allowsRest = hasRestWriteTarget(rest);
+  const fallback = (reason: LocalVaultFallbackReason): VaultWriteSession => {
+    if (!allowsRest) throw new LocalVaultPermissionError('LOCAL_VAULT_REAUTH_REQUIRED');
+    return createRestWriteSession(restClient, connection, options, {
+      storageTarget: 'rest-api',
+      ...folder,
+      fallbackReason: reason
+    });
+  };
+  const local = () =>
+    createLocalWriteSession(platform, rest, options, {
+      storageTarget: 'local-folder',
+      ...folder
+    });
+  return withRequestDeadline(REST_WRITE_TIMEOUT_MS, { ...options, deadlineAt }, async (active) => {
+    let permission: LocalVaultPermissionState;
+    try {
+      permission = await platform.fileSystemAccess.queryPermission(folderId);
+    } catch (error) {
+      active.check();
+      console.warn('[obsidianWriter] Local vault permission preflight failed; using REST:', error);
+      return fallback('write-preflight-failed');
+    }
+    active.check();
+    if (permission === 'granted') return local();
+    if (permission !== 'prompt' || !options.requestLocalVaultPermission) {
+      console.warn(
+        '[obsidianWriter] Local vault unavailable before writing; using REST:',
+        permission
+      );
+      return fallback(mapPermissionFallbackReason(permission));
     }
 
-    if (permission === 'prompt' && options.requestLocalVaultPermission) {
-      trackLocalVaultPermissionPrompted();
-      const reauthResult = await options.requestLocalVaultPermission({
-        folderId: rest.localFolderId,
+    trackLocalVaultPermissionPrompted();
+    const result = await options.requestLocalVaultPermission(
+      {
+        folderId,
+        deadlineAt,
+        ...(!allowsRest ? { allowsRest } : {}),
         ...(rest.localFolderName ? { folderName: rest.localFolderName } : {}),
         ...(rest.vault ? { vaultName: rest.vault } : {})
-      });
-      if (reauthResult.action === 'granted') {
-        const verified = await platform.fileSystemAccess.queryPermission(rest.localFolderId);
-        if (verified === 'granted') {
-          trackLocalVaultPermissionResolved('completed');
-          return createLocalWriteSession(platform, rest, {
-            storageTarget: 'local-folder',
-            ...(rest.localFolderName ? { localFolderName: rest.localFolderName } : {})
-          });
-        }
-        trackLocalVaultPermissionResolved('failed');
-        console.warn(
-          '[obsidianWriter] Local vault reauthorization did not verify as granted; using REST:',
-          verified
-        );
-        return createRestWriteSession(restClient, connection, options, {
-          storageTarget: 'rest-api',
-          ...(rest.localFolderName ? { localFolderName: rest.localFolderName } : {}),
-          fallbackReason: mapPermissionFallbackReason(verified)
-        });
-      }
-
-      const fallbackPermission = reauthResult.permissionState ?? permission;
-      trackLocalVaultPermissionResolved(
-        reauthResult.action === 'cancelled' ? 'cancelled' : 'failed'
-      );
-      console.warn(
-        '[obsidianWriter] Local vault reauthorization was not granted; using REST:',
-        fallbackPermission
-      );
-      return createRestWriteSession(restClient, connection, options, {
-        storageTarget: 'rest-api',
-        ...(rest.localFolderName ? { localFolderName: rest.localFolderName } : {}),
-        fallbackReason: mapPermissionFallbackReason(fallbackPermission)
-      });
-    }
-
-    console.warn(
-      '[obsidianWriter] Local vault unavailable before writing; using REST:',
-      permission
+      },
+      active.signal
     );
-    return createRestWriteSession(restClient, connection, options, {
-      storageTarget: 'rest-api',
-      ...(rest.localFolderName ? { localFolderName: rest.localFolderName } : {}),
-      fallbackReason: mapPermissionFallbackReason(permission)
-    });
-  } catch (error) {
-    console.warn('[obsidianWriter] Local vault permission preflight failed; using REST:', error);
-    return createRestWriteSession(restClient, connection, options, {
-      storageTarget: 'rest-api',
-      ...(rest.localFolderName ? { localFolderName: rest.localFolderName } : {}),
-      fallbackReason: 'write-preflight-failed'
-    });
-  }
+    active.check();
+    if (result.action === 'use-rest') {
+      trackLocalVaultPermissionResolved('failed');
+      return fallback(mapPermissionFallbackReason(result.permissionState ?? permission));
+    }
+    if (result.action === 'cancelled') {
+      trackLocalVaultPermissionResolved('cancelled');
+      throw new LocalVaultPermissionError('LOCAL_VAULT_PERMISSION_CANCELLED');
+    }
+    if (result.action === 'granted') {
+      const verified = await platform.fileSystemAccess.queryPermission(folderId);
+      active.check();
+      if (verified === 'granted') {
+        trackLocalVaultPermissionResolved('completed');
+        return local();
+      }
+    }
+    trackLocalVaultPermissionResolved('failed');
+    throw new LocalVaultPermissionError('LOCAL_VAULT_REAUTH_REQUIRED');
+  });
 }
 
 function createLocalWriteSession(
   platform: PlatformServices,
   rest: Options['rest'],
+  options: RequestDeadlineOptions,
   target: VaultWriteTargetInfo
 ): VaultWriteSession {
   const folderId = rest.localFolderId;
@@ -182,6 +181,8 @@ function createLocalWriteSession(
     throw new Error('Cannot create a local write session without a local folder id.');
   }
   const localFolderId = folderId;
+  const normalizePath = (filePath: string) =>
+    normalizeLocalFolderWritePath(filePath, { selectedVaultName: rest.vault }).path;
 
   async function writeLocalFile(
     filePath: string,
@@ -190,24 +191,35 @@ function createLocalWriteSession(
   ): Promise<void> {
     const startedAt = Date.now();
     try {
-      const normalizedFilePath = normalizeLocalFolderWritePath(filePath, {
-        selectedVaultName: rest.vault
-      }).path;
-      await platform.fileSystemAccess.writeFile({
-        folderId: localFolderId,
-        filePath: normalizedFilePath,
-        content: normalizeLocalContent(content),
-        contentType
+      await withRequestDeadline(REST_WRITE_TIMEOUT_MS, options, async (request) => {
+        await platform.fileSystemAccess.writeFile({
+          folderId: localFolderId,
+          filePath: normalizePath(filePath),
+          content: normalizeLocalContent(content),
+          contentType,
+          signal: request.signal,
+          deadlineAt: options.deadlineAt ?? startedAt + REST_WRITE_TIMEOUT_MS
+        });
+        request.check();
       });
       trackVaultWriteCompleted(target, startedAt);
     } catch (error) {
       trackVaultWriteFailed(target, 'write');
+      if (error instanceof RequestInterruptedError) throw error;
       throw createLocalWriteFailedError(rest, filePath, error);
     }
   }
 
   return {
     target,
+    matchesAttachment(filePath, expected) {
+      return platform.fileSystemAccess.matchesFile({
+        ...options,
+        folderId: localFolderId,
+        filePath: normalizePath(filePath),
+        expected
+      });
+    },
     writeMarkdown(filePath: string, markdown: string): Promise<void> {
       return writeLocalFile(filePath, markdown, 'text/markdown; charset=utf-8');
     },
@@ -225,6 +237,14 @@ function createRestWriteSession(
 ): VaultWriteSession {
   return {
     target,
+    matchesAttachment(filePath, expected) {
+      return restClient.matchesFile(
+        connection,
+        restSessionFilePath(connection, target, filePath),
+        expected,
+        options
+      );
+    },
     writeMarkdown(filePath: string, markdown: string): Promise<void> {
       return writeVaultFile(
         restClient,
@@ -252,9 +272,7 @@ async function writeVaultFile(
   options: RequestDeadlineOptions
 ): Promise<void> {
   const startedAt = Date.now();
-  const targetFilePath = target.fallbackReason
-    ? normalizeLocalFolderWritePath(filePath, { selectedVaultName: connection.vault }).path
-    : filePath;
+  const targetFilePath = restSessionFilePath(connection, target, filePath);
   try {
     await restClient.writeFile(connection, targetFilePath, content, {
       contentType,
@@ -287,6 +305,16 @@ async function writeVaultFile(
     }
     throw error;
   }
+}
+
+function restSessionFilePath(
+  connection: RestConnection,
+  target: VaultWriteTargetInfo,
+  filePath: string
+): string {
+  return target.fallbackReason
+    ? normalizeLocalFolderWritePath(filePath, { selectedVaultName: connection.vault }).path
+    : filePath;
 }
 
 function toRestConnection(rest: Options['rest']): RestConnection {

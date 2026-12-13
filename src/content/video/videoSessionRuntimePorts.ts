@@ -9,7 +9,7 @@ import type { UsageEventParamMap } from '../../shared/types/analytics';
 import type { VideoCaptureMutationTransaction } from './videoCaptureMutationTypes';
 import type { VideoSessionState } from './sessionState';
 import type { VideoHintState } from './videoHintManager';
-import type { VideoScreenshotCacheRepository } from './videoScreenshotCacheRepository';
+import type { VideoScreenshotCacheRepository } from '../../shared/videoScreenshotCache/contracts';
 import type { SessionDraftLeaseOwnerRegistry } from '../sessionDrafts/sessionDraftLeaseOwnerRegistry';
 
 export interface VideoSessionDraftDomPort {

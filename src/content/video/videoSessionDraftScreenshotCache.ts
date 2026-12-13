@@ -1,10 +1,10 @@
 import type { VideoCapture } from './types';
-import type { VideoScreenshotCacheRepository } from './videoScreenshotCacheRepository';
+import type { VideoScreenshotCacheRepository } from '../../shared/videoScreenshotCache/contracts';
 import { clearTimestampScreenshotRef, setTimestampScreenshot } from './screenshotIntent';
 import {
   normalizeVideoScreenshotCacheRef,
   type VideoScreenshotCacheRef
-} from './videoScreenshotCacheTypes';
+} from '../../shared/videoScreenshotCache/types';
 
 export type VideoSessionDraftScreenshotCache = Pick<
   VideoScreenshotCacheRepository,

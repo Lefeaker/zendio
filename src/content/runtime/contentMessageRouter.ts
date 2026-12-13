@@ -1,9 +1,7 @@
 import type { MessageListener, MessagingService } from '../../platform/interfaces/messaging';
 import type { ActiveSelectionInfo, SelectionSnapshot } from './contentSelectionTracker';
-import {
-  isLocalVaultPermissionPromptMessage,
-  isSupportPromptMessage
-} from './contentMessageGuards';
+import { isLocalVaultPermissionPromptMessage } from '../../shared/types/localVaultPermission';
+import { isSupportPromptMessage } from './contentMessageGuards';
 import {
   handleContentAction,
   requestLocalVaultPermission,

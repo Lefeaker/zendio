@@ -206,6 +206,7 @@ describe('attachment plan identity', () => {
       restConfig: { vault: 'Vault', apiKey: 'key', baseUrl: 'https://target' },
       writeSession: {
         target: { storageTarget: 'rest-api' },
+        matchesAttachment: () => Promise.reject(new Error('Unexpected attachment read')),
         writeAttachment: vi.fn(),
         writeMarkdown: vi.fn()
       }

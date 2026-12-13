@@ -1,3 +1,4 @@
+import { assertSessionDraftRestorePage } from '../sessionDrafts/sessionDraftClientState';
 import { showVideoExportRecovery } from './sessionOperations';
 import { createSessionEndingCoordinator } from '../sessionMutations/sessionEndingCoordinator';
 import { setSessionPanelRecovery } from '../shared/panels/sessionPanelRecovery';
@@ -25,8 +26,7 @@ import {
   finishVideoSession,
   focusVideoSessionCapture,
   handleVideoSessionAddCapture,
-  ingestVideoSessionTextCapture,
-  loadVideoSessionHighlightTheme
+  ingestVideoSessionTextCapture
 } from './sessionOperations';
 import {
   removeVideoSessionCapture,
@@ -36,7 +36,8 @@ import {
 import type { VideoCaptureMutationTransaction } from './videoCaptureMutationTypes';
 import {
   finalizeVideoSessionStart,
-  initializeVideoSessionEnvironment
+  initializeVideoSessionEnvironment,
+  watchVideoSessionPreferences
 } from './videoSessionBootstrap';
 import { createVideoSessionRuntimeOperationContext } from './videoSessionRuntimeOperationContext';
 import {
@@ -232,54 +233,51 @@ export class VideoSession {
     }
     await this.ensureControllers(options.destinationBootstrap !== undefined);
     this.isCleaningUp = false;
-    const highlightThemePromise = loadVideoSessionHighlightTheme(this.dependencies).catch(
-      () => DEFAULT_HIGHLIGHT_THEME
-    );
-    await this.dom.waitForDocumentReady();
-    await this.commentEditorPlayback.start();
-    registerVideoSession(this, this.doc);
-
-    await initializeVideoSessionEnvironment({
-      doc: this.doc,
-      state: this.state,
-      dependencies: this.dependencies,
-      dom: this.dom,
-      interactionHandlers: {
-        onMouseDown: (event) => {
-          this.releasePlaybackEditLeaseOnOutsidePointer(event);
-          this.fragmentSelectionController.handleMouseDown(event);
-        },
-        onKeyDown: (event) => this.fragmentSelectionController.handleKeyDown(event),
-        onKeyUp: (event) => this.fragmentSelectionController.handleKeyUp(event),
-        onWindowBlur: () => {
-          this.commentEditorPlayback.reset({ preserveTransactions: true });
-          this.fragmentSelectionController.handleWindowBlur();
-        }
-      },
-      selectionCaptureController: this.selectionCaptureController,
-      fragmentHighlightCoordinator: this.fragmentHighlightCoordinator,
-      refreshHint: () => this.dom.refreshHint(this.state),
-      updateMessages: (messages) => {
-        this.messages = messages;
-      },
-      updatePanelTexts: (panelMessages) => {
-        this.dom.updateTexts(panelMessages);
-      }
-    });
-
+    const assertRestorePage = () =>
+      assertSessionDraftRestorePage(this.dependencies.initialClaimedDraft, this.doc.location.href);
     try {
+      await this.dom.waitForDocumentReady();
+      await this.commentEditorPlayback.start();
+      assertRestorePage();
+      registerVideoSession(this, this.doc);
+
+      await initializeVideoSessionEnvironment({
+        doc: this.doc,
+        state: this.state,
+        dom: this.dom,
+        interactionHandlers: {
+          onMouseDown: (event) => {
+            this.releasePlaybackEditLeaseOnOutsidePointer(event);
+            this.fragmentSelectionController.handleMouseDown(event);
+          },
+          onKeyDown: (event) => this.fragmentSelectionController.handleKeyDown(event),
+          onKeyUp: (event) => this.fragmentSelectionController.handleKeyUp(event),
+          onWindowBlur: () => {
+            this.commentEditorPlayback.reset({ preserveTransactions: true });
+            this.fragmentSelectionController.handleWindowBlur();
+          }
+        },
+        selectionCaptureController: this.selectionCaptureController,
+        refreshHint: () => this.dom.refreshHint(this.state),
+        updateMessages: (messages) => {
+          this.messages = messages;
+        },
+        updatePanelTexts: (panelMessages) => {
+          this.dom.updateTexts(panelMessages);
+        }
+      });
+
+      await watchVideoSessionPreferences(this.operationContext, this.applyHighlightTheme);
       await finalizeVideoSessionStart({
         state: this.state,
         dom: this.dom,
-        messages: this.messages,
+        getMessages: () => this.messages,
         initialCollapsed: Boolean(options.initialCollapsed),
         destinationState: this.destinationState,
         destinationBootstrap: options.destinationBootstrap,
-        platformController: this.platformController,
         lifecycle: this.lifecycle,
-        operationContext: this.operationContext,
         fragmentHighlightCoordinator: this.fragmentHighlightCoordinator,
-        highlightThemePromise,
+        assertRestorePage,
         panelCallbacks: {
           onAddCapture: (source) => this.handleAddCapture(source),
           onFinish: () => this.finish(),
@@ -306,15 +304,15 @@ export class VideoSession {
             });
           }
         },
-        applyHighlightTheme: (theme) => this.applyHighlightTheme(theme),
         applyHint: (state) => this.applyHint(state),
         refreshContext: () => this.refreshContext()
       });
       this.draftController.bindPersistence();
       this.screenshotPreparation.requestPendingScreenshots();
       await this.destinationState.startWatching((preview) => this.dom.updateDestination(preview));
+      assertRestorePage();
     } catch (error) {
-      this.cleanup();
+      await this.cleanup();
       throw error;
     }
 
@@ -487,9 +485,9 @@ export class VideoSession {
     }
   }
 
-  private applyHighlightTheme(theme: ReaderHighlightTheme): void {
+  private applyHighlightTheme = (theme: ReaderHighlightTheme): void => {
     applyVideoSessionHighlightTheme(this.state, this.fragmentHighlighter, theme);
-  }
+  };
 
   private syncPanel(): void {
     syncVideoSessionPanel({
@@ -545,25 +543,27 @@ export class VideoSession {
     }
   });
 
+  private readonly cleanupAfterEnding = (): void => void this.cleanup();
   private async finish(): Promise<void> {
-    await this.runEnding(() => finishVideoSession(this.operationContext, () => this.cleanup()));
+    await this.runEnding(() => finishVideoSession(this.operationContext, this.cleanupAfterEnding));
   }
 
   private cancel(): void {
-    void this.runEnding(() => cancelVideoSession(this.operationContext, () => this.cleanup()));
+    void this.runEnding(() => cancelVideoSession(this.operationContext, this.cleanupAfterEnding));
   }
 
-  private cleanup(): void {
+  private cleanup(): Promise<void> | undefined {
     if (this.isCleaningUp) {
       return;
     }
     this.isCleaningUp = true;
     this.destinationState.dispose();
     this.screenshotPreparation.dispose();
-    void this.draftController.dispose().catch((error) => {
+    const disposeDraft = this.draftController.dispose().catch((error) => {
       console.warn('[VideoSession] Failed to dispose draft persister:', error);
     });
     this.commentEditorPlayback.dispose();
     cleanupVideoSession(this.operationContext);
+    return disposeDraft;
   }
 }

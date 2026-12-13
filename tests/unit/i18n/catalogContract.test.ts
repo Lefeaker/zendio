@@ -116,6 +116,13 @@ describe('i18n catalog contract', () => {
     expect(isRuntimeMessageKey('extName')).toBe(false);
   });
 
+  it('preserves the configuration format and default vault alias in localized AI instructions', () => {
+    for (const { language, runtime } of getReleaseRuntimeCatalogSource()) {
+      expect(runtime.aiConfigPromptRules, language).toContain('zendio-ai-config');
+      expect(runtime.aiConfigPromptRules, language).toContain('$default');
+    }
+  });
+
   it('keeps generated runtime and static catalog sources aligned with release languages', () => {
     expect(GENERATED_MESSAGE_KEYS).toEqual(RUNTIME_MESSAGE_KEYS);
     expect(DEFAULT_RUNTIME_MESSAGES.settingsTitle).toBe('Settings');

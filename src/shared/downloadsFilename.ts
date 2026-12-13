@@ -1,3 +1,5 @@
+import { truncateFileNamePart } from './paths/fileName';
+
 export function toDownloadsFilename(resolvedPath: string): string {
   return sanitizeDownloadsPathSegment(
     resolvedPath
@@ -14,9 +16,7 @@ export function sanitizeDownloadsPathSegment(
   fallback: string
 ): string {
   const safeSegment = segment
-    ?.trim()
-    .replace(/[\\/:*?"<>|]/g, '_')
-    .slice(0, 180)
-    .trim();
+    ? truncateFileNamePart(segment.trim().replace(/[\\/:*?"<>|]/g, '_')).trim()
+    : undefined;
   return !safeSegment || safeSegment === '.' || safeSegment === '..' ? fallback : safeSegment;
 }

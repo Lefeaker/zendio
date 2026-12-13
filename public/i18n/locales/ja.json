@@ -567,6 +567,7 @@
     "saveContinuationUnavailable": "元の書き出し内容または保存先が利用できないか変更されています。内容は保持されています。既存ファイルを確認してから新たに書き出してください。",
     "saveContinue": "確認済み、残りの保存を続行",
     "saveFailed": "❌ 保存に失敗しました",
+    "saveFailureAttachmentCapacity": "添付ファイルの数またはサイズが上限を超えています。スクリーンショットを減らすか、分けてエクスポートしてください。",
     "saveFailureClassification": "分類に失敗しました。分類設定を確認して再試行してください。",
     "saveFailureConnection": "接続できません。接続を確認して再試行してください。",
     "saveFailureExtraction": "内容を準備できません。編集内容を保持して再試行してください。",

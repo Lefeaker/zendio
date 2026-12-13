@@ -204,8 +204,9 @@ export class ChromeOptionsRepository
   private requestNotification(read: () => Promise<CompleteOptions>, reason: string): void {
     const generation = ++this.notificationGeneration;
     const queued = this.notificationTail.then(async () => {
+      if (generation !== this.notificationGeneration || this.changeListeners.size === 0) return;
       const options = await read();
-      if (generation !== this.notificationGeneration) return;
+      if (generation !== this.notificationGeneration || this.changeListeners.size === 0) return;
       this.emitToListeners(options);
     });
     this.notificationTail = queued.catch((error) => {
@@ -214,16 +215,17 @@ export class ChromeOptionsRepository
   }
 
   private emitToListeners(options: CompleteOptions): void {
+    const signature = JSON.stringify(options);
     for (const listener of this.changeListeners.keys()) {
-      this.emitToListener(listener, options);
+      this.emitToListener(listener, options, signature);
     }
   }
 
   private emitToListener(
     listener: (options: CompleteOptions) => void,
-    options: CompleteOptions
+    options: CompleteOptions,
+    signature: string
   ): void {
-    const signature = JSON.stringify(options);
     if (this.changeListeners.get(listener) === signature) return;
     this.changeListeners.set(listener, signature);
     try {

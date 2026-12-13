@@ -43,6 +43,11 @@ import { mountProductionStitchShell } from '@options/app/productionStitchShell';
 import * as storageControllerModule from '@options/app/productionStitchStorageController';
 import { DEFAULT_RUNTIME_MESSAGES, type Language, type Messages } from '@i18n';
 import { mergeOptions } from '@shared/config/optionsMerger';
+import {
+  createOptionsMutationSuccessResponse,
+  createOptionsMutationFailureResponse,
+  OPTIONS_MUTATION_MESSAGE_TYPE
+} from '@shared/types/optionsMutationMessages';
 import type { CompleteOptions } from './productionStitchShell.helpers';
 import type { ConnectionTestResult } from '@shared/types/connection';
 import type { UsageStats } from '@shared/types/usage';
@@ -69,6 +74,31 @@ function deferred<T>() {
     reject = rejectPromise;
   });
   return { promise, reject, resolve };
+}
+
+function createPrivacyClearMessaging() {
+  let fail = false;
+  return {
+    send: vi.fn((message: Message) => {
+      if (message.type !== OPTIONS_MUTATION_MESSAGE_TYPE) return Promise.resolve(undefined);
+      return Promise.resolve(
+        fail
+          ? createOptionsMutationFailureResponse(message.requestId, 'OPTIONS_STORAGE_FAILURE')
+          : createOptionsMutationSuccessResponse(message.requestId, {
+              snapshot: createCompleteOptions({
+                privacyPreferences: { analytics: false, errorReporting: false, debugMode: false }
+              }),
+              operationId: 'clear-op',
+              rawSignature: 'signature',
+              didWrite: true
+            })
+      );
+    }),
+    onMessage: vi.fn(() => () => {}),
+    failNextClear: () => {
+      fail = true;
+    }
+  };
 }
 
 function renderedUsageValues() {
@@ -1043,6 +1073,11 @@ describe('mountProductionStitchShell actions', () => {
   it('persists privacy consent switches through the production options repository', async () => {
     const controller = createController();
     const optionsRepository = createRepository();
+    optionsRepository.patch.mockResolvedValueOnce(
+      createCompleteOptions({
+        privacyPreferences: { analytics: true, errorReporting: false, debugMode: false }
+      })
+    );
     const mounted = mountProductionStitchShell({
       controller: asOptionsController(controller),
       initialOptions: {
@@ -1063,11 +1098,10 @@ describe('mountProductionStitchShell actions', () => {
     analytics.dispatchEvent(new Event('change', { bubbles: true }));
     await flushPromises();
 
-    expect(optionsRepository.patch).toHaveBeenCalledWith([
-      { path: ['privacyPreferences', 'analytics'], value: true },
-      { path: ['privacyPreferences', 'errorReporting'], value: false },
-      { path: ['privacyPreferences', 'debugMode'], value: false }
-    ]);
+    expect(optionsRepository.patch).toHaveBeenCalledWith({
+      path: ['privacyPreferences', 'analytics'],
+      value: true
+    });
     expect(mounted.collectDraft().privacyPreferences).toEqual({
       analytics: true,
       errorReporting: false,
@@ -1115,7 +1149,7 @@ describe('mountProductionStitchShell actions', () => {
       errorReporting: false,
       debugMode: false
     });
-    expect(analyticsMocks.setAnalyticsConsent).not.toHaveBeenCalledWith(true, false);
+    expect(analyticsMocks.refreshAnalyticsConfig).not.toHaveBeenCalled();
     expect(updateErrorAnalyticsConfigMock).not.toHaveBeenCalledWith(false);
     expect(controller.scheduleAutoSave).not.toHaveBeenCalled();
     expect(sendSpy).not.toHaveBeenCalledWith(
@@ -1131,7 +1165,11 @@ describe('mountProductionStitchShell actions', () => {
     const optionsRepository = createRepository();
     optionsRepository.patch
       .mockImplementationOnce(() => firstPatch.promise)
-      .mockImplementation(() => Promise.resolve(createCompleteOptions(null)));
+      .mockResolvedValue(
+        createCompleteOptions({
+          privacyPreferences: { analytics: true, errorReporting: true, debugMode: false }
+        })
+      );
     const mounted = mountProductionStitchShell({
       controller: asOptionsController(createController()),
       initialOptions: {
@@ -1151,16 +1189,19 @@ describe('mountProductionStitchShell actions', () => {
     await Promise.resolve();
 
     expect(optionsRepository.patch).toHaveBeenCalledTimes(1);
-    firstPatch.resolve(createCompleteOptions(null));
+    firstPatch.resolve(
+      createCompleteOptions({
+        privacyPreferences: { analytics: true, errorReporting: false, debugMode: false }
+      })
+    );
     await flushPromises();
     await flushPromises();
 
     expect(optionsRepository.patch).toHaveBeenCalledTimes(2);
-    expect(optionsRepository.patch).toHaveBeenLastCalledWith([
-      { path: ['privacyPreferences', 'analytics'], value: true },
-      { path: ['privacyPreferences', 'errorReporting'], value: true },
-      { path: ['privacyPreferences', 'debugMode'], value: false }
-    ]);
+    expect(optionsRepository.patch).toHaveBeenLastCalledWith({
+      path: ['privacyPreferences', 'errorReporting'],
+      value: true
+    });
     expect(mounted.collectDraft().privacyPreferences).toEqual({
       analytics: true,
       errorReporting: true,
@@ -1168,10 +1209,20 @@ describe('mountProductionStitchShell actions', () => {
     });
   });
 
-  it('syncs privacy switches with the analytics runtime consent and debug config', async () => {
+  it('uses the runtime readback after each privacy switch', async () => {
     const controller = createController();
     const optionsRepository = createRepository();
     const messagingRepository = createMessaging();
+    const respond = (analytics: boolean, errorReporting: boolean, debugMode: boolean) => {
+      optionsRepository.patch.mockResolvedValueOnce(
+        createCompleteOptions({
+          privacyPreferences: { analytics, errorReporting, debugMode }
+        })
+      );
+      analyticsMocks.refreshAnalyticsConfig.mockResolvedValueOnce({
+        userConsent: { errorReporting }
+      });
+    };
     mountProductionStitchShell({
       controller: asOptionsController(controller),
       initialOptions: {
@@ -1187,10 +1238,11 @@ describe('mountProductionStitchShell actions', () => {
       optionsRepository
     });
     const analytics = findCheckboxInText('Usage analytics');
+    respond(true, false, false);
     analytics.checked = true;
     analytics.dispatchEvent(new Event('change', { bubbles: true }));
     await flushPromises();
-    expect(analyticsMocks.setAnalyticsConsent).toHaveBeenLastCalledWith(true, false);
+    expect(analyticsMocks.refreshAnalyticsConfig).toHaveBeenCalledTimes(1);
     expect(updateErrorAnalyticsConfigMock).toHaveBeenLastCalledWith(false);
     expect(messagingRepository.send).toHaveBeenCalledWith({
       type: 'ANALYTICS_EVENT',
@@ -1202,10 +1254,11 @@ describe('mountProductionStitchShell actions', () => {
     });
 
     const errorReporting = findCheckboxInText('Error reporting');
+    respond(true, true, false);
     errorReporting.checked = true;
     errorReporting.dispatchEvent(new Event('change', { bubbles: true }));
     await flushPromises();
-    expect(analyticsMocks.setAnalyticsConsent).toHaveBeenLastCalledWith(true, true);
+    expect(analyticsMocks.refreshAnalyticsConfig).toHaveBeenCalledTimes(2);
     expect(updateErrorAnalyticsConfigMock).toHaveBeenLastCalledWith(true);
     expect(messagingRepository.send).toHaveBeenCalledWith({
       type: 'ANALYTICS_EVENT',
@@ -1218,16 +1271,16 @@ describe('mountProductionStitchShell actions', () => {
 
     const debugMode = findCheckboxInText('Debug mode');
     expect(debugMode.disabled).toBe(false);
+    respond(true, true, true);
     debugMode.checked = true;
     debugMode.dispatchEvent(new Event('change', { bubbles: true }));
     await flushPromises();
 
-    expect(analyticsMocks.updateConfig).toHaveBeenCalledWith({ debugMode: true });
-    expect(optionsRepository.patch).toHaveBeenLastCalledWith([
-      { path: ['privacyPreferences', 'analytics'], value: true },
-      { path: ['privacyPreferences', 'errorReporting'], value: true },
-      { path: ['privacyPreferences', 'debugMode'], value: true }
-    ]);
+    expect(analyticsMocks.updateConfig).not.toHaveBeenCalled();
+    expect(optionsRepository.patch).toHaveBeenLastCalledWith({
+      path: ['privacyPreferences', 'debugMode'],
+      value: true
+    });
     expect(messagingRepository.send).toHaveBeenCalledWith({
       type: 'ANALYTICS_EVENT',
       event: 'privacy_consent_changed',
@@ -1237,17 +1290,18 @@ describe('mountProductionStitchShell actions', () => {
       }
     });
 
+    respond(true, false, false);
     errorReporting.checked = false;
     errorReporting.dispatchEvent(new Event('change', { bubbles: true }));
     await flushPromises();
-    expect(analyticsMocks.setAnalyticsConsent).toHaveBeenLastCalledWith(true, false);
+    expect(analyticsMocks.setAnalyticsConsent).not.toHaveBeenCalled();
     expect(updateErrorAnalyticsConfigMock).toHaveBeenLastCalledWith(false);
   });
 
-  it('clears all analytics privacy data through the production analytics manager', async () => {
+  it('clears all analytics privacy data through the background mutation owner', async () => {
     const controller = createController();
     const optionsRepository = createRepository();
-    const messagingRepository = createMessaging();
+    const messagingRepository = createPrivacyClearMessaging();
     const mounted = mountProductionStitchShell({
       controller: asOptionsController(controller),
       initialOptions: {
@@ -1273,12 +1327,14 @@ describe('mountProductionStitchShell actions', () => {
     findButton('Clear all data').click();
     await flushPromises();
 
-    expect(analyticsMocks.clearAllData).toHaveBeenCalledTimes(1);
-    expect(optionsRepository.patch).toHaveBeenCalledWith([
-      { path: ['privacyPreferences', 'analytics'], value: false },
-      { path: ['privacyPreferences', 'errorReporting'], value: false },
-      { path: ['privacyPreferences', 'debugMode'], value: false }
-    ]);
+    expect(analyticsMocks.clearAllData).not.toHaveBeenCalled();
+    expect(optionsRepository.patch).not.toHaveBeenCalled();
+    expect(messagingRepository.send).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: OPTIONS_MUTATION_MESSAGE_TYPE,
+        command: { kind: 'clearAnalyticsData' }
+      })
+    );
     expect(mounted.collectDraft().privacyPreferences).toEqual({
       analytics: false,
       errorReporting: false,
@@ -1288,10 +1344,7 @@ describe('mountProductionStitchShell actions', () => {
     expect(sendAnalyticsDataClearedEventMock).toHaveBeenCalledTimes(1);
     const clearEventCallOrder = sendAnalyticsDataClearedEventMock.mock.invocationCallOrder[0];
     expect(clearEventCallOrder).toBeGreaterThan(
-      analyticsMocks.setAnalyticsConsent.mock.invocationCallOrder[0]
-    );
-    expect(clearEventCallOrder).toBeGreaterThan(
-      analyticsMocks.clearAllData.mock.invocationCallOrder[0]
+      messagingRepository.send.mock.invocationCallOrder[0]
     );
     expect(clearEventCallOrder).toBeGreaterThan(
       updateErrorAnalyticsConfigMock.mock.invocationCallOrder[0]
@@ -1301,7 +1354,7 @@ describe('mountProductionStitchShell actions', () => {
   it('uses localized privacy clear-all confirmation and visible status messages', async () => {
     const controller = createController();
     const optionsRepository = createRepository();
-    const messagingRepository = createMessaging();
+    const messagingRepository = createPrivacyClearMessaging();
     const confirmSpy = vi.mocked(window.confirm);
     const mounted = mountProductionStitchShell({
       controller: asOptionsController(controller),
@@ -1333,7 +1386,7 @@ describe('mountProductionStitchShell actions', () => {
       debugMode: false
     });
 
-    analyticsMocks.clearAllData.mockRejectedValueOnce(new Error('clear failed'));
+    messagingRepository.failNextClear();
     findButton('Clear all data').click();
     await flushPromises();
 
@@ -1351,7 +1404,7 @@ describe('mountProductionStitchShell actions', () => {
   it('falls back to English privacy clear-all copy when messages are missing', async () => {
     const controller = createController();
     const optionsRepository = createRepository();
-    const messagingRepository = createMessaging();
+    const messagingRepository = createPrivacyClearMessaging();
     const confirmSpy = vi.mocked(window.confirm);
 
     mountProductionStitchShell({
@@ -1381,7 +1434,7 @@ describe('mountProductionStitchShell actions', () => {
   it('does not report analytics data cleared when error analytics cleanup fails', async () => {
     const controller = createController();
     const optionsRepository = createRepository();
-    const messagingRepository = createMessaging();
+    const messagingRepository = createPrivacyClearMessaging();
     updateErrorAnalyticsConfigMock.mockRejectedValueOnce(
       new Error('error analytics cleanup failed')
     );
@@ -1406,7 +1459,7 @@ describe('mountProductionStitchShell actions', () => {
     findButton('Clear all data').click();
     await flushPromises();
 
-    expect(analyticsMocks.clearAllData).toHaveBeenCalledTimes(1);
+    expect(messagingRepository.send).toHaveBeenCalledTimes(1);
     expect(updateErrorAnalyticsConfigMock).toHaveBeenCalledWith(false);
     expect(document.body.textContent).toContain('Localized clear error');
     expect(sendAnalyticsDataClearedEventMock).not.toHaveBeenCalled();

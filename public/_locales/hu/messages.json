@@ -1,0 +1,11 @@
+{
+  "extName": {
+    "message": "Zendio-All in Obsidian"
+  },
+  "extDescription": {
+    "message": "Weboldalak, videók és beszélgetések mentése strukturált jegyzetként az Obsidianba."
+  },
+  "clipFullPage": {
+    "message": "A teljes oldal mentése az Obsidianba"
+  }
+}

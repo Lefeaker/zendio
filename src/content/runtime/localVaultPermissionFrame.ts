@@ -1,3 +1,4 @@
+import { applyElementLanguage } from '@i18n/elementLanguage';
 import {
   DEFAULT_LANGUAGE,
   DEFAULT_RUNTIME_MESSAGES,
@@ -8,7 +9,6 @@ import {
   type Messages
 } from '@i18n';
 import type { LocalVaultPermissionPromptResponse } from '../../shared/types';
-import { LANGUAGE_CONFIG } from '../../i18n/config';
 import {
   resolveLocalVaultPermissionService,
   type LocalVaultPermissionService
@@ -121,9 +121,7 @@ function render(
     getParam(frameWindow, 'vaultName') ||
     messages.localVaultPermissionFolderFallback;
 
-  const dir = LANGUAGE_CONFIG[language]?.dir ?? LANGUAGE_CONFIG[DEFAULT_LANGUAGE]?.dir ?? 'ltr';
-  doc.documentElement.setAttribute('lang', language);
-  doc.documentElement.setAttribute('dir', dir);
+  applyElementLanguage(doc.documentElement, language);
   doc.title = messages.localVaultPermissionTitle;
 
   const createElement = <K extends keyof HTMLElementTagNameMap>(
@@ -174,7 +172,10 @@ function render(
     class: 'ghost',
     'data-action': 'rest-always'
   });
-  actions.append(authorizeElement, restOnceElement, restAlwaysElement);
+  actions.append(authorizeElement);
+  if (getParam(frameWindow, 'allowsRest') !== 'false') {
+    actions.append(restOnceElement, restAlwaysElement);
+  }
   main.append(heading, descriptionElement, reconfirmElement, statusElement, actions);
   doc.body.replaceChildren(main);
 
@@ -213,7 +214,7 @@ function render(
     void (async () => {
       if (!folderId) {
         postResult(frameWindow, {
-          action: 'use-rest',
+          action: 'failed',
           permissionState: 'missing',
           errorMessage: 'Local folder id is missing.'
         });
@@ -232,13 +233,12 @@ function render(
           return;
         }
         postResult(frameWindow, {
-          action: 'use-rest',
-          permissionState,
-          persistRest: permissionState === 'denied'
+          action: 'failed',
+          permissionState
         });
       } catch (error) {
         postResult(frameWindow, {
-          action: 'use-rest',
+          action: 'failed',
           permissionState: 'prompt',
           errorMessage: error instanceof Error ? error.message : String(error)
         });

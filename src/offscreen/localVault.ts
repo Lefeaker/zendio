@@ -1,8 +1,12 @@
 import {
   deserializeLocalVaultContent,
   isTrustedLocalVaultOffscreenSender,
-  isLocalVaultWriteRequest
+  parseLocalVaultMessage,
+  LOCAL_VAULT_CANCEL_WRITE_MESSAGE,
+  type LocalVaultWriteControl
 } from '../platform/chrome/localVaultOffscreenMessages';
+import { REST_WRITE_TIMEOUT_MS } from '../shared/interfaces/restClient';
+import { RequestInterruptedError } from '../shared/utils/requestDeadline';
 import { writeLocalVaultFile } from '../platform/chrome/localVaultCore';
 
 const runtime = (globalThis as unknown as { chrome?: typeof chrome }).chrome?.runtime;
@@ -16,8 +20,30 @@ function getExtensionOrigin(): string | undefined {
   }
 }
 
-runtime?.onMessage.addListener((message: unknown, sender, sendResponse) => {
-  if (!isLocalVaultWriteRequest(message)) {
+// Ephemeral transport controls only; no write replay or durable export state.
+const active = new Map<
+  string,
+  { controller: AbortController; timer: ReturnType<typeof setTimeout> }
+>();
+function controlFor(control: LocalVaultWriteControl) {
+  const previous = active.get(control.requestId);
+  if (previous) return previous;
+  const controller = new AbortController();
+  const timer = setTimeout(
+    () => {
+      controller.abort(new RequestInterruptedError(true));
+      active.delete(control.requestId);
+    },
+    Math.max(0, Math.min(control.deadlineAt - Date.now(), REST_WRITE_TIMEOUT_MS))
+  );
+  const entry = { controller, timer };
+  active.set(control.requestId, entry);
+  return entry;
+}
+
+runtime?.onMessage.addListener((rawMessage: unknown, sender, sendResponse) => {
+  const message = parseLocalVaultMessage(rawMessage);
+  if (!message) {
     return false;
   }
 
@@ -26,19 +52,40 @@ runtime?.onMessage.addListener((message: unknown, sender, sendResponse) => {
     return true;
   }
 
+  if (message.type === LOCAL_VAULT_CANCEL_WRITE_MESSAGE) {
+    // Remember an early cancellation until its deadline, even if delivery precedes the write.
+    controlFor(message).controller.abort(new RequestInterruptedError(false));
+    sendResponse({ ok: true });
+    return false;
+  }
+  const control = message.control;
+  const entry = control ? controlFor(control) : undefined;
   void (async () => {
     try {
+      entry?.controller.signal.throwIfAborted();
+      if (control && Date.now() >= control.deadlineAt) throw new RequestInterruptedError(true);
       await writeLocalVaultFile({
         folderId: message.folderId,
         filePath: message.filePath,
-        content: deserializeLocalVaultContent(message.content)
+        content: deserializeLocalVaultContent(message.content),
+        ...(control && entry
+          ? { deadlineAt: control.deadlineAt, signal: entry.controller.signal }
+          : {})
       });
       sendResponse({ ok: true });
     } catch (error) {
       sendResponse({
         ok: false,
-        error: error instanceof Error ? error.message : String(error)
+        error: error instanceof Error ? error.message : String(error),
+        ...(error instanceof RequestInterruptedError
+          ? { interrupted: error.timedOut ? 'timeout' : 'cancelled' }
+          : {})
       });
+    } finally {
+      if (control && entry) {
+        clearTimeout(entry.timer);
+        if (active.get(control.requestId) === entry) active.delete(control.requestId);
+      }
     }
   })();
 

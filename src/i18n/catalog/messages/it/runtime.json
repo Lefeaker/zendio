@@ -888,6 +888,7 @@
   "saveFailurePermission": "Accesso negato. Controlla i permessi della cartella e riprova.",
   "saveFailureConnection": "Connessione non disponibile. Controllala e riprova.",
   "saveFailureValidation": "Controlla il contenuto e la destinazione, poi riprova.",
+  "saveFailureAttachmentCapacity": "Gli allegati sono troppi o troppo grandi. Rimuovi alcune schermate o suddividi l’esportazione.",
   "saveFailureClassification": "Classificazione non riuscita. Controlla le impostazioni e riprova.",
   "saveFailureExtraction": "Impossibile preparare il contenuto. Le modifiche sono conservate.",
   "saveFailureWrite": "Impossibile scrivere il file. Controlla la destinazione e riprova.",

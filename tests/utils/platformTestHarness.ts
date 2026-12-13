@@ -371,6 +371,9 @@ export function createTestPlatformHarness(
   const action = createNoopActionService();
   const scripting = createNoopScriptingService();
   const restClient: RestClient = {
+    matchesFile() {
+      return Promise.reject(new Error('TEST_ATTACHMENT_READ_NOT_CONFIGURED'));
+    },
     async writeFile() {
       // no-op stub for tests
     }

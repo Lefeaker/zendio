@@ -1,0 +1,11 @@
+{
+  "extName": {
+    "message": "Zendio-All in Obsidian"
+  },
+  "extDescription": {
+    "message": "Desa pàgines web, vídeos i converses com a notes estructurades a Obsidian."
+  },
+  "clipFullPage": {
+    "message": "Desa tota la pàgina a Obsidian"
+  }
+}

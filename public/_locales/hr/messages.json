@@ -1,0 +1,11 @@
+{
+  "extName": {
+    "message": "Zendio-All in Obsidian"
+  },
+  "extDescription": {
+    "message": "Spremite web-stranice, videozapise i razgovore kao strukturirane bilješke u Obsidian."
+  },
+  "clipFullPage": {
+    "message": "Spremi cijelu stranicu u Obsidian"
+  }
+}

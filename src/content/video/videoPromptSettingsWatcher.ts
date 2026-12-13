@@ -28,24 +28,16 @@ export function resolveControlBarPreferences(video?: VideoOptions): VideoControl
 }
 
 export function startVideoConfigWatcher(
-  videoRepo: Pick<VideoPromptDependencies['videoRepo'], 'getVideoConfig' | 'onConfigChange'>,
-  applyConfig: (config?: VideoOptions) => void
+  videoRepo: Pick<VideoPromptDependencies['videoRepo'], 'onConfigChange'>,
+  applyConfig: (config: VideoOptions) => void
 ): () => void {
-  void videoRepo
-    .getVideoConfig()
-    .then((config) => applyConfig(config))
-    .catch(() => applyConfig(undefined));
-
-  return videoRepo.onConfigChange((config) => {
-    applyConfig(config);
+  let active = true;
+  const unsubscribe = videoRepo.onConfigChange((config) => {
+    if (active) applyConfig(config);
   });
-}
-
-export function startLanguageWatcher(
-  storage: VideoPromptDependencies['storage'],
-  onLanguageChanged: () => void
-): () => void {
-  return storage.sync.watchKey<string>('language', () => {
-    onLanguageChanged();
-  });
+  return () => {
+    if (!active) return;
+    active = false;
+    unsubscribe();
+  };
 }

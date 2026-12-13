@@ -1,6 +1,7 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   LOCAL_VAULT_WRITE_MESSAGE,
+  LOCAL_VAULT_CANCEL_WRITE_MESSAGE,
   type LocalVaultMessageSenderInfo
 } from '../../../src/platform/chrome/localVaultOffscreenMessages';
 
@@ -13,7 +14,12 @@ type RuntimeMessageListener = (
 const extensionId = 'extension-id';
 let runtimeMessageListener: RuntimeMessageListener | undefined;
 
-const writeLocalVaultFileMock = vi.hoisted(() => vi.fn(() => Promise.resolve(undefined)));
+type LocalWriteOptions = Parameters<
+  typeof import('../../../src/platform/chrome/localVaultCore').writeLocalVaultFile
+>[0];
+const writeLocalVaultFileMock = vi.hoisted(() =>
+  vi.fn<(options: LocalWriteOptions) => Promise<void>>(() => Promise.resolve(undefined))
+);
 
 vi.mock('../../../src/platform/chrome/localVaultCore', () => ({
   writeLocalVaultFile: writeLocalVaultFileMock
@@ -80,6 +86,81 @@ async function dispatchWrite(sender: LocalVaultMessageSenderInfo): Promise<{
 }
 
 describe('local vault offscreen listener', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('honors cancellation delivered before the write without starting the native writer', async () => {
+    vi.useFakeTimers();
+    const listener = await loadOffscreenListener();
+    const control = { requestId: 'early-cancel', deadlineAt: Date.now() + 100 };
+    const reply = vi.fn();
+    listener({ type: LOCAL_VAULT_CANCEL_WRITE_MESSAGE, ...control }, { id: extensionId }, vi.fn());
+    listener({ ...createWriteMessage(), control }, { id: extensionId }, reply);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(writeLocalVaultFileMock).not.toHaveBeenCalled();
+    expect(reply).toHaveBeenCalledWith({
+      ok: false,
+      error: 'REQUEST_CANCELLED',
+      interrupted: 'cancelled'
+    });
+    await vi.advanceTimersByTimeAsync(100);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('rejects an expired write before decoding or writing and removes its control', async () => {
+    vi.useFakeTimers();
+    const listener = await loadOffscreenListener();
+    const reply = vi.fn();
+    listener(
+      { ...createWriteMessage(), control: { requestId: 'expired', deadlineAt: Date.now() - 1 } },
+      { id: extensionId },
+      reply
+    );
+    await vi.advanceTimersByTimeAsync(0);
+    expect(writeLocalVaultFileMock).not.toHaveBeenCalled();
+    expect(reply).toHaveBeenCalledWith({
+      ok: false,
+      error: 'REQUEST_TIMEOUT',
+      interrupted: 'timeout'
+    });
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('forwards cancellation only to its pending native write', async () => {
+    vi.useFakeTimers();
+    const listener = await loadOffscreenListener();
+    let received: AbortSignal | undefined;
+    writeLocalVaultFileMock.mockImplementation(
+      (options) =>
+        new Promise<void>((_resolve, reject) => {
+          received = options.signal;
+          options.signal?.addEventListener('abort', () => reject(options.signal?.reason), {
+            once: true
+          });
+        })
+    );
+    const control = { requestId: 'active-write', deadlineAt: Date.now() + 100 };
+    const reply = vi.fn();
+    listener({ ...createWriteMessage(), control }, { id: extensionId }, reply);
+    expect(received?.aborted).toBe(false);
+    listener(
+      { type: LOCAL_VAULT_CANCEL_WRITE_MESSAGE, ...control },
+      { id: 'other-extension' },
+      vi.fn()
+    );
+    expect(received?.aborted).toBe(false);
+    listener({ type: LOCAL_VAULT_CANCEL_WRITE_MESSAGE, ...control }, { id: extensionId }, vi.fn());
+    await vi.advanceTimersByTimeAsync(0);
+    expect(received?.aborted).toBe(true);
+    expect(reply).toHaveBeenCalledWith({
+      ok: false,
+      error: 'REQUEST_CANCELLED',
+      interrupted: 'cancelled'
+    });
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   beforeEach(() => {
     vi.resetModules();
     vi.clearAllMocks();

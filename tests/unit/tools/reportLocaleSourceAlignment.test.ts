@@ -99,6 +99,36 @@ function expectReportFailure(fixture: LocaleFixture, expected: string[]): void {
 }
 
 describe('locale source alignment report', () => {
+  it('ignores a regular Finder metadata file while retaining the locale directory contract', () => {
+    const root = writeFixture({ configured: ['en'], loaders: ['en'], modules: ['en'] });
+    try {
+      writeFile(root, 'public/_locales/.DS_Store', 'Finder metadata');
+      expect(runReport(root).status).toBe(0);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it.each(['.DS_Store', 'unknown-locale'])(
+    'still rejects an unexpected directory named %s',
+    (folder) => {
+      expectReportFailure(
+        { configured: ['en'], loaders: ['en'], modules: ['en'], publicFolders: ['en', folder] },
+        ['Unexpected public WebExtension folders: 1', folder]
+      );
+    }
+  );
+
+  it('still rejects unrelated files in the locale root', () => {
+    const root = writeFixture({ configured: ['en'], loaders: ['en'], modules: ['en'] });
+    try {
+      writeFile(root, 'public/_locales/unexpected.json', '{}');
+      expect(runReport(root).status).not.toBe(0);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it('passes when config, locale loaders, generated modules, and catalog sources match', () => {
     const root = writeFixture({
       configured: ['en', 'zh-CN'],

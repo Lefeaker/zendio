@@ -28,6 +28,23 @@ is written into exported Markdown.
   reconstructs a `Blob` before writing. Legacy `dataUrl` exists only as a
   compatibility bridge for older payloads / adapters.
 
+## Required Screenshot Preparation
+
+Every explicitly requested screenshot must be present and successfully encoded before
+the exporter publishes a prepared attempt or sends the save message. A failed Blob
+read may use a valid legacy data URL; if both representations fail, the session and
+notes remain editable and no files are sent. Optional cache persistence may still
+skip an unavailable image without redefining export success.
+
+The producer and background contract share a limit of 50 attachments, 20 MiB of
+encoded data per attachment and 60 MiB for the complete message. Video preparation
+checks count, metadata and expected Base64 size from Blob sizes before reading
+bytes, then encodes one image at a time. It rechecks the actual output and the
+final transport envelope, including continuation progress. Capacity failures ask
+users to reduce screenshots or split the export, retaining their draft. Cache
+retention limits and the AI image collector's stricter preparation reserve remain
+separate policies.
+
 ## Attachment Integrity and References
 
 The message boundary and export planner validate every attachment before a new
@@ -37,6 +54,29 @@ entries, and duplicate IDs reject the complete request. Validation checks encode
 content without constructing attachment Blobs; the writer reconstructs only its
 current attachment. A failed continuation retains its earlier confirmations and
 unknown outcome; it does not delete or rewrite confirmed files.
+
+Vault continuation reopens each historically confirmed output before writing any
+remaining attachment or note. Local folders use read-only handle traversal;
+REST uses the configured target's authenticated `GET /vault/<path>` raw bytes
+([Local REST API contract](https://github.com/coddingtonbear/obsidian-local-rest-api#binary-files-and-attachments)).
+The comparison checks exact bytes, including same-size edits, with the existing
+request deadline and cancellation. A missing or changed file blocks continuation
+and retains its history; it never repairs or overwrites that file automatically.
+A read error, timeout or cancellation stops this request but permits a later
+explicit attempt to verify again. New saves do not perform these reads. Existing
+Downloads continuation retains its native download-state checks. This preflight
+is a snapshot, not a cross-file lock against subsequent external edits.
+
+Local Vault writes use the same absolute export deadline as the other destinations.
+Permission/handle acquisition, native stream writes and the offscreen transport
+check that lifetime. Expiry or cancellation never starts a later attachment or
+note. A provisional stream is aborted on failure; `close()` is a commit step and
+runs only after a successful write. An in-flight close or lost acknowledgement
+still has an unknown outcome, so users must check the destination before continuing.
+Only a known failure before writing begins may switch from the worker to the
+offscreen writer. Offscreen cancellation IDs are transient, expire at the operation
+deadline, and never represent durable retry jobs. Existing internal write messages
+remain supported with a bounded native write.
 
 The producer reserves inline Markdown destinations of the form
 `![Screenshot](aiob-attachment:<id>)` (also ordinary inline links). Every such

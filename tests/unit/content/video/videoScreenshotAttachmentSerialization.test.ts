@@ -86,6 +86,21 @@ describe('serializeVideoScreenshotAttachment', () => {
     });
   });
 
+  it.each(['data:image/jpeg;base64,!!!', 'data:image/jpeg;base64,', 'data:image/jpeg;base64,a'])(
+    'rejects malformed same-MIME fallback bytes: %s',
+    async (dataUrl) => {
+      await expect(
+        serializeVideoScreenshotAttachment({
+          id: 'bad',
+          fileName: 'bad.jpg',
+          mimeType: 'image/jpeg',
+          capturedAt: 1,
+          dataUrl
+        })
+      ).resolves.toBeNull();
+    }
+  );
+
   it('rejects invalid dataUrl screenshots', async () => {
     await expect(
       serializeVideoScreenshotAttachment({

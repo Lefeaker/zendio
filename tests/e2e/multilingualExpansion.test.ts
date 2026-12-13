@@ -78,7 +78,11 @@ describe('i18n multilingual expansion e2e', () => {
   const scenarioMatrix = [
     { input: 'es-MX', expected: 'es-419' },
     { input: 'es-ES', expected: 'es-ES' },
-    { input: 'ko', expected: 'ko' }
+    { input: 'ko', expected: 'ko' },
+    { input: 'ar-EG', expected: 'ar' },
+    { input: 'en_GB', expected: 'en-GB' },
+    { input: 'pt_PT', expected: 'pt-PT' },
+    { input: 'tl-PH', expected: 'fil' }
   ] as const;
 
   it.each(scenarioMatrix)('renders translated strings for $input', async ({ input, expected }) => {

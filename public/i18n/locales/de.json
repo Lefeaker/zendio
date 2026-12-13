@@ -567,6 +567,7 @@
     "saveContinuationUnavailable": "Der ursprüngliche Export oder das Ziel ist nicht verfügbar oder wurde geändert. Dein Inhalt bleibt erhalten. Prüfe vorhandene Dateien vor einem neuen Export.",
     "saveContinue": "Geprüft, restliches Speichern fortsetzen",
     "saveFailed": "❌ Speichern fehlgeschlagen",
+    "saveFailureAttachmentCapacity": "Zu viele oder zu große Anhänge. Entferne einige Screenshots oder exportiere in mehreren Teilen.",
     "saveFailureClassification": "Klassifizierung fehlgeschlagen. Einstellungen prüfen und erneut versuchen.",
     "saveFailureConnection": "Keine Verbindung. Verbindung prüfen und erneut versuchen.",
     "saveFailureExtraction": "Inhalt konnte nicht vorbereitet werden. Änderungen bleiben erhalten.",

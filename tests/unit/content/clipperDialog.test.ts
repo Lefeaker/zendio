@@ -1,3 +1,4 @@
+import type { ClipperDialogResult } from '../../../src/content/clipper/components/dialog';
 /* @vitest-environment jsdom */
 
 import type { PageI18nController, Messages, I18nBinder } from '../../../src/i18n';
@@ -106,11 +107,18 @@ const resetStyleAttachmentMocks = (): void => {
     return handle;
   });
 };
-const expectDialogResult = (result: unknown, expected: { action: string; comment: string }) => {
-  expect(result).toEqual({
-    ...expected,
-    destination: { kind: 'downloads' }
-  });
+const expectDialogResult = (
+  result: ClipperDialogResult,
+  expected: { action: string; comment: string }
+) => {
+  const { exportIdentity, ...response } = result;
+  expect(response).toEqual({ ...expected, destination: { kind: 'downloads' } });
+  if (expected.action === 'clip') {
+    expect(exportIdentity?.operationId).toMatch(/^op_[a-z0-9]{6,24}$/u);
+    expect(exportIdentity?.exportStartedAt).toBeTypeOf('number');
+  } else {
+    expect(exportIdentity).toBeUndefined();
+  }
 };
 const getHost = () => document.getElementById('obsidian-clipper-dialog');
 const getDialogRoot = () => {
@@ -547,10 +555,10 @@ describe('ClipperDialog UI', () => {
       mergeOptions({ vaultRouter: { defaultVaultId: 'vault-a', vaults: [vaultA], rules: [] } })
     );
     await vi.waitFor(() =>
-      expect(root.querySelector('[data-destination-id="vault-a"]')).not.toBeNull()
+      expect(root.querySelector('[data-destination-id="vault:vault-a"]')).not.toBeNull()
     );
     const label = root.querySelector(
-      '[data-destination-id="vault-a"] .export-destination-option-label'
+      '[data-destination-id="vault:vault-a"] .export-destination-option-label'
     );
     const menu = root.querySelector('.export-destination-menu');
     const comment = root.querySelector('textarea');
@@ -571,7 +579,7 @@ describe('ClipperDialog UI', () => {
       })
     );
     await vi.waitFor(() =>
-      expect(root.querySelector('[data-destination-id="vault-b"]')).not.toBeNull()
+      expect(root.querySelector('[data-destination-id="vault:vault-b"]')).not.toBeNull()
     );
     expect(root.querySelector('.export-destination-label')?.textContent).toBe('Vault A');
     const reader = root.querySelector('[data-action-id="reader"]');
@@ -603,12 +611,12 @@ describe('ClipperDialog UI', () => {
     await vi.waitFor(() =>
       expect(
         shadow?.querySelector<HTMLButtonElement>(
-          '.export-destination-option[data-destination-id="research"]'
+          '.export-destination-option[data-destination-id="vault:research"]'
         )
       ).toBeTruthy()
     );
     const researchOption = shadow?.querySelector<HTMLButtonElement>(
-      '.export-destination-option[data-destination-id="research"]'
+      '.export-destination-option[data-destination-id="vault:research"]'
     );
     expect(researchOption).toBeTruthy();
     researchOption?.click();

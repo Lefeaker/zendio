@@ -5,6 +5,7 @@ import {
   type I18nResource,
   formatMessage,
   getMessages,
+  resolveLanguage,
   type Messages,
   configureI18nStorage
 } from '@i18n';
@@ -23,24 +24,18 @@ export type ContentI18nTranslator = (
 
 let controller: PageI18nController | null = null;
 let translatorMessages: { language: I18nResource['language']; messages: Messages } | null = null;
-let lifecycleVersion = 0;
+let loadTask: Promise<void> | null = null;
+let stopLocaleWatch: (() => void) | null = null;
+let publishedResource: I18nResource | null = null;
+const listeners = new Set<(resource: I18nResource) => void>();
 
-function isActiveController(
-  activeController: PageI18nController,
-  resource: I18nResource,
-  version: number
-): boolean {
-  return (
-    lifecycleVersion === version &&
-    controller === activeController &&
-    activeController.getCurrentResource() === resource
-  );
+function isActiveController(activeController: PageI18nController, resource: I18nResource): boolean {
+  return controller === activeController && activeController.getCurrentResource() === resource;
 }
 
 async function refreshTranslatorMessages(
   activeController: PageI18nController,
-  resource: I18nResource,
-  version: number
+  resource: I18nResource
 ): Promise<void> {
   if (translatorMessages?.language === resource.language) {
     return;
@@ -55,7 +50,7 @@ async function refreshTranslatorMessages(
     return;
   }
 
-  if (!isActiveController(activeController, resource, version)) {
+  if (!isActiveController(activeController, resource)) {
     return;
   }
   translatorMessages = {
@@ -64,30 +59,83 @@ async function refreshTranslatorMessages(
   };
 }
 
+function scheduleLocaleLoad(activeController: PageI18nController, language?: string): void {
+  if (controller !== activeController) return;
+  const resolvedLanguage = language ? resolveLanguage(language) : undefined;
+  if (resolvedLanguage && !loadTask && resolvedLanguage === publishedResource?.language) return;
+  const load = activeController.load(resolvedLanguage);
+  const task = load.then(async () => {
+    const resource = activeController.getCurrentResource();
+    if (!resource || loadTask !== task) return;
+    await refreshTranslatorMessages(activeController, resource);
+    if (loadTask !== task || !isActiveController(activeController, resource)) return;
+
+    const languageChanged = publishedResource?.language !== resource.language;
+    publishedResource = resource;
+    if (!languageChanged) return;
+    for (const listener of listeners) {
+      try {
+        listener(resource);
+      } catch (error) {
+        console.warn('[ContentI18n] Failed to update a translated surface:', error);
+      }
+    }
+  });
+  loadTask = task;
+  const clearTask = () => {
+    if (loadTask === task) loadTask = null;
+  };
+  void task.then(clearTask, (error) => {
+    console.warn('[ContentI18n] Failed to load language:', error);
+    clearTask();
+  });
+}
+
 export async function ensureContentI18n(root: ParentNode = document): Promise<PageI18nController> {
   if (!controller) {
-    const version = lifecycleVersion;
-    const platform = getService<PlatformServices>(TOKENS.platformServices);
-    configureI18nStorage(platform.storage.sync);
+    const { sync } = getService<PlatformServices>(TOKENS.platformServices).storage;
+    configureI18nStorage(sync);
     const pageController = createDefaultPageI18nController();
-    await pageController.load();
-    if (lifecycleVersion !== version) {
-      pageController.dispose();
-      return pageController;
-    }
     controller = pageController;
+    scheduleLocaleLoad(pageController);
+    const stopLanguageWatch = sync.watchKey<string>('language', (value) => {
+      scheduleLocaleLoad(pageController, value);
+    });
+    const view = root.ownerDocument?.defaultView ?? (root as Document).defaultView;
+    const reloadRestoredLocale = (event: PageTransitionEvent) => {
+      if (event.persisted) scheduleLocaleLoad(pageController);
+    };
+    view?.addEventListener('pageshow', reloadRestoredLocale);
+    stopLocaleWatch = () => {
+      stopLanguageWatch();
+      view?.removeEventListener('pageshow', reloadRestoredLocale);
+    };
   }
 
   const activeController = controller;
-  const version = lifecycleVersion;
-  const resource = activeController.getCurrentResource();
-  if (resource) {
-    await refreshTranslatorMessages(activeController, resource, version);
+  const currentResource = activeController.getCurrentResource();
+  if (!loadTask) {
+    if (currentResource) await refreshTranslatorMessages(activeController, currentResource);
+    else scheduleLocaleLoad(activeController);
   }
-  if (lifecycleVersion === version && controller === activeController) {
+  while (controller === activeController && loadTask) {
+    const pending = loadTask;
+    try {
+      await pending;
+    } catch (error) {
+      if (controller === activeController && loadTask === null && !publishedResource) throw error;
+    }
+  }
+  if (controller === activeController && activeController.getCurrentResource()) {
     activeController.mount(root);
   }
   return activeController;
+}
+
+export function subscribeContentI18n(listener: (resource: I18nResource) => void): () => void {
+  if (publishedResource) listener(publishedResource);
+  listeners.add(listener);
+  return () => listeners.delete(listener);
 }
 
 export function getContentI18nBinder(): I18nBinder | null {
@@ -123,7 +171,11 @@ export async function getContentMessages(): Promise<Messages> {
 }
 
 export function disposeContentI18n(): void {
-  lifecycleVersion += 1;
+  stopLocaleWatch?.();
+  stopLocaleWatch = null;
+  loadTask = null;
+  publishedResource = null;
+  listeners.clear();
   controller?.dispose();
   controller = null;
   translatorMessages = null;

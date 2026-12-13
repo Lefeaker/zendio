@@ -1,11 +1,11 @@
 import { resolvePath } from '../pathResolver';
 import type { RequestDeadlineOptions } from '../../shared/utils/requestDeadline';
 import { createVaultWriteSession, type VaultWriteSession } from '../services/obsidianWriter';
-import type {
-  LocalVaultPermissionPromptRequest,
-  LocalVaultPermissionPromptResult
-} from '../services/obsidianWriter';
-import { selectVaultForClip } from '../services/vaultRouterService';
+import type { VaultWriteSessionOptions } from '../services/obsidianWriter';
+import {
+  selectVaultForClip,
+  VaultDestinationUnavailableError
+} from '../services/vaultRouterService';
 import type { ClassificationResult } from '../services/classificationService';
 import type { Options } from '../store';
 import {
@@ -13,7 +13,7 @@ import {
   toDownloadsFilename
 } from '../../shared/exportDestination';
 import type { ClipResultMessage, VaultConfig } from '../../shared/types';
-import type { RestOptions } from '../../shared/types/options';
+import { hasVaultWriteTarget } from '../../shared/vaultConnection';
 import {
   prepareVideoClipAttachments,
   type PreparedClipAttachments
@@ -41,9 +41,17 @@ export interface ResolveClipRouteParams extends RequestDeadlineOptions {
   options: Options;
   payload: ClipPayload;
   classification: ClassificationResult;
-  requestLocalVaultPermission?: (
-    request: LocalVaultPermissionPromptRequest
-  ) => Promise<LocalVaultPermissionPromptResult>;
+  requestLocalVaultPermission?: VaultWriteSessionOptions['requestLocalVaultPermission'];
+}
+
+export function resolveClipDestination(options: Options, payload: ClipPayload) {
+  const selection = parseExportDestinationMetadata(payload.meta?.exportDestination);
+  if (selection?.kind === 'downloads') return { destination: 'downloads' } as const;
+  const { vault, restConfig } = selectVaultForClip(options, payload);
+  if (hasVaultWriteTarget(restConfig)) return { destination: 'vault', vault, restConfig } as const;
+  if (selection?.kind === 'primary-vault' || (selection?.kind === 'vault' && selection.vaultId))
+    throw new VaultDestinationUnavailableError();
+  return { destination: 'downloads' } as const;
 }
 
 export async function resolveClipRoute({
@@ -55,17 +63,10 @@ export async function resolveClipRoute({
   requestLocalVaultPermission
 }: ResolveClipRouteParams): Promise<ResolvedClipRoute> {
   const filePath = resolvePath(options.templates, payload, classification, options.domainMappings);
-  const exportDestination = parseExportDestinationMetadata(payload.meta?.exportDestination);
-  const createDownloadsRoute = () => createDownloadsClipRoute(options, payload, filePath);
-
-  if (exportDestination?.kind === 'downloads') {
-    return createDownloadsRoute();
-  }
-
-  const { vault, restConfig } = selectVaultForClip(options, payload);
-  if (!isWritableVaultRestConfig(restConfig)) {
-    return createDownloadsRoute();
-  }
+  const selected = resolveClipDestination(options, payload);
+  if (selected.destination === 'downloads')
+    return createDownloadsClipRoute(options, payload, filePath);
+  const { vault, restConfig } = selected;
 
   const prepared = prepareVideoClipAttachments({
     payload,
@@ -110,10 +111,4 @@ function createDownloadsClipRoute(
         : {})
     })
   };
-}
-
-function isWritableVaultRestConfig(restConfig: RestOptions): boolean {
-  return Boolean(
-    restConfig.localFolderId?.trim() || (restConfig.vault?.trim() && restConfig.apiKey?.trim())
-  );
 }

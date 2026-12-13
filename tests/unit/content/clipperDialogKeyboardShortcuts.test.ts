@@ -1,3 +1,4 @@
+import type { ClipperDialogResult } from '../../../src/content/clipper/components/dialog';
 /* @vitest-environment jsdom */
 
 import { describe, it, expect, beforeEach, beforeAll, afterAll, vi } from 'vitest';
@@ -70,11 +71,18 @@ const createStyleAttachmentHandleMock = (): StyleAttachmentHandle => ({
   refresh: vi.fn<StyleAttachmentHandle['refresh']>(() => Promise.resolve({ status: 'ready' })),
   dispose: vi.fn<StyleAttachmentHandle['dispose']>()
 });
-const expectDialogResult = (result: unknown, expected: { action: string; comment: string }) => {
-  expect(result).toEqual({
-    ...expected,
-    destination: { kind: 'downloads' }
-  });
+const expectDialogResult = (
+  result: ClipperDialogResult,
+  expected: { action: string; comment: string }
+) => {
+  const { exportIdentity, ...response } = result;
+  expect(response).toEqual({ ...expected, destination: { kind: 'downloads' } });
+  if (expected.action === 'clip') {
+    expect(exportIdentity?.operationId).toMatch(/^op_[a-z0-9]{6,24}$/u);
+    expect(exportIdentity?.exportStartedAt).toBeTypeOf('number');
+  } else {
+    expect(exportIdentity).toBeUndefined();
+  }
 };
 const getDialogRoot = () => {
   const host = document.getElementById('obsidian-clipper-dialog');

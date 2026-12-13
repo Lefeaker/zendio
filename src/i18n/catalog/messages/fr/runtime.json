@@ -888,6 +888,7 @@
   "saveFailurePermission": "Accès refusé. Vérifiez les autorisations du dossier puis réessayez.",
   "saveFailureConnection": "Connexion impossible. Vérifiez la connexion puis réessayez.",
   "saveFailureValidation": "Vérifiez le contenu et la destination puis réessayez.",
+  "saveFailureAttachmentCapacity": "Les pièces jointes sont trop nombreuses ou trop volumineuses. Retirez des captures ou exportez en plusieurs fois.",
   "saveFailureClassification": "Échec du classement. Vérifiez ses paramètres puis réessayez.",
   "saveFailureExtraction": "Impossible de préparer le contenu. Vos modifications sont conservées.",
   "saveFailureWrite": "Impossible d’écrire le fichier. Vérifiez la destination puis réessayez.",

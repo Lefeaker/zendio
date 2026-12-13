@@ -49,6 +49,7 @@ if (mode === 'success') {
   setTimeout(() => process.stdout.write('late-success'), integer(first, 1_000));
 } else if (mode === 'ignore-term') {
   process.on('SIGTERM', () => undefined);
+  process.stdout.write('term-handler-ready\n');
   setTimeout(() => process.stdout.write('unexpected-success'), integer(first, 5_000));
 } else if (mode === 'overflow') {
   writeChannel(first || 'o', integer(second, 128 * 1024, 2 * 1024 * 1024));

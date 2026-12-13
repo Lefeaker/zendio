@@ -1,3 +1,4 @@
+import { applyElementLanguage } from '@i18n/elementLanguage';
 import type { PlatformServices } from '@platform/types';
 import { VAULT_SETTINGS_SECTION } from '@shared/exportDestination';
 import { getService, TOKENS } from '@shared/di';
@@ -51,7 +52,8 @@ function renderStitchRuntimeSurfaceElement(options: RuntimeSurfaceRenderOptions)
   const state: RuntimeSurfaceState = {
     previewTheme: resolveRuntimeTheme(options.state?.previewTheme)
   };
-  const translator = createContentI18nTranslator(getContentI18nResource());
+  const resource = getContentI18nResource();
+  const translator = createContentI18nTranslator(resource);
   const ctx = {
     appData: options.appData,
     state,
@@ -80,6 +82,7 @@ function renderStitchRuntimeSurfaceElement(options: RuntimeSurfaceRenderOptions)
       'options/index.html'
     );
   }
+  if (resource) applyElementLanguage(rendered, resource.language);
   rendered.classList.add('stitch-runtime-surface');
   rendered.dataset.stitchSurface = options.surfaceId;
   rendered.setAttribute('data-preview-skin', 'stitch-secondary');

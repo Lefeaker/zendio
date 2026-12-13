@@ -567,6 +567,7 @@
     "saveContinuationUnavailable": "原匯出快照或儲存位置無法使用或已變更。內容已保留。請先檢查已有檔案，再開始新匯出。",
     "saveContinue": "已核對，繼續剩餘儲存",
     "saveFailed": "❌ 保存失敗",
+    "saveFailureAttachmentCapacity": "附件數量過多或體積過大。請減少截圖，或分批匯出。",
     "saveFailureClassification": "內容分類失敗。請檢查分類設定後重試。",
     "saveFailureConnection": "無法連線。請檢查連線後重試。",
     "saveFailureExtraction": "無法準備內容。已保留編輯，可重試。",

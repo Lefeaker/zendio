@@ -74,7 +74,8 @@ describe('shared optionsMerger', () => {
     const result = mergeOptions(stored);
     expect(result.rest.baseUrl).toBe('https://example.com');
     expect(result.rest.apiKey).toBe('token-12345');
-    expect(result.rest.httpsUrl).toBe(DEFAULT_OPTIONS.rest.httpsUrl);
+    expect(result.rest.httpsUrl).toBeUndefined();
+    expect(result.rest.httpUrl).toBeUndefined();
     expect(result.classifier?.enabled).toBe(true);
     expect(result.classifier?.provider).toBe('openai');
     expect(result.classifier?.model).toBe('gpt-4o');
@@ -293,10 +294,10 @@ describe('shared optionsMerger', () => {
     );
 
     expect(result.interfaceTheme).toBe(DEFAULT_OPTIONS.interfaceTheme ?? 'system');
-    expect(result.rest.baseUrl).toBe(DEFAULT_OPTIONS.rest.baseUrl);
+    expect(result.rest.baseUrl).toBe('http://stored.example/');
     expect(result.rest.vault).toBe(DEFAULT_OPTIONS.rest.vault);
     expect(result.rest.apiKey).toBe(DEFAULT_OPTIONS.rest.apiKey);
-    expect(result.rest.httpsUrl).toBe(DEFAULT_OPTIONS.rest.httpsUrl);
+    expect(result.rest.httpsUrl).toBe('');
     expect(result.rest.httpUrl).toBe('http://stored.example/');
     expect(result.rest.localFolderId).toBe('');
     expect(result.rest.localFolderName).toBe('Local Folder');

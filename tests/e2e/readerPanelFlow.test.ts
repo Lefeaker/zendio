@@ -15,7 +15,9 @@ import {
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const EXTENSION_PATH = path.resolve(__dirname, '../../build/dist');
+const EXTENSION_PATH = process.env.PLAYWRIGHT_DIST_DIR
+  ? path.resolve(process.env.PLAYWRIGHT_DIST_DIR)
+  : path.resolve(__dirname, '../../build/dist');
 const HARNESS_PATH = 'content-orchestrator-harness.html';
 const SESSION_DRAFT_STORAGE_PREFIX = 'aiob.sessionDraft';
 const SESSION_DRAFT_INDEX_KEY = `${SESSION_DRAFT_STORAGE_PREFIX}.index.v1`;

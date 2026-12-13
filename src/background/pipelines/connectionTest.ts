@@ -10,6 +10,7 @@ import type { UserVisibleMessageDescriptor } from '../../shared/i18n/userVisible
 import type { TestVaultConnectionMessage, VaultConfig } from '../../shared/types';
 import type { RestOptions } from '../../shared/types/options';
 import { createRestCandidates, type RestConfig } from '../utils/restCandidates';
+import { resolveVaultRestOptions } from '../../shared/vaultConnection';
 import { trackUsageEvent } from '../services/analyticsEvents';
 import type {
   FailureCategory as AnalyticsFailureCategory,
@@ -139,17 +140,13 @@ export async function handleConnectionTest(
     const summary = await withRequestDeadline(20_000, {}, async (request) => {
       const options = await getOptions();
       request.check();
-      const rest = mergeRestOptions(options.rest, restDraft);
-      storageTarget = rest.localFolderId ? 'local_folder' : 'rest_api';
-      const config: ConnectionTestConfig = {
-        baseUrl: rest.baseUrl,
-        apiKey: rest.apiKey,
-        vault: rest.vault,
+      const { localFolderId, localFolderName, ...rest } = mergeRestOptions(options.rest, restDraft);
+      storageTarget = localFolderId ? 'local_folder' : 'rest_api';
+      const config = {
+        ...rest,
         label: rest.vault,
-        ...(rest.httpsUrl ? { httpsUrl: rest.httpsUrl } : {}),
-        ...(rest.httpUrl ? { httpUrl: rest.httpUrl } : {}),
-        ...(rest.localFolderId ? { localFolderId: rest.localFolderId } : {}),
-        ...(rest.localFolderName ? { localFolderName: rest.localFolderName } : {})
+        ...(localFolderId !== undefined && { localFolderId }),
+        ...(localFolderName !== undefined && { localFolderName })
       };
       return executeStorageTargetTest(config, request);
     });
@@ -184,17 +181,9 @@ export async function handleVaultConnectionTest(
       const activeVaults = (options.vaultRouter?.vaults ?? []).filter((v) => v.enabled !== false);
       const vault = resolveVaultConfig(message, activeVaults);
       storageTarget = vault.localFolderId ? 'local_folder' : 'rest_api';
-      const httpsUrl = sanitizeUrl(vault.httpsUrl);
-      const httpUrl = sanitizeUrl(vault.httpUrl);
       const config: ConnectionTestConfig = {
-        baseUrl: httpsUrl ?? httpUrl ?? options.rest.baseUrl,
-        apiKey: (vault.apiKey ?? '').trim(),
-        vault: vault.vault,
-        label: vault.name || vault.vault,
-        ...(httpsUrl ? { httpsUrl } : {}),
-        ...(httpUrl ? { httpUrl } : {}),
-        ...(vault.localFolderId ? { localFolderId: vault.localFolderId } : {}),
-        ...(vault.localFolderName ? { localFolderName: vault.localFolderName } : {})
+        ...resolveVaultRestOptions(vault),
+        label: vault.name || vault.vault
       };
       const result = await executeVaultStorageTargetTest(config, request);
       return summarizeVaultStorageTargetTest(result, storageTarget);
@@ -227,13 +216,19 @@ async function executeStorageTargetTest(
   const localChannel = config.localFolderId
     ? await executeLocalFolderChannelTest(config)
     : buildSkippedLocalFolderChannel();
-  const channels = [localChannel, ...(restResult.result.channels ?? [])];
-  const success = restResult.result.success && (!config.localFolderId || localChannel.success);
+  const restChannels = restResult.result.channels ?? [];
+  const channels = [localChannel, ...restChannels];
+  const success = restChannels.some((channel) => channel.configured)
+    ? restResult.result.success && (!config.localFolderId || localChannel.success)
+    : localChannel.success;
   const errors = channels
     .filter((channel) => channel.configured && !channel.success)
     .map((channel) => channel.error || channel.message)
     .filter((message): message is string => typeof message === 'string' && message.length > 0);
-  const errorDescriptor = !success ? selectPrimaryErrorDescriptor(channels) : undefined;
+  const error = success ? undefined : errors.join('\n') || restResult.result.error;
+  const errorDescriptor = !success
+    ? (selectPrimaryErrorDescriptor(channels) ?? restResult.result.errorDescriptor)
+    : undefined;
   const storageTarget: StorageTarget = config.localFolderId ? 'local_folder' : 'rest_api';
 
   return {
@@ -243,7 +238,7 @@ async function executeStorageTargetTest(
       messageDescriptor: createHeaderDescriptor(success),
       ...(restResult.result.status !== undefined ? { status: restResult.result.status } : {}),
       ...(restResult.result.response !== undefined ? { response: restResult.result.response } : {}),
-      ...(errors.length ? { error: errors.join('\n') } : {}),
+      ...(error ? { error } : {}),
       ...(errorDescriptor ? { errorDescriptor } : {}),
       channels
     },
@@ -275,10 +270,9 @@ async function executeConnectionTest(
   config: ConnectionTestConfig,
   request: ActiveRequest
 ): Promise<ConnectionResultSummary> {
-  const trimmedBase = config.baseUrl.trim();
-  const httpsUrl = sanitizeUrl(config.httpsUrl);
-  const httpUrl = sanitizeUrl(config.httpUrl);
-  const baseForConfig = trimmedBase || httpsUrl || httpUrl;
+  const vaultName = (config.vault ?? '').trim();
+  const urlsToTry = createConnectionCandidates({ ...config, vault: vaultName });
+  const baseForConfig = urlsToTry[0]?.url;
 
   if (!baseForConfig) {
     return {
@@ -293,7 +287,6 @@ async function executeConnectionTest(
     };
   }
 
-  const vaultName = (config.vault ?? '').trim();
   const restChannel = primaryRestChannel(baseForConfig);
   if (!vaultName) {
     return {
@@ -337,21 +330,6 @@ async function executeConnectionTest(
     };
   }
 
-  const restConfig: RestConfig = {
-    baseUrl: baseForConfig,
-    vault: vaultName,
-    apiKey: config.apiKey
-  };
-
-  if (httpsUrl !== undefined) {
-    restConfig.httpsUrl = httpsUrl;
-  }
-
-  if (httpUrl !== undefined) {
-    restConfig.httpUrl = httpUrl;
-  }
-
-  const urlsToTry = createConnectionCandidates(restConfig);
   const errors: string[] = [];
 
   for (const candidate of urlsToTry) {
@@ -480,12 +458,11 @@ function mergeRestOptions(rest: RestOptions, draft?: Partial<RestOptions>): Rest
     return { ...rest };
   }
 
-  const httpsUrl = sanitizeUrl(draft.httpsUrl) ?? rest.httpsUrl;
-  const httpUrl = sanitizeUrl(draft.httpUrl) ?? rest.httpUrl;
+  const httpsUrl = draft.httpsUrl?.trim() ?? rest.httpsUrl;
+  const httpUrl = draft.httpUrl?.trim() ?? rest.httpUrl;
   const vault = draft.vault !== undefined ? draft.vault.trim() : rest.vault;
   const apiKey = draft.apiKey !== undefined ? draft.apiKey.trim() : rest.apiKey;
-  const baseUrl =
-    sanitizeUrl(draft.baseUrl) ?? httpsUrl ?? httpUrl ?? sanitizeUrl(rest.baseUrl) ?? rest.baseUrl;
+  const baseUrl = sanitizeUrl(draft.baseUrl) || httpsUrl || httpUrl || rest.baseUrl;
 
   return {
     baseUrl,
@@ -499,22 +476,10 @@ function mergeRestOptions(rest: RestOptions, draft?: Partial<RestOptions>): Rest
 }
 
 function createConnectionCandidates(config: RestConfig): UrlCandidate[] {
-  const candidates = createRestCandidates(config, '', null);
-  if (candidates.length > 0) {
-    return candidates.map((candidate) => ({
-      url: candidate.url,
-      protocol: normalizeProtocolLabel(candidate.protocol)
-    }));
-  }
-
-  const trimmed = config.baseUrl.trim();
-  const fallbackUrl = trimmed.replace(/\/+$/, '') + '/';
-  return [
-    {
-      url: fallbackUrl,
-      protocol: fallbackUrl.startsWith('https://') ? 'HTTPS' : 'HTTP'
-    }
-  ];
+  return createRestCandidates(config, '', null).map((candidate) => ({
+    url: candidate.url,
+    protocol: normalizeProtocolLabel(candidate.protocol)
+  }));
 }
 
 function normalizeProtocolLabel(protocol: string): string {

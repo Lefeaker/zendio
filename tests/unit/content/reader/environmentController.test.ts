@@ -1,164 +1,106 @@
 /* @vitest-environment jsdom */
 
-import { describe, expect, it, vi, beforeEach } from 'vitest';
-import type {
-  StorageAreaService,
-  StorageChangeCallback,
-  StorageService
-} from '../../../../src/platform/interfaces/storage';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ReaderEnvironmentController } from '@content/reader/environmentController';
 import type { ReaderSessionMessages } from '@content/reader/sessionMessages';
-import type { IOptionsRepository } from '@shared/repositories/IOptionsRepository';
-import type { CompleteOptions, FragmentClipperOptions } from '@shared/types/options';
-const subscriberCallbacks: Array<(value: CompleteOptions) => void> = [];
+import type { VideoSessionMessages } from '@content/video/sessionMessages';
+import { disposeContentI18n, ensureContentI18n } from '@content/i18n/context';
+import { initializeVideoSessionEnvironment } from '@content/video/videoSessionBootstrap';
+import { VideoSessionState } from '@content/video/sessionState';
+import { DEFAULT_OPTIONS } from '@shared/config';
+import { MockOptionsRepository } from '../../../utils/repositories/MockOptionsRepository';
+import { createTestPlatformHarness } from '../../../utils/platformTestHarness';
 
-vi.mock('@content/i18n/context', () => ({
-  ensureContentI18n: vi.fn(() =>
-    Promise.resolve({
-      registerDynamic: vi.fn()
-    })
-  ),
-  getContentI18nResource: vi.fn(() => ({
-    messages: {
-      readerPanelTitle: 'Test Title',
-      readerPanelStatus: 'status',
-      readerPanelCounter: '{count}',
-      readerPanelCounterZero: '0',
-      readerPanelFinish: 'finish',
-      readerPanelCancel: 'cancel',
-      readerPanelHint: 'hint',
-      readerHighlightEditLabel: 'edit',
-      readerHighlightDeleteLabel: 'delete',
-      readerHighlightNoComment: 'none',
-      readerHighlightSaveLabel: 'save',
-      readerHighlightCancelLabel: 'cancel',
-      readerHighlightEditPlaceholder: 'placeholder',
-      readerHighlightFocusLabel: 'focus',
-      readerHintNoHighlights: 'no highlights',
-      readerHintExporting: 'exporting',
-      readerHintFailure: 'failure',
-      readerHintSelectionFailure: 'selection failure'
-    }
-  })),
-  getContentMessages: vi.fn(() =>
-    Promise.resolve({
-      readerPanelTitle: 'Test Title',
-      readerPanelStatus: 'status',
-      readerPanelCounter: '{count}',
-      readerPanelCounterZero: '0',
-      readerPanelFinish: 'finish',
-      readerPanelCancel: 'cancel',
-      readerPanelHint: 'hint',
-      readerHighlightEditLabel: 'edit',
-      readerHighlightDeleteLabel: 'delete',
-      readerHighlightNoComment: 'none',
-      readerHighlightSaveLabel: 'save',
-      readerHighlightCancelLabel: 'cancel',
-      readerHighlightEditPlaceholder: 'placeholder',
-      readerHighlightFocusLabel: 'focus',
-      readerHintNoHighlights: 'no highlights',
-      readerHintExporting: 'exporting',
-      readerHintFailure: 'failure',
-      readerHintSelectionFailure: 'selection failure'
-    })
-  )
-}));
-
-vi.mock('@content/clipper/services/fragmentConfig', async () => {
-  const actual = await vi.importActual<typeof import('@content/clipper/services/fragmentConfig')>(
-    '@content/clipper/services/fragmentConfig'
-  );
-  return {
-    ...actual,
-    loadFragmentConfig: vi.fn(() =>
-      Promise.resolve({
-        ...actual.DEFAULT_FRAGMENT_CONFIG,
-        selectionTriggerMode: 'modifier'
-      })
-    )
-  };
+afterEach(() => {
+  disposeContentI18n();
+  vi.restoreAllMocks();
 });
 
-describe('ReaderEnvironmentController', () => {
-  let languageWatcher: StorageChangeCallback<string> | null;
-  let optionsRepository: IOptionsRepository;
-  let storageService: StorageService;
-  let messagesHandler: ReturnType<typeof vi.fn<(...args: [ReaderSessionMessages]) => void>>;
-  let fragmentHandler: ReturnType<typeof vi.fn<(...args: [FragmentClipperOptions]) => void>>;
+describe('content session environment', () => {
+  it('uses the normalized live fragment snapshot without reading it again', async () => {
+    const harness = createTestPlatformHarness({ language: 'en' });
+    harness.configure();
+    const optionsRepository = new MockOptionsRepository();
+    const read = vi.spyOn(optionsRepository, 'get');
+    const onFragmentConfigUpdate = vi.fn();
+    const reader = new ReaderEnvironmentController(
+      { doc: document, optionsRepository },
+      { onMessagesUpdate: vi.fn(), onFragmentConfigUpdate }
+    );
+    try {
+      await reader.start();
+      await optionsRepository.patch({
+        path: ['fragmentClipper', 'selectionTriggerMode'],
+        value: 'direct'
+      });
+      await optionsRepository.patch({
+        path: ['fragmentClipper', 'selectionTriggerMode'],
+        value: 'disabled'
+      });
+      expect(onFragmentConfigUpdate.mock.calls.at(-1)?.[0]).toMatchObject({
+        selectionTriggerMode: 'disabled'
+      });
+      expect(read).not.toHaveBeenCalled();
 
-  beforeEach(() => {
-    languageWatcher = null;
-    subscriberCallbacks.length = 0;
-
-    const syncArea: StorageAreaService = {
-      get: vi.fn(() => Promise.resolve(undefined)),
-      set: vi.fn(() => Promise.resolve(undefined)),
-      getMany: vi.fn(() => Promise.resolve({})),
-      setMany: vi.fn(() => Promise.resolve(undefined)),
-      remove: vi.fn(() => Promise.resolve(undefined)),
-      clear: vi.fn(() => Promise.resolve(undefined)),
-      watchKey: vi.fn(<T>(_key: string, callback: StorageChangeCallback<T>) => {
-        languageWatcher = callback as StorageChangeCallback<string>;
-        return () => {
-          languageWatcher = null;
-        };
-      }) as StorageAreaService['watchKey'],
-      watchAll: vi.fn(() => () => {})
-    };
-
-    storageService = {
-      sync: syncArea,
-      local: syncArea
-    };
-
-    optionsRepository = {
-      get: vi.fn(() =>
-        Promise.resolve({
-          readingSession: {
-            exportMode: 'highlights',
-            highlightTheme: 'purple'
-          }
-        } as CompleteOptions)
-      ),
-      onChange: vi.fn((callback: (options: CompleteOptions) => void) => {
-        subscriberCallbacks.push(callback);
-        return () => {
-          const index = subscriberCallbacks.indexOf(callback);
-          if (index !== -1) {
-            subscriberCallbacks.splice(index, 1);
-          }
-        };
-      })
-    } as unknown as IOptionsRepository;
-
-    messagesHandler = vi.fn<(...args: [ReaderSessionMessages]) => void>((messages) => {
-      expect(messages).toBeDefined();
-    });
-    fragmentHandler = vi.fn<(...args: [FragmentClipperOptions]) => void>();
+      reader.stop();
+      const applied = onFragmentConfigUpdate.mock.calls.length;
+      await optionsRepository.patch({
+        path: ['fragmentClipper', 'selectionTriggerMode'],
+        value: 'direct'
+      });
+      expect(onFragmentConfigUpdate).toHaveBeenCalledTimes(applied);
+    } finally {
+      reader.stop();
+    }
   });
 
-  it('emits initial environment state and responds to watchers', async () => {
-    const controller = new ReaderEnvironmentController(
-      {
-        doc: document,
-        storage: storageService,
-        optionsRepository
-      },
-      {
-        onMessagesUpdate: (messages) => messagesHandler(messages),
-        onFragmentConfigUpdate: fragmentHandler
-      }
+  it('shares a single locale loader across Reader and Video and removes stopped consumers', async () => {
+    const harness = createTestPlatformHarness({ language: 'en' });
+    harness.configure();
+    const watch = vi.spyOn(harness.storage.sync, 'watchKey');
+    const onMessagesUpdate = vi.fn<(messages: ReaderSessionMessages) => void>();
+    const updateVideoMessages = vi.fn<(messages: VideoSessionMessages) => void>();
+    const reader = new ReaderEnvironmentController(
+      { doc: document, optionsRepository: new MockOptionsRepository() },
+      { onMessagesUpdate, onFragmentConfigUpdate: vi.fn() }
     );
+    const state = new VideoSessionState(DEFAULT_OPTIONS.readingSession.highlightTheme);
+    try {
+      await Promise.all([
+        reader.start(),
+        initializeVideoSessionEnvironment({
+          doc: document,
+          state,
+          dom: { registerInteractionHandlers: vi.fn() },
+          interactionHandlers: {},
+          selectionCaptureController: { start: vi.fn() },
+          refreshHint: vi.fn(),
+          updateMessages: updateVideoMessages,
+          updatePanelTexts: vi.fn()
+        } as unknown as Parameters<typeof initializeVideoSessionEnvironment>[0])
+      ]);
+      expect(watch.mock.calls.filter(([key]) => key === 'language')).toHaveLength(1);
+      expect(onMessagesUpdate).toHaveBeenCalledOnce();
+      expect(updateVideoMessages).toHaveBeenCalledOnce();
+      const readerTitle = onMessagesUpdate.mock.calls[0]?.[0].panel.title;
+      const videoTitle = updateVideoMessages.mock.calls[0]?.[0].panel.title;
+      await harness.storage.sync.set('language', 'zh-CN');
+      await vi.waitFor(() => {
+        expect(onMessagesUpdate).toHaveBeenCalledTimes(2);
+        expect(updateVideoMessages).toHaveBeenCalledTimes(2);
+      });
+      expect(onMessagesUpdate.mock.calls[1]?.[0].panel.title).not.toBe(readerTitle);
+      expect(updateVideoMessages.mock.calls[1]?.[0].panel.title).not.toBe(videoTitle);
 
-    const state = await controller.start();
-    expect(state.messages.panel.title).toBe('Test Title');
-    expect(fragmentHandler).toHaveBeenCalled();
-    expect(state.fragmentConfig.selectionTriggerMode).toBe('modifier');
-
-    languageWatcher?.('zh-CN', { oldValue: undefined, newValue: 'zh-CN' });
-    expect(messagesHandler).toHaveBeenCalledTimes(2);
-
-    controller.stop();
-    expect(languageWatcher).toBeNull();
+      reader.stop();
+      state.stopLanguageWatcher?.();
+      await harness.storage.sync.set('language', 'fr');
+      await ensureContentI18n(document);
+      expect(onMessagesUpdate).toHaveBeenCalledTimes(2);
+      expect(updateVideoMessages).toHaveBeenCalledTimes(2);
+    } finally {
+      reader.stop();
+      state.stopLanguageWatcher?.();
+    }
   });
 });

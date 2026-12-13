@@ -1,3 +1,4 @@
+import { getAIChatImageDocumentToken } from '../../../src/shared/attachments/aiChatImageDocument';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createAIChatImageLoader } from '../../../src/content/extractors/aiChatImageResource';
 import { isKimiSignedImageUrl } from '../../../src/shared/attachments/aiChatImagePolicy';
@@ -77,7 +78,8 @@ describe('AI image content acquisition', () => {
       expect(sendBackground).toHaveBeenCalledExactlyOnceWith({
         url: kimiImage,
         sourceUrl: kimiPage,
-        platform: 'kimi'
+        platform: 'kimi',
+        documentToken: getAIChatImageDocumentToken()
       });
     }
   );
@@ -259,7 +261,8 @@ describe('AI image content acquisition', () => {
     expect(sendBackground).toHaveBeenCalledExactlyOnceWith({
       url: 'https://assets.grok.com/image.png',
       sourceUrl: page,
-      platform: 'grok'
+      platform: 'grok',
+      documentToken: getAIChatImageDocumentToken()
     });
   });
 

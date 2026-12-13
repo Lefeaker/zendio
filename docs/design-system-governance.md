@@ -36,6 +36,7 @@ background 或 platform feature。
 - Reader：`src/content/reader/ui/ReaderDialogPanel.ts`
 - Video：`src/content/video/ui/VideoDialogPanel.ts`
 - Support Prompt：`src/content/ui/supportPrompt.ts`
+- Support Prompt 的“撰写评论”复用 `detectBrowser()` 区分 Chrome、Edge 与 Firefox（含移动版），由 `src/shared/links/zendioResourceLinks.ts` 统一提供对应商店地址。Chrome 保留评论页和当前语言参数，Edge 打开自身 Add-ons 页面，Firefox 打开 AMO 评论页；不能用仅区分 Chromium / Firefox 的 `RuntimeService.getBrowserTarget()` 代替三商店识别。
 - 使用量图表仍由 manifest 中的 usage-chart production-runtime 行持有
 
 旧 domain/host 壳已删除。隐私契约已收敛到 schema-derived

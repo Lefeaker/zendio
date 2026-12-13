@@ -2,11 +2,14 @@ import { promises as fs } from 'node:fs';
 import { createServer } from 'node:http';
 import path from 'node:path';
 import { chromium, expect, type Page } from '@playwright/test';
+import type { StoredOptions } from '../../../src/shared/types/options';
 import {
-  testWithExtension,
-  EXTENSION_PATH,
-  type StoredOptionsFixture
-} from './videoListenerScopeHarness';
+  createOptionsMutationRequest,
+  type OptionsPatch,
+  type OptionsMutationRequest,
+  type OptionsMutationResponse
+} from '../../../src/shared/types/optionsMutationMessages';
+import { testWithExtension, EXTENSION_PATH } from './videoListenerScopeHarness';
 
 // Native download preferences preserve chrome.downloads' supplied filename.
 // CDP's `allow` override replaces it with the data URL's generic download.md.
@@ -43,24 +46,43 @@ export const test = testWithExtension.extend({
 
 export type Destination = 'downloads' | 'local' | 'rest' | 'explicit-downloads';
 const folderId = 'title-test-folder';
+
+export async function patchSinkOptions(page: Page, patches: OptionsPatch[]): Promise<void> {
+  const response = await page.evaluate<
+    OptionsMutationResponse,
+    ReturnType<typeof createOptionsMutationRequest>
+  >(
+    (request) =>
+      chrome.runtime.sendMessage<OptionsMutationRequest, OptionsMutationResponse>(request),
+    createOptionsMutationRequest(`sink-patch-${crypto.randomUUID()}`, { kind: 'patch', patches })
+  );
+  expect(response.success).toBe(true);
+}
 export async function configureSink(page: Page, destination: Destination, outputDirectory: string) {
-  const received = new Map<string, string>();
+  const received = new Map<string, Buffer>();
   let writeStatus = 200;
   let writeAttempts = 0;
+  let failWriteAt: number | undefined;
+  let readAttempts = 0;
   const server = createServer((request, response) => {
-    let body = '';
-    request.setEncoding('utf8');
-    request.on('data', (chunk: string) => {
-      body += chunk;
-    });
+    const chunks: Buffer[] = [];
+    request.on('data', (chunk: Buffer) => chunks.push(chunk));
     request.on('end', () => {
+      const key = decodeURIComponent(request.url ?? '');
+      if (request.method === 'GET' && key.startsWith('/vault/')) {
+        readAttempts += 1;
+        const content = received.get(key);
+        response.writeHead(content ? 200 : 404, { 'Content-Type': 'application/octet-stream' });
+        response.end(content);
+        return;
+      }
+      let status = 200;
       if (request.method === 'PUT') {
         writeAttempts += 1;
-        if (writeStatus < 400) received.set(decodeURIComponent(request.url ?? ''), body);
+        status = writeAttempts === failWriteAt ? 500 : writeStatus;
+        if (status < 400) received.set(key, Buffer.concat(chunks));
       }
-      response.writeHead(request.method === 'PUT' ? writeStatus : 200, {
-        'Content-Type': 'application/json'
-      });
+      response.writeHead(status, { 'Content-Type': 'application/json' });
       response.end('{}');
     });
   });
@@ -88,104 +110,173 @@ export async function configureSink(page: Page, destination: Destination, output
           transaction.onabort = () => reject(transaction.error);
         };
       });
-      await chrome.storage.local.set({
-        deviceLocalVaultBindings: {
-          version: 1,
-          bindings: { default: { folderId: id, folderName: 'Title Test' } }
-        }
-      });
     }, folderId);
   }
   await page.evaluate(
-    async ({ endpoint, destination }) => {
-      const stored = await chrome.storage.sync.get<{ options: StoredOptionsFixture }>('options');
-      await chrome.storage.sync.set({
-        options: {
-          ...stored.options,
-          rest: {
-            baseUrl: endpoint,
-            httpUrl: endpoint,
-            httpsUrl: '',
-            vault: destination === 'downloads' ? '' : 'TitleTest',
-            apiKey:
-              destination === 'rest' || destination === 'explicit-downloads' ? 'fixture-key' : ''
-          },
-          vaultRouter: {
-            defaultVaultId: 'default',
-            vaults: [
-              {
-                id: 'default',
-                name: 'Title Test',
-                vault: 'TitleTest',
-                enabled: true,
-                isDefault: true,
-                httpUrl: endpoint,
-                httpsUrl: '',
-                apiKey:
-                  destination === 'rest' || destination === 'explicit-downloads'
-                    ? 'fixture-key'
-                    : '',
-                rules: []
-              }
-            ],
-            rules: []
-          },
-          templates: {
-            video: 'Video/{slug}.md',
-            article: 'Articles/{slug}.md',
-            reading: 'Reading/{slug}.md',
-            fragment: 'Fragments/{slug}.md'
+    async ({ endpoint, destination, folderId }) => {
+      const stored = await chrome.storage.sync.get<{ options: StoredOptions }>('options');
+      const response = await chrome.runtime.sendMessage<
+        OptionsMutationRequest,
+        OptionsMutationResponse
+      >({
+        type: 'ZENDIO_OPTIONS_MUTATION',
+        requestId: `sink-setup-${crypto.randomUUID()}`,
+        command: {
+          kind: 'replace',
+          replacement: {
+            ...stored.options,
+            rest: {
+              baseUrl: endpoint,
+              httpUrl: endpoint,
+              httpsUrl: '',
+              vault: 'TitleTest',
+              apiKey:
+                destination === 'rest' || destination === 'explicit-downloads' ? 'fixture-key' : ''
+            },
+            vaultRouter: {
+              defaultVaultId: 'default',
+              vaults: [
+                {
+                  id: 'default',
+                  name: 'Title Test',
+                  vault: 'TitleTest',
+                  ...(destination === 'local'
+                    ? { localFolderId: folderId, localFolderName: 'Title Test' }
+                    : {}),
+                  enabled: true,
+                  isDefault: true,
+                  httpUrl: endpoint,
+                  httpsUrl: '',
+                  apiKey:
+                    destination === 'rest' || destination === 'explicit-downloads'
+                      ? 'fixture-key'
+                      : '',
+                  rules: []
+                }
+              ],
+              rules: []
+            },
+            templates: {
+              video: 'Video/{slug}.md',
+              article: 'Articles/{slug}.md',
+              reading: 'Reading/{slug}.md',
+              fragment: 'Fragments/{slug}.md'
+            }
           }
         }
       });
+      if (!response.success) throw new Error(response.errorCode);
     },
-    { endpoint, destination }
+    { endpoint, destination, folderId }
   );
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('Browser.setDownloadBehavior', { behavior: 'default' });
+  const list = async (directory: string): Promise<string[]> => {
+    if (destination === 'downloads') return fs.readdir(outputDirectory);
+    if (destination === 'rest')
+      return [...received.keys()]
+        .filter((name) => name.startsWith(`/vault/${directory}/`))
+        .map((name) => path.posix.basename(name));
+    return page.evaluate(
+      async ({ id, directory }) => {
+        try {
+          let folder = await (await navigator.storage.getDirectory()).getDirectoryHandle(id);
+          for (const part of directory.split('/')) folder = await folder.getDirectoryHandle(part);
+          const result: string[] = [];
+          const hasKeys = (
+            handle: FileSystemDirectoryHandle
+          ): handle is FileSystemDirectoryHandle & {
+            keys(): AsyncIterableIterator<string>;
+          } => 'keys' in handle && typeof handle.keys === 'function';
+          if (!hasKeys(folder)) throw new Error('Native directory iteration unavailable');
+          for await (const key of folder.keys()) result.push(key);
+          return result;
+        } catch {
+          return [];
+        }
+      },
+      { id: folderId, directory }
+    );
+  };
   return {
+    list,
     setWriteStatus(status: number) {
       writeStatus = status;
+    },
+    setWriteFailureAt(attempt?: number) {
+      failWriteAt = attempt;
+    },
+    get readAttempts() {
+      return readAttempts;
     },
     get writeAttempts() {
       return writeAttempts;
     },
     get files() {
-      return new Map(received);
+      return new Map([...received].map(([key, value]) => [key, value.toString('utf8')]));
+    },
+    async changeFile(relativePath: string, content: number[] | 'directory' | null): Promise<void> {
+      if (destination === 'rest') {
+        if (content === 'directory') throw new Error('REST fixture has no native directories');
+        if (content === null) received.delete(`/vault/${relativePath}`);
+        else received.set(`/vault/${relativePath}`, Buffer.from(content));
+        return;
+      }
+      if (destination !== 'local') throw new Error('Expected a Vault sink');
+      await page.evaluate(
+        async ({ id, relativePath, content }) => {
+          let directory = await (await navigator.storage.getDirectory()).getDirectoryHandle(id);
+          const parts = relativePath.split('/');
+          const name = parts.pop();
+          if (!name) throw new Error('Missing fixture filename');
+          for (const part of parts)
+            directory = await directory.getDirectoryHandle(part, { create: true });
+          if (content === null) await directory.removeEntry(name);
+          else if (content === 'directory')
+            await directory.getDirectoryHandle(name, { create: true });
+          else {
+            const stream = await (
+              await directory.getFileHandle(name, { create: true })
+            ).createWritable();
+            await stream.write(new Uint8Array(content));
+            await stream.close();
+          }
+        },
+        { id: folderId, relativePath, content }
+      );
+    },
+    async readBytes(relativePath: string): Promise<number[] | null> {
+      if (destination === 'rest') {
+        const content = received.get(`/vault/${relativePath}`);
+        return content ? [...content] : null;
+      }
+      if (destination !== 'local') throw new Error('Expected a Vault sink');
+      return page.evaluate(
+        async ({ id, relativePath }) => {
+          try {
+            let directory = await (await navigator.storage.getDirectory()).getDirectoryHandle(id);
+            const parts = relativePath.split('/');
+            const name = parts.pop();
+            if (!name) throw new Error('Missing fixture filename');
+            for (const part of parts) directory = await directory.getDirectoryHandle(part);
+            const file = await (await directory.getFileHandle(name)).getFile();
+            return [...new Uint8Array(await file.arrayBuffer())];
+          } catch (error) {
+            if (error instanceof DOMException && error.name === 'NotFoundError') return null;
+            throw error;
+          }
+        },
+        { id: folderId, relativePath }
+      );
     },
     async read(relativePath: string, dated = false): Promise<string> {
       if (dated) {
         const directory = path.posix.dirname(relativePath);
         const stem = path.posix.basename(relativePath, '.md');
-        const pattern = new RegExp(`^${stem}-\\d{4}-\\d{2}-\\d{2}t\\d{2}_\\d{2}_\\d{2}\\.md$`);
-        const names = async (): Promise<string[]> => {
-          if (destination === 'downloads') return fs.readdir(outputDirectory);
-          if (destination === 'rest')
-            return [...received.keys()]
-              .filter((name) => name.startsWith(`/vault/${directory}/`))
-              .map((name) => path.posix.basename(name));
-          return page.evaluate(
-            async ({ id, directory }) => {
-              try {
-                let folder = await (await navigator.storage.getDirectory()).getDirectoryHandle(id);
-                for (const part of directory.split('/'))
-                  folder = await folder.getDirectoryHandle(part);
-                const result: string[] = [];
-                const hasKeys = (
-                  handle: FileSystemDirectoryHandle
-                ): handle is FileSystemDirectoryHandle & {
-                  keys(): AsyncIterableIterator<string>;
-                } => 'keys' in handle && typeof handle.keys === 'function';
-                if (!hasKeys(folder)) throw new Error('Native directory iteration unavailable');
-                for await (const key of folder.keys()) result.push(key);
-                return result;
-              } catch {
-                return [];
-              }
-            },
-            { id: folderId, directory }
-          );
-        };
+        const pattern = new RegExp(
+          `^${stem}-\\d{4}-\\d{2}-\\d{2}t\\d{2}_\\d{2}_\\d{2}-op_[a-z0-9]{6,24}\\.md$`
+        );
+        const names = () => list(directory);
         await expect.poll(names).toEqual([expect.stringMatching(pattern)]);
         const filename = (await names()).find((name) => pattern.test(name));
         if (!filename) throw new Error('Missing timestamped title');
@@ -193,7 +284,7 @@ export async function configureSink(page: Page, destination: Destination, output
       }
       if (destination === 'rest') {
         await expect.poll(() => [...received.keys()]).toContain(`/vault/${relativePath}`);
-        return received.get(`/vault/${relativePath}`) ?? '';
+        return received.get(`/vault/${relativePath}`)?.toString('utf8') ?? '';
       }
       if (destination === 'local') {
         const read = () =>

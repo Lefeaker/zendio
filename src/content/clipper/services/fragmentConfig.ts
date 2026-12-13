@@ -24,6 +24,28 @@ export function normalizeModifierKeys(
     : [...DEFAULT_FRAGMENT_CONFIG.selectionModifierKeys];
 }
 
+/** Normalize both repository reads and already-published configuration snapshots. */
+export function normalizeFragmentConfig(
+  fragmentConfig?: Partial<FragmentClipperOptions>
+): FragmentClipperOptions {
+  const merged = {
+    ...DEFAULT_FRAGMENT_CONFIG,
+    ...fragmentConfig
+  };
+
+  return {
+    useFootnoteFormat: merged.useFootnoteFormat,
+    captureContext: merged.captureContext,
+    contextLength: DEFAULT_FRAGMENT_CONFIG.contextLength,
+    contextMode: DEFAULT_FRAGMENT_CONFIG.contextMode,
+    selectionTriggerMode: merged.selectionTriggerMode,
+    selectionModifierKeys: normalizeModifierKeys(merged.selectionModifierKeys),
+    keyboardShortcutsEnabled: Boolean(
+      fragmentConfig?.keyboardShortcutsEnabled ?? merged.keyboardShortcutsEnabled
+    )
+  };
+}
+
 export async function loadFragmentConfig(
   optionsRepository?: FragmentConfigRepository
 ): Promise<FragmentClipperOptions> {
@@ -32,23 +54,7 @@ export async function loadFragmentConfig(
       return DEFAULT_FRAGMENT_CONFIG;
     }
     const options = await optionsRepository.get();
-    const fragmentConfig = options.fragmentClipper;
-    const merged = {
-      ...DEFAULT_FRAGMENT_CONFIG,
-      ...fragmentConfig
-    };
-
-    return {
-      useFootnoteFormat: merged.useFootnoteFormat,
-      captureContext: merged.captureContext,
-      contextLength: DEFAULT_FRAGMENT_CONFIG.contextLength,
-      contextMode: DEFAULT_FRAGMENT_CONFIG.contextMode,
-      selectionTriggerMode: merged.selectionTriggerMode,
-      selectionModifierKeys: normalizeModifierKeys(merged.selectionModifierKeys),
-      keyboardShortcutsEnabled: Boolean(
-        fragmentConfig?.keyboardShortcutsEnabled ?? merged.keyboardShortcutsEnabled
-      )
-    };
+    return normalizeFragmentConfig(options.fragmentClipper);
   } catch (error) {
     console.warn(
       '[fragmentConfig] Failed to load fragment clipper options, using defaults:',

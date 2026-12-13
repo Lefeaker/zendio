@@ -116,27 +116,14 @@ export function createRuntimeMessageListenerDependencies(
     ...sessionDrafts,
     messaging,
     async fetchAIChatImage(request, sender) {
-      const { fetchAIChatImage } = await import('../application/aiChatImageFetch');
+      const [{ fetchAIChatImage }, { resolveAIChatImageSourceDocument }] = await Promise.all([
+        import('../application/aiChatImageFetch'),
+        import('../services/aiChatImageSourceDocument')
+      ]);
       return fetchAIChatImage(request, sender, {
         extensionId: runtime.getId?.() ?? '',
-        async resolveSourceDocument(owner) {
-          if (owner.tabId === undefined || !owner.documentId || !cacheOptions.scripting)
-            return undefined;
-          const results = await cacheOptions.scripting.executeScript({
-            target: { tabId: owner.tabId, documentIds: [owner.documentId] },
-            func: () => location.href
-          });
-          const result = results?.find(
-            (item) => item.documentId === owner.documentId && item.frameId === owner.frameId
-          );
-          if (!result?.documentId || typeof result.result !== 'string') return undefined;
-          return {
-            tabId: owner.tabId,
-            frameId: result.frameId,
-            documentId: result.documentId,
-            url: result.result
-          };
-        }
+        resolveSourceDocument: (owner) =>
+          resolveAIChatImageSourceDocument(cacheOptions.scripting, owner)
       });
     },
     clipPipeline: createClipPipelineDependencies(tabs),

@@ -1,5 +1,14 @@
-import { existsSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
+import { parsePlaywrightConfig } from './testSuiteOwnership/collectionConfig.mjs';
+import { TEST_MODULE_PATTERN } from './testSuiteOwnership/gitInventory.mjs';
+
+const BUNDLED_CONFIG_PATH = 'playwright.bundled-chromium.config.ts';
+
+function readBundledConfig() {
+  const source = readFileSync(new URL(`../../${BUNDLED_CONFIG_PATH}`, import.meta.url), 'utf8');
+  return parsePlaywrightConfig(source, BUNDLED_CONFIG_PATH);
+}
 
 export function createUnitTestShards() {
   return [
@@ -81,7 +90,30 @@ export function createE2eTestShards() {
   ];
 }
 
-export function createBrowserTestShardSuites() {
+export function createBrowserTestShardSuites(bundledConfig = readBundledConfig()) {
+  const files = bundledConfig.testMatch.map((pattern) => {
+    const file = pattern.slice(3);
+    if (
+      !pattern.startsWith('**/') ||
+      !TEST_MODULE_PATTERN.test(file) ||
+      /[*?{}[\]]/u.test(file) ||
+      !/^tests\/(?:e2e|visual)\//u.test(file) ||
+      file.split('/').includes('..')
+    )
+      throw new Error(`Bundled Chromium requires an exact e2e or visual test path: ${pattern}`);
+    return file;
+  });
+  const args = ['test', `--config=${BUNDLED_CONFIG_PATH}`, '--project=chromium-desktop'];
+  const e2eFiles = files.filter((file) => file.startsWith('tests/e2e/'));
+  const visualFiles = files.filter((file) => file.startsWith('tests/visual/'));
+  if (
+    bundledConfig.testDir !== 'tests' ||
+    bundledConfig.testIgnore.length ||
+    !e2eFiles.length ||
+    !visualFiles.length ||
+    new Set(files).size !== files.length
+  )
+    throw new Error('Bundled Chromium requires unique files in both collections under tests');
   return {
     e2e: [
       {
@@ -102,31 +134,8 @@ export function createBrowserTestShardSuites() {
       args: ['test', '--config=playwright.config.ts', `--project=${project}`]
     })),
     bundled: [
-      {
-        id: 'bundled-e2e',
-        args: [
-          'test',
-          '--config=playwright.bundled-chromium.config.ts',
-          '--project=chromium-desktop',
-          'tests/e2e/sessionDraftConcurrency.browser.test.ts',
-          'tests/e2e/sessionLifecycleRecovery.browser.test.ts',
-          'tests/e2e/optionsCrossContextMutation.browser.test.ts',
-          'tests/e2e/videoScreenshotCacheMigration.browser.test.ts'
-        ]
-      },
-      {
-        id: 'bundled-visual',
-        dependsOn: ['bundled-e2e'],
-        args: [
-          'test',
-          '--config=playwright.bundled-chromium.config.ts',
-          '--project=chromium-desktop',
-          'tests/visual/options.stitch-secondary.parity.spec.ts',
-          'tests/visual/preview.runtime.alignment.spec.ts',
-          'tests/visual/preview.task-success.layout.spec.ts',
-          'tests/visual/migration-harness.spec.ts'
-        ]
-      }
+      { id: 'bundled-e2e', args: [...args, ...e2eFiles] },
+      { id: 'bundled-visual', dependsOn: ['bundled-e2e'], args: [...args, ...visualFiles] }
     ]
   };
 }

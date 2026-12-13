@@ -1,17 +1,7 @@
-export type LangCode =
-  | 'en'
-  | 'zh-CN'
-  | 'ja'
-  | 'de'
-  | 'fr'
-  | 'es-ES'
-  | 'es-419'
-  | 'it'
-  | 'ko'
-  | 'pt-BR'
-  | 'ru'
-  | 'zh-TW'
-  | 'qps-ploc';
+import { RELEASE_LANGUAGE_NAMES } from './releaseLanguageNames';
+
+export type ReleaseLangCode = keyof typeof RELEASE_LANGUAGE_NAMES;
+export type LangCode = ReleaseLangCode | PseudoLocaleCode;
 
 export interface LanguageMetadata {
   label: string;
@@ -25,153 +15,72 @@ export interface LanguageMetadata {
 }
 
 export type PseudoLocaleCode = 'qps-ploc';
-export type ReleaseLangCode = Exclude<LangCode, PseudoLocaleCode>;
 
 const BASE_LANGUAGE: LangCode = 'en';
 export const DEFAULT_LANGUAGE: LangCode = BASE_LANGUAGE;
 export const PSEUDO_LOCALE_ENABLED = process.env.NODE_ENV !== 'production';
-export const PSEUDO_LOCALE_CODE = (PSEUDO_LOCALE_ENABLED ? 'qps-ploc' : null) as PseudoLocaleCode;
+export const PSEUDO_LOCALE_CODE = (
+  process.env.NODE_ENV !== 'production' ? 'qps-ploc' : null
+) as PseudoLocaleCode;
 
-export const RELEASE_LANGUAGE_ORDER: ReleaseLangCode[] = [
-  'en',
-  'zh-CN',
-  'ja',
-  'de',
-  'fr',
-  'es-ES',
-  'es-419',
-  'it',
-  'ko',
-  'pt-BR',
-  'ru',
-  'zh-TW'
-];
+export const RELEASE_LANGUAGE_ORDER = Object.keys(RELEASE_LANGUAGE_NAMES) as ReleaseLangCode[];
 
-export const RELEASE_LANGUAGE_CONFIG: Record<ReleaseLangCode, LanguageMetadata> = {
-  en: {
-    label: 'English',
-    dir: 'ltr',
-    englishName: 'English',
-    nativeName: 'English',
-    region: 'US',
-    aliases: ['en-US', 'en-GB', 'en_AU', 'en-CA', 'en-IN', 'en_NZ'],
-    fallbacks: [],
-    textExpansion: 1
-  },
+const localeOverrides: Partial<Record<ReleaseLangCode, Partial<LanguageMetadata>>> = {
+  en: { aliases: ['en-CA', 'en-IN', 'en_NZ'], fallbacks: [], textExpansion: 1 },
   'zh-CN': {
-    label: '简体中文',
-    dir: 'ltr',
-    englishName: 'Simplified Chinese',
-    nativeName: '简体中文',
-    region: 'CN',
     aliases: ['zh', 'zh-Hans', 'zh_CN', 'zh-hans', 'zh-SG', 'zh_SG'],
-    fallbacks: [BASE_LANGUAGE],
+    fallbacks: ['zh-TW', 'en'],
     textExpansion: 1
   },
-  ja: {
-    label: '日本語',
-    dir: 'ltr',
-    englishName: 'Japanese',
-    nativeName: '日本語',
-    region: 'JP',
-    aliases: ['ja-JP', 'ja_JP'],
-    fallbacks: [BASE_LANGUAGE],
-    textExpansion: 1.05
-  },
-  de: {
-    label: 'Deutsch',
-    dir: 'ltr',
-    englishName: 'German',
-    nativeName: 'Deutsch',
-    region: 'DE',
-    aliases: ['de-DE', 'de_DE', 'de-AT', 'de_AT', 'de-CH', 'de_CH'],
-    fallbacks: [BASE_LANGUAGE],
-    textExpansion: 1.5
-  },
-  fr: {
-    label: 'Français',
-    dir: 'ltr',
-    englishName: 'French',
-    nativeName: 'Français',
-    region: 'FR',
-    aliases: ['fr-FR', 'fr_FR', 'fr-CA', 'fr_CA', 'fr-BE', 'fr_BE'],
-    fallbacks: [BASE_LANGUAGE],
-    textExpansion: 1.3
-  },
-  'es-ES': {
-    label: 'Español (España)',
-    dir: 'ltr',
-    englishName: 'Spanish (Spain)',
-    nativeName: 'Español (España)',
-    region: 'ES',
-    aliases: ['es', 'es-ES', 'es_ES'],
-    fallbacks: ['es-419', BASE_LANGUAGE],
-    textExpansion: 1.2
-  },
+  ja: { aliases: ['ja-JP', 'ja_JP'], textExpansion: 1.05 },
+  de: { aliases: ['de-DE', 'de_DE', 'de-AT', 'de_AT', 'de-CH', 'de_CH'], textExpansion: 1.5 },
+  fr: { aliases: ['fr-FR', 'fr_FR', 'fr-CA', 'fr_CA', 'fr-BE', 'fr_BE'], textExpansion: 1.3 },
+  'es-ES': { aliases: ['es', 'es-ES', 'es_ES'], fallbacks: ['es-419', 'en'], textExpansion: 1.2 },
   'es-419': {
-    label: 'Español (Latinoamérica)',
-    dir: 'ltr',
-    englishName: 'Spanish (Latin America)',
-    nativeName: 'Español (Latinoamérica)',
-    region: '419',
     aliases: ['es-419', 'es_419', 'es-MX', 'es_LA', 'es-AR', 'es-CO', 'es-CL', 'es-PE', 'es-VE'],
-    fallbacks: ['es-ES', BASE_LANGUAGE],
+    fallbacks: ['es-ES', 'en'],
     textExpansion: 1.25
   },
-  it: {
-    label: 'Italiano',
-    dir: 'ltr',
-    englishName: 'Italian',
-    nativeName: 'Italiano',
-    region: 'IT',
-    aliases: ['it-IT', 'it_IT', 'it-CH', 'it_CH'],
-    fallbacks: [BASE_LANGUAGE],
-    textExpansion: 1.25
-  },
-  ko: {
-    label: '한국어',
-    dir: 'ltr',
-    englishName: 'Korean',
-    nativeName: '한국어',
-    region: 'KR',
-    aliases: ['ko-KR', 'ko_KR'],
-    fallbacks: [BASE_LANGUAGE],
-    textExpansion: 0.95
-  },
-  'pt-BR': {
-    label: 'Português (Brasil)',
-    dir: 'ltr',
-    englishName: 'Portuguese (Brazil)',
-    nativeName: 'Português (Brasil)',
-    region: 'BR',
-    aliases: ['pt', 'pt-BR', 'pt_BR', 'pt-PT', 'pt_PT'],
-    fallbacks: [BASE_LANGUAGE],
-    textExpansion: 1.25
-  },
-  ru: {
-    label: 'Русский',
-    dir: 'ltr',
-    englishName: 'Russian',
-    nativeName: 'Русский',
-    region: 'RU',
-    aliases: ['ru-RU', 'ru_RU'],
-    fallbacks: [BASE_LANGUAGE],
-    textExpansion: 1.4
-  },
+  it: { aliases: ['it-IT', 'it_IT', 'it-CH', 'it_CH'], textExpansion: 1.25 },
+  ko: { aliases: ['ko-KR', 'ko_KR'], textExpansion: 0.95 },
+  'pt-BR': { aliases: ['pt', 'pt-BR', 'pt_BR'], fallbacks: ['pt-PT', 'en'], textExpansion: 1.25 },
+  ru: { aliases: ['ru-RU', 'ru_RU'], textExpansion: 1.4 },
   'zh-TW': {
-    label: '繁體中文',
-    dir: 'ltr',
-    englishName: 'Traditional Chinese',
-    nativeName: '繁體中文',
-    region: 'TW',
-    aliases: ['zh-TW', 'zh_TW', 'zh-Hant', 'zh-hant', 'zh-HK', 'zh_HK'],
-    fallbacks: ['zh-CN', BASE_LANGUAGE],
+    aliases: ['zh-TW', 'zh_TW', 'zh-Hant', 'zh-hant'],
+    fallbacks: ['zh-CN', 'en'],
     textExpansion: 1.05
-  }
+  },
+  fil: { aliases: ['tl', 'tl-PH'] },
+  id: { aliases: ['in', 'in-ID'] },
+  no: { aliases: ['nb', 'nb-NO', 'nn', 'nn-NO'] },
+  'pt-PT': { fallbacks: ['pt-BR', 'en'] },
+  he: { dir: 'rtl', aliases: ['iw', 'iw-IL'] },
+  ar: { dir: 'rtl' },
+  fa: { dir: 'rtl' },
+  ur: { dir: 'rtl' },
+  'zh-HK': { aliases: ['zh-Hant-HK'], fallbacks: ['zh-TW', 'zh-CN', 'en'] },
+  'en-AU': { fallbacks: ['en-GB', 'en'] }
 };
 
+function createReleaseMetadata(code: ReleaseLangCode): LanguageMetadata {
+  const [englishName, nativeName, region] = RELEASE_LANGUAGE_NAMES[code];
+  return {
+    label: nativeName,
+    englishName,
+    nativeName,
+    region,
+    dir: 'ltr',
+    fallbacks: [BASE_LANGUAGE],
+    ...localeOverrides[code]
+  };
+}
+
+export const RELEASE_LANGUAGE_CONFIG = Object.fromEntries(
+  RELEASE_LANGUAGE_ORDER.map((code) => [code, createReleaseMetadata(code)])
+) as Record<ReleaseLangCode, LanguageMetadata>;
+
 export const PSEUDO_LANGUAGE_CONFIG: Partial<Record<PseudoLocaleCode, LanguageMetadata>> =
-  PSEUDO_LOCALE_ENABLED
+  process.env.NODE_ENV !== 'production'
     ? {
         [PSEUDO_LOCALE_CODE]: {
           label: '[Pseudo]',
@@ -192,20 +101,12 @@ export const LANGUAGE_CONFIG: Partial<Record<LangCode, LanguageMetadata>> = PSEU
 
 export const LANGUAGE_METADATA = LANGUAGE_CONFIG;
 
-export const RELEASE_WEB_EXTENSION_LOCALE_FOLDERS: Record<ReleaseLangCode, string> = {
-  en: 'en',
-  'zh-CN': 'zh_CN',
-  ja: 'ja',
-  de: 'de',
-  fr: 'fr',
-  'es-ES': 'es',
-  'es-419': 'es_419',
-  it: 'it',
-  ko: 'ko',
-  'pt-BR': 'pt_BR',
-  ru: 'ru',
-  'zh-TW': 'zh_TW'
-};
+export const RELEASE_WEB_EXTENSION_LOCALE_FOLDERS = Object.fromEntries(
+  RELEASE_LANGUAGE_ORDER.filter((code) => code !== 'ur' && code !== 'zh-HK').map((code) => [
+    code,
+    code === 'es-ES' ? 'es' : code.replace('-', '_')
+  ])
+) as Partial<Record<ReleaseLangCode, string>>;
 
 export const WEB_EXTENSION_LOCALE_FOLDERS: Partial<Record<LangCode, string>> = PSEUDO_LOCALE_ENABLED
   ? { ...RELEASE_WEB_EXTENSION_LOCALE_FOLDERS, [PSEUDO_LOCALE_CODE]: PSEUDO_LOCALE_CODE }
@@ -270,10 +171,6 @@ export function getConfiguredLanguageCodes(): LangCode[] {
   return getRuntimeLanguageOrder();
 }
 
-export function getWebExtensionLocaleFolder(code: LangCode): string {
-  const folder = WEB_EXTENSION_LOCALE_FOLDERS[code];
-  if (!folder) {
-    throw new Error(`WebExtension locale folder is not registered for ${code}`);
-  }
-  return folder;
+export function getWebExtensionLocaleFolder(code: LangCode): string | undefined {
+  return WEB_EXTENSION_LOCALE_FOLDERS[code];
 }

@@ -106,8 +106,13 @@ export const firefoxTabsService: TabsService = {
     message: unknown,
     options?: TabsSendOptions
   ): Promise<TResult> {
-    if (options?.documentId) throw new Error('DOCUMENT_TARGETED_MESSAGING_UNAVAILABLE');
     const firefoxApi = ensureFirefox();
+    // Firefox introduced document-targeted messaging with runtime.getDocumentId.
+    if (
+      options?.documentId &&
+      typeof Reflect.get(firefoxApi.runtime, 'getDocumentId') !== 'function'
+    )
+      throw new Error('DOCUMENT_TARGETED_MESSAGING_UNAVAILABLE');
     try {
       const response: unknown = await firefoxApi.tabs.sendMessage(tabId, message, options);
       return response as TResult;

@@ -5,9 +5,14 @@ import '../../../setup/globalSetup';
 import { buildReaderSessionDraftEnvelope } from '@content/reader/sessionDrafts';
 import { ReaderHighlightManager } from '@content/reader/services/highlightManager';
 import { __resetContentSessionRegistryForTests } from '@content/runtime/contentSessionRegistry';
-import { createSessionDraftStorageKey, type SessionDraftEnvelope } from '@shared/sessionDrafts';
+import {
+  createSessionDraftStorageKey,
+  type ReaderSessionDraftEnvelope,
+  type SessionDraftEnvelope
+} from '@shared/sessionDrafts';
 import type { SessionCommentDraftSnapshot } from '@content/shared/panels/sessionCommentDrafts';
 import {
+  createDeferred,
   createPersistedHighlightRecord,
   createSelectionPayload,
   createSessionContext,
@@ -79,7 +84,7 @@ describe('ReaderSession drafts', () => {
     expect(context.view.setHighlights).toHaveBeenLastCalledWith(expect.any(Array), {});
     expect(context.view.updateDestination).toHaveBeenCalledWith(
       expect.objectContaining({
-        id: 'research',
+        id: 'vault:research',
         kind: 'vault',
         label: 'Research Vault'
       })
@@ -105,6 +110,59 @@ describe('ReaderSession drafts', () => {
       draftId: 'reader-draft-1',
       status: 'active'
     });
+  });
+
+  it('releases an adopted draft if navigation occurs while Reader is starting', async () => {
+    const previousUrl = window.location.href;
+    const pageUrl = new URL('/reader-draft-a', previousUrl).href;
+    window.history.replaceState(null, '', pageUrl);
+    try {
+      const context = createSessionContext();
+      const now = Date.now();
+      const draft = buildReaderSessionDraftEnvelope({
+        draftId: 'reader-spa-before-start',
+        createdAt: now,
+        now,
+        pageUrl,
+        pageTitle: 'Reader draft',
+        highlights: [createPersistedHighlightRecord()],
+        commentDrafts: {},
+        status: 'restorable'
+      });
+      if (!draft) throw new Error('expected reader draft');
+      await context.draftRepository.save(draft);
+      const claim = await context.draftRepository.selectAndClaim({
+        operation: 'selectAndClaim',
+        mode: 'reader',
+        requestId: 'reader-spa-claim',
+        pageUrl
+      });
+      if (claim.outcome !== 'claimed' || claim.envelope?.mode !== 'reader') {
+        throw new Error('expected claimed reader draft');
+      }
+
+      const expectedEnvironment = await context.environment.start();
+      context.environment.start.mockClear();
+      const environment = createDeferred<typeof expectedEnvironment>();
+      context.environment.start.mockReturnValueOnce(environment.promise);
+      const session = context.createSession(pageUrl, claim.envelope as ReaderSessionDraftEnvelope);
+      const started = session.start();
+      await vi.waitFor(() => expect(context.environment.start).toHaveBeenCalledOnce());
+      window.history.replaceState(null, '', '/reader-draft-b');
+      environment.resolve(expectedEnvironment);
+      await expect(started).rejects.toThrow('SESSION_DRAFT_RESTORE_PAGE_CHANGED');
+
+      expect(context.getCallbacks()).toBeUndefined();
+      const list = await context.draftRepository.list({
+        operation: 'list',
+        mode: 'reader',
+        pageUrl
+      });
+      expect(list).toMatchObject({ outcome: 'listed', envelopes: [{ status: 'restorable' }] });
+      if (list.outcome === 'listed') expect(list.envelopes[0]).not.toHaveProperty('lease');
+    } finally {
+      window.history.replaceState(null, '', previousUrl);
+    }
   });
 
   it('merges the latest reader draft with the already visible initial highlight', async () => {
@@ -180,7 +238,7 @@ describe('ReaderSession drafts', () => {
     });
     expect(context.view.updateDestination).toHaveBeenCalledWith(
       expect.objectContaining({
-        id: 'research',
+        id: 'vault:research',
         kind: 'vault',
         label: 'Research Vault'
       })

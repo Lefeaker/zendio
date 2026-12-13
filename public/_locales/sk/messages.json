@@ -1,0 +1,11 @@
+{
+  "extName": {
+    "message": "Zendio-All in Obsidian"
+  },
+  "extDescription": {
+    "message": "Ukladajte webové stránky, videá a konverzácie ako štruktúrované poznámky do Obsidianu."
+  },
+  "clipFullPage": {
+    "message": "Uložiť celú stránku do Obsidianu"
+  }
+}

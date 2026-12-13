@@ -8,8 +8,8 @@ import {
 import { VideoSessionState } from '@content/video/sessionState';
 import { DEFAULT_HIGHLIGHT_THEME } from '@content/video/fragmentHighlighter';
 import type { VideoCaptureScreenshot, VideoTimestampCapture } from '@content/video/types';
-import type { VideoScreenshotCacheRef } from '@content/video/videoScreenshotCacheTypes';
-import type { VideoScreenshotCacheRepository } from '@content/video/videoScreenshotCacheRepository';
+import type { VideoScreenshotCacheRef } from '../../../../src/shared/videoScreenshotCache/types';
+import type { VideoScreenshotCacheRepository } from '../../../../src/shared/videoScreenshotCache/contracts';
 import type { ExportDestinationMetadata } from '@shared/exportDestination';
 
 function recoveryContext() {

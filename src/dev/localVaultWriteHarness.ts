@@ -169,6 +169,9 @@ function snapshot(): HarnessSnapshot {
 }
 
 const restClient: RestClient = {
+  matchesFile() {
+    return Promise.reject(new Error('HARNESS_ATTACHMENT_READ_UNAVAILABLE'));
+  },
   writeFile(
     _connection: RestConnection,
     filePath: string,

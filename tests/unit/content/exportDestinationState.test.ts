@@ -276,14 +276,14 @@ describe('ContentExportDestinationState live runtime projection', () => {
     `;
     const mountedRow = root.querySelector('.export-destination-row');
     const createPreview = (label: string): ExportDestinationSurfacePreview => ({
-      id: 'default',
+      id: 'vault:default',
       kind: 'vault',
       label,
       path: 'Articles/live-destination.md',
       hasConfiguredVault: true,
       options: [
         {
-          id: 'default',
+          id: 'vault:default',
           kind: 'vault',
           label,
           path: 'Articles/live-destination.md',
@@ -306,7 +306,7 @@ describe('ContentExportDestinationState live runtime projection', () => {
       Array.from(root.querySelectorAll<HTMLElement>('[data-destination-id]')).map(
         (button) => button.dataset.destinationId
       )
-    ).toEqual(['default', 'downloads']);
+    ).toEqual(['vault:default', 'downloads']);
 
     expect(reconcileLiveExportDestinationRow(root, createPreview('Live Renamed Vault'))).toBe(true);
     expect(root.querySelector('.export-destination-row')).toBe(mountedRow);
@@ -331,14 +331,14 @@ describe('ContentExportDestinationState live runtime projection', () => {
     fixture.emit(createOptions([createVault('default', 'Current Live Vault')]));
     await vi.waitFor(() => {
       expect(updates).toHaveBeenLastCalledWith(
-        expect.objectContaining({ id: 'default', label: 'Current Live Vault' })
+        expect.objectContaining({ id: 'vault:default', label: 'Current Live Vault' })
       );
     });
 
     fixture.emit(createOptions([createVault('default', 'Live Renamed Vault')]));
     await vi.waitFor(() => {
       expect(updates).toHaveBeenLastCalledWith(
-        expect.objectContaining({ id: 'default', label: 'Live Renamed Vault' })
+        expect.objectContaining({ id: 'vault:default', label: 'Live Renamed Vault' })
       );
     });
     expect(state.metadata).toEqual({ kind: 'vault', vaultId: 'default' });
@@ -360,20 +360,20 @@ describe('ContentExportDestinationState live runtime projection', () => {
     });
   });
 
-  it('selects a valid fallback and restores summary focus when a focused vault is removed', async () => {
+  it('preserves an explicit target and restores summary focus when a focused vault is removed', async () => {
     const fixture = createRepository(createOptions([createVault('vault-a', 'Vault A')]));
     const state = new ContentExportDestinationState(fixture.repository, createPayload);
     state.select('vault-a');
     const root = document.createElement('div');
     root.append(renderedDestination(() => undefined));
     document.body.append(root);
-    expect(reconcileLiveExportDestinationRow(root, eventPreview(['vault-a', 'downloads']))).toBe(
-      true
-    );
+    expect(
+      reconcileLiveExportDestinationRow(root, eventPreview(['vault:vault-a', 'downloads']))
+    ).toBe(true);
     const row = requiredElement(root, '.export-destination-row');
     const details = requiredDetails(row, '.export-destination-menu');
     const summary = requiredElement(row, '.export-destination-summary');
-    const vault = requiredButton(row, '[data-destination-id="vault-a"]');
+    const vault = requiredButton(row, '[data-destination-id="vault:vault-a"]');
     vi.spyOn(vault, 'matches').mockImplementation((selector) => selector === ':focus-visible');
     details.open = true;
     vault.focus();
@@ -386,12 +386,17 @@ describe('ContentExportDestinationState live runtime projection', () => {
     fixture.emit(createOptions([]));
 
     await vi.waitFor(() => {
-      expect(state.metadata).toEqual({ kind: 'downloads' });
-      expect(root.querySelector('[data-destination-id="vault-a"]')).toBeNull();
+      expect(state.metadata).toEqual({ kind: 'vault', vaultId: 'vault-a' });
+      expect(state.currentPreview).toMatchObject({ id: 'vault:vault-a', label: 'Vault A' });
+      expect(state.hasExplicitSelection).toBe(true);
+      expect(root.querySelector('[data-destination-id="vault:vault-a"]')).toBeNull();
     });
     expect(root.querySelector('.export-destination-row')).toBe(row);
     expect(details.open).toBe(false);
     expect(document.activeElement).toBe(summary);
+    state.select('downloads');
+    await state.refresh();
+    expect(state.metadata).toEqual({ kind: 'downloads' });
   });
 
   it.each([
@@ -410,7 +415,7 @@ describe('ContentExportDestinationState live runtime projection', () => {
       expect(reconcileLiveExportDestinationRow(root, initialPreview)).toBe(true);
       const details = requiredDetails(root, '.export-destination-menu');
       const summary = requiredElement(root, '.export-destination-summary');
-      const vault = requiredButton(root, '[data-destination-id="vault-a"]');
+      const vault = requiredButton(root, '[data-destination-id="vault:vault-a"]');
       const summaryFocus = vi.spyOn(summary, 'focus');
       vi.spyOn(vault, 'matches').mockImplementation(
         (selector) => selector === ':focus-visible' && focusVisible
@@ -463,7 +468,7 @@ describe('ContentExportDestinationState live runtime projection', () => {
       expect(reconcileLiveExportDestinationRow(root, initialPreview)).toBe(true);
       const details = requiredDetails(root, '.export-destination-menu');
       const summary = requiredElement(root, '.export-destination-summary');
-      const vault = requiredButton(root, '[data-destination-id="vault-a"]');
+      const vault = requiredButton(root, '[data-destination-id="vault:vault-a"]');
       vi.spyOn(vault, 'matches').mockImplementation((selector) => selector === ':focus-visible');
       details.open = true;
       vault.focus();
@@ -505,7 +510,7 @@ describe('ContentExportDestinationState live runtime projection', () => {
     expect(reconcileLiveExportDestinationRow(root, initialPreview)).toBe(true);
     const details = requiredDetails(root, '.export-destination-menu');
     const summary = requiredElement(root, '.export-destination-summary');
-    const vault = requiredButton(root, '[data-destination-id="vault-a"]');
+    const vault = requiredButton(root, '[data-destination-id="vault:vault-a"]');
     vi.spyOn(vault, 'matches').mockImplementation((selector) => selector === ':focus-visible');
 
     let releaseLoad: ((value: CompleteOptions) => void) | undefined;

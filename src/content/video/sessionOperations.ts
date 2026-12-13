@@ -21,12 +21,10 @@ import {
 import { generateTextFragmentUrl } from '../clipper/utils/textFragment';
 import { bucketCount, createFeatureTimer, type AnalyticsSource } from '../../shared/analytics';
 import type { VideoFragmentCapture, VideoTimestampCapture } from './types';
-import type { VideoSessionDependencies } from './sessionTypes';
 import type { VideoSessionState } from './sessionState';
 import type { FragmentHighlighter } from './fragmentHighlighter';
 import { clearVideoSession } from '../runtime/contentSessionRegistry';
-import { resolveHighlightTheme, DEFAULT_HIGHLIGHT_THEME } from './fragmentHighlighter';
-import type { ReaderHighlightTheme, StoredOptions } from '../../shared/types/options';
+import type { ReaderHighlightTheme } from '../../shared/types/options';
 import { focusFragmentCapture, focusTimestampCapture } from './videoSessionCaptureFocus';
 import {
   createVideoTimestampCapture,
@@ -515,7 +513,6 @@ export function cleanupVideoSession(context: VideoSessionOperationContext): void
   context.state.stopOptionsWatcher = null;
   context.state.stopLanguageWatcher?.();
   context.state.stopLanguageWatcher = null;
-  context.state.controller = null;
   context.fragmentHighlightCoordinator.updateAdapter(null);
   context.fragmentHighlightCoordinator.stop();
   context.platformController.dispose();
@@ -548,19 +545,6 @@ export function cleanupVideoSession(context: VideoSessionOperationContext): void
   context.state.captures = [];
 }
 
-export async function loadVideoSessionHighlightTheme(
-  dependencies: VideoSessionDependencies
-): Promise<ReaderHighlightTheme> {
-  try {
-    const options = await dependencies.optionsRepository.get();
-    const highlightTheme = options.readingSession?.highlightTheme;
-    return resolveHighlightTheme(highlightTheme);
-  } catch (error) {
-    console.warn('[VideoSession] Failed to load highlight theme, using default:', error);
-    return DEFAULT_HIGHLIGHT_THEME;
-  }
-}
-
 export function applyVideoSessionHighlightTheme(
   state: VideoSessionState,
   fragmentHighlighter: FragmentHighlighter,
@@ -574,29 +558,4 @@ export function applyVideoSessionHighlightTheme(
   if (wrapperIds.length) {
     fragmentHighlighter.decorateExisting(wrapperIds);
   }
-}
-
-export function watchVideoSessionHighlightTheme(
-  context: VideoSessionOperationContext,
-  applyHighlightTheme: (theme: ReaderHighlightTheme) => void
-): void {
-  const applyOptions = (nextOptions?: StoredOptions) => {
-    if (!nextOptions || !Object.prototype.hasOwnProperty.call(nextOptions, 'readingSession')) {
-      return;
-    }
-    const highlightTheme = resolveHighlightTheme(nextOptions.readingSession?.highlightTheme);
-    context.state.highlightTheme = highlightTheme;
-    applyHighlightTheme(highlightTheme);
-    context.fragmentHighlightCoordinator.scheduleRestore();
-  };
-
-  void context.dependencies.optionsRepository
-    .get()
-    .then((value) => {
-      applyOptions(value);
-    })
-    .catch((error) => {
-      console.warn('[VideoSession] Failed to preload highlight theme options:', error);
-    });
-  context.state.stopOptionsWatcher = context.dependencies.optionsRepository.onChange(applyOptions);
 }

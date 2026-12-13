@@ -1,5 +1,5 @@
 import type { VideoTimestampCapture } from './types';
-import type { VideoScreenshotCacheRef } from './videoScreenshotCacheTypes';
+import type { VideoScreenshotCacheRef } from '../../shared/videoScreenshotCache/types';
 
 export function hasRequestedTimestampScreenshot(
   capture: Pick<VideoTimestampCapture, 'screenshotPreparationFailed' | 'screenshotRequested'>

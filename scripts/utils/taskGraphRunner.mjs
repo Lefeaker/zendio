@@ -3,7 +3,7 @@ import {
   TASK_GRAPH_POLICIES,
   validateProfileArguments
 } from '../config/commandBoundaryProfiles.mjs';
-import { startBoundedCommand } from './boundedCommand.mjs';
+import { describeCommandCleanup, startBoundedCommand } from './boundedCommand.mjs';
 
 function normalizeTask(task) {
   return {
@@ -229,6 +229,12 @@ export async function runTaskGraph(tasks, options = {}) {
   return completion;
 }
 
+export function taskGraphExitCode(result) {
+  if (result.ok) return 0;
+  const code = result.rootFailure?.code;
+  return Number.isInteger(code) && code > 0 ? code : 1;
+}
+
 // Reuse bounded captures; never stream cancelled siblings or increase child limits.
 export function formatTaskGraphFailure(result, tasks) {
   const failure = result.rootFailure;
@@ -240,6 +246,9 @@ export function formatTaskGraphFailure(result, tasks) {
   ];
   if (task) lines.push(`command: profile=${task.profile} args=${JSON.stringify(task.args)}`);
   if (failure.error) lines.push(`error: ${failure.error}`);
+  for (const [id, command] of Object.entries(result.results)) {
+    for (const message of describeCommandCleanup(command)) lines.push(`${id}: ${message}`);
+  }
   const captured = result.results[failure.id]?.output;
   for (const stream of ['stdout', 'stderr']) {
     const output = captured?.[stream];

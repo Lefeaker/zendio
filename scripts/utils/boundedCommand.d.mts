@@ -1,4 +1,4 @@
-import type { ChildProcess } from 'node:child_process';
+import type { ChildProcess, SpawnOptions } from 'node:child_process';
 import type { CommandBoundaryProfileId } from '../config/commandBoundaryProfiles.mjs';
 
 export interface BoundedOutputResult {
@@ -24,7 +24,12 @@ export interface BoundedCommandResult {
   readonly spawnError: string | null;
   readonly timedOut: boolean;
   readonly cancelled: boolean;
-  readonly escalation: readonly Readonly<{ signal: NodeJS.Signals; delivered: boolean }>[];
+  readonly escalation: readonly Readonly<{
+    signal: NodeJS.Signals;
+    delivered: boolean;
+    errorCode?: 'EPERM' | 'SIGNAL_FAILED';
+  }>[];
+  readonly cleanupTimedOut?: true;
   readonly closeObserved: boolean;
   readonly pipeDrainObserved: boolean;
   readonly output: Readonly<Record<'stdout' | 'stderr' | 'fd4' | 'fd5', BoundedOutputResult>>;
@@ -50,11 +55,16 @@ export interface BoundedCommandDependencies {
     args: readonly string[],
     options: { environment?: NodeJS.ProcessEnv }
   ) => object;
-  readonly spawnOperation?: typeof import('node:child_process').spawn;
+  readonly spawnOperation?: (
+    executable: string,
+    argv: readonly string[],
+    options: SpawnOptions
+  ) => ChildProcess;
   readonly now?: () => number;
   readonly setTimeoutOperation?: typeof setTimeout;
   readonly clearTimeoutOperation?: typeof clearTimeout;
   readonly signalSource?: NodeJS.Process;
+  readonly signalProcessGroup?: (processGroup: number, signal: NodeJS.Signals) => boolean;
 }
 
 export function startBoundedCommand(

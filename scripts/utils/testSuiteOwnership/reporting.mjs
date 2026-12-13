@@ -45,7 +45,9 @@ export function auditRepositoryTestSuiteOwnership({
     sources,
     unitShards: createUnitTestShards(),
     e2eShards: createE2eTestShards(),
-    browserSuites: createBrowserTestShardSuites(),
+    browserSuites: createBrowserTestShardSuites(
+      playwrightConfigs.get('playwright.bundled-chromium.config.ts')
+    ),
     packageScripts: packageJson.scripts ?? {},
     vitestConfigs,
     playwrightConfigs

@@ -3,7 +3,11 @@ import {
   isAIChatImageFetchRequest
 } from '../../shared/types/aiChatImageMessages';
 import { handleClipResult } from '../pipelines/clipPipeline';
-import { dispatchSupportPrompt } from '../pipelines/clipPipelineSupport';
+import {
+  dispatchSupportPrompt,
+  requestCurrentPageLocalVaultPermission,
+  type ClipPipelineDependencies
+} from '../pipelines/clipPipelineSupport';
 import { handleConnectionTest, handleVaultConnectionTest } from '../pipelines/connectionTest';
 import { toConnectionTestPayload } from './connectionTestPayload';
 import { notifyClipFailure, notifyExtractionError } from '../services/notifications';
@@ -112,14 +116,21 @@ function clipPayloadValidationFailure(payload: unknown): MessagePayload {
   );
 }
 
-async function processRepositoryClipPayload(payload: unknown): Promise<MessagePayload> {
+async function processRepositoryClipPayload(
+  payload: unknown,
+  tabId: number | undefined,
+  pipeline: ClipPipelineDependencies
+): Promise<MessagePayload> {
   const parsedPayload = parseClipPayloadForBoundary(payload);
   if (!parsedPayload) {
     return clipPayloadValidationFailure(payload);
   }
 
   try {
-    const result = await processClipPayload(parsedPayload);
+    const result = await processClipPayload(parsedPayload, {
+      requestLocalVaultPermission: (request, signal) =>
+        requestCurrentPageLocalVaultPermission(pipeline, tabId, request, signal)
+    });
     return { success: true, outcome: 'saved', filePath: result.filePath };
   } catch (error) {
     return toMessagePayload(clipProcessingFailureResult(error));
@@ -217,15 +228,23 @@ export function registerRuntimeMessageListener(
     }
 
     if (isRepositoryContentMessage(message, 'clip', 'markdown')) {
-      return processRepositoryClipPayload(message.data);
+      return processRepositoryClipPayload(message.data, sender.tabId, dependencies.clipPipeline);
     }
 
     if (isRepositoryContentMessage(message, 'readingClip', 'content')) {
-      return processRepositoryClipPayload(toReadingClipPayload(message.data));
+      return processRepositoryClipPayload(
+        toReadingClipPayload(message.data),
+        sender.tabId,
+        dependencies.clipPipeline
+      );
     }
 
     if (isRepositoryContentMessage(message, 'videoClip', 'content')) {
-      return processRepositoryClipPayload(toVideoClipPayload(message.data));
+      return processRepositoryClipPayload(
+        toVideoClipPayload(message.data),
+        sender.tabId,
+        dependencies.clipPipeline
+      );
     }
 
     if (isTestConnectionMessage(message)) {

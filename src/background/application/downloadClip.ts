@@ -48,6 +48,7 @@ export async function downloadPreparedClip(input: {
   filePath: string;
   sourceMarkdown: string;
   prepared: PreparedClipAttachments;
+  finalizeMarkdown?: (markdown: string) => string;
   attachmentProgress?: ClipAttachmentProgress;
   requestOptions?: RequestDeadlineOptions;
   completeStage: <T>(stage: WriteStage, action: () => Promise<T>) => Promise<T>;
@@ -118,10 +119,11 @@ export async function downloadPreparedClip(input: {
     }
     return completeStage('write_markdown', async () => {
       request.check();
+      const markdown = replaceClipAttachmentReferences(input.sourceMarkdown, attachmentUrls);
       const completed = await downloads.download(
         {
           filename: input.filePath,
-          content: replaceClipAttachmentReferences(input.sourceMarkdown, attachmentUrls),
+          content: input.finalizeMarkdown?.(markdown) ?? markdown,
           mimeType: 'text/markdown;charset=utf-8'
         },
         requestOptions

@@ -16,6 +16,8 @@ interface ActivationTrackerState {
 }
 
 let activationStorage: Pick<StorageAreaService, 'get' | 'set' | 'remove'> | null = null;
+let activationGeneration = 0;
+let activationWriteTail = Promise.resolve();
 
 export function configureActivationAnalyticsStorage(
   storage: Pick<StorageAreaService, 'get' | 'set' | 'remove'>
@@ -23,12 +25,15 @@ export function configureActivationAnalyticsStorage(
   activationStorage = storage;
 }
 
+export function invalidatePendingAnalyticsActivation(): Promise<void> {
+  activationGeneration += 1;
+  return activationWriteTail;
+}
+
 export async function reconcileActivationAnalyticsIdentity(
   clientId?: string | null
 ): Promise<void> {
-  if (!activationStorage) {
-    return;
-  }
+  if (!activationStorage) return;
 
   const stored = await readPersistedActivationState();
   if (!stored) {
@@ -68,10 +73,9 @@ export async function trackActivationActiveDayIfNeeded(input: {
   now?: () => Date;
   trackEvent: (params: UsageEventParamMap['extension_active_day']) => Promise<boolean>;
 }): Promise<void> {
-  if (!activationStorage) {
-    return;
-  }
+  if (!activationStorage) return;
 
+  const generation = activationGeneration;
   const now = input.now ?? (() => new Date());
   const state = await readActivationState(input.clientId);
   const currentUtcDate = toUtcDateString(now());
@@ -85,11 +89,9 @@ export async function trackActivationActiveDayIfNeeded(input: {
       day_index_bucket: toActiveDayBucket(diffUtcDays(firstConsentedActiveUtcDate, currentUtcDate))
     })
   );
-  if (!tracked) {
-    return;
-  }
+  if (!tracked) return;
 
-  await writeActivationState(input.clientId, {
+  await writeActivationState(generation, input.clientId, {
     ...state,
     firstConsentedActiveUtcDate,
     lastEmittedActiveUtcDate: currentUtcDate
@@ -101,21 +103,18 @@ async function trackFlagIfNeeded(input: {
   flag: ActivationTrackerFlag;
   trackEvent: () => Promise<boolean>;
 }): Promise<void> {
-  if (!activationStorage) {
-    return;
-  }
+  if (!activationStorage) return;
 
+  const generation = activationGeneration;
   const state = await readActivationState(input.clientId);
   if (state.emittedFlags?.[input.flag]) {
     return;
   }
 
   const tracked = await safelyTrackEvent(input.trackEvent);
-  if (!tracked) {
-    return;
-  }
+  if (!tracked) return;
 
-  await writeActivationState(input.clientId, {
+  await writeActivationState(generation, input.clientId, {
     ...state,
     emittedFlags: {
       ...(state.emittedFlags ?? {}),
@@ -146,18 +145,17 @@ async function readActivationState(clientId: string): Promise<ActivationTrackerS
   return normalizeActivationState(clientId, stored);
 }
 
-async function writeActivationState(
+function writeActivationState(
+  generation: number,
   clientId: string,
   state: ActivationTrackerState
 ): Promise<void> {
-  if (!activationStorage) {
-    return;
-  }
-
-  await activationStorage.set(buildActivationStorageKey(), {
-    ...state,
-    clientId
+  const write = activationWriteTail.then(async () => {
+    if (generation !== activationGeneration || !activationStorage) return;
+    await activationStorage.set(buildActivationStorageKey(), { ...state, clientId });
   });
+  activationWriteTail = write.catch(() => undefined);
+  return write;
 }
 
 async function readPersistedActivationState(): Promise<ActivationTrackerState | null> {
