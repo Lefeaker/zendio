@@ -844,7 +844,7 @@
   "aiConfigManual": "Доступ до фасцикла, Obsidian Плугин инсталација и REST API Кључеви захтевају локалну инсталацију. Примена ових подешавања не даје дозволе или потврђује везу.",
   "aiConfigReview": "{count} подешавања ће се променити само након што кликнете на Апликација.",
   "aiConfigNoChanges": "Ове подешавања већ одговарају. Ništa ne treba da se menja.",
-  "aiConfigInvalidFormat": "Користите један zendio-ai-config JSON објекат, верзија 1, са промjenama објектом (до 64 KB).",
+  "aiConfigInvalidFormat": "Користите један JSON објекат у формату zendio-ai-config, верзије 1, који садржи објекат changes (највише 64 KB).",
   "aiConfigInvalidField": "Неважећа вредност или формат за {field}. Проверите дозвољене вредности и правила шаблона у упутствима.",
   "aiConfigUnknownField": "Ово поље није подржано АИ конфигурацијом: {field}.",
   "aiConfigCopied": "Копиран је",
