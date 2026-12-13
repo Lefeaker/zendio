@@ -186,7 +186,7 @@ src/options/
 - **多语言适配**
   - production Stitch schema/body copy 统一由当前语言资源的 `Messages` 驱动：schema/builders 优先走 `SchemaContext.t(key, fallback)`，shell/runtime helper 使用当前 `Messages`，静态模板再通过 `setMessages()` 或 `data-i18n` 绑定。
   - 连接测试、storage feedback、shared AppError 等跨 background/content 边界的状态必须优先消费 `messageDescriptor`、`errorDescriptor`、`labelDescriptor` 或 `userMessageDescriptor`，并通过 `formatUserVisibleMessage()` 或等价 current-`Messages` 路径格式化。
-  - 设置页语言选择器按 `RELEASE_LANGUAGE_ORDER` 展示 54 项语言和地区变体，选项使用各语言的本地名称。
+  - 设置页语言选择器按 `RELEASE_LANGUAGE_ORDER` 展示 57 项语言和地区变体，选项使用各语言的本地名称。
   - 参照 `docs/options-multilingual-adaptation-guide.md` 维护 English residual 规则与必跑验证命令；跨模块 descriptor/audit/allowlist 规则以 `docs/i18n-production-copy-governance.md` 为准。
   - 切勿在 Section 内直接写死字符串或手动读取 `_locales`。
 

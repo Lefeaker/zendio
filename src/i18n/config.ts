@@ -70,12 +70,9 @@ function resolveLanguageCandidates(input?: string): LangCode[] {
     }
 
     const base = normalized.split('-')[0];
-    for (const code of runtimeLanguageOrder) {
-      if (equalsIgnoreCase(code.split('-')[0], base)) {
-        addCandidate(code);
-        // English regional editions all fall back to the generic English catalog.
-        if (equalsIgnoreCase(base, DEFAULT_LANGUAGE)) break;
-      }
+    if (candidates.length === 0) {
+      const match = runtimeLanguageOrder.find((code) => equalsIgnoreCase(code.split('-')[0], base));
+      addCandidate(match);
     }
   }
 

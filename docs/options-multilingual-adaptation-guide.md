@@ -11,8 +11,9 @@
 - production Stitch schema、builder 与 setting/resource/runtime surface copy 现在以 `SchemaContext.messages` / `SchemaContext.t(key, fallback)` 为主消费面；`src/options/app/**` 中的 shell/runtime helper 也必须读取当前语言 `Messages`，不能再把中文 preview copy 当 English fallback。
 - `src/options/stitch/content.ts` 仍承载结构性 content truth，但 production body copy 不得靠手写中文默认值维持；native language labels 仅允许保留在语言选择器 option 文本中。
 - Options 若消费 background/content 返回的 user-visible 状态，必须解析 `messageDescriptor`、`errorDescriptor`、`labelDescriptor` 或 `userMessageDescriptor`，并用当前 `Messages` 格式化；不要把 legacy `message` / `userMessage` 字段当成新的中文生产 fallback。
-- 设置页按 `RELEASE_LANGUAGE_ORDER` 展示 54 项语言和地区变体。阿拉伯语、波斯语、希伯来语使用从右到左的界面布局。
+- 设置页按 `RELEASE_LANGUAGE_ORDER` 展示 57 项语言和地区变体。乌尔都语、阿拉伯语、波斯语、希伯来语使用从右到左的界面布局。
 - 新增语言时，在 `src/i18n/catalog/releaseLanguageNames.ts` 登记代码和名称，在 `languages.ts` 设置需要的地区别名、回退语言及书写方向，并在 `portHints.json` 保留可替换的 `{httpsPort}` 和 `{httpPort}`。商店简介、运行时界面和设置页文案分别维护在同一语言目录的 `static.json`、`runtime.json` 和 `schema.json` 中。
+- Chrome 商店支持其中 55 项，包括澳大利亚英语（`en_AU`）。乌尔都语（`ur`）及香港繁体中文（`zh-HK`）在扩展内提供；构建时仅为 Chrome 支持的语言生成 `_locales` 目录。
 - production selector 禁止出现非 canonical `es` 与 dev-test-only `qps-ploc`。
 
 ## 术语选择

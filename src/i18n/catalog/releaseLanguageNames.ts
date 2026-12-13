@@ -53,7 +53,10 @@ export const RELEASE_LANGUAGE_NAMES = {
   kn: ['Kannada', 'ಕನ್ನಡ', 'IN'],
   ml: ['Malayalam', 'മലയാളം', 'IN'],
   th: ['Thai', 'ไทย', 'TH'],
-  am: ['Amharic', 'አማርኛ', 'ET']
+  am: ['Amharic', 'አማርኛ', 'ET'],
+  ur: ['Urdu', 'اردو', 'PK'],
+  'zh-HK': ['Traditional Chinese (Hong Kong)', '繁體中文（香港）', 'HK'],
+  'en-AU': ['Australian English', 'English (Australia)', 'AU']
 } as const satisfies Record<
   string,
   readonly [englishName: string, nativeName: string, region: string]

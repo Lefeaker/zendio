@@ -56,6 +56,9 @@ import { GENERATED_RELEASE_SCHEMA_MESSAGES_KN } from './schema/kn.generated';
 import { GENERATED_RELEASE_SCHEMA_MESSAGES_ML } from './schema/ml.generated';
 import { GENERATED_RELEASE_SCHEMA_MESSAGES_TH } from './schema/th.generated';
 import { GENERATED_RELEASE_SCHEMA_MESSAGES_AM } from './schema/am.generated';
+import { GENERATED_RELEASE_SCHEMA_MESSAGES_UR } from './schema/ur.generated';
+import { GENERATED_RELEASE_SCHEMA_MESSAGES_ZH_HK } from './schema/zh-HK.generated';
+import { GENERATED_RELEASE_SCHEMA_MESSAGES_EN_AU } from './schema/en-AU.generated';
 
 export type { GeneratedSchemaMessageKey, GeneratedSchemaMessages } from './schemaCore.generated';
 export { GENERATED_SCHEMA_MESSAGE_KEYS } from './schemaCore.generated';
@@ -114,7 +117,10 @@ export const GENERATED_RELEASE_SCHEMA_MESSAGES: Record<ReleaseLangCode, Generate
   kn: GENERATED_RELEASE_SCHEMA_MESSAGES_KN,
   ml: GENERATED_RELEASE_SCHEMA_MESSAGES_ML,
   th: GENERATED_RELEASE_SCHEMA_MESSAGES_TH,
-  am: GENERATED_RELEASE_SCHEMA_MESSAGES_AM
+  am: GENERATED_RELEASE_SCHEMA_MESSAGES_AM,
+  ur: GENERATED_RELEASE_SCHEMA_MESSAGES_UR,
+  'zh-HK': GENERATED_RELEASE_SCHEMA_MESSAGES_ZH_HK,
+  'en-AU': GENERATED_RELEASE_SCHEMA_MESSAGES_EN_AU
 };
 
 export const schemaShellMessagesEn = GENERATED_RELEASE_SCHEMA_MESSAGES_EN;

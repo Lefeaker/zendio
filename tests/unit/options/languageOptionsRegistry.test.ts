@@ -12,10 +12,10 @@ describe('Options language options registry', () => {
     );
     expect(options.map((item) => item.value)).not.toContain('es');
     expect(options.map((item) => item.value)).not.toContain('qps-ploc');
-    expect(options).toHaveLength(54);
+    expect(options).toHaveLength(57);
     expect(new Set(options.map(({ value }) => value))).toEqual(
       new Set(
-        'am ar bg bn ca cs da de el en en-GB en-US es-ES es-419 et fa fi fil fr gu he hi hr hu id it ja kn ko lt lv ml mr ms nl no pl pt-BR pt-PT ro ru sk sl sr sv sw ta te th tr uk vi zh-CN zh-TW'.split(
+        'am ar bg bn ca cs da de el en en-GB en-US es-ES es-419 et fa fi fil fr gu he hi hr hu id it ja kn ko lt lv ml mr ms nl no pl pt-BR pt-PT ro ru sk sl sr sv sw ta te th tr uk ur vi en-AU zh-CN zh-HK zh-TW'.split(
           ' '
         )
       )

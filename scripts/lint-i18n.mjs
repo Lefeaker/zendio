@@ -339,6 +339,7 @@ async function validateChromeLocales(languageConfigModule) {
       continue;
     }
     const folder = getWebExtensionLocaleFolder(code);
+    if (!folder) continue;
     if (!chromeFolders.includes(folder)) {
       errors.push(`[chrome:${code}] Missing Chrome locale folder ${folder}`);
       continue;
@@ -369,12 +370,7 @@ async function validateChromeLocales(languageConfigModule) {
     }
   }
 
-  const configuredFolderSet = new Set(
-    languageCodes.filter((code) => code !== 'qps-ploc').map((code) => getWebExtensionLocaleFolder(code))
-  );
-  const unusedFolders = chromeFolders.filter(
-    (folder) => !usedFolders.has(folder) && !configuredFolderSet.has(folder)
-  );
+  const unusedFolders = chromeFolders.filter((folder) => !usedFolders.has(folder));
   for (const folder of unusedFolders) {
     warnings.push(`[chrome:${folder}] No runtime language maps to this Chrome locale folder.`);
   }

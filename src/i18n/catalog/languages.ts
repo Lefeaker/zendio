@@ -26,8 +26,12 @@ export const PSEUDO_LOCALE_CODE = (
 export const RELEASE_LANGUAGE_ORDER = Object.keys(RELEASE_LANGUAGE_NAMES) as ReleaseLangCode[];
 
 const localeOverrides: Partial<Record<ReleaseLangCode, Partial<LanguageMetadata>>> = {
-  en: { aliases: ['en_AU', 'en-CA', 'en-IN', 'en_NZ'], fallbacks: [], textExpansion: 1 },
-  'zh-CN': { aliases: ['zh', 'zh-Hans', 'zh_CN', 'zh-hans', 'zh-SG', 'zh_SG'], textExpansion: 1 },
+  en: { aliases: ['en-CA', 'en-IN', 'en_NZ'], fallbacks: [], textExpansion: 1 },
+  'zh-CN': {
+    aliases: ['zh', 'zh-Hans', 'zh_CN', 'zh-hans', 'zh-SG', 'zh_SG'],
+    fallbacks: ['zh-TW', 'en'],
+    textExpansion: 1
+  },
   ja: { aliases: ['ja-JP', 'ja_JP'], textExpansion: 1.05 },
   de: { aliases: ['de-DE', 'de_DE', 'de-AT', 'de_AT', 'de-CH', 'de_CH'], textExpansion: 1.5 },
   fr: { aliases: ['fr-FR', 'fr_FR', 'fr-CA', 'fr_CA', 'fr-BE', 'fr_BE'], textExpansion: 1.3 },
@@ -39,10 +43,10 @@ const localeOverrides: Partial<Record<ReleaseLangCode, Partial<LanguageMetadata>
   },
   it: { aliases: ['it-IT', 'it_IT', 'it-CH', 'it_CH'], textExpansion: 1.25 },
   ko: { aliases: ['ko-KR', 'ko_KR'], textExpansion: 0.95 },
-  'pt-BR': { aliases: ['pt', 'pt-BR', 'pt_BR'], textExpansion: 1.25 },
+  'pt-BR': { aliases: ['pt', 'pt-BR', 'pt_BR'], fallbacks: ['pt-PT', 'en'], textExpansion: 1.25 },
   ru: { aliases: ['ru-RU', 'ru_RU'], textExpansion: 1.4 },
   'zh-TW': {
-    aliases: ['zh-TW', 'zh_TW', 'zh-Hant', 'zh-hant', 'zh-HK', 'zh_HK'],
+    aliases: ['zh-TW', 'zh_TW', 'zh-Hant', 'zh-hant'],
     fallbacks: ['zh-CN', 'en'],
     textExpansion: 1.05
   },
@@ -52,7 +56,10 @@ const localeOverrides: Partial<Record<ReleaseLangCode, Partial<LanguageMetadata>
   'pt-PT': { fallbacks: ['pt-BR', 'en'] },
   he: { dir: 'rtl', aliases: ['iw', 'iw-IL'] },
   ar: { dir: 'rtl' },
-  fa: { dir: 'rtl' }
+  fa: { dir: 'rtl' },
+  ur: { dir: 'rtl' },
+  'zh-HK': { aliases: ['zh-Hant-HK'], fallbacks: ['zh-TW', 'zh-CN', 'en'] },
+  'en-AU': { fallbacks: ['en-GB', 'en'] }
 };
 
 function createReleaseMetadata(code: ReleaseLangCode): LanguageMetadata {
@@ -95,8 +102,11 @@ export const LANGUAGE_CONFIG: Partial<Record<LangCode, LanguageMetadata>> = PSEU
 export const LANGUAGE_METADATA = LANGUAGE_CONFIG;
 
 export const RELEASE_WEB_EXTENSION_LOCALE_FOLDERS = Object.fromEntries(
-  RELEASE_LANGUAGE_ORDER.map((code) => [code, code === 'es-ES' ? 'es' : code.replace('-', '_')])
-) as Record<ReleaseLangCode, string>;
+  RELEASE_LANGUAGE_ORDER.filter((code) => code !== 'ur' && code !== 'zh-HK').map((code) => [
+    code,
+    code === 'es-ES' ? 'es' : code.replace('-', '_')
+  ])
+) as Partial<Record<ReleaseLangCode, string>>;
 
 export const WEB_EXTENSION_LOCALE_FOLDERS: Partial<Record<LangCode, string>> = PSEUDO_LOCALE_ENABLED
   ? { ...RELEASE_WEB_EXTENSION_LOCALE_FOLDERS, [PSEUDO_LOCALE_CODE]: PSEUDO_LOCALE_CODE }
@@ -161,10 +171,6 @@ export function getConfiguredLanguageCodes(): LangCode[] {
   return getRuntimeLanguageOrder();
 }
 
-export function getWebExtensionLocaleFolder(code: LangCode): string {
-  const folder = WEB_EXTENSION_LOCALE_FOLDERS[code];
-  if (!folder) {
-    throw new Error(`WebExtension locale folder is not registered for ${code}`);
-  }
-  return folder;
+export function getWebExtensionLocaleFolder(code: LangCode): string | undefined {
+  return WEB_EXTENSION_LOCALE_FOLDERS[code];
 }

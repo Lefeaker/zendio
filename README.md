@@ -50,7 +50,7 @@ Hello to everyone who's new here.
 
 ## Current Capabilities
 
-- Settings and first-run setup support 54 languages and regional variants, light/dark/system themes, and responsive controls.
+- Settings and first-run setup support 57 languages and regional variants, light/dark/system themes, and responsive controls.
 - Chrome and Edge can save directly to a folder you select. A local folder alone is a valid vault target; no REST URL or API key is required. Firefox uses the Obsidian Local REST API for direct vault writes.
 - Markdown downloads are available when you do not want to connect a vault.
 - Video mode supports YouTube and Bilibili timestamp notes, captured text fragments, screenshot status dots, and screenshot attachments on export.

@@ -49,6 +49,7 @@ export function emitGeneratedChromeLocales(compiled: CompiledCatalog): Map<strin
 
   for (const language of localeCodes) {
     const folder = getWebExtensionLocaleFolder(language);
+    if (!folder) continue;
     const messages = buildLocaleMessages(compiled, language);
     // The toolbar and the full-page context menu invoke the same command.
     const clipFullPage = compiled.locales[language]?.clipFullPage;

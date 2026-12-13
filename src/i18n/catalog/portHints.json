@@ -214,5 +214,17 @@
   "am": {
     "httpsUrlHint": "ለአስተማማኝ ግንኙነት ብዙውን ጊዜ ወደብ {httpsPort} ይጠቀማል",
     "httpUrlHint": "ለተለዋጭ ግንኙነት ብዙውን ጊዜ ወደብ {httpPort} ይጠቀማል"
+  },
+  "en-AU": {
+    "httpsUrlHint": "Usually port {httpsPort}, for secure connections",
+    "httpUrlHint": "Usually port {httpPort}, as fallback connection"
+  },
+  "zh-HK": {
+    "httpsUrlHint": "安全連線通常使用連接埠 {httpsPort}",
+    "httpUrlHint": "備用連線通常使用連接埠 {httpPort}"
+  },
+  "ur": {
+    "httpsUrlHint": "محفوظ کنکشن کے لیے عموماً پورٹ {httpsPort}",
+    "httpUrlHint": "متبادل کنکشن کے لیے عموماً پورٹ {httpPort}"
   }
 }

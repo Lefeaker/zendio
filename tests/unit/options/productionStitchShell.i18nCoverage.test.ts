@@ -106,7 +106,10 @@ const EXPECTED_XIAOHONGSHU_QR_CAPTIONS = {
   th: 'สแกนด้วย Xiaohongshu เพื่อเข้าร่วมกลุ่ม',
   am: 'ቡድኑን ለመቀላቀል ኮዱን በXiaohongshu ይቃኙ',
   'en-US': 'Scan with Xiaohongshu to join the group',
-  'en-GB': 'Scan with Xiaohongshu to join the group'
+  'en-GB': 'Scan with Xiaohongshu to join the group',
+  'en-AU': 'Scan with Xiaohongshu to join the group',
+  'zh-HK': '用小紅書掃描二維碼加入群組',
+  ur: 'گروپ میں شامل ہونے کے لیے Xiaohongshu سے کوڈ اسکین کریں'
 } satisfies Record<ReleaseLangCode, string>;
 
 const SURFACE_INITIAL_OPTIONS = {

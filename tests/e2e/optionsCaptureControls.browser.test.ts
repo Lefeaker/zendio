@@ -224,7 +224,7 @@ test('persists an RTL interface language and restores LTR when switching back', 
   await page.goto(new URL('/options/index.html', extensionPage.url()).href);
   await page.locator('[data-nav-panel="overview"]').click();
   const select = page.locator('[data-panel-id="overview"] .interface-theme-grid select');
-  await expect(select.locator('option')).toHaveCount(54);
+  await expect(select.locator('option')).toHaveCount(57);
   await select.selectOption('ar');
   await expect(page.locator('html')).toHaveAttribute('lang', 'ar');
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
@@ -237,6 +237,18 @@ test('persists an RTL interface language and restores LTR when switching back', 
   await select.selectOption('en-GB');
   await expect(page.locator('html')).toHaveAttribute('lang', 'en-GB');
   await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
+  await select.selectOption('ur');
+  await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
+  await expect(page.locator('[data-panel-id="overview"] h1')).toHaveText('جائزہ');
+  await select.selectOption('zh-HK');
+  await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
+  await expect(page.locator('[data-panel-id="overview"] h1')).toHaveText('概覽');
+  await select.selectOption('en-AU');
+  await expect
+    .poll(() => page.evaluate(async () => (await chrome.storage.sync.get('language')).language))
+    .toBe('en-AU');
+  await page.reload();
+  await expect(select).toHaveValue('en-AU');
 });
 
 for (const language of RELEASE_LANGUAGE_ORDER) {

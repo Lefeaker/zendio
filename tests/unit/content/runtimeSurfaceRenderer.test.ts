@@ -198,7 +198,7 @@ describe('runtimeSurfaceRenderer content translation context', () => {
         ]).toEqual([readerCounter, videoCounter]);
         for (const panel of [reader, video]) {
           expect(panel.lang).toBe(language);
-          expect(panel.dir).toBe(['ar', 'fa', 'he'].includes(language) ? 'rtl' : 'ltr');
+          expect(panel.dir).toBe(['ar', 'fa', 'he', 'ur'].includes(language) ? 'rtl' : 'ltr');
           expect(panel.querySelector('.session-first-use-guide-title')?.textContent).toBe(
             messages.sessionPanelGuideTitle
           );

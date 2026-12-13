@@ -49,9 +49,20 @@ describe('i18n config', () => {
     ['nb-NO', 'no'],
     ['tl-PH', 'fil'],
     ['iw-IL', 'he'],
-    ['ar-EG', 'ar']
+    ['ar-EG', 'ar'],
+    ['ur-PK', 'ur'],
+    ['ur-IN', 'ur'],
+    ['zh_HK', 'zh-HK'],
+    ['zh-Hant-HK', 'zh-HK'],
+    ['en_AU', 'en-AU']
   ])('resolves %s to %s', (input, expected) => {
     expect(resolveLanguage(input)).toBe(expected);
+  });
+
+  it('prefers the closest regional fallback for the new locales', () => {
+    expect(getLanguageFallbackChain('zh_HK')).toEqual(['zh-HK', 'zh-TW', 'zh-CN', 'en']);
+    expect(getLanguageFallbackChain('en_AU')).toEqual(['en-AU', 'en-GB', 'en']);
+    expect(getLanguageFallbackChain('ur-PK')).toEqual(['ur', 'en']);
   });
 
   it('resolves base qps language code', () => {

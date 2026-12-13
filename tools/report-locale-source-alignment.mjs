@@ -87,7 +87,9 @@ const catalogRuntimeSourceCodes = new Set(catalogRuntimeSourceEntries);
 const catalogStaticSourceCodes = new Set(catalogStaticSourceEntries);
 const catalogSchemaSourceCodes = new Set(catalogSchemaSourceEntries);
 const expectedPublicLocaleFolders = new Set(
-  [...configuredCodes].map((code) => configModule.getWebExtensionLocaleFolder(code))
+  [...configuredCodes]
+    .map((code) => configModule.getWebExtensionLocaleFolder(code))
+    .filter(Boolean)
 );
 const publicLocaleFolders = new Set(
   publicLocaleEntries
