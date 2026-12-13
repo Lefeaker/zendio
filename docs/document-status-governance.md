@@ -10,7 +10,7 @@
 - `historical`：保留用于追溯的完成总结、旧方案、旧 handoff、旧变更记录或过时说明。它不是当前执行真值，只能从明确标注的历史/参考区域引用。
 - `fixture`：测试专用 Markdown。它的正文只属于对应测试夹具，不是工程或产品指导。
 
-当前清单由 [`tools/active-document-status.json`](../tools/active-document-status.json) 维护，共 `143` 行：`93 active`、`49 historical`、`1 fixture`。清单顶层只包含 `schemaVersion` 和 `documents`；每一行只包含 `path` 和 `status`。
+当前清单由 [`tools/active-document-status.json`](../tools/active-document-status.json) 维护，分类数量以当前检查报告为准。清单顶层只包含 `schemaVersion` 和 `documents`；每一行只包含 `path` 和 `status`。
 
 ## 当前入口索引
 
