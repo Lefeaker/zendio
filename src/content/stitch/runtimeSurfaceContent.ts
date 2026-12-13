@@ -16,7 +16,7 @@ import type {
   VideoPanelCapture,
   VideoPanelTexts
 } from '@content/video/application/videoPanelModel';
-import { SESSION_PANEL_ICON_PATH } from '@shared/assets/iconPaths';
+import { READER_MODE_PANEL_ICON_PATH, VIDEO_MODE_PANEL_ICON_PATH } from '@shared/assets/iconPaths';
 import { ZENDIO_RESOURCE_LINKS } from '@shared/links/zendioResourceLinks';
 
 const VIDEO_PREVIEW_ABSENT_ACTIONS = new Set(['video:add', 'video:save', 'video:delete']);
@@ -41,7 +41,7 @@ function createRuntimeContent(): RuntimeSurfaceContent {
     },
     reader: {
       hero: hero('Reader Mode'),
-      iconUrl: SESSION_PANEL_ICON_PATH,
+      iconUrl: READER_MODE_PANEL_ICON_PATH,
       labels: {
         title: '',
         subtitle: '',
@@ -62,7 +62,7 @@ function createRuntimeContent(): RuntimeSurfaceContent {
     },
     video: {
       hero: hero('Video Mode'),
-      iconUrl: SESSION_PANEL_ICON_PATH,
+      iconUrl: VIDEO_MODE_PANEL_ICON_PATH,
       labels: {
         title: '',
         subtitle: '',

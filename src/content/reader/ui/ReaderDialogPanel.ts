@@ -1,4 +1,4 @@
-import { SESSION_PANEL_ICON_PATH } from '@shared/assets/iconPaths';
+import { READER_MODE_PANEL_ICON_PATH } from '@shared/assets/iconPaths';
 import { bindSessionNotebook } from '@content/shared/panels/sessionNotebook';
 import type {
   ReaderPanelCallbacks,
@@ -220,7 +220,7 @@ export class ReaderDialogPanel implements UiMountable<
         texts: this.texts,
         highlights: this.highlights.map((item) => this.commentDrafts.withDraft(item)),
         counter: this.formatCounter(this.highlightCount),
-        iconUrl: this.resolveAssetUrl(SESSION_PANEL_ICON_PATH),
+        iconUrl: this.resolveAssetUrl(READER_MODE_PANEL_ICON_PATH),
         ...(this.destination ? { destination: this.destination } : {}),
         actions: [
           { id: 'reader:finish', label: this.texts.finish, variant: 'primary' as const },

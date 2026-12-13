@@ -148,6 +148,13 @@ export function registerVideoListenerScopeYouTubeTests(): void {
       await playingPage.locator('[data-aiob-video-control-bar-button="true"]').click();
       const playingInput = playingPage.locator('[data-aiob-video-control-bar-note-input="true"]');
       await expect(playingInput).toBeFocused();
+      const quickNote = playingPage.locator('[data-aiob-video-control-bar-popover="true"]');
+      await expect(quickNote.locator(':scope > :first-child')).toHaveAttribute(
+        'data-aiob-video-control-bar-note-input',
+        'true'
+      );
+      await expect(quickNote.locator('img, header, time, [role="heading"]')).toHaveCount(0);
+      await expect(quickNote.getByRole('checkbox')).toHaveCount(2);
       await expect
         .poll(() =>
           readPlaybackCounters(extensionPage, playingTabId).then((counters) => counters.pause)

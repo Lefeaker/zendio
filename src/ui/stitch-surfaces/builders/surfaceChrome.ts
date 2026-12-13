@@ -8,6 +8,7 @@ import type {
   SurfaceAction
 } from '@ui/stitch-runtime';
 import { RUNTIME_SURFACE_FALLBACK_MESSAGES } from '@i18n/catalog/runtimeSurfaceFallbackMessages';
+import { createUiIconByName, type UiIconName } from '../../foundation/icons';
 import { buttonNode, div, element, span, strong } from './primitives';
 import { runtimeClassNames as classNames } from './classNames';
 
@@ -128,16 +129,24 @@ export function sessionFirstUseGuide(t: RuntimeSurfaceContext['t']): NodeSchema 
 }
 
 export function actionRow(
-  actions: Array<{ id?: string; label: string; variant?: ButtonVariant }>
+  actions: Array<{ id?: string; label: string; variant?: ButtonVariant; icon?: UiIconName }>
 ): NodeSchema {
   return div(
     classNames.surface.actionRow,
-    actions.map((action) => ({
-      kind: 'button',
-      label: action.label,
-      variant: action.variant ?? 'ghost',
-      ...(action.id ? { action: action.id } : {})
-    }))
+    actions.map(({ id, label, variant, icon }) => {
+      if (!icon || !id) return buttonNode(label, variant ?? 'ghost', id);
+      return element(
+        'button',
+        {
+          type: 'button',
+          className: 'surface-icon-action',
+          ariaLabel: label,
+          dataset: { actionId: id },
+          onClick: { id }
+        },
+        () => [createUiIconByName(icon, { size: 20, strokeWidth: 1.8 })]
+      );
+    })
   );
 }
 

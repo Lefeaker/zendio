@@ -26,7 +26,7 @@ import {
 } from './videoDialogSurface';
 import { VideoDialogPanelController } from './videoDialogPanelController';
 import { createVideoDialogPanelEventHandlers } from './videoDialogPanelEvents';
-import { SESSION_PANEL_ICON_PATH } from '@shared/assets/iconPaths';
+import { VIDEO_MODE_PANEL_ICON_PATH } from '@shared/assets/iconPaths';
 
 interface VideoDialogPanelOptions {
   callbacks: VideoPanelCallbacks;
@@ -214,7 +214,7 @@ export class VideoDialogPanel implements UiMountable<
       texts: this.texts,
       captures: this.captures.map((item) => this.commentDrafts.withDraft(item)),
       counter: this.formatCounter(this.captureCount),
-      iconUrl: this.resolveAssetUrl(SESSION_PANEL_ICON_PATH),
+      iconUrl: this.resolveAssetUrl(VIDEO_MODE_PANEL_ICON_PATH),
       destination: this.destination,
       editingCaptureId: this.editingCaptureId
     });
