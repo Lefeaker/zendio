@@ -925,6 +925,72 @@ testWithExtension.describe('Reader Panel E2E Flow', () => {
   );
 
   testWithExtension(
+    'keeps each reader annotation editable immediately below its highlight',
+    async ({ page, context, extensionPage }, testInfo) => {
+      await seedOptions(extensionPage, testInfo);
+      await installReaderExportCaptureListener(extensionPage, testInfo);
+      const tabId = await openReaderFixtureWithRuntime(
+        page,
+        context,
+        extensionPage,
+        testInfo,
+        REAL_READER_FIXTURE_URL
+      );
+      await expect(page.locator('html')).toHaveAttribute('data-aiob-content-runtime', 'true');
+      const panel = page.locator('[data-stitch-surface="reader"]');
+      const inputs = panel.locator('input[data-highlight-input]');
+      await openReaderFromSelection(
+        page,
+        extensionPage,
+        tabId,
+        { elementId: 'p1', endOffset: 10 },
+        testInfo
+      );
+      await inputs.first().fill('First comment');
+      await openReaderFromSelection(
+        page,
+        extensionPage,
+        tabId,
+        { elementId: 'p2', endOffset: 11 },
+        testInfo
+      );
+      await expect(inputs).toHaveCount(2);
+      await inputs.last().fill('Second comment');
+      const toggle = panel.locator('.session-notebook-toggle');
+      await toggle.click();
+      const editor = panel.locator('.session-notebook-editor');
+      const comments = editor.locator('.notebook-annotation');
+      await expect(editor.locator('mark')).toHaveText(['Alpha Beta', 'Lambda Mu N']);
+      await expect(editor.locator('.notebook-line:has(mark) + .notebook-line')).toHaveText([
+        'First comment',
+        'Second comment'
+      ]);
+      await comments.first().evaluate((el) => {
+        const selection = el.ownerDocument.getSelection();
+        const range = el.ownerDocument.createRange();
+        range.selectNodeContents(el);
+        selection?.removeAllRanges();
+        selection?.addRange(range);
+      });
+      await page.keyboard.insertText('Revised comment');
+      await expect(comments).toHaveText(['Revised comment', 'Second comment']);
+      await toggle.click();
+      await toggle.click();
+      await expect(comments).toHaveText(['Revised comment', 'Second comment']);
+      await panel
+        .locator('.resource-modal--session')
+        .screenshot({ path: testInfo.outputPath('reader-annotations.png') });
+      await panel.locator('[data-role="export-btn"]').click();
+      await expect.poll(() => readCapturedReaderClip(extensionPage)).not.toBeNull();
+      const markdown = (await readCapturedReaderClip(extensionPage))?.markdown ?? '';
+      expect(markdown).toContain('[^1]: Revised comment');
+      expect(markdown).toContain('[^2]: Second comment');
+      expect(markdown.match(/Revised comment/gu)).toHaveLength(1);
+      expect(markdown.indexOf('[^1]:')).toBeGreaterThan(markdown.indexOf('Lambda Mu N'));
+    }
+  );
+
+  testWithExtension(
     'exports an edited reader note and clears active draft state',
     async ({ page, context, extensionPage }, testInfo) => {
       await seedOptions(extensionPage, testInfo);

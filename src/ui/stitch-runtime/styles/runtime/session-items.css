@@ -653,3 +653,15 @@
   outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
+
+.session-notebook-editor .notebook-annotation {
+  color: var(--runtime-muted);
+  font-size: var(--font-size-md);
+  line-height: 1.65;
+}
+.session-notebook-editor .notebook-annotation.is-indented {
+  padding-inline-start: calc(1.6 * var(--font-size-base));
+}
+.session-notebook-editor .notebook-line:has(mark) + .notebook-annotation {
+  margin-block-start: var(--space-1);
+}

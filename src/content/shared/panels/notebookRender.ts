@@ -109,6 +109,7 @@ export function renderNotebook(editor: HTMLElement, markdown: string, options: R
 
   let start = 0;
   let code = false;
+  let continuation = false;
   for (const line of markdown.split('\n')) {
     const fence = /^\s*\x60{3}/u.test(line);
     const marker =
@@ -126,15 +127,25 @@ export function renderNotebook(editor: HTMLElement, markdown: string, options: R
     );
     block.className = 'notebook-line';
     if (code || fence) block.classList.add('notebook-code');
-    if (marker && !/^[#>\t]/u.test(marker)) {
+    const previous = fragment.lastElementChild;
+    const ref = previous?.querySelector('mark ~ sup');
+    const annotation = !options.video && ref && marker === '[^' + ref.textContent + ']: ';
+    continuation = Boolean(annotation || (continuation && line.startsWith('    ')));
+    if (continuation) {
+      block.classList.add('notebook-annotation');
+      if (annotation) {
+        ref.setAttribute('hidden', '');
+        if (previous?.hasAttribute('data-marker')) block.classList.add('is-indented');
+      } else if (previous?.classList.contains('is-indented')) block.classList.add('is-indented');
+    } else if (marker && !/^[#>\t]/u.test(marker)) {
       block.dataset.marker = marker.startsWith('[')
         ? marker.slice(2, -3) + '.'
         : /\d/u.test(marker)
           ? marker
           : '•';
     }
-    const offset = start + marker.length;
-    const value = line.slice(marker.length);
+    const offset = start + (continuation && !marker ? 4 : marker.length);
+    const value = line.slice(offset - start);
     let cursor = 0;
     if (!code && !fence)
       for (const match of value.matchAll(inline)) {

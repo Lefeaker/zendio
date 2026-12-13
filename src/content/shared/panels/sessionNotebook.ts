@@ -1,3 +1,4 @@
+import { readerAnnotations } from './readerAnnotations';
 import { createPrimitiveButtonElement } from '@ui/primitives/button';
 import type { NotebookVideoCaptures } from './notebookVideoCaptures';
 import { createNotebookEditor } from './notebookEditor';
@@ -36,6 +37,7 @@ export function bindSessionNotebook(
   error.setAttribute('role', 'alert');
   sheet.append(editor, error);
   let base = '';
+  let layout: ReturnType<typeof readerAnnotations> | undefined;
   let revision = 0;
   const report = () => {
     error.textContent = getContentI18nResource()?.get('errorContentStorageOperationFailed') ?? '⚠';
@@ -46,7 +48,7 @@ export function bindSessionNotebook(
     model.video,
     (markdown) => {
       error.textContent = '';
-      model.write(markdown, base);
+      model.write(layout ? layout.serialize(markdown) : markdown, base);
     },
     report
   );
@@ -63,7 +65,9 @@ export function bindSessionNotebook(
       const next = await model.source();
       if (current !== revision || sheet.hidden) return;
       base = next;
-      documentEditor.refresh(notebookBody(next, model.read()));
+      const body = notebookBody(next, model.read());
+      layout = mode === 'reader' ? readerAnnotations(body, next) : undefined;
+      documentEditor.refresh(layout?.text ?? body);
       const entering = editor.getAttribute('aria-busy') === 'true';
       editor.removeAttribute('aria-busy');
       if (entering) {
