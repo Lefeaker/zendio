@@ -1,5 +1,5 @@
-import { NOTE_TITLE_LIMIT, truncateFileNamePart } from '../../../shared/paths/fileName';
-import { createAnalyticsOperationId } from '../../../shared/analytics/featureTimer';
+import { NOTE_TITLE_LIMIT, truncateFileNamePart } from '@shared/paths/fileName';
+import { createAnalyticsOperationId } from '@shared/analytics/featureTimer';
 
 export interface ClipperExportIdentity {
   operationId: string;
