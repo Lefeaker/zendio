@@ -1,3 +1,4 @@
+import type { FileSystemAccessService } from '@platform/interfaces/fileSystemAccess';
 import type { StorageService } from '@platform/interfaces/storage';
 import type { RuntimeService } from '@platform/interfaces/runtime';
 import type { IOptionsRepository, IMessagingRepository } from '@shared/repositories';
@@ -36,7 +37,7 @@ export interface ProductionStitchShellDependencies {
   storage?: StorageService;
   runtime?: Pick<RuntimeService, 'getURL' | 'getBrowserTarget'>;
   resolveAssetUrl?: ProductionStitchAssetUrlResolver;
-  localFolderSupported?: boolean;
+  fileSystemAccess?: FileSystemAccessService;
   browserTarget?: SchemaContext['browserTarget'];
   now?: () => number;
 }

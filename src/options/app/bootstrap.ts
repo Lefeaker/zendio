@@ -1,3 +1,4 @@
+import type { FileSystemAccessService } from '@platform/interfaces/fileSystemAccess';
 import { applyElementLanguage } from '@i18n/elementLanguage';
 import {
   configureI18nStorage,
@@ -32,7 +33,7 @@ import { bindProductionStitchAuthoritativeRebase } from './productionStitchAutho
 export interface OptionsAppBootstrapDependencies {
   storage: StorageService;
   runtime?: Pick<RuntimeService, 'getURL' | 'getBrowserTarget'>;
-  localFolderSupported?: boolean;
+  fileSystemAccess?: FileSystemAccessService | undefined;
   usageStatsClient?: UsageStatsClientLike;
 }
 
@@ -137,9 +138,7 @@ export async function bootstrapOptionsApp(
   mountedShell = mountProductionStitchShell({
     controller,
     initialOptions: stored,
-    ...(dependencies?.localFolderSupported !== undefined
-      ? { localFolderSupported: dependencies.localFolderSupported }
-      : {}),
+    ...(dependencies?.fileSystemAccess ? { fileSystemAccess: dependencies.fileSystemAccess } : {}),
     getFooterMeta,
     getFooterView,
     getSettingsView,

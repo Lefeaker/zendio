@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { writeLocalVaultFileInOffscreen } from '../../../../src/platform/chrome/localVaultOffscreenClient';
+import {
+  ensureLocalVaultOffscreenDocument,
+  writeLocalVaultFileInOffscreen
+} from '../../../../src/platform/chrome/localVaultOffscreenClient';
 import {
   parseLocalVaultMessage,
   LOCAL_VAULT_WRITE_MESSAGE,
@@ -104,5 +107,56 @@ describe('offscreen write transport lifetime', () => {
       name: 'RequestInterruptedError',
       timedOut: true
     });
+  });
+});
+
+describe('offscreen discovery across Chromium versions', () => {
+  it('deduplicates simultaneous and subsequent opens without getContexts', async () => {
+    const createDocument = vi.fn(() => Promise.resolve());
+    vi.stubGlobal('chrome', { runtime: {}, offscreen: { createDocument } });
+    await Promise.all([ensureLocalVaultOffscreenDocument(), ensureLocalVaultOffscreenDocument()]);
+    await ensureLocalVaultOffscreenDocument();
+    expect(createDocument).toHaveBeenCalledTimes(1);
+  });
+  it('recognizes a document created by another context and reopens it after closure', async () => {
+    let exists = true;
+    const createDocument = vi.fn(() => Promise.resolve());
+    vi.stubGlobal('chrome', {
+      runtime: {},
+      offscreen: { createDocument, hasDocument: () => Promise.resolve(exists) }
+    });
+    await ensureLocalVaultOffscreenDocument();
+    expect(createDocument).not.toHaveBeenCalled();
+    exists = false;
+    await ensureLocalVaultOffscreenDocument();
+    expect(createDocument).toHaveBeenCalledTimes(1);
+  });
+  it('does not recreate a live legacy document after an acknowledged write error', async () => {
+    const createDocument = vi.fn(() => Promise.resolve());
+    const sendMessage = vi.fn(() => Promise.resolve({ ok: false, error: 'write failed' }));
+    vi.stubGlobal('chrome', { runtime: { sendMessage }, offscreen: { createDocument } });
+    await expect(writeLocalVaultFileInOffscreen(base)).rejects.toThrow('write failed');
+    await ensureLocalVaultOffscreenDocument();
+    expect(createDocument).toHaveBeenCalledTimes(1);
+    expect(sendMessage).toHaveBeenCalledTimes(1);
+  });
+  it('recognizes the exact offscreen page in service worker clients', async () => {
+    const createDocument = vi.fn(() => Promise.resolve());
+    const getURL = (path: string) => 'chrome-extension://test/' + path;
+    vi.stubGlobal('chrome', { runtime: { getURL }, offscreen: { createDocument } });
+    vi.stubGlobal('clients', {
+      matchAll: () => Promise.resolve([{ url: getURL('offscreen/local-vault.html') }])
+    });
+    await ensureLocalVaultOffscreenDocument();
+    expect(createDocument).not.toHaveBeenCalled();
+  });
+  it('retries failed creation and only accepts a race with verified presence', async () => {
+    const hasDocument = vi.fn(() => Promise.resolve(false));
+    const createDocument = vi.fn(() => Promise.reject(new Error('denied')));
+    vi.stubGlobal('chrome', { runtime: {}, offscreen: { createDocument, hasDocument } });
+    await expect(ensureLocalVaultOffscreenDocument()).rejects.toThrow('denied');
+    hasDocument.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    await expect(ensureLocalVaultOffscreenDocument()).resolves.toBe(true);
+    expect(createDocument).toHaveBeenCalledTimes(2);
   });
 });

@@ -1,3 +1,4 @@
+import { vaultGuideKey } from '@shared/settingsGuide';
 import type { Messages } from '@i18n';
 import type { CompleteOptions } from '@shared/types/options';
 import { RoutingRuleTypeSchema } from '@shared/schemas/vault.schema';
@@ -14,6 +15,7 @@ export function createAiConfigPrompt(
   current?: CompleteOptions,
   localFolderSupported = true
 ): string {
+  const guide = vaultGuideKey(browser === 'firefox', localFolderSupported);
   const dictionary = {
     product: 'Zendio',
     extensionVersion: resolveExtensionVersionLabel(),
@@ -119,11 +121,7 @@ export function createAiConfigPrompt(
     m.aiConfigPromptRules,
     JSON.stringify(dictionary, null, 2),
     m.templateVariableNote,
-    ...(browser === 'firefox'
-      ? [m.settingsVaultFirefox]
-      : localFolderSupported
-        ? [m.settingsVaultLocal]
-        : []),
+    ...(guide === 'settingsVaultRest' ? [] : [m[guide]]),
     m.settingsVaultRest,
     m.schemaCaptureBehaviorSidebarHighlightsNote,
     m.schemaCaptureSourcesAttachmentGuidancePrefix +

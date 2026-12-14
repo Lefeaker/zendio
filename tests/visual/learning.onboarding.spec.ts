@@ -1,6 +1,6 @@
 import { chromium, expect, test, type Page } from '@playwright/test';
 import { createServer } from 'node:http';
-import { readFile, mkdtemp, rm, cp, writeFile } from 'node:fs/promises';
+import { readFile, mkdtemp, rm, cp, writeFile, mkdir, realpath } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { CompleteOptions } from '../../src/shared/types/options';
@@ -464,33 +464,44 @@ test('installed onboarding learns from a real selection export and keeps progres
   browserName
 }, testInfo) => {
   test.skip(browserName !== 'chromium', 'Installed Chromium extension test');
+  const profile = await mkdtemp(path.join(tmpdir(), 'zendio-learning-'));
   const server = createServer((_request, response) => {
     response.setHeader('Content-Type', 'text/html; charset=utf-8');
     response.end(
       '<!doctype html><title>Learning fixture</title><article><h1>Keep the ideas that matter</h1><p id="excerpt">A useful note preserves both the original idea and your own understanding of it.</p><p>Keep a source link so you can find the context again. This is an ordinary article for the extension to capture.</p></article>'
     );
   });
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-  const address = server.address();
-  if (!address || typeof address === 'string') throw new Error('Missing fixture address');
-  const url = 'http://127.0.0.1:' + address.port + '/article';
-  const profile = await mkdtemp(path.join(tmpdir(), 'zendio-learning-'));
-  const extensionPath = path.resolve(process.env.PLAYWRIGHT_DIST_DIR ?? 'build/dist');
-  const { executablePath, args = [] } = testInfo.project.use.launchOptions ?? {};
-  const launch = async () =>
-    chromium.launchPersistentContext(profile, {
-      ...(executablePath ? { executablePath } : {}),
-      headless: false,
-      acceptDownloads: true,
-      args: [
-        ...args,
-        '--headless=new',
-        '--disable-extensions-except=' + extensionPath,
-        '--load-extension=' + extensionPath
-      ]
-    });
-  let context = await launch();
+  let context: import('@playwright/test').BrowserContext | undefined;
   try {
+    const downloads = path.join(profile, 'Downloads');
+    await mkdir(downloads);
+    await mkdir(path.join(profile, 'Default'));
+    await writeFile(
+      path.join(profile, 'Default', 'Preferences'),
+      JSON.stringify({
+        download: { default_directory: downloads, prompt_for_download: false }
+      })
+    );
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const address = server.address();
+    if (!address || typeof address === 'string') throw new Error('Missing fixture address');
+    const url = 'http://127.0.0.1:' + address.port + '/article';
+    const extensionPath = path.resolve(process.env.PLAYWRIGHT_DIST_DIR ?? 'build/dist');
+    const { executablePath, args = [] } = testInfo.project.use.launchOptions ?? {};
+    const launch = async () =>
+      chromium.launchPersistentContext(profile, {
+        ...(executablePath ? { executablePath } : {}),
+        downloadsPath: downloads,
+        headless: false,
+        acceptDownloads: true,
+        args: [
+          ...args,
+          '--headless=new',
+          '--disable-extensions-except=' + extensionPath,
+          '--load-extension=' + extensionPath
+        ]
+      });
+    context = await launch();
     const isZendio = (worker: { url(): string }) => worker.url().endsWith('/background/index.js');
     const worker =
       context.serviceWorkers().find(isZendio) ??
@@ -500,6 +511,9 @@ test('installed onboarding learns from a real selection export and keeps progres
       await chrome.storage.sync.set({ language: 'en' });
     });
     const settings = await context.newPage();
+    const cdp = await context.newCDPSession(settings);
+    await cdp.send('Browser.setDownloadBehavior', { behavior: 'default' });
+    await cdp.detach();
     await settings.goto(new URL('/options/index.html', worker.url()).href);
     const picker = await settings.evaluate(() => {
       try {
@@ -561,10 +575,12 @@ test('installed onboarding learns from a real selection export and keeps progres
     await expect(guide.locator('.learning-count')).toContainText('1 / 5', { timeout: 20_000 });
     await expect(guide.locator('#learningResult')).toContainText('Markdown downloaded');
     const actualPath = await guide.locator('.learning-path').innerText();
+    expect(await realpath(actualPath)).toContain((await realpath(downloads)) + path.sep);
     const markdown = await readFile(actualPath, 'utf8');
     expect(markdown).toContain('A useful note preserves');
     expect(markdown).toContain('My first real learning note.');
     expect(markdown).toContain(url);
+
     await guide.reload();
     await expect(guide.locator('.learning-count')).toContainText('1 / 5');
     await guide.locator('#learningLibraryButton').click();
@@ -579,34 +595,38 @@ test('installed onboarding learns from a real selection export and keeps progres
     ).toBe(true);
     await guide.screenshot({ path: testInfo.outputPath('learning-mobile.png'), fullPage: true });
 
-    for (const language of ['zh-CN', 'ja', 'de']) {
-      await worker.evaluate(async (lang) => {
-        await chrome.storage.sync.set({ language: lang });
-      }, language);
-      await guide.reload();
-      await expect(guide.locator('.learning-count')).toContainText('1 / 5');
-      expect(
-        await guide.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
-      ).toBe(true);
-      await guide.screenshot({
-        path: testInfo.outputPath('learning-' + language + '.png'),
-        fullPage: true
-      });
-    }
-    await guide.emulateMedia({ colorScheme: 'dark' });
-    await guide.reload();
-    await expect(guide.locator('html')).toHaveAttribute('data-preview-theme', 'dark');
-    await guide.screenshot({ path: testInfo.outputPath('learning-dark.png'), fullPage: true });
-    await rm(actualPath, { force: true });
     await context.close();
     context = await launch();
     const resumed = await context.newPage();
     await resumed.goto('chrome-extension://' + extensionId + '/onboarding/index.html');
     await expect(resumed.locator('.learning-count')).toContainText('1 / 5');
+    await resumed.setViewportSize({ width: 360, height: 800 });
+    for (const language of ['zh-CN', 'ja', 'de']) {
+      await test.step('Restore progress and check layout in ' + language, async () => {
+        await resumed.evaluate((lang) => chrome.storage.sync.set({ language: lang }), language);
+        await resumed.reload();
+        await expect(resumed.locator('html')).toHaveAttribute('lang', language);
+        await expect(resumed.locator('.learning-count')).toContainText('1 / 5');
+        expect(
+          await resumed.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
+        ).toBe(true);
+        await resumed.screenshot({
+          path: testInfo.outputPath('learning-' + language + '.png'),
+          fullPage: true
+        });
+      });
+    }
+    await resumed.emulateMedia({ colorScheme: 'dark' });
+    await resumed.reload();
+    await expect(resumed.locator('html')).toHaveAttribute('data-preview-theme', 'dark');
+    await resumed.screenshot({ path: testInfo.outputPath('learning-dark.png'), fullPage: true });
   } finally {
-    await context.close();
     server.close();
-    await rm(profile, { recursive: true, force: true });
+    try {
+      await context?.close();
+    } finally {
+      await rm(profile, { recursive: true, force: true });
+    }
   }
 });
 

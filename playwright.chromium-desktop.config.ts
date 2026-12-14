@@ -2,9 +2,9 @@ import { defineConfig } from '@playwright/test';
 
 // Opt-in macOS check against an already built production extension.
 export default defineConfig({
-  testDir: './tests/visual',
-  testMatch: 'learning.onboarding.spec.ts',
-  grep: /installed onboarding learns from a real selection export/,
+  testDir: './tests',
+  testMatch: ['**/visual/learning.onboarding.spec.ts','**/visual/desktop-vault.spec.ts'],
+  grep: /desktop vault|installed onboarding learns from a real selection export/,
   workers: 1,
   outputDir: './build/reports/chromium-desktop',
   reporter: 'list',

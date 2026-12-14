@@ -47,7 +47,7 @@ export function mountProductionStitchShellFromDependencies({
   storage,
   runtime,
   resolveAssetUrl: providedResolveAssetUrl,
-  localFolderSupported,
+  fileSystemAccess,
   browserTarget: providedBrowserTarget,
   now
 }: ProductionStitchShellDependencies): MountedProductionStitchShell {
@@ -65,7 +65,7 @@ export function mountProductionStitchShellFromDependencies({
   const resolveAssetUrl =
     providedResolveAssetUrl ?? createProductionStitchAssetUrlResolver(runtime);
   const browserTarget = providedBrowserTarget ?? runtime?.getBrowserTarget() ?? 'chrome';
-  const canChooseFolder = localFolderSupported ?? browserTarget !== 'firefox';
+  const canChooseFolder = browserTarget !== 'firefox' && (fileSystemAccess?.isSupported() ?? true);
   const shellState = createProductionStitchShellMutableState({
     initialOptions,
     previewContent: stitchAssets.previewContent,
@@ -83,18 +83,13 @@ export function mountProductionStitchShellFromDependencies({
   const {
     createSchemaContext,
     getAppData,
-    getConnectionNotice,
     getCurrentLanguage,
     getCurrentMessages,
     getDomainMappingRows,
     getDraft,
     getState,
-    refreshAppData,
     resetOptions,
-    setAppData,
-    setConnectionNotice,
     setDomainMappingRows,
-    setMaintenanceActionNotice,
     setState
   } = shellState;
   const {
@@ -108,16 +103,14 @@ export function mountProductionStitchShellFromDependencies({
     syncModifierControls,
     syncPreviewThemeControls
   } = renderDelegates;
-  const mutate = createProductionStitchMutator({
-    getState,
-    render
-  });
+  const mutate = createProductionStitchMutator({ getState, render });
 
   const { persistence, storageController, widgetHost } = createProductionStitchShellRuntimeServices(
     {
       controller,
       optionsRepository: resolvedOptionsRepository,
       browserTarget,
+      ...(fileSystemAccess ? { fileSystemAccess } : {}),
       localFolderSupported: canChooseFolder,
       messagingRepository: resolvedMessagingRepository,
       usageStatsClient: resolvedUsageStatsClient,
@@ -129,12 +122,12 @@ export function mountProductionStitchShellFromDependencies({
       getState,
       isActive: () => shellActive,
       resetOptions,
-      setAppData,
-      setConnectionNotice,
+      setAppData: shellState.setAppData,
+      setConnectionNotice: shellState.setConnectionNotice,
       setDomainMappingRows,
-      setMaintenanceActionNotice,
-      getConnectionNotice,
-      refreshAppData,
+      setMaintenanceActionNotice: shellState.setMaintenanceActionNotice,
+      getConnectionNotice: shellState.getConnectionNotice,
+      refreshAppData: shellState.refreshAppData,
       render,
       scheduleDraftSave
     }

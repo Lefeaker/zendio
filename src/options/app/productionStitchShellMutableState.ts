@@ -137,7 +137,13 @@ export function createProductionStitchShellMutableState({
       state = nextState;
     },
     resetOptions: (options = null) => {
+      const index = state.activeLocalFolderVaultIndex;
+      const prior = index == null ? undefined : draft.vaultRouter?.vaults[index];
       draft = createInitialDraft(options);
+      const current = index == null ? undefined : draft.vaultRouter?.vaults[index];
+      if (!prior || prior.id !== current?.id || prior.localFolderId !== current.localFolderId) {
+        state.activeLocalFolderVaultIndex = null;
+      }
       domainMappingRows = resolveDefaultDomainMappingRows(draft);
       refreshAppData();
       state = applyOptionsToState(state, draft, appData);
