@@ -18,6 +18,10 @@
 
 For browser-specific packages, see the [latest GitHub Release](https://github.com/Lefeaker/zendio/releases/latest). Choose the asset for your browser: a ZIP for Chrome or Edge, or a signed XPI for Firefox.
 
+**Vivaldi, Opera, Perplexity Comet and Brave (desktop)** use the same [Chrome Web Store listing](https://chromewebstore.google.com/detail/eoohmbhdepgknfemajanfaejmonckgmo). For a manual install, extract the Chrome ZIP and load the folder from the browser’s extensions manager in developer mode.
+
+Open Storage and check the first vault row. If **Choose Local Folder** is available, grant access to the vault root and test the connection. If the picker is unavailable (including on Brave with default settings in our macOS test), configure [Obsidian Local REST API](https://github.com/coddingtonbear/obsidian-local-rest-api) or save to Downloads. Test on a normal web page with site access enabled. Browser-internal pages and Comet’s built-in assistant panel are outside the scope of web clipping.
+
 ## What's New in v0.3.5
 
 More complete AI chat saves, with images included.
@@ -32,7 +36,7 @@ More complete AI chat saves, with images included.
 
 Hello to everyone who's new here.
 
-- Practice a real save when connecting your first vault and see the saved file path. Chromium browsers can use a bound local folder without a REST address or API key.
+- Practice a real save when connecting your first vault and see the saved file path. Chromium browsers with directory access can use a bound local folder without a REST address or API key.
 - Reader and Video keep drafts when saving fails or the result is uncertain. After reopening, check the destination and choose a recovery action; continuing a partial save keeps attachments already confirmed.
 - Validate attachments before saving to prevent incomplete exports from missing or invalid data. Attachment examples in ordinary links, titles, reference definitions and code stay literal, while special filenames and browser renaming are handled correctly.
 - Destination previews match actual routing. Connection tests check the service and authentication, stop waiting at the deadline and discard old results after settings change.

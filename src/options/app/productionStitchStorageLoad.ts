@@ -1,3 +1,5 @@
+import { resolveCanonicalVaultId } from '@shared/config/vaultRouterIdentity';
+import type { CompleteOptions } from '@shared/types/options';
 import type { VaultConfig, VaultRouterConfig } from '@shared/types/vault';
 import { restEndpointsForVault } from '@shared/vaultConnection';
 import type {
@@ -11,23 +13,7 @@ export function createProductionStitchStorageLoad(
   function ensureVaultRouter(): VaultRouterConfig {
     const draft = options.getDraft();
     if (!draft.vaultRouter?.vaults?.length) {
-      draft.vaultRouter = {
-        defaultVaultId: 'default',
-        vaults: [
-          {
-            id: 'default',
-            name: draft.rest.vault,
-            vault: draft.rest.vault,
-            ...(draft.rest.localFolderId ? { localFolderId: draft.rest.localFolderId } : {}),
-            ...(draft.rest.localFolderName ? { localFolderName: draft.rest.localFolderName } : {}),
-            ...restEndpointsForVault(draft.rest),
-            apiKey: draft.rest.apiKey,
-            enabled: true,
-            isDefault: true
-          }
-        ],
-        rules: []
-      };
+      draft.vaultRouter = routerFromRest(draft);
     }
     return draft.vaultRouter;
   }
@@ -46,8 +32,8 @@ export function createProductionStitchStorageLoad(
   function syncDefaultVaultFromRest(): void {
     const draft = options.getDraft();
     const router = ensureVaultRouter();
-    const defaultVault =
-      router.vaults.find((vault) => vault.id === router.defaultVaultId) ?? router.vaults[0];
+    const id = resolveCanonicalVaultId(router);
+    const defaultVault = router.vaults.find((vault) => vault.id === id);
     if (!defaultVault) {
       return;
     }
@@ -65,5 +51,25 @@ export function createProductionStitchStorageLoad(
     ensureVaultRouter,
     syncDefaultRestFromVault,
     syncDefaultVaultFromRest
+  };
+}
+
+export function routerFromRest(draft: CompleteOptions): VaultRouterConfig {
+  return {
+    defaultVaultId: 'default',
+    vaults: [
+      {
+        id: 'default',
+        name: draft.rest.vault,
+        vault: draft.rest.vault,
+        ...(draft.rest.localFolderId ? { localFolderId: draft.rest.localFolderId } : {}),
+        ...(draft.rest.localFolderName ? { localFolderName: draft.rest.localFolderName } : {}),
+        ...restEndpointsForVault(draft.rest),
+        apiKey: draft.rest.apiKey,
+        enabled: true,
+        isDefault: true
+      }
+    ],
+    rules: []
   };
 }

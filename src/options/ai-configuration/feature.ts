@@ -16,6 +16,7 @@ export function createAiConfiguration(options: {
   getMessages(): Messages | null;
   beforeApply(review: AiConfigReview): Promise<void>;
   isActive(): boolean;
+  localFolderSupported?: boolean;
   browser: string;
 }) {
   let review: AiConfigReview | undefined;
@@ -64,7 +65,8 @@ export function createAiConfiguration(options: {
       view.prompt.value = createAiConfigPrompt(
         messages(),
         options.browser,
-        view.include.checked ? options.getCurrent() : undefined
+        view.include.checked ? options.getCurrent() : undefined,
+        options.localFolderSupported
       );
   }
   async function copy() {

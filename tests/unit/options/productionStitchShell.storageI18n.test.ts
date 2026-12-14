@@ -4,7 +4,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getMessagesForLanguage, type Messages } from '@i18n';
 import { mountProductionStitchShell } from '@options/app/productionStitchShell';
 import { runVaultListConnectionTest } from '@options/app/vaultConnectionTests';
-import { registerService, TOKENS } from '@shared/di';
 import type { VaultRouterConfig } from '@shared/types/vault';
 import { getTestRestUrls } from '../../fixtures/configTestHelpers';
 import {
@@ -49,7 +48,7 @@ const STORAGE_SENTINEL_MESSAGE_OVERRIDES = {
   schemaStorageRoutingPriorityColumnLabel: 'Routing Priority Column Sentinel',
   schemaStorageRoutingTargetVaultColumnLabel: 'Routing Target Column Sentinel',
   schemaStorageLocalFolderChooseAction: 'Choose Folder Sentinel',
-  schemaStorageLocalFolderAuthorizeWarningBody: 'Local Folder Authorize Warning Body Sentinel',
+  connectionLocalFolderUnavailable: 'Local Folder Unavailable Sentinel',
   schemaStorageLocalFolderAuthorizeWarningTitle: 'Local Folder Authorize Warning Title Sentinel',
   schemaStorageLocalFolderLabel: 'Local Folder Label Sentinel',
   schemaStorageLocalFolderNotConfigured: 'Local Folder Missing Sentinel',
@@ -335,19 +334,13 @@ describe('mountProductionStitchShell storage i18n', () => {
     const controller = createController();
     const storageSentinelMessages = await createStorageSentinelMessages();
     const chooseDirectory = vi.fn(() => Promise.reject(new Error('permission dismissed')));
-    registerService(
-      TOKENS.platformServices,
-      () =>
-        ({
-          fileSystemAccess: {
-            chooseDirectory,
-            ensurePermission: vi.fn(),
-            removeDirectory: vi.fn()
-          }
-        }) as never
-    );
-
     mountProductionStitchShell({
+      fileSystemAccess: {
+        isSupported: () => true,
+        chooseDirectory,
+        ensurePermission: vi.fn(),
+        removeDirectory: vi.fn()
+      },
       controller: asOptionsController(controller),
       initialOptions: {
         rest: {
@@ -368,7 +361,7 @@ describe('mountProductionStitchShell storage i18n', () => {
 
     await vi.waitFor(() => {
       expect(document.body.textContent).toContain('Local Folder Authorize Warning Title Sentinel');
-      expect(document.body.textContent).toContain('Local Folder Authorize Warning Body Sentinel');
+      expect(document.body.textContent).toContain('Local Folder Unavailable Sentinel');
     });
     expect(chooseDirectory).toHaveBeenCalledWith({ suggestedName: 'Research Vault' });
     expect(document.body.textContent).not.toContain(DYNAMIC_I18N_IMPORT_ERROR);

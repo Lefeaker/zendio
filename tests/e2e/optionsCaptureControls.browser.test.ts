@@ -53,6 +53,115 @@ async function expectCapsule(group: Locator, count: number, fill: string) {
   expect(geometry.fill).toBe(fill);
 }
 
+test('binding after another Options page renamed the vault preserves the committed name', async ({
+  extensionPage,
+  context
+}) => {
+  await extensionPage.evaluate(() =>
+    chrome.storage.sync.set({
+      language: 'en',
+      options: {
+        vaultRouter: {
+          defaultVaultId: 'audit',
+          vaults: [
+            {
+              id: 'audit',
+              name: 'Before',
+              vault: 'Before',
+              httpsUrl: '',
+              httpUrl: '',
+              apiKey: '',
+              enabled: true,
+              isDefault: true
+            }
+          ],
+          rules: []
+        }
+      }
+    })
+  );
+  const open = async () => {
+    const page = await context.newPage();
+    await page.goto(new URL('/options/index.html', extensionPage.url()).href);
+    await page.locator('[data-nav-panel="storage"]').click();
+    const row = page.locator('.storage-vault-table-scroll tbody tr').first();
+    return {
+      page,
+      name: row.locator('input[type=text]').first(),
+      folder: row.locator('.local-folder-trigger')
+    };
+  };
+  const first = await open();
+  const second = await open();
+  await expect(first.name).toHaveValue('Before');
+  await first.page.evaluate(() => {
+    Object.defineProperty(window, 'showDirectoryPicker', {
+      value: async () => {
+        await new Promise<void>((resolve) => {
+          window.addEventListener('complete-picker', () => resolve(), { once: true });
+          document.body.dataset.picker = 'waiting';
+        });
+        return (await navigator.storage.getDirectory()).getDirectoryHandle('ConcurrentFolder', {
+          create: true
+        });
+      }
+    });
+  });
+  await first.folder.click();
+  await expect(first.page.locator('body')).toHaveAttribute('data-picker', 'waiting');
+  await second.name.fill('After');
+  await second.name.blur();
+  const storedName = async () => (await readOptions(extensionPage))?.vaultRouter?.vaults[0]?.name;
+  await expect.poll(storedName).toBe('After');
+  await expect(first.name).toHaveValue('After');
+  await first.page.evaluate(() => window.dispatchEvent(new Event('complete-picker')));
+  await expect(first.folder).toContainText('ConcurrentFolder');
+  const fresh = await open();
+  await expect(fresh.folder).toContainText('ConcurrentFolder');
+  await expect(fresh.name).toHaveValue('After');
+  expect(await storedName()).toBe('After');
+});
+
+test('a blocked picker never promises an unconfigured REST fallback', async ({
+  extensionPage,
+  context
+}) => {
+  await extensionPage.evaluate(() => chrome.storage.sync.set({ language: 'en' }));
+  const page = await context.newPage();
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'showDirectoryPicker', {
+      value: () => Promise.reject(new DOMException('Blocked', 'SecurityError'))
+    });
+  });
+  await page.goto(new URL('/options/index.html', extensionPage.url()).href);
+  await page.locator('[data-nav-panel="storage"]').click();
+  await page.locator('.local-folder-trigger').first().click();
+  const warning = page.locator('[data-panel-id="storage"] .notice');
+  await expect(warning).toContainText('Install and enable');
+  await expect(warning).not.toContainText('continues to use the REST API');
+});
+
+test('offers REST setup when a Chromium extension page has no directory picker', async ({
+  extensionPage,
+  context
+}) => {
+  await extensionPage.evaluate(() => chrome.storage.sync.set({ language: 'en' }));
+  const page = await context.newPage();
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'showDirectoryPicker', { value: undefined });
+  });
+  await page.goto(new URL('/options/index.html', extensionPage.url()).href);
+  await page.locator('[data-nav-panel="storage"]').click();
+  const panel = page.locator('[data-panel-id="storage"]');
+  await expect(panel.locator('input[type="password"]').first()).toBeVisible();
+  await expect(panel.locator('.local-folder-trigger')).toHaveCount(0);
+  await expect(panel.locator('.option-support-note').first()).toContainText('Install and enable');
+  await expect(panel.locator('.option-support-note a').first()).toHaveAttribute(
+    'href',
+    'https://github.com/coddingtonbear/obsidian-local-rest-api'
+  );
+});
+
 test('saves and reconnects a local-folder-only vault after clearing its REST fields', async ({
   extensionPage,
   context

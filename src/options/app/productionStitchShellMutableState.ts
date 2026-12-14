@@ -24,6 +24,7 @@ interface ProductionStitchShellMutableStateOptions {
   initialOptions?: StoredOptions | CompleteOptions | null;
   language: Language;
   messages: Messages | null;
+  localFolderSupported?: boolean;
   browserTarget?: SchemaContext['browserTarget'];
 }
 
@@ -61,7 +62,8 @@ export function createProductionStitchShellMutableState({
   initialOptions = null,
   language,
   messages,
-  browserTarget = 'chrome'
+  browserTarget = 'chrome',
+  localFolderSupported = browserTarget !== 'firefox'
 }: ProductionStitchShellMutableStateOptions): ProductionStitchShellMutableState {
   let draft = createInitialDraft(initialOptions);
   let currentLanguage = language;
@@ -85,6 +87,7 @@ export function createProductionStitchShellMutableState({
       language: currentLanguage,
       messages: currentMessages,
       state,
+      capabilities: { localFolderSupported },
       browserTarget
     });
     maintenance.bind(context.appData);
@@ -134,7 +137,13 @@ export function createProductionStitchShellMutableState({
       state = nextState;
     },
     resetOptions: (options = null) => {
+      const index = state.activeLocalFolderVaultIndex;
+      const prior = index == null ? undefined : draft.vaultRouter?.vaults[index];
       draft = createInitialDraft(options);
+      const current = index == null ? undefined : draft.vaultRouter?.vaults[index];
+      if (!prior || prior.id !== current?.id || prior.localFolderId !== current.localFolderId) {
+        state.activeLocalFolderVaultIndex = null;
+      }
       domainMappingRows = resolveDefaultDomainMappingRows(draft);
       refreshAppData();
       state = applyOptionsToState(state, draft, appData);

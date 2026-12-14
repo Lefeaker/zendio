@@ -103,6 +103,9 @@ export function vaultRow(
 function localFolderCell(vault: VaultRecord, index: number, current: SchemaContext): NodeSchema {
   const t = current.t ?? ((_key, fallback: string) => fallback);
   const hasFolder = Boolean(vault.localFolderId);
+  if (!hasFolder && current.capabilities?.localFolderSupported === false) {
+    return state('—');
+  }
   const isConfirming = current.state.activeLocalFolderVaultIndex === index;
   const chooseLocalFolderLabel = t(
     'schemaStorageLocalFolderChooseAction',

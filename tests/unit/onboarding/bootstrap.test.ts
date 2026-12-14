@@ -340,6 +340,30 @@ describe('onboarding bootstrap', () => {
     expect(step1Text).not.toMatch(/Required|必须配置/u);
   });
 
+  it('offers REST without Firefox branding when Chromium blocks the picker', async () => {
+    currentResourceMock.value = {
+      language: 'en',
+      messages: {
+        step1Title: 'REST setup',
+        settingsVaultRest: 'Use the plugin',
+        step1Description: 'Firefox only',
+        step1ChromeTitle: 'Choose a folder'
+      }
+    };
+    getServiceMock.mockReturnValueOnce({
+      fileSystemAccess: { isSupported: () => false },
+      runtime: { getBrowserTarget: () => 'chrome', getURL: (path: string) => path },
+      storage: { local: createMemoryStorageArea() },
+      tabs: {}
+    });
+    const { bootstrapOnboardingApp } = await import('../../../src/onboarding/bootstrap');
+    await bootstrapOnboardingApp();
+    const copy = document.getElementById('step1')?.textContent;
+    expect(copy).toContain('REST setup');
+    expect(copy).toContain('Use the plugin');
+    expect(copy).not.toMatch(/Firefox only|Choose a folder/);
+  });
+
   it('renders Firefox onboarding connection copy as REST API setup', async () => {
     currentResourceMock.value = {
       language: 'zh-CN',
@@ -362,6 +386,7 @@ describe('onboarding bootstrap', () => {
       openExternalLink: vi.fn(() => Promise.resolve(undefined))
     });
     getServiceMock.mockReturnValue({
+      fileSystemAccess: { isSupported: () => false },
       storage: { local: { set: vi.fn(() => Promise.resolve(undefined)) } },
       runtime: {
         getURL: vi.fn((path: string) => `moz-extension://test/${path}`),
@@ -1008,6 +1033,7 @@ describe('onboarding bootstrap', () => {
     };
     resolveRepositoryMock.mockReturnValue(navigationRepo);
     getServiceMock.mockReturnValue({
+      fileSystemAccess: { isSupported: () => false },
       storage: { local: { set: vi.fn(() => Promise.resolve(undefined)) } },
       tabs: {
         getCurrent: vi.fn(() => Promise.resolve(undefined)),
@@ -1037,6 +1063,7 @@ describe('onboarding bootstrap', () => {
     };
     resolveRepositoryMock.mockReturnValueOnce(optionsRepo).mockReturnValue(navigationRepo);
     getServiceMock.mockReturnValue({
+      fileSystemAccess: { isSupported: () => false },
       storage: { local: { set: vi.fn(() => Promise.resolve(undefined)) } },
       tabs: {
         getCurrent: vi.fn(() => Promise.resolve(undefined)),

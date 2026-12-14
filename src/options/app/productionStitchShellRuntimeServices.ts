@@ -1,3 +1,5 @@
+import type { FileSystemAccessService } from '@platform/interfaces/fileSystemAccess';
+import { DEVICE_LOCAL_VAULT_CLEANUP_JOURNAL_KEY } from '@shared/config/deviceLocalVaultRecoveryTransaction';
 import type { StorageService } from '@platform/interfaces/storage';
 import type { IOptionsRepository, IMessagingRepository } from '@shared/repositories';
 import type { CompleteOptions } from '@shared/types/options';
@@ -36,6 +38,8 @@ interface ProductionStitchShellRuntimeServicesOptions {
   refreshAppData: () => void;
   render: (scopes: SectionInvalidationRequest) => void;
   scheduleDraftSave: () => void;
+  fileSystemAccess?: FileSystemAccessService;
+  localFolderSupported?: boolean;
   browserTarget?: string;
 }
 
@@ -43,7 +47,17 @@ export function createProductionStitchShellRuntimeServices(
   options: ProductionStitchShellRuntimeServicesOptions
 ) {
   const { controller, messagingRepository, now, optionsRepository, usageStatsClient } = options;
+  const local = options.storage?.local;
   const storageController = createProductionStitchStorageController({
+    ...(options.fileSystemAccess ? { fileSystemAccess: options.fileSystemAccess } : {}),
+    ...(local
+      ? {
+          readOptions: () => optionsRepository.get(),
+          flushDraft: () => controller.flushPendingAutoSave(),
+          recoveryPending: async () =>
+            (await local.get(DEVICE_LOCAL_VAULT_CLEANUP_JOURNAL_KEY)) != null
+        }
+      : {}),
     getConnectionNotice: options.getConnectionNotice,
     getDraft: options.getDraft,
     getMessagingRepository: () => messagingRepository,
@@ -63,6 +77,7 @@ export function createProductionStitchShellRuntimeServices(
         repository: optionsRepository,
         getCurrent: () => mergeOptions(controller.getSnapshot() ?? options.getDraft()),
         getMessages: options.getCurrentMessages,
+        localFolderSupported: options.localFolderSupported ?? true,
         browser: options.browserTarget ?? 'chrome',
         isActive: options.isActive,
         beforeApply: async (review) => {

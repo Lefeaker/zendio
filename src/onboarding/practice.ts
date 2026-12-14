@@ -100,7 +100,8 @@ export async function bootstrapPractice(platform: PlatformServices): Promise<voi
       }
     },
     videoLesson ? 'video' : readerLesson ? 'reader' : vaultLesson ? 'vault' : 'fragment',
-    platform.runtime.getBrowserTarget() === 'firefox'
+    platform.runtime.getBrowserTarget() === 'firefox',
+    platform.fileSystemAccess.isSupported()
   );
   coach = await mountPracticeCoach({
     view,

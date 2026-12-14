@@ -1,5 +1,5 @@
 import type { Messages } from '@i18n';
-import type { SettingsGuideStep } from '@shared/settingsGuide';
+import { vaultGuideKey, type SettingsGuideStep } from '@shared/settingsGuide';
 import { fragmentKeyboardShortcutsHint } from './fragmentModifierOptions';
 
 export interface SettingsTourStep {
@@ -19,7 +19,11 @@ export const SETTINGS_TOUR_GROUPS = {
   maintenance: 'schemaMaintenanceTitle'
 } as const satisfies Record<string, keyof Messages>;
 
-export function settingsTourSteps(m: Messages, firefox: boolean): SettingsTourStep[] {
+export function settingsTourSteps(
+  m: Messages,
+  firefox: boolean,
+  localFolderSupported = true
+): SettingsTourStep[] {
   const step = (
     id: SettingsGuideStep,
     title: string,
@@ -45,7 +49,7 @@ export function settingsTourSteps(m: Messages, firefox: boolean): SettingsTourSt
       'vault',
       m.settingsConnectVault,
       '.card:has(.storage-vault-table-scroll)',
-      [firefox ? m.settingsVaultFirefox : m.settingsVaultLocal],
+      [m[vaultGuideKey(firefox, localFolderSupported)]],
       'vault'
     ),
     step(

@@ -29,6 +29,7 @@ export interface OnboardingOptionsRepository {
 }
 
 export interface OnboardingControllerDependencies {
+  localFolderSupported?: boolean;
   downloads?: DownloadsService;
   messagingRepository?: Pick<IMessagingRepository, 'send'>;
   now?: () => number;
@@ -162,6 +163,7 @@ export function resolveOnboardingDependencies(): OnboardingControllerDependencie
     return {
       ...(messagingRepository ? { messagingRepository } : {}),
       ...(optionsRepository ? { optionsRepository } : {}),
+      localFolderSupported: platform.fileSystemAccess.isSupported(),
       downloads: platform.downloads,
       runtime: platform.runtime,
       storage: platform.storage,

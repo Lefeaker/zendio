@@ -13,6 +13,7 @@ import { withRequestDeadline, RequestInterruptedError } from '../../shared/utils
 type OffscreenReason = 'LOCAL_STORAGE';
 
 interface OffscreenApi {
+  hasDocument?(): Promise<boolean>;
   createDocument(options: {
     url: string;
     reasons: OffscreenReason[];
@@ -42,51 +43,67 @@ interface ChromeOffscreenApi {
 const OFFSCREEN_JUSTIFICATION =
   'Keep the granted local vault directory handle available for user-triggered Obsidian exports.';
 
-let creatingOffscreenDocument: Promise<void> | null = null;
+const pending = new WeakMap<OffscreenApi, Promise<boolean>>();
+const createdHere = new WeakSet<OffscreenApi>();
 
 function getChromeOffscreenApi(): ChromeOffscreenApi | null {
   const candidate = (globalThis as unknown as { chrome?: ChromeOffscreenApi }).chrome;
   return candidate?.runtime ? candidate : null;
 }
 
-async function hasOffscreenDocument(runtime: RuntimeApi): Promise<boolean> {
-  if (typeof runtime.getContexts !== 'function') {
-    return false;
+async function hasOffscreenDocument(
+  runtime: RuntimeApi,
+  offscreen: OffscreenApi
+): Promise<boolean> {
+  if (typeof runtime.getContexts === 'function') {
+    const contexts = await runtime.getContexts({
+      contextTypes: ['OFFSCREEN_DOCUMENT'],
+      documentUrls: [runtime.getURL(LOCAL_VAULT_OFFSCREEN_PATH)]
+    });
+    return contexts.length > 0;
   }
-  const documentUrl = runtime.getURL(LOCAL_VAULT_OFFSCREEN_PATH);
-  const contexts = await runtime.getContexts({
-    contextTypes: ['OFFSCREEN_DOCUMENT'],
-    documentUrls: [documentUrl]
-  });
-  return contexts.length > 0;
+  if (offscreen.hasDocument) return offscreen.hasDocument();
+  const { clients } = globalThis as typeof globalThis & {
+    clients?: {
+      matchAll(options: { includeUncontrolled: boolean }): Promise<Array<{ url: string }>>;
+    };
+  };
+  if (clients?.matchAll) {
+    const url = runtime.getURL(LOCAL_VAULT_OFFSCREEN_PATH);
+    return (await clients.matchAll({ includeUncontrolled: true })).some(
+      (client) => client.url === url
+    );
+  }
+  // Old extension pages may expose no discovery API. Only remember a
+  // successful creation in this context, never a failed attempt.
+  return createdHere.has(offscreen);
+}
+
+async function ensureDocument(runtime: RuntimeApi, offscreen: OffscreenApi) {
+  if (await hasOffscreenDocument(runtime, offscreen)) return true;
+  try {
+    await offscreen.createDocument({
+      url: LOCAL_VAULT_OFFSCREEN_PATH,
+      reasons: ['LOCAL_STORAGE'],
+      justification: OFFSCREEN_JUSTIFICATION
+    });
+    createdHere.add(offscreen);
+  } catch (error) {
+    // An options page and a service worker do not share the pending map.
+    if (!(await hasOffscreenDocument(runtime, offscreen))) throw error;
+  }
+  return true;
 }
 
 export async function ensureLocalVaultOffscreenDocument(): Promise<boolean> {
-  const chromeApi = getChromeOffscreenApi();
-  const runtime = chromeApi?.runtime;
-  const offscreen = chromeApi?.offscreen;
-  if (!runtime || !offscreen) {
-    return false;
-  }
-
-  if (await hasOffscreenDocument(runtime)) {
-    return true;
-  }
-
-  if (!creatingOffscreenDocument) {
-    creatingOffscreenDocument = offscreen
-      .createDocument({
-        url: LOCAL_VAULT_OFFSCREEN_PATH,
-        reasons: ['LOCAL_STORAGE'],
-        justification: OFFSCREEN_JUSTIFICATION
-      })
-      .finally(() => {
-        creatingOffscreenDocument = null;
-      });
-  }
-
-  await creatingOffscreenDocument;
-  return true;
+  const api = getChromeOffscreenApi();
+  const offscreen = api?.offscreen;
+  if (!api?.runtime || !offscreen?.createDocument) return false;
+  const existing = pending.get(offscreen);
+  if (existing) return existing;
+  const opening = ensureDocument(api.runtime, offscreen).finally(() => pending.delete(offscreen));
+  pending.set(offscreen, opening);
+  return opening;
 }
 
 export async function writeLocalVaultFileInOffscreen(
@@ -109,6 +126,7 @@ export async function writeLocalVaultFileInOffscreen(
         .catch(() => undefined);
     };
     request.signal.addEventListener('abort', cancel, { once: true });
+    let acknowledged = false;
     try {
       request.check();
       const response = await runtime.sendMessage<LocalVaultWriteResponse>({
@@ -119,10 +137,15 @@ export async function writeLocalVaultFileInOffscreen(
         content,
         control
       });
+      acknowledged = !!response;
       request.check();
       if (response?.interrupted)
         throw new RequestInterruptedError(response.interrupted === 'timeout');
       if (!response?.ok) throw new Error(response?.error || 'Local vault offscreen writer failed.');
+    } catch (error) {
+      // Invalidate the legacy hint for the next operation. Never replay a write.
+      if (!acknowledged && chromeApi?.offscreen) createdHere.delete(chromeApi.offscreen);
+      throw error;
     } finally {
       request.signal.removeEventListener('abort', cancel);
     }

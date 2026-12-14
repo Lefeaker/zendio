@@ -6,6 +6,7 @@ import { createSettingsTourView } from './settingsTourView';
 /** Presentation state only. The existing Options controllers own all edits and saves. */
 export function mountSettingsTour(options: {
   root: HTMLElement;
+  localFolderSupported?: boolean;
   firefox: boolean;
   getMessages(): Messages | null;
   scrollToPanel(id: string): void;
@@ -15,7 +16,11 @@ export function mountSettingsTour(options: {
   if (!win) return;
   const { location, history } = win;
   const params = new URL(location.href).searchParams;
-  let steps = settingsTourSteps(options.getMessages() ?? DEFAULT_RUNTIME_MESSAGES, options.firefox);
+  let steps = settingsTourSteps(
+    options.getMessages() ?? DEFAULT_RUNTIME_MESSAGES,
+    options.firefox,
+    options.localFolderSupported
+  );
   let index = steps.findIndex((step) => step.id === params.get('guide'));
   const initialStep = steps[index];
   if (!initialStep) return;
@@ -77,7 +82,7 @@ export function mountSettingsTour(options: {
   function refresh() {
     if (disposed) return;
     const m = options.getMessages() ?? DEFAULT_RUNTIME_MESSAGES;
-    steps = settingsTourSteps(m, options.firefox);
+    steps = settingsTourSteps(m, options.firefox, options.localFolderSupported);
     const step = steps[index];
     if (!step) return;
     view.render(m, {

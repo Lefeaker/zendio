@@ -25,7 +25,6 @@ import { previewContent } from '@options/stitch/content';
 import { getOutputTemplatePreset } from '@shared/config';
 import { mergeOptions } from '@shared/config/optionsMerger';
 import { DEFAULT_DOMAIN_MAPPINGS } from '@shared/constants';
-import { registerService, TOKENS } from '@shared/di';
 import { createMockPlatformServices } from '@shared/di/testHelpers';
 import type { StoredOptions } from '@shared/types';
 import { getTestRestUrls } from '../../fixtures/configTestHelpers';
@@ -78,6 +77,38 @@ function withLegacyRootDir<TRest extends NonNullable<StoredOptions['rest']>>(
 
 describe('mountProductionStitchShell storage', () => {
   beforeEach(setupProductionStitchShellTest);
+
+  it('keeps a stored binding manageable when new directory picks are unavailable', () => {
+    mountProductionStitchShell({
+      controller: asOptionsController(createController()),
+      fileSystemAccess: createMockPlatformServices().fileSystemAccess,
+      initialOptions: {
+        vaultRouter: {
+          defaultVaultId: 'research',
+          vaults: [
+            {
+              id: 'research',
+              name: 'Research Vault',
+              vault: 'Research Vault',
+              httpsUrl: '',
+              httpUrl: '',
+              apiKey: '',
+              enabled: true,
+              isDefault: true,
+              localFolderId: 'previous',
+              localFolderName: 'Previous folder'
+            }
+          ],
+          rules: []
+        }
+      },
+      messages: null,
+      language: 'en'
+    });
+    expect(
+      findCardByTitle('Vault List').querySelector('.local-folder-trigger')?.textContent
+    ).toContain('Previous folder');
+  });
 
   it('renders the default vault switch as enabled and immutable', () => {
     const controller = createController();
@@ -404,19 +435,13 @@ describe('mountProductionStitchShell storage', () => {
       Promise.resolve({ id: 'folder-main', name: 'Local Vault' })
     );
     const ensurePermission = vi.fn(() => Promise.resolve('granted'));
-    registerService(
-      TOKENS.platformServices,
-      () =>
-        ({
-          fileSystemAccess: {
-            chooseDirectory,
-            ensurePermission,
-            removeDirectory: vi.fn()
-          }
-        }) as never
-    );
-
     const mounted = mountProductionStitchShell({
+      fileSystemAccess: {
+        isSupported: () => true,
+        chooseDirectory,
+        ensurePermission,
+        removeDirectory: vi.fn()
+      },
       controller: asOptionsController(controller),
       initialOptions: {
         rest: {
@@ -555,19 +580,13 @@ describe('mountProductionStitchShell storage', () => {
     const messagingRepository = createMutationAwareMessaging();
     const ensurePermission = vi.fn(() => Promise.resolve('prompt'));
     const removeDirectory = vi.fn(() => Promise.resolve());
-    registerService(
-      TOKENS.platformServices,
-      () =>
-        ({
-          fileSystemAccess: {
-            chooseDirectory: vi.fn(),
-            ensurePermission,
-            removeDirectory
-          }
-        }) as never
-    );
-
     const mounted = mountProductionStitchShell({
+      fileSystemAccess: {
+        isSupported: () => true,
+        chooseDirectory: vi.fn(),
+        ensurePermission,
+        removeDirectory
+      },
       controller: asOptionsController(controller),
       initialOptions: {
         rest: {
@@ -697,10 +716,10 @@ describe('mountProductionStitchShell storage', () => {
         typeof platformServices.fileSystemAccess.ensurePermission
       >(() => Promise.resolve('granted'));
       platformServices.fileSystemAccess.removeDirectory = removeDirectory;
-      registerService(TOKENS.platformServices, () => platformServices);
 
       const mounted = mountProductionStitchShell(
         asType<Parameters<typeof mountProductionStitchShell>[0]>({
+          fileSystemAccess: platformServices.fileSystemAccess,
           controller: asOptionsController(controller),
           initialOptions: {
             rest: {
@@ -750,7 +769,8 @@ describe('mountProductionStitchShell storage', () => {
       expect(deleteButton).toBeTruthy();
       deleteButton?.click();
 
-      expect(mounted.collectDraft().rest.localFolderId).toBeUndefined();
+      // A pending clear must not advertise a successful unbind.
+      expect(mounted.collectDraft().rest.localFolderId).toBe('folder-main');
       const mutation = vi
         .mocked(messagingRepository.send)
         .mock.calls.map(([message]) => message)

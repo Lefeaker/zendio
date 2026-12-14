@@ -58,6 +58,22 @@ Linux 的 `playwright-v1` 与 `npm-script-browser-v1` child 统一固定使用 `
 
 所有 direct tool 与 CI/project command 必须经 `scripts/run-bounded-command.mjs` 的固定 profile，或经 `quality-check.mjs`、`verify-preflight.mjs`、两个 shard runner 之一的 direct-root grammar。禁止 `npx`、bare tool、shell/data interpolation、ambient concurrency/env/cwd、caller-selected timeout/descriptor/output policy 与第二套 spawn/queue owner。
 
+## 其他 Chromium 桌面浏览器
+
+Vivaldi、Opera、Perplexity Comet、Brave 共用 Chrome 的 MV3 构建和扩展包。在 macOS 的 `/Applications` 安装对应浏览器后，可单独验证现有 Chrome 生产构建。执行前确认 `build/dist/manifest.json` 的后台入口是 `background.service_worker`。部分 Firefox 构建命令也写入 `build/dist`，切换目标后需重新构建。
+
+```bash
+node scripts/run-bounded-command.mjs --profile npm-script-build-v1 -- build:fast
+node scripts/run-bounded-command.mjs --profile playwright-v1 -- test --config=playwright.chromium-desktop.config.ts
+```
+
+在第二条命令后加 `--project=brave`、`--project=opera`、`--project=comet` 或 `--project=vivaldi` 可单独验证。目标浏览器必须已安装。每项使用新的临时配置目录，重启时复用该目录，完成后清理。可按文件分别运行同一配置中的两组测试。
+
+- `tests/visual/learning.onboarding.spec.ts` 检查设置和练习指引，剪藏真实网页选区，回读下载的 Markdown，重启确认学习进度，再分别检查中文、日文、德文和深色模式。Vivaldi 使用 `--disable-vivaldi` 运行引擎测试，须另在默认界面验证扩展入口和剪藏。
+- `tests/visual/desktop-vault.spec.ts` 检查默认目录选择能力，使用独立本机 REST 测试服务验证重启后的写入。提供目录选择器的环境以浏览器私有目录句柄替代操作系统选择对话框，通过设置页绑定，再重启写入并回读。两条路径均比对 Markdown 链接、JPEG 字节和下载列表。Brave 当前默认没有选择器，目录用例检查 REST 引导，不计入本地写入通过数。浏览器版本改变默认能力时应实测后更新测试预期，生产逻辑仍按能力选择。
+
+发布前另在默认界面验证商店安装、工具栏、右键菜单和截图，并使用真实 Obsidian 测试仓库验证目录授权或 REST 服务。重启后核对文件和附件，再清除目录绑定。Comet 以普通网页为范围，不包含原生助手侧栏。
+
 ## 本地 Firefox 构建
 
 普通源码验收通过既有 build profile 执行固定入口，允许工作树中存在正在验证的改动：
