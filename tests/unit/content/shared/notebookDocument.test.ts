@@ -20,6 +20,12 @@ describe('inline notebook export', () => {
     expect(notebookBody('first\n\nsecond', draft)).toBe('my first');
     expect(notebookBody('first\n\nsecond\n\nlast', draft)).toBe('my first\n\nlast');
   });
+  it('preserves edits and pairs repeated lines in source order when the list shrinks', () => {
+    const draft = { notebookBase: 'item\nitem\nlast', notebook: 'item\nmy note\nitem\nlast' };
+    expect(notebookBody('item\nlast', draft)).toBe('item\nmy note\n\nlast');
+    expect(notebookBody('item\nitem\nlast\nnew', draft)).toBe('item\nmy note\nitem\nlast\n\nnew');
+  });
+
   it('keeps a hidden screenshot slot inside the note and only exports referenced active frames', () => {
     const capture: VideoTimestampCapture = {
       id: 'one',

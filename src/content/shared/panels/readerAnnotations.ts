@@ -7,7 +7,8 @@ function noteBlocks(lines: string[], ids: Set<string>) {
   const blocks = new Map<string, { start: number; end: number; text: string }>();
   let fenced = false;
   for (let i = 0; i < lines.length; i++) {
-    const line = lines[i]!;
+    const line = lines[i];
+    if (!line) continue;
     if (/^\s*(?:```|~~~)/u.test(line)) fenced = !fenced;
     const id = !fenced && definition.exec(line)?.[1];
     if (!id || !ids.has(id) || blocks.has(id)) continue;
@@ -20,7 +21,10 @@ function noteBlocks(lines: string[], ids: Set<string>) {
 }
 
 export function readerAnnotations(markdown: string, generated: string) {
-  const ids = new Set(Array.from(generated.matchAll(highlightRef), (match) => match[1]!));
+  const ids = new Set<string>();
+  for (const [, id] of generated.matchAll(highlightRef)) {
+    if (id) ids.add(id);
+  }
   if (!ids.size) return { text: markdown, serialize: (edited: string) => edited };
   const lines = markdown.split('\n');
   const notes = noteBlocks(lines, ids);
@@ -53,7 +57,7 @@ export function readerAnnotations(markdown: string, generated: string) {
         tail.unshift(block.text);
         rows.splice(block.start, block.end - block.start);
         if (splitParagraph.has(id) && block.start > 0 && block.start < rows.length)
-          rows.splice(block.start - 1, 2, rows[block.start - 1]! + rows[block.start]!);
+          rows.splice(block.start - 1, 2, rows.slice(block.start - 1, block.start + 1).join(''));
       }
       return [rows.join('\n'), ...tail].join('\n\n');
     }

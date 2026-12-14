@@ -8,7 +8,9 @@ import type {
   SurfaceAction
 } from '@ui/stitch-runtime';
 import { RUNTIME_SURFACE_FALLBACK_MESSAGES } from '@i18n/catalog/runtimeSurfaceFallbackMessages';
-import { createUiIconByName, type UiIconName } from '../../foundation/icons';
+import { surfaceMessage } from './surfaceMessage';
+import { iconButton } from './iconButton';
+import type { UiIconName } from '../../foundation/icons';
 import { buttonNode, div, element, span, strong } from './primitives';
 import { runtimeClassNames as classNames } from './classNames';
 
@@ -105,25 +107,18 @@ export function sessionHeader(
 }
 
 export function sessionFirstUseGuide(t: RuntimeSurfaceContext['t']): NodeSchema {
-  const message = (
-    key:
-      | 'sessionPanelGuideTitle'
-      | 'sessionPanelGuideResize'
-      | 'sessionPanelGuideSettings'
-      | 'infoDialogConfirm'
-  ) => t?.(key, RUNTIME_SURFACE_FALLBACK_MESSAGES[key]) ?? RUNTIME_SURFACE_FALLBACK_MESSAGES[key];
   return element('aside', { className: 'session-first-use-guide', role: 'note' }, [
     div('session-first-use-guide-header', [
-      strong(message('sessionPanelGuideTitle'), 'session-first-use-guide-title'),
-      buttonNode(message('infoDialogConfirm'), 'ghost', 'session:dismissFirstUseGuide')
+      strong(surfaceMessage(t, 'sessionPanelGuideTitle'), 'session-first-use-guide-title'),
+      buttonNode(surfaceMessage(t, 'infoDialogConfirm'), 'ghost', 'session:dismissFirstUseGuide')
     ]),
     element('p', {
       className: 'session-first-use-guide-resize',
-      text: message('sessionPanelGuideResize')
+      text: surfaceMessage(t, 'sessionPanelGuideResize')
     }),
     element('p', {
       className: 'session-first-use-guide-settings',
-      text: message('sessionPanelGuideSettings')
+      text: surfaceMessage(t, 'sessionPanelGuideSettings')
     })
   ]);
 }
@@ -135,17 +130,7 @@ export function actionRow(
     classNames.surface.actionRow,
     actions.map(({ id, label, variant, icon }) => {
       if (!icon || !id) return buttonNode(label, variant ?? 'ghost', id);
-      return element(
-        'button',
-        {
-          type: 'button',
-          className: 'surface-icon-action',
-          ariaLabel: label,
-          dataset: { actionId: id },
-          onClick: { id }
-        },
-        () => [createUiIconByName(icon, { size: 20, strokeWidth: 1.8 })]
-      );
+      return iconButton({ id, label, icon, className: 'surface-icon-action', size: 20 });
     })
   );
 }
@@ -160,13 +145,7 @@ export function surfaceFooter(children: NodeChild[], className?: string): NodeSc
 
 export function exportDestinationRow(
   destination?: ExportDestinationSurfacePreview,
-  labels: {
-    saveToLabel: string;
-    configureVaultLabel: string;
-  } = {
-    saveToLabel: RUNTIME_SURFACE_FALLBACK_MESSAGES.schemaRuntimeSurfaceSaveToLabel,
-    configureVaultLabel: RUNTIME_SURFACE_FALLBACK_MESSAGES.schemaRuntimeSurfaceConfigureVaultLabel
-  },
+  t?: RuntimeSurfaceContext['t'],
   setupInMenu = false
 ): NodeSchema | null {
   if (!destination) {
@@ -177,7 +156,7 @@ export function exportDestinationRow(
     !destination.hasConfiguredVault && destination.setupUrl
       ? element('a', {
           className: 'export-destination-setup-link',
-          text: labels.configureVaultLabel,
+          text: surfaceMessage(t, 'schemaRuntimeSurfaceConfigureVaultLabel'),
           href: destination.setupUrl,
           target: '_blank',
           rel: 'noopener noreferrer'
@@ -187,7 +166,10 @@ export function exportDestinationRow(
     element('details', { className: 'export-destination-menu' }, [
       element('summary', { className: 'export-destination-summary' }, [
         div('export-destination-copy', [
-          element('span', { className: 'export-destination-eyebrow', text: labels.saveToLabel }),
+          element('span', {
+            className: 'export-destination-eyebrow',
+            text: surfaceMessage(t, 'schemaRuntimeSurfaceSaveToLabel')
+          }),
           element('strong', { className: 'export-destination-label', text: destination.label }),
           element('span', {
             className: 'export-destination-path',
@@ -245,22 +227,19 @@ export function sessionItemList(items: NodeSchema[]): NodeSchema {
 
 export function sessionFooterBar(
   counter: string,
-  actions: SurfaceAction[],
-  linked?: NodeSchema | null,
-  destination?: ExportDestinationSurfacePreview,
-  destinationLabels?: {
-    saveToLabel: string;
-    configureVaultLabel: string;
-  }
+  actions: Array<SurfaceAction & { role?: string }>,
+  destination: ExportDestinationSurfacePreview | undefined,
+  t: RuntimeSurfaceContext['t']
 ): NodeSchema {
   return div(classNames.session.footerBar, [
-    linked ?? null,
-    exportDestinationRow(destination, destinationLabels, true),
+    exportDestinationRow(destination, t, true),
     surfaceFooter([
       div(classNames.session.footerCounter, [counter]),
       div(
         classNames.session.footerActions,
-        actions.map((action) => buttonNode(action.label, action.variant ?? 'ghost', action.id))
+        actions.map(({ label, variant, id, role }) =>
+          buttonNode(label, variant ?? 'ghost', id, undefined, role ? { role } : undefined)
+        )
       )
     ])
   ]);

@@ -1167,6 +1167,11 @@ for (const failure of preparationFailures) {
   });
 }
 
+function requireDownload(file: string | undefined, kind: string): string {
+  if (!file) throw new Error('Missing notebook export: ' + kind);
+  return file;
+}
+
 for (const mode of ['reader', 'video'] as const) {
   test(`${mode} notebook survives switching and reload and exports without clippings`, async ({
     context,
@@ -1280,7 +1285,13 @@ for (const mode of ['reader', 'video'] as const) {
       );
     await expect.poll(downloads, { timeout: 30000 }).toHaveLength(2);
     const files = await downloads();
-    const markdown = await readFile(files.find((file) => file.endsWith('.md'))!, 'utf8');
+    const markdown = await readFile(
+      requireDownload(
+        files.find((file) => file.endsWith('.md')),
+        'Markdown'
+      ),
+      'utf8'
+    );
     expect(markdown.match(/# Review/gu)).toHaveLength(1);
     expect(markdown).toContain('- **First thought**');
     expect(markdown).not.toContain('An article excerpt.');
@@ -1288,9 +1299,14 @@ for (const mode of ['reader', 'video'] as const) {
     expect(markdown.indexOf('after image')).toBeGreaterThan(markdown.indexOf('![diagram.png]'));
     expect(markdown).toContain('![diagram.png]');
     expect(markdown).not.toContain('aiob-attachment:');
-    expect(await readFile(files.find((file) => file.endsWith('.png'))!)).toEqual(
-      Buffer.from(png, 'base64')
-    );
+    expect(
+      await readFile(
+        requireDownload(
+          files.find((file) => file.endsWith('.png')),
+          'PNG attachment'
+        )
+      )
+    ).toEqual(Buffer.from(png, 'base64'));
     await expect(panel).toHaveCount(0);
   });
 }
@@ -1323,7 +1339,8 @@ test('notebook timestamp selection and screenshot visibility are independent', a
   await expect(image).toBeVisible();
   const readScreenshot = () =>
     image.evaluate(async (node) => {
-      const data = await (await fetch((node as HTMLImageElement).src)).arrayBuffer();
+      if (!(node instanceof HTMLImageElement)) throw new Error('Expected a screenshot image');
+      const data = await (await fetch(node.src)).arrayBuffer();
       return Array.from(new Uint8Array(data));
     });
   const originalBytes = await readScreenshot();
@@ -1410,15 +1427,26 @@ test('notebook timestamp selection and screenshot visibility are independent', a
     );
   await expect.poll(files, { timeout: 30000 }).toHaveLength(2);
   const names = await files();
-  const markdown = await readFile(names.find((name) => name.endsWith('.md'))!, 'utf8');
+  const markdown = await readFile(
+    requireDownload(
+      names.find((name) => name.endsWith('.md')),
+      'Markdown'
+    ),
+    'utf8'
+  );
   expect(markdown.match(/Screenshot note/gu)).toHaveLength(1);
   expect(markdown).toContain('Screenshot note **edited**');
   expect(markdown).not.toContain('zendio-frame:');
   expect(markdown).toContain('![Screenshot]');
   expect(markdown).not.toMatch(/\[\d+:\d{2}\]\(/);
-  expect([...(await readFile(names.find((name) => !name.endsWith('.md'))!))]).toEqual(
-    originalBytes
-  );
+  expect([
+    ...(await readFile(
+      requireDownload(
+        names.find((name) => !name.endsWith('.md')),
+        'screenshot'
+      )
+    ))
+  ]).toEqual(originalBytes);
 });
 
 test('reader notebook replaces the full article body in place and preserves generated YAML', async ({
@@ -1467,7 +1495,7 @@ test('reader notebook replaces the full article body in place and preserves gene
         )?.filename
     );
   await expect.poll(note).toBeTruthy();
-  const saved = await readFile((await note())!, 'utf8');
+  const saved = await readFile(requireDownload(await note(), 'Markdown'), 'utf8');
   expect(saved).toContain('export_mode: "full"');
   expect(saved.match(/==A revised idea\.==/gu)).toHaveLength(1);
   expect(saved).not.toContain('A highlighted idea.');

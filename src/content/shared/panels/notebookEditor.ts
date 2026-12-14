@@ -168,7 +168,7 @@ export function createNotebookEditor(
     if (event.type === 'cut' && !blocked()) remove(range);
   };
   render();
-  let previousMedia: unknown[] = [];
+  let previousMedia: Array<string | boolean | Blob | undefined> = [];
   return {
     end: () => map.place(source.length),
     refresh(value: string) {

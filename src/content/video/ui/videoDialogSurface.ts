@@ -1,11 +1,6 @@
 import type { VideoPanelCapture, VideoPanelTexts } from '../application/videoPanelModel';
 import type { ExportDestinationSurfacePreview, RuntimeSurfaceContent } from '@ui/stitch-runtime';
 import { createVideoSurfaceContent } from '@content/stitch/runtimeSurfaceContent';
-import {
-  renderStitchRuntimeSessionSurface,
-  renderStitchRuntimeSessionTemplate,
-  type RuntimeSurfaceHandle
-} from '@content/stitch/runtimeSurfaceRenderer';
 
 interface VideoDialogSurfaceOptions {
   texts: VideoPanelTexts;
@@ -39,12 +34,4 @@ export function createVideoDialogSurfaceContent({
     capture.id === editingCaptureId ? { ...capture, editing: true } : capture
   );
   return content;
-}
-
-export function renderVideoDialogSurface(content: RuntimeSurfaceContent): RuntimeSurfaceHandle {
-  return renderStitchRuntimeSessionSurface({ surfaceId: 'video', appData: content });
-}
-
-export function renderVideoDialogSurfaceTemplate(content: RuntimeSurfaceContent): HTMLElement {
-  return renderStitchRuntimeSessionTemplate({ surfaceId: 'video', appData: content });
 }

@@ -1,21 +1,14 @@
 /* Neutral task-success surface */
 
 .task-success-window {
-  --feedback-icon-size: 20px;
-  --feedback-hit-size: 36px;
+  --glass-light-opacity: 83%;
+  --glass-dark-opacity: 86%;
+  --feedback-hit-size: var(--control-height-xl);
+  width: max-content;
+  height: auto;
   min-width: min(336px, calc(100vw - 44px));
   max-width: min(520px, calc(100vw - 44px));
-  border-radius: 16px;
-  background: var(--runtime-panel);
-}
-
-@supports (backdrop-filter: blur(1px)) {
-  @media (prefers-reduced-transparency: no-preference) and (prefers-contrast: no-preference) {
-    .task-success-window {
-      background: light-dark(rgb(251 251 255 / 83%), rgb(21 21 36 / 86%));
-      backdrop-filter: blur(32px) saturate(130%);
-    }
-  }
+  border-radius: var(--runtime-feedback-radius);
 }
 
 .task-success-header {
@@ -110,8 +103,8 @@
 .task-feedback-row .surface-icon-action svg,
 .task-support-logo {
   display: block;
-  width: var(--feedback-icon-size);
-  height: var(--feedback-icon-size);
+  width: var(--runtime-feedback-icon-size);
+  height: var(--runtime-feedback-icon-size);
   object-fit: contain;
   filter: none;
 }

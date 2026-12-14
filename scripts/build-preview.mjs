@@ -116,6 +116,18 @@ async function copyStyles() {
   );
 }
 
+// Keep the historical standalone reference intact. The live preview uses the
+// Options CSS entry, which includes the same session components as the extension.
+async function writeRuntimePreview() {
+  await build({
+    entryPoints: [path.join(repoRoot, 'src/options/stitch/styles/entries/options.css')],
+    outfile: path.join(outputRoot, 'runtime.css'),
+    bundle: true
+  });
+  const html = await readFile(path.join(outputRoot, 'index.html'), 'utf8');
+  await writeFile(path.join(outputRoot, 'runtime.html'), html.replace('./styles.css', './runtime.css'));
+}
+
 async function buildEntries() {
   await build({
     entryPoints: previewEntryPoints,
@@ -281,6 +293,7 @@ await resetOutputDirectory();
 await mkdir(outputRoot, { recursive: true });
 await writeHtmlEntries();
 await copyStyles();
+await writeRuntimePreview();
 await buildEntries();
 await writeStandalonePreviewEntry();
 await writeSkinVariantEntry();

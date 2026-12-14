@@ -51,6 +51,9 @@ AI 对话的文档准备阶段持有来源页面与快照。它在导出的克�
 - `src/ui/hosts/content/contentDialogFocus.ts` 只承接共享 focus lifecycle；`src/ui/hosts/shared/contract.ts` 只承接 host type contract
 - Options modal 由 `src/options/stitch/render/renderStitchView.ts` 经 neutral runtime 渲染
 - Clipper host 由 `src/content/clipper/components/clipperDialogHostAdapter.ts` feature-local 挂载；Reader / Video panel 分别由 `src/content/reader/ui/ReaderDialogPanel.ts` 与 `src/content/video/ui/VideoDialogPanel.ts` 拥有
+- 阅读和视频面板共用 `src/content/shared/panels/sessionPanelController.ts`。它负责挂载、样式加载、折叠恢复、列表更新和资源释放。两个业务面板注入内容和事件绑定，分别处理高亮与视频采集。完成操作依次等待批注草稿、笔记编辑器的待处理内容，再调用业务导出回调。
+- `src/ui/stitch-surfaces/builders/sessionView.ts` 组装标题栏、列表和底栏。`src/ui/stitch-runtime/styles/session.css` 汇总阅读与视频的样式依赖，面板专用变量集中在 `runtime/session-tokens.css`。播放器速记浮窗直接挂在宿主文档中，样式变量限定在浮窗内。
+- `scripts/build-preview.mjs` 生成的 `runtime.html` 使用当前 Options 样式入口，与扩展按面板打包的样式做浏览器对照。`index.html` 及原有独立预览继续使用冻结的参考样式。
 - Reader / Video session panel 的固定 shell、named refs 与 keyed item reconciliation 继续由 `src/ui/stitch-runtime/render/{renderRuntimeSurface,keyedSessionList}.ts` 提供；Reader 使用 `src/ui/stitch-runtime/render/rootActionDispatcher.ts`，Video 的 cross-realm-safe event bindings 由 `src/content/video/ui/videoDialogPanelEvents.ts` feature owner 持有；feature facade 只注入 surface content、回调与生命周期，routine update 不得替换 shadow root、完整 window 或未变化 item
 - Reader / Video action 成功、失败、取消、dismiss、supersede 与 late completion 继续由 feature session/mutation owner 决定；neutral renderer 只负责稳定 DOM、可访问 status 与幂等 dispose，不得持久化业务状态或发送 telemetry
 - Options routine update 通过 feature callback 进入 lazy `src/ui/stitch-runtime/render/sectionInvalidation.ts` runtime chunk；该 neutral owner 只接受 `theme`、`sidebar`、`resource-modal`、六个 section owner、`locale-schema` 与显式 `all-invariant-recovery` 的闭合集合，不得把未知 caller 降级为整页重建

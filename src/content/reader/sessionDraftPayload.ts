@@ -48,10 +48,10 @@ export function sanitizeCommentDrafts(
 }
 
 export function countStoredReaderDraftHighlights(payload: unknown): number {
-  if (typeof payload !== 'object' || payload === null) {
+  if (typeof payload !== 'object' || payload === null || !('highlights' in payload)) {
     return 0;
   }
-  const { highlights } = payload as { highlights?: unknown };
+  const { highlights } = payload;
   return Array.isArray(highlights) ? highlights.length : 0;
 }
 

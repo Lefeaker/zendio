@@ -1,5 +1,5 @@
 import type { ResourceSchema } from '@ui/stitch-runtime';
-import { createUiIconByName } from '../../foundation/icons';
+import { iconButton } from '../builders/iconButton';
 import { element } from '../builders/primitives';
 
 function preferenceRow(preference: 'autoPauseEnabled' | 'captureScreenshotEnabled', label: string) {
@@ -50,17 +50,14 @@ const schema: ResourceSchema = {
             aiobVideoControlBarNoteInput: 'true'
           }
         }),
-        element(
-          'button',
-          {
-            type: 'button',
-            className: 'aiob-video-control-bar-popover__submit',
-            ariaLabel:
-              ctx.t?.('videoPanelAdd', surface.texts.noteAriaLabel) ?? surface.texts.noteAriaLabel,
-            onClick: { id: 'video-control-bar-popover:submit' }
-          },
-          () => [createUiIconByName('CornerDownLeft', { size: 16, strokeWidth: 1.8 })]
-        ),
+        iconButton({
+          id: 'video-control-bar-popover:submit',
+          icon: 'CornerDownLeft',
+          size: 16,
+          className: 'aiob-video-control-bar-popover__submit',
+          label:
+            ctx.t?.('videoPanelAdd', surface.texts.noteAriaLabel) ?? surface.texts.noteAriaLabel
+        }),
         preferenceRow('autoPauseEnabled', surface.texts.autoPauseLabel),
         preferenceRow('captureScreenshotEnabled', surface.texts.screenshotLabel)
       ]

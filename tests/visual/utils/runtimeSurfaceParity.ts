@@ -113,7 +113,11 @@ export async function collectRuntimeSurfaceContract(
   const supportLinks = root.locator('a.task-support-link[href]');
   const surfaceWindow = root.locator('.surface-window').first();
   const modal = root.locator('.resource-modal').first();
-  const primaryButton = root.locator('button.btn.primary[data-action-id]').first();
+  const primaryButton = root
+    .locator(
+      'button.btn.primary[data-action-id], .task-success-window button[data-action-id="task-success:like"]'
+    )
+    .first();
   const input = root
     .locator('.input, .textarea, [data-highlight-input], [data-capture-input]')
     .first();
@@ -165,7 +169,11 @@ export async function collectRuntimeSurfaceContract(
     schemaSelectorCounts: await countSelectors(SCHEMA_SELECTORS),
     legacySelectorCounts: await countSelectors(LEGACY_SELECTORS),
     legacyStyleBridgeCounts: await collectLegacyStyleBridgeCounts(root),
-    buttonActionLabels: (await actionButtons.allTextContents())
+    buttonActionLabels: (
+      await actionButtons.evaluateAll((buttons) =>
+        buttons.map((button) => button.getAttribute('aria-label') ?? button.textContent ?? '')
+      )
+    )
       .map((text) => text.replace(/\s+/g, ' ').trim())
       .filter(Boolean),
     buttonActionIds: await actionIdButtons.evaluateAll((buttons) =>

@@ -8,6 +8,8 @@ const MANIFEST_PATH = 'tools/ui-production-ownership.json';
 
 const STABLE_REQUIRED_FILES = [
   'src/content/reader/ui/ReaderDialogPanel.ts',
+  'src/content/video/ui/VideoDialogPanel.ts',
+  'src/content/shared/panels/sessionPanelController.ts',
   'src/content/video/ui/videoDialogSurface.ts',
   'src/content/ui/supportPrompt.ts',
   'src/options/app/bootstrap.ts',
@@ -60,14 +62,22 @@ const FORBIDDEN_FILES = [
   'src/content/video/components/VideoDialog.ts'
 ];
 
+const SESSION_CONTROLLER = [
+  ['@content/shared/panels/sessionPanelController'],
+  ['new SessionPanelController(']
+];
+
 const REQUIRED_SNIPPETS = {
   'src/content/reader/ui/ReaderDialogPanel.ts': [
-    ['@content/stitch/runtimeSurfaceRenderer'],
+    ...SESSION_CONTROLLER,
     ['@content/stitch/runtimeSurfaceContent']
   ],
-  'src/content/video/ui/videoDialogSurface.ts': [
+  'src/content/video/ui/VideoDialogPanel.ts': [...SESSION_CONTROLLER, ['./videoDialogSurface']],
+  'src/content/video/ui/videoDialogSurface.ts': [['@content/stitch/runtimeSurfaceContent']],
+  'src/content/shared/panels/sessionPanelController.ts': [
     ['@content/stitch/runtimeSurfaceRenderer'],
-    ['@content/stitch/runtimeSurfaceContent']
+    ['renderStitchRuntimeSessionSurface('],
+    ['renderStitchRuntimeSessionTemplate(']
   ],
   'src/content/ui/supportPrompt.ts': [
     ['@content/stitch/runtimeSurfaceRenderer'],

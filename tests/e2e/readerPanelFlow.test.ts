@@ -584,24 +584,29 @@ async function readReaderDraftEntries(extensionPage: Page): Promise<ReaderDraftE
   );
 }
 
+function readHighlightInputs(page: Page): Promise<string[]> {
+  return page
+    .locator('[data-stitch-surface="reader"] input[data-highlight-input]')
+    .evaluateAll((inputs) =>
+      inputs.map((input) => {
+        if (!(input instanceof HTMLInputElement)) throw new Error('Expected a highlight input');
+        return input.value;
+      })
+    );
+}
+
 async function readReaderDraftIndexEntries(extensionPage: Page): Promise<ReaderDraftIndexEntry[]> {
   return extensionPage.evaluate(async (indexKey) => {
+    function isRecord(value: unknown): value is Record<string, unknown> {
+      return typeof value === 'object' && value !== null;
+    }
     const stored = await chrome.storage.local.get(indexKey);
-    const rawIndex =
-      typeof stored === 'object' && stored !== null
-        ? (stored as Record<string, unknown>)[indexKey]
-        : null;
-    const entries =
-      rawIndex &&
-      typeof rawIndex === 'object' &&
-      Array.isArray((rawIndex as { entries?: unknown }).entries)
-        ? (rawIndex as { entries: unknown[] }).entries
-        : [];
-
+    const rawIndex = isRecord(stored) ? stored[indexKey] : undefined;
+    const entries: unknown[] =
+      isRecord(rawIndex) && Array.isArray(rawIndex.entries) ? rawIndex.entries : [];
     return entries
       .map((entry) => {
-        const record =
-          typeof entry === 'object' && entry !== null ? (entry as Record<string, unknown>) : {};
+        const record = isRecord(entry) ? entry : {};
         return {
           key: typeof record.key === 'string' ? record.key : '',
           draftId: typeof record.draftId === 'string' ? record.draftId : null,
@@ -844,9 +849,7 @@ testWithExtension.describe('Reader Panel E2E Flow', () => {
       await expect
         .poll(
           async () => {
-            const inputValues = await page
-              .locator('[data-stitch-surface="reader"] input[data-highlight-input]')
-              .evaluateAll((inputs) => inputs.map((input) => (input as HTMLInputElement).value));
+            const inputValues = await readHighlightInputs(page);
             return {
               highlightCount: await page
                 .locator('[data-stitch-surface="reader"] article[data-highlight-id]')
@@ -878,9 +881,7 @@ testWithExtension.describe('Reader Panel E2E Flow', () => {
       await expect
         .poll(
           async () => {
-            const inputValues = await page
-              .locator('[data-stitch-surface="reader"] input[data-highlight-input]')
-              .evaluateAll((inputs) => inputs.map((input) => (input as HTMLInputElement).value));
+            const inputValues = await readHighlightInputs(page);
             const entries = await readReaderDraftEntries(extensionPage);
             return {
               inputHasDraft: inputValues.includes(unsavedDraft),

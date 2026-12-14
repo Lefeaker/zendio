@@ -19,7 +19,9 @@ export function splitMarkdown(markdown: string) {
 function indexLines(lines: string[], normalize = (line: string) => line) {
   const index = new Map<string, number[]>();
   for (let i = lines.length - 1; i >= 0; i--) {
-    const label = normalize(lines[i]!);
+    const line = lines[i];
+    if (line === undefined) continue;
+    const label = normalize(line);
     const positions = index.get(label) ?? [];
     positions.push(i);
     index.set(label, positions);
@@ -54,15 +56,14 @@ export function notebookBody(source: string, draft: NotebookDraft) {
       continue;
     }
     seen.add(pos);
-    const i = locations[pos]!;
+    const i = locations[pos] ?? -1;
     if (i >= 0) lines[i] = line;
   }
   const removed = old.flatMap((line, i) => (seen.has(i) ? [] : [line]));
   const updating = removed.length === additions.length;
   let cursor = 0;
-  for (let i = 0; i < old.length; i++) {
+  for (const [i, index] of locations.entries()) {
     if (seen.has(i)) continue;
-    const index = locations[i]!;
     const replacement = updating ? additions[cursor++] : undefined;
     if (index < 0) continue;
     lines[index] = replacement ?? '';

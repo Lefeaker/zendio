@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "closureState": "final",
-  "uiPathSetSha256": "71d388228c9475ea3719f5e61b1b95f0223ecf902c6802139de6c96fde71d536",
-  "uiContentSha256": "7eaca1bfa5148647d68484b4d3ec550232ca6a39b5a94ec41ea4e160513cee81",
+  "uiPathSetSha256": "946e87c8d2eec74b553024184faf57abe287c13655a8a9bfad67f6d6436adccc",
+  "uiContentSha256": "539ca37367c3611ca3b5305b9db5764b49893477da3734337a09d0e820832d5c",
   "rows": [
     {
       "path": "src/ui/domains/usage-chart/index.ts",
@@ -172,6 +172,7 @@
         "src/onboarding/index.ts",
         "src/onboarding/practice.ts",
         "src/options/ai-configuration/feature.ts",
+        "src/options/app/productionStitchAssets.ts",
         "src/options/app/settingsTour.ts",
         "src/options/index.ts",
         "src/options/runtimeEntry.ts"
@@ -692,7 +693,6 @@
       "disposition": "production-runtime",
       "productionOwners": [
         "src/content/index.ts",
-        "src/content/reader/readerLazyRuntime.ts",
         "src/content/video/videoLazyRuntime.ts",
         "src/onboarding/index.ts",
         "src/onboarding/practice.ts"
@@ -973,6 +973,37 @@
       "reason": "Production runtime reachability is proven by the freshly generated build graph."
     },
     {
+      "path": "src/ui/stitch-surfaces/builders/iconButton.ts",
+      "disposition": "production-runtime",
+      "productionOwners": [
+        "src/content/index.ts",
+        "src/content/reader/readerLazyRuntime.ts",
+        "src/content/ui/supportPrompt.ts",
+        "src/content/video/videoLazyRuntime.ts",
+        "src/onboarding/index.ts",
+        "src/onboarding/practice.ts",
+        "src/options/app/productionStitchAssets.ts",
+        "src/options/index.ts",
+        "src/options/runtimeEntry.ts"
+      ],
+      "replacement": {
+        "owner": "src/ui/stitch-surfaces/builders/iconButton.ts",
+        "milestone": "current-production"
+      },
+      "evidence": {
+        "docs": ["docs/design-system-governance.md"],
+        "tests": [
+          "tests/unit/content/video/videoControlBarButton.test.ts",
+          "tests/visual/preview.task-success.layout.spec.ts"
+        ],
+        "tools": [
+          "tools/report-production-build-graph.mjs",
+          "tools/report-ui-production-ownership.mjs"
+        ]
+      },
+      "reason": "Production runtime reachability is proven by the freshly generated build graph."
+    },
+    {
       "path": "src/ui/stitch-surfaces/builders/primitives.ts",
       "disposition": "production-runtime",
       "productionOwners": [
@@ -1029,6 +1060,37 @@
       "reason": "Production runtime reachability is proven by the freshly generated build graph."
     },
     {
+      "path": "src/ui/stitch-surfaces/builders/sessionView.ts",
+      "disposition": "production-runtime",
+      "productionOwners": [
+        "src/content/index.ts",
+        "src/content/reader/readerLazyRuntime.ts",
+        "src/content/ui/supportPrompt.ts",
+        "src/content/video/videoLazyRuntime.ts",
+        "src/onboarding/index.ts",
+        "src/onboarding/practice.ts",
+        "src/options/app/productionStitchAssets.ts",
+        "src/options/index.ts",
+        "src/options/runtimeEntry.ts"
+      ],
+      "replacement": {
+        "owner": "src/ui/stitch-surfaces/builders/sessionView.ts",
+        "milestone": "current-production"
+      },
+      "evidence": {
+        "docs": ["docs/design-system-governance.md"],
+        "tests": [
+          "tests/unit/content/shared/sessionPanelController.test.ts",
+          "tests/visual/preview.runtime.alignment.spec.ts"
+        ],
+        "tools": [
+          "tools/report-production-build-graph.mjs",
+          "tools/report-ui-production-ownership.mjs"
+        ]
+      },
+      "reason": "Production runtime reachability is proven by the freshly generated build graph."
+    },
+    {
       "path": "src/ui/stitch-surfaces/builders/surfaceChrome.ts",
       "disposition": "production-runtime",
       "productionOwners": [
@@ -1049,6 +1111,34 @@
       "evidence": {
         "docs": ["docs/design-system-governance.md"],
         "tests": ["tests/unit/tools/uiProductionOwnership.test.ts"],
+        "tools": [
+          "tools/report-production-build-graph.mjs",
+          "tools/report-ui-production-ownership.mjs"
+        ]
+      },
+      "reason": "Production runtime reachability is proven by the freshly generated build graph."
+    },
+    {
+      "path": "src/ui/stitch-surfaces/builders/surfaceMessage.ts",
+      "disposition": "production-runtime",
+      "productionOwners": [
+        "src/content/index.ts",
+        "src/content/reader/readerLazyRuntime.ts",
+        "src/content/ui/supportPrompt.ts",
+        "src/content/video/videoLazyRuntime.ts",
+        "src/onboarding/index.ts",
+        "src/onboarding/practice.ts",
+        "src/options/app/productionStitchAssets.ts",
+        "src/options/index.ts",
+        "src/options/runtimeEntry.ts"
+      ],
+      "replacement": {
+        "owner": "src/ui/stitch-surfaces/builders/surfaceMessage.ts",
+        "milestone": "current-production"
+      },
+      "evidence": {
+        "docs": ["docs/design-system-governance.md"],
+        "tests": ["tests/unit/options/productionStitchShell.surfacesI18n.test.ts"],
         "tools": [
           "tools/report-production-build-graph.mjs",
           "tools/report-ui-production-ownership.mjs"
