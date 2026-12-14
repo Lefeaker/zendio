@@ -242,6 +242,8 @@
   "schemaResourceChangelogV035Bullet4": "Mas malinaw i-save ang progreso at mga mensahe ng pagkabigo. Nawawalang kinakailangang nilalaman o mga imahe huminto ang i-save sa isang malinaw na error.",
   "schemaResourceChangelogV035Bullet5": "Mas ligtas na pagpapatuloy at resulta checks para sa Reader at Video i-save. Maaaring muling simulan ang mga naka-save na video pagkatapos na muling buksan na may orihinal na mga screenshot, oras at nakumpirma na mga attachment.",
   "schemaResourceChangelogV035Summary": "Higit pang kumpletong AI pag-uusap, na may mga larawan na nai-save sa tabi ng mga ito.",
+  "schemaResourceChangelogV040Bullet1": "Mag-paste ng mga larawan at baguhin ang mga komento bago mag-export.",
+  "schemaResourceChangelogV040Summary": "I-edit sa Markdown ang mga tala sa pagbabasa at video.",
   "schemaResourceContactChannelsGroupTitle": "Mag-ugnayan sa mga link",
   "schemaResourceContactDescription": "Kung ikaw ay nagmamahal sa proyektong ito o nais na kumonekta, bisitahin <a href=\"https://sxnian.com\" target=\"_blank\" rel=\"noopener noreferrer\">ang website ng may-akda</a>, <a href=\"https://www.reddit.com/user/sxnian/\" target=\"_blank\" rel=\"noopener noreferrer\">Reddit</a>, <a href=\"https://github.com/Lefeaker\" target=\"_blank\" rel=\"noopener noreferrer\">GitHub</a>, o <a href=\"mailto:zendio@sxnian.com\">email</a>.",
   "schemaResourceContactEmailDescription": "zendio@sxnian.com",

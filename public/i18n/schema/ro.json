@@ -242,6 +242,8 @@
   "schemaResourceChangelogV035Bullet4": "Mai clar salva progrese și mesaje de eșec. Lipsește conținutul necesar sau imaginile oprește salvarea cu o eroare explicită.",
   "schemaResourceChangelogV035Bullet5": "Continuarea mai sigură și verificarea rezultatelor pentru Reader și Video salvează. Salvările video eligibile pot fi reluate după redeschidere cu capturi de ecran originale, timp și atașamente confirmate.",
   "schemaResourceChangelogV035Summary": "Conversații AI mai complete, cu imagini salvate alături de ele.",
+  "schemaResourceChangelogV040Bullet1": "Lipește imagini și revizuiește adnotările înainte de export.",
+  "schemaResourceChangelogV040Summary": "Editează notițele de lectură și cele video în Markdown.",
   "schemaResourceContactChannelsGroupTitle": "Legături de contact",
   "schemaResourceContactDescription": "Dacă apreciați acest proiect sau doriți să vă conectați, vizitați <a href=\"https://sxnian.com\" target=\"_blank\" rel=\"noopener noreferrer\">site-ul autorului</a>, <a href=\"https://www.reddit.com/user/sxnian/\" target=\"_blank\" rel=\"noopener noreferrer\">Reddit</a>, <a href=\"https://github.com/Lefeaker\" target=\"_blank\" rel=\"noopener noreferrer\">Github</a>, sau <a href=\"mailto:zendio@sxnian.com\">e-mail</a>.",
   "schemaResourceContactEmailDescription": "zendio@sxnian.com",

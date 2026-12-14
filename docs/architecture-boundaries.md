@@ -105,6 +105,7 @@ AI 对话的文档准备阶段持有来源页面与快照。它在导出的克�
 - `src/background/services/videoScreenshotCacheService.ts` 组合仓储并处理消息；`src/content/video/videoScreenshotCacheClientRepository.ts` 通过共享协议访问后台，页面不导入持久化实现。旧 content 缓存实现入口已移除。
 - `src/background/listeners/sessionDraftMessages.ts` 负责请求解析、可信发送方与路由；`sessionDraftLegacyMigration.ts` 负责旧草稿校验、迁移提交和清理，`sessionDraftStoreMutations.ts` 统一 mutation identity 与转换描述，`sessionDraftOwnerLivenessProbe.ts` 持有实际存活探测。后台服务不再经 listener 反向获取这些实现。
 - 终态结果类型由 `sessionDraftTerminalState.ts` 持有；引导步骤类型由 `practiceLessonTypes.ts` 持有。状态/类型模块不反向依赖消费它们的 finalizer 或 view。
+- 选区处理和剪藏弹窗共用 `clipFlowSelection` 的按需加载入口。弹窗加载后再次检查页面可见性和扩展上下文。阅读导出和笔记编辑共用 `readerNotebook` 加载 Markdown 构建器。开发测试页面独立打包，避免测试入口改变应用分块。
 - `src/dev/contentOrchestratorHarness.ts` 已直接加载 Reader / Video 会话，面板 factory 同样直接引用；不为已加载组件增加动态导入包装。该测试入口仍排除在生产构建之外。
 - 回归沿用缓存 repository、IndexedDB 和草稿 store 单测，以及已安装扩展的 `videoScreenshotCacheMigration.browser.test.ts`、`videoScreenshotCacheOperations.browser.test.ts`、`sessionDraftConcurrency.browser.test.ts` 与 `sessionLifecycleRecovery.browser.test.ts`。
 

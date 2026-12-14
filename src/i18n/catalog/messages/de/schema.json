@@ -463,5 +463,7 @@
   "schemaResourceChangelogV035Bullet2": "Hochgeladene und generierte Bilder, die über die Seite abrufbar sind, werden lokale Anhänge. Pro Speichervorgang wird jede identische Datei nur einmal gespeichert; alle Bildpositionen bleiben erhalten.",
   "schemaResourceChangelogV035Bullet3": "Fehlende oder doppelte Nachrichten sowie verlorene Überschriften, Rollenbezeichnungen und Code in ChatGPT, Kimi und weiteren Chats behoben.",
   "schemaResourceChangelogV035Bullet4": "Genauere Fortschritts- und Fehlermeldungen beim Speichern. Fehlen erforderliche Inhalte oder Bilder, stoppt der Vorgang mit einer klaren Fehlermeldung.",
-  "schemaResourceChangelogV035Bullet5": "Sichereres Fortsetzen und Prüfen der Ergebnisse im Lese- und Videomodus. Geeignete Videospeichervorgänge lassen sich nach erneutem Öffnen mit ursprünglichen Screenshots, Zeitstempeln und bestätigten Anhängen fortsetzen."
+  "schemaResourceChangelogV035Bullet5": "Sichereres Fortsetzen und Prüfen der Ergebnisse im Lese- und Videomodus. Geeignete Videospeichervorgänge lassen sich nach erneutem Öffnen mit ursprünglichen Screenshots, Zeitstempeln und bestätigten Anhängen fortsetzen.",
+  "schemaResourceChangelogV040Summary": "Bearbeiten Sie Lese- und Videonotizen in Markdown.",
+  "schemaResourceChangelogV040Bullet1": "Fügen Sie vor dem Export Bilder ein und überarbeiten Sie Anmerkungen."
 }

@@ -177,6 +177,7 @@ describe('bounded task graph runner', () => {
     (terminalReason) => {
       const result = runModuleScenario(
         `
+        import { spawn } from 'node:child_process';
         import { EventEmitter } from 'node:events';
         import { runTaskGraph } from './scripts/utils/taskGraphRunner.mjs';
         import { startBoundedCommand } from './scripts/utils/boundedCommand.mjs';
@@ -186,6 +187,8 @@ describe('bounded task graph runner', () => {
         const leaf = resolveCommandProfile('fixture-v1', ['ignore-term', '5000'], { environment });
         const signalSource = new EventEmitter();
         let deadline;
+        let signalReady;
+        const ready = new Promise(resolve => { signalReady = resolve; });
         const pending = runTaskGraph([
           { id: 'active', profile: 'vitest-v1', args: ['run'], dependsOn: [] },
           { id: 'late-wave', profile: 'fixture-v1', args: ['success'], dependsOn: ['active'] }
@@ -199,6 +202,15 @@ describe('bounded task graph runner', () => {
               { profileId: task.profile, arguments: task.args },
               {
                 environment,
+                spawnOperation(executable, args, options) {
+                  const child = spawn(executable, args, options);
+                  let output = '';
+                  child.stdout?.on('data', chunk => {
+                    output += chunk.toString();
+                    if (output.includes('term-handler-ready\\n')) signalReady();
+                  });
+                  return child;
+                },
                 resolveProfile(profileId) {
                   return {
                     ...(profileId === 'node-script-standard-v1' ? guard : leaf),
@@ -209,7 +221,12 @@ describe('bounded task graph runner', () => {
             );
           }
         });
-        await new Promise((resolve) => setTimeout(resolve, 50));
+        // The runtime guard can take longer than 50 ms on a loaded runner.
+        // Only the real leaf installs this handler and emits the ready marker.
+        await Promise.race([
+          ready,
+          pending.then(() => { throw new Error('Leaf exited before becoming ready'); })
+        ]);
         if (${JSON.stringify(terminalReason)} === 'root-deadline') deadline();
         else signalSource.emit('SIGTERM');
         const graph = await pending;

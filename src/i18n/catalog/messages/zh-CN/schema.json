@@ -463,5 +463,7 @@
   "schemaResourceChangelogV035Bullet2": "页面可获取的上传图片和生成图片可保存为本地附件；同次保存中，相同文件只存一份，每个图片位置都保留。",
   "schemaResourceChangelogV035Bullet3": "修复 ChatGPT、Kimi 等对话的正文标题、角色词和代码误删，以及消息遗漏或重复。",
   "schemaResourceChangelogV035Bullet4": "保存进度与失败反馈更准确；必要正文或图片缺失时明确报错，避免不完整保存。",
-  "schemaResourceChangelogV035Bullet5": "阅读与视频保存的继续操作和结果确认更稳妥；符合条件的视频保存可在重开后沿用原截图、时间和已确认附件续存。"
+  "schemaResourceChangelogV035Bullet5": "阅读与视频保存的继续操作和结果确认更稳妥；符合条件的视频保存可在重开后沿用原截图、时间和已确认附件续存。",
+  "schemaResourceChangelogV040Summary": "在 Markdown 笔记本里编辑阅读和视频笔记。",
+  "schemaResourceChangelogV040Bullet1": "导出前可以粘贴图片、修改批注，切回列表继续摘录。"
 }

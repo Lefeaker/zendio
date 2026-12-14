@@ -49,7 +49,8 @@ export const MAX_LINE_BUDGETS = new Map([
   // 2026-06-29 v0.2.1 changelog sync: schema core now carries the accepted
   // Options/Stitch release-note keys in addition to existing resource copy.
   // v0.3.5 adds six generated release-note declarations in both dictionaries.
-  ['src/i18n/generated/schemaCore.generated.ts', 483],
+  // v0.4.0 adds exactly two generated changelog keys to both dictionaries.
+  ['src/i18n/generated/schemaCore.generated.ts', 485],
   // 2026-07-20 selection-trigger policy: generated runtime messages carry the
   // explicit disabled, direct, and modifier mode copy plus diagnostics copy.
   // 2026-10-01: learning walkthrough and guided practice add 74 message declarations.
@@ -58,7 +59,7 @@ export const MAX_LINE_BUDGETS = new Map([
   // Compact review and first-run navigation add three catalog labels.
   // Options topics add 18 labels/descriptions; existing shell/navigation owners
   // below forward explicit section navigation to the guide.
-  ['src/i18n/generated/messages.generated.ts', 1381],
+  ['src/i18n/generated/messages.generated.ts', 1383],
   ['src/i18n/generated/locales/fr.generated.ts', 785],
   ['src/i18n/generated/locales/es-419.generated.ts', 777],
   ['src/i18n/generated/locales/es-ES.generated.ts', 777],

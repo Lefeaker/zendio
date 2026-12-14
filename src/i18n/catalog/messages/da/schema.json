@@ -463,5 +463,7 @@
   "schemaResourceChangelogV035Bullet2": "Gem uploadede og genererede billeder siden kan få adgang som lokale vedhæftede filer. Inden for hver gemme, er identiske filer gemt én gang, med hver billedposition bevaret.",
   "schemaResourceChangelogV035Bullet3": "Retter manglende eller duplikerede beskeder og tabte overskrifter, rolelabel tekst og kode i ChatGPT, Kimi og andre chats.",
   "schemaResourceChangelogV035Bullet4": "Rydder gemme fremskridt og fejlmeddelelser. Mangler det ønskede indhold eller billeder stopper gemningen med en eksplicit fejl.",
-  "schemaResourceChangelogV035Bullet5": "Sikker fortsættelse og resultatkontrol for Reader og Video gemmer. Støtteberettigede videogemmesteder kan genoptages efter genåbning med originale skærmbilleder, tid og bekræftede vedhæftede filer."
+  "schemaResourceChangelogV035Bullet5": "Sikker fortsættelse og resultatkontrol for Reader og Video gemmer. Støtteberettigede videogemmesteder kan genoptages efter genåbning med originale skærmbilleder, tid og bekræftede vedhæftede filer.",
+  "schemaResourceChangelogV040Summary": "Rediger læse- og videonoter i Markdown.",
+  "schemaResourceChangelogV040Bullet1": "Indsæt billeder, og ret kommentarer før eksport."
 }

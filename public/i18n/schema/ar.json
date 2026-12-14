@@ -242,6 +242,8 @@
   "schemaResourceChangelogV035Bullet4": "التطهير ينقذ التقدم ورسائل الفشل فقدان المحتوى المطلوب أو الصور يتوقف عن الادخار بخطأ واضح",
   "schemaResourceChangelogV035Bullet5": "الاستمرار الأكثر أماناً وفحص النتائج للقراء والفيديو الفيديو المؤهل يمكن أن يستأنف بعد إعادة فتحه مع الشاشات الأصلية، والوقت والملحقات المؤكدة.",
   "schemaResourceChangelogV035Summary": "المزيد من المحادثات كاملة مع الصور التي تم إنقاذها بجانبهم",
+  "schemaResourceChangelogV040Bullet1": "ألصق الصور وعدّل التعليقات قبل التصدير.",
+  "schemaResourceChangelogV040Summary": "حرّر ملاحظات القراءة والفيديو بصيغة Markdown.",
   "schemaResourceContactChannelsGroupTitle": "وصلات الاتصال",
   "schemaResourceContactDescription": "إذا كنت تقدر هذا المشروع أو تريد الاتصال، زيارة <a href=\"https://sxnian.com\" target=\"_blank\" rel=\"noopener noreferrer\">الموقع الشبكي لصاحب البلاغ</a>, <a href=\"https://www.reddit.com/user/sxnian/\" target=\"_blank\" rel=\"noopener noreferrer\">الروايات الحمراء</a>, <a href=\"https://github.com/Lefeaker\" target=\"_blank\" rel=\"noopener noreferrer\">Github</a>أو <a href=\"mailto:zendio@sxnian.com\">البريد الإلكتروني</a>.",
   "schemaResourceContactEmailDescription": "zendio@sxnian.com",

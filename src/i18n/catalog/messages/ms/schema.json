@@ -463,5 +463,7 @@
   "schemaResourceChangelogV035Bullet2": "Simpan gambar yang telah diunggah dan terjana di halaman dapat mengakses sebagai lampiran lokal. Dalam setiap simpan, file identik disimpan sekali, dengan setiap posisi gambar dipertahankan.",
   "schemaResourceChangelogV035Bullet3": "Tixex Fix hilang atau duplikat pesan dan heading hilang, teks role-label dan kode dalam ChatGPT, Kimi dan chat lain.",
   "schemaResourceChangelogV035Bullet4": "Clearer mengelabui kemajuan dan pesan kegagalan. Hilangnya kandungan atau gambar yang diperlukan oleh KNN untuk menghentikan simpan dengan kesalahan eksplisit.",
-  "schemaResourceChangelogV035Bullet5": "Kesinambungan yang lebih aman dan hasil pemeriksaan untuk Reader dan Video saves. Video yang Eligoble dapat dilanjutkan kembali setelah dibuka kembali dengan cuplikan asli, waktu dan lampiran yang dikonfirmasi."
+  "schemaResourceChangelogV035Bullet5": "Kesinambungan yang lebih aman dan hasil pemeriksaan untuk Reader dan Video saves. Video yang Eligoble dapat dilanjutkan kembali setelah dibuka kembali dengan cuplikan asli, waktu dan lampiran yang dikonfirmasi.",
+  "schemaResourceChangelogV040Summary": "Edit nota bacaan dan video dalam Markdown.",
+  "schemaResourceChangelogV040Bullet1": "Tampal imej dan semak anotasi sebelum mengeksport."
 }

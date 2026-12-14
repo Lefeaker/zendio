@@ -242,6 +242,8 @@
   "schemaResourceChangelogV035Bullet4": "Καθαρότερη αποθήκευση μηνυμάτων προόδου και αποτυχίας. Λείπει το απαιτούμενο περιεχόμενο ή οι εικόνες σταματούν την αποθήκευση με ένα σαφές σφάλμα.",
   "schemaResourceChangelogV035Bullet5": "Ασφαλέστερη συνέχεια και αποτελέσματα ελέγχων για Reader και Video saves. Επιλέξιμες αποθήκες βίντεο μπορούν να επαναληφθούν μετά την επαναλειτουργία με πρωτότυπα στιγμιότυπα οθόνης, χρόνο και επιβεβαιωμένα συνημμένα.",
   "schemaResourceChangelogV035Summary": "Πιο ολοκληρωμένες συζητήσεις με την τεχνητή νοημοσύνη, με εικόνες που σώζονται δίπλα τους.",
+  "schemaResourceChangelogV040Bullet1": "Επικολλήστε εικόνες και διορθώστε σχόλια πριν από την εξαγωγή.",
+  "schemaResourceChangelogV040Summary": "Επεξεργαστείτε σημειώσεις ανάγνωσης και βίντεο σε Markdown.",
   "schemaResourceContactChannelsGroupTitle": "Συνδέσεις επαφής",
   "schemaResourceContactDescription": "Αν εκτιμάτε αυτό το έργο ή θέλετε να συνδεθείτε, επισκεφθείτε <a href=\"https://sxnian.com\" target=\"_blank\" rel=\"noopener noreferrer\">ιστοσελίδα του συγγραφέα</a>, <a href=\"https://www.reddit.com/user/sxnian/\" target=\"_blank\" rel=\"noopener noreferrer\">Κοκκινομάλλα</a>, <a href=\"https://github.com/Lefeaker\" target=\"_blank\" rel=\"noopener noreferrer\">Γκιθουμπ</a>, ή <a href=\"mailto:zendio@sxnian.com\">e-mail</a>.",
   "schemaResourceContactEmailDescription": "zendio@sxnian.com",

@@ -242,6 +242,8 @@
   "schemaResourceChangelogV035Bullet4": "Tisztábban mentse haladás és a hiba üzenetek. Hiányzó tartalom vagy képek leállítják a mentést egy kifejezett hibával.",
   "schemaResourceChangelogV035Bullet5": "Biztonságosabb folytatás és eredmények ellenőrzése Reader és Video megtakarítások. A Támogatható Videó mentések az eredeti screenshotok, idő és megerősített csatolmányok újraindítása után folytathatók.",
   "schemaResourceChangelogV035Summary": "További teljes AI beszélgetések, a képek mentett mellettük.",
+  "schemaResourceChangelogV040Bullet1": "Exportálás előtt illesszen be képeket és javítsa a megjegyzéseket.",
+  "schemaResourceChangelogV040Summary": "Szerkessze olvasási és videójegyzeteit Markdownban.",
   "schemaResourceContactChannelsGroupTitle": "Kapcsolattartó kapcsolatok",
   "schemaResourceContactDescription": "Ha értékeli ezt a projektet, vagy szeretne csatlakozni, látogasson el <a href=\"https://sxnian.com\" target=\"_blank\" rel=\"noopener noreferrer\">a szerző honlapja</a>, <a href=\"https://www.reddit.com/user/sxnian/\" target=\"_blank\" rel=\"noopener noreferrer\">Reddit</a>, <a href=\"https://github.com/Lefeaker\" target=\"_blank\" rel=\"noopener noreferrer\">Github</a>vagy <a href=\"mailto:zendio@sxnian.com\">e-mail</a>.",
   "schemaResourceContactEmailDescription": "zendio@sxnian.com",

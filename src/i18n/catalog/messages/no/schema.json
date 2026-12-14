@@ -463,5 +463,7 @@
   "schemaResourceChangelogV035Bullet2": "Lagre lastede og genererte bilder siden kan få tilgang som lokale vedlegg. I hver lagring lagres identiske filer én gang, med hver bildeposisjon bevaret.",
   "schemaResourceChangelogV035Bullet3": "Fiksere savnede eller duplikerte meldinger og tapte overskrifter, rollemarktekst og kode i ChatGPT, Kimi og andre chatter.",
   "schemaResourceChangelogV035Bullet4": "Klarere sparer fremgang og feil meldinger. Manglende nødvendig innhold eller bilder stopper sparingen med en eksplisitt feil.",
-  "schemaResourceChangelogV035Bullet5": "Sikker fortsettelse og resultat sjekker for Reader og Video sparer. Eligible Video Saves kan gjenopprette etter gjenåpning med opprinnelige skjermbilder, tid og bekreftede vedlegg."
+  "schemaResourceChangelogV035Bullet5": "Sikker fortsettelse og resultat sjekker for Reader og Video sparer. Eligible Video Saves kan gjenopprette etter gjenåpning med opprinnelige skjermbilder, tid og bekreftede vedlegg.",
+  "schemaResourceChangelogV040Summary": "Rediger lese- og videonotater i Markdown.",
+  "schemaResourceChangelogV040Bullet1": "Lim inn bilder og rediger kommentarer før eksport."
 }

@@ -242,6 +242,8 @@
   "schemaResourceChangelogV035Bullet4": "Selvempi tallenna edistymisen ja epäonnistumisviestit. Tarvittavan sisällön tai kuvien puuttuminen pysäyttää tallennuksen nimenomaisella virheellä.",
   "schemaResourceChangelogV035Bullet5": "Turvallisempi jatkuvuus ja tulokset tarkistaa Reader ja Video säästää. Oikeutetut videon tallennukset voivat jatkua, kun alkuperäiset kuvakaappaukset, aika ja vahvistetut liitteet on avattu uudelleen.",
   "schemaResourceChangelogV035Summary": "Enemmän täydellisiä tekoälykeskusteluja, joissa on tallennettuja kuvia niiden rinnalla.",
+  "schemaResourceChangelogV040Bullet1": "Liitä kuvia ja muokkaa kommentteja ennen vientiä.",
+  "schemaResourceChangelogV040Summary": "Muokkaa luku- ja videomuistiinpanoja Markdownilla.",
   "schemaResourceContactChannelsGroupTitle": "Yhteystiedot",
   "schemaResourceContactDescription": "Jos arvostat tätä projektia tai haluat yhteyden, käy <a href=\"https://sxnian.com\" target=\"_blank\" rel=\"noopener noreferrer\">tekijän verkkosivut</a>, <a href=\"https://www.reddit.com/user/sxnian/\" target=\"_blank\" rel=\"noopener noreferrer\">RedditCity name (optional, probably does not need a transl</a>, <a href=\"https://github.com/Lefeaker\" target=\"_blank\" rel=\"noopener noreferrer\">Github</a>tai <a href=\"mailto:zendio@sxnian.com\">sähköposti</a>.",
   "schemaResourceContactEmailDescription": "zendio@sxnian.com",

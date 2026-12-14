@@ -545,7 +545,7 @@
   "supportModalDescription": "El desenvolupament no és fàcil. Si aquest connector us ajuda, la benvinguda a la implementació de les següents maneres:",
   "supportLinkKofi": "Ko-fi",
   "supportLinkAfdian": "Recompensa WeChat",
-  "versionNumber": "v0.3.5",
+  "versionNumber": "v0.4.0",
   "changelogModalTitle": "Registre de canvis",
   "fragmentFootnoteExampleContent": "Aquest és el contingut del text seleccionat",
   "fragmentFootnoteExampleComment": "Aquest és el meu comentari.",

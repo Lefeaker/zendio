@@ -8,7 +8,7 @@
 
 [产品网站](https://zendio.sxnian.com/) · [GitHub Releases](https://github.com/Lefeaker/zendio/releases) · [反馈问题](https://github.com/Lefeaker/zendio/issues)
 
-**当前源码版本：v0.3.5。** 商店当前公开版本请查看下方官方页面。
+**当前候选版本 v0.4.0** 商店当前公开版本请查看下方官方页面。
 
 | 浏览器          | 商店入口                                                                                                                           | 当前版本       |
 | --------------- | ---------------------------------------------------------------------------------------------------------------------------------- | -------------- |
@@ -21,6 +21,12 @@
 **Vivaldi、Opera、Perplexity Comet 和 Brave 桌面版**共用 [Chrome 应用商店安装入口](https://chromewebstore.google.com/detail/eoohmbhdepgknfemajanfaejmonckgmo)。手动安装时，解压 Chrome ZIP，在浏览器的扩展管理页打开开发者模式并加载解压后的目录。
 
 在存储设置中查看第一行仓库。如果有「选择本地目录」，请选择仓库根目录、授权并测试连接。如果浏览器未提供目录选择器（本次 macOS 测试中 Brave 默认如此），可配置 [Obsidian Local REST API](https://github.com/coddingtonbear/obsidian-local-rest-api) 或保存到下载目录。请在允许扩展访问的普通网页上测试剪藏。浏览器内置页面和 Comet 原生助手侧栏不在网页剪藏范围内。
+
+## v0.4.0 更新
+
+- 阅读和视频面板可以在摘录列表与 Markdown 笔记本之间切换。导出前可直接编辑正文、粘贴图片、修改批注，手写脚注保留原编号。
+- 重开草稿时，时间戳和截图仍与对应视频关联。草稿超过 512 KiB 时，请在关闭页面前复制正文并另存图片。
+- 界面提供 57 种语言选项，支持从右向左排版。在桌面 Chromium 浏览器中，可到「存储」查看当前可用的仓库连接方式。
 
 ## v0.3.5 更新
 

@@ -242,6 +242,8 @@
   "schemaResourceChangelogV035Bullet4": "ล้างข้อมูลบันทึกความคืบหน้าและข้อความล้มเหลว ต้องการเนื้อหาหรือภาพที่ขาดหายไป ให้หยุดการบันทึกโดยเกิดข้อผิดพลาด",
   "schemaResourceChangelogV035Bullet5": "ความปลอดภัยและผลการตรวจสอบสําหรับรีดเดอร์และวิดีโอบันทึก การบันทึกวิดีโอแบบถอดได้ สามารถดําเนินการต่อได้หลังจากทําการเรียกโปรแกรมใหม่อีกครั้ง โดยใช้หน้าจอต้นฉบับ, เวลา และสิ่งที่แนบมาด้วยที่ยืนยันแล้ว",
   "schemaResourceChangelogV035Summary": "การสนทนาแบบเอไอแบบสมบูรณ์ มีภาพที่บันทึกไว้ข้างๆ",
+  "schemaResourceChangelogV040Bullet1": "วางรูปภาพและแก้ไขคำอธิบายประกอบก่อนส่งออก",
+  "schemaResourceChangelogV040Summary": "แก้ไขบันทึกการอ่านและวิดีโอในรูปแบบ Markdown",
   "schemaResourceContactChannelsGroupTitle": "เชื่อมต่อที่อยู่เชื่อมโยง",
   "schemaResourceContactDescription": "หากคุณชอบโปรเจกต์นี้ หรือต้องการเชื่อมต่อ โปรดไปเยี่ยมชม <a href=\"https://sxnian.com\" target=\"_blank\" rel=\"noopener noreferrer\">เว็บไซต์ของผู้เขียน</a>, <a href=\"https://www.reddit.com/user/sxnian/\" target=\"_blank\" rel=\"noopener noreferrer\">สีแดง</a>, <a href=\"https://github.com/Lefeaker\" target=\"_blank\" rel=\"noopener noreferrer\">กิทูบ</a>หรือ <a href=\"mailto:zendio@sxnian.com\">อีเมล</a>.",
   "schemaResourceContactEmailDescription": "zendio@sxnian.com",

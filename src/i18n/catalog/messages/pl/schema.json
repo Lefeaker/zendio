@@ -463,5 +463,7 @@
   "schemaResourceChangelogV035Bullet2": "Zapisz przesłane i wygenerowane obrazy strona może uzyskać dostęp jako załączniki lokalne. W ramach każdego zapisu, identyczne pliki są zapisywane raz, przy zachowaniu każdej pozycji obrazu.",
   "schemaResourceChangelogV035Bullet3": "Naprawiać brakujące lub duplikowane wiadomości i utracone nagłówki, tekst etykiety role- i kod w ChatGPT, Kimi i innych czatach.",
   "schemaResourceChangelogV035Bullet4": "Czystsze zapisywanie wiadomości o postępie i awarii. Brak wymaganej zawartości lub obrazów zatrzymuje zapis z wyraźnym błędem.",
-  "schemaResourceChangelogV035Bullet5": "Bezpieczniejsza kontynuacja i kontrola wyników dla Reader i Video oszczędza. Kwalifikowalne się do zapisu wideo może wznowić po ponownym otwarciu z oryginalnych zrzutów ekranu, czasu i potwierdzone załączniki."
+  "schemaResourceChangelogV035Bullet5": "Bezpieczniejsza kontynuacja i kontrola wyników dla Reader i Video oszczędza. Kwalifikowalne się do zapisu wideo może wznowić po ponownym otwarciu z oryginalnych zrzutów ekranu, czasu i potwierdzone załączniki.",
+  "schemaResourceChangelogV040Summary": "Edytuj notatki z lektury i filmów w formacie Markdown.",
+  "schemaResourceChangelogV040Bullet1": "Przed eksportem wklej obrazy i popraw adnotacje."
 }

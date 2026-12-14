@@ -242,6 +242,8 @@
   "schemaResourceChangelogV035Bullet4": "Jasněji šetřete pokrok a neúspěšné zprávy. Chybějící požadovaný obsah nebo obrázky zastaví uložení s explicitní chybou.",
   "schemaResourceChangelogV035Bullet5": "Bezpečnější pokračování a výsledky kontroly pro Reader a Video ukládá. Způsobilé ukládání videa může pokračovat po znovuotevření s originálními screenshoty, čas a potvrzené přílohy.",
   "schemaResourceChangelogV035Summary": "Více kompletní rozhovory AI, s obrázky uložené vedle nich.",
+  "schemaResourceChangelogV040Bullet1": "Před exportem vložte obrázky a upravte komentáře.",
+  "schemaResourceChangelogV040Summary": "Upravujte poznámky ze čtení a videí v Markdownu.",
   "schemaResourceContactChannelsGroupTitle": "Kontaktní odkazy",
   "schemaResourceContactDescription": "Pokud si tohoto projektu vážíte nebo se chcete připojit, navštivte <a href=\"https://sxnian.com\" target=\"_blank\" rel=\"noopener noreferrer\">webové stránky autora</a>, <a href=\"https://www.reddit.com/user/sxnian/\" target=\"_blank\" rel=\"noopener noreferrer\">Reddit</a>, <a href=\"https://github.com/Lefeaker\" target=\"_blank\" rel=\"noopener noreferrer\">Github</a>nebo <a href=\"mailto:zendio@sxnian.com\">e-mail</a>.",
   "schemaResourceContactEmailDescription": "zendio@sxnian.com",

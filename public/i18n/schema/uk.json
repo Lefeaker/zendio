@@ -242,6 +242,8 @@
   "schemaResourceChangelogV035Bullet4": "Очистити прогрес і повідомлення про відмову. Зчитування необхідного контенту або зображень припиняє збереження з явною помилкою.",
   "schemaResourceChangelogV035Bullet5": "Сейф продовження і результат перевірок для читання і збереження відео. Знімок екрана можна відновити після відновлення з оригінальними скріншотами, часом і підтвердженими вкладеннями.",
   "schemaResourceChangelogV035Summary": "Більш повне бесіда AI, з зображеннями, що зберігаються поряд з ними.",
+  "schemaResourceChangelogV040Bullet1": "Вставляйте зображення й виправляйте коментарі перед експортом.",
+  "schemaResourceChangelogV040Summary": "Редагуйте нотатки до текстів і відео у форматі Markdown.",
   "schemaResourceContactChannelsGroupTitle": "Контакти",
   "schemaResourceContactDescription": "Якщо ви цінуєте цей проект або хочете підключитися, відвідайте <a href=\"https://sxnian.com\" target=\"_blank\" rel=\"noopener noreferrer\">Веб-сайт автора</a>, <a href=\"https://www.reddit.com/user/sxnian/\" target=\"_blank\" rel=\"noopener noreferrer\">Редагування</a>, <a href=\"https://github.com/Lefeaker\" target=\"_blank\" rel=\"noopener noreferrer\">Гитуб</a>, або <a href=\"mailto:zendio@sxnian.com\">Новини</a>.",
   "schemaResourceContactEmailDescription": "zendio@sxnian.com",

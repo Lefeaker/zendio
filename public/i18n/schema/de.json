@@ -242,6 +242,8 @@
   "schemaResourceChangelogV035Bullet4": "Genauere Fortschritts- und Fehlermeldungen beim Speichern. Fehlen erforderliche Inhalte oder Bilder, stoppt der Vorgang mit einer klaren Fehlermeldung.",
   "schemaResourceChangelogV035Bullet5": "Sichereres Fortsetzen und Prüfen der Ergebnisse im Lese- und Videomodus. Geeignete Videospeichervorgänge lassen sich nach erneutem Öffnen mit ursprünglichen Screenshots, Zeitstempeln und bestätigten Anhängen fortsetzen.",
   "schemaResourceChangelogV035Summary": "KI-Gespräche vollständiger speichern, samt Bildern.",
+  "schemaResourceChangelogV040Bullet1": "Fügen Sie vor dem Export Bilder ein und überarbeiten Sie Anmerkungen.",
+  "schemaResourceChangelogV040Summary": "Bearbeiten Sie Lese- und Videonotizen in Markdown.",
   "schemaResourceContactChannelsGroupTitle": "Kontaktlinks",
   "schemaResourceContactDescription": "Wenn Sie dieses Projekt schätzen oder den Autor kontaktieren möchten, besuchen Sie <a href=\"https://sxnian.com\" target=\"_blank\" rel=\"noopener noreferrer\">die Website des Autors</a>, <a href=\"https://www.reddit.com/user/sxnian/\" target=\"_blank\" rel=\"noopener noreferrer\">Reddit</a>, <a href=\"https://github.com/Lefeaker\" target=\"_blank\" rel=\"noopener noreferrer\">Github</a> oder <a href=\"mailto:zendio@sxnian.com\">E-Mail</a>.",
   "schemaResourceContactEmailDescription": "zendio@sxnian.com",

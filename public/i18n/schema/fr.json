@@ -242,6 +242,8 @@
   "schemaResourceChangelogV035Bullet4": "Progression et erreurs de sauvegarde plus précises. Si du contenu ou des images nécessaires manquent, la sauvegarde s’arrête avec une erreur explicite.",
   "schemaResourceChangelogV035Bullet5": "Reprise et vérification des sauvegardes plus fiables en modes lecture et vidéo. Les sauvegardes vidéo éligibles peuvent reprendre après réouverture avec les captures, l’horodatage et les pièces jointes confirmées d’origine.",
   "schemaResourceChangelogV035Summary": "Des conversations IA plus complètes, avec leurs images.",
+  "schemaResourceChangelogV040Bullet1": "Collez des images et corrigez vos annotations avant l’exportation.",
+  "schemaResourceChangelogV040Summary": "Modifiez vos notes de lecture et de vidéo en Markdown.",
   "schemaResourceContactChannelsGroupTitle": "Liens de contact",
   "schemaResourceContactDescription": "Si vous appréciez ce projet ou souhaitez contacter l’auteur, consultez <a href=\"https://sxnian.com\" target=\"_blank\" rel=\"noopener noreferrer\">le site personnel de l’auteur</a>, <a href=\"https://www.reddit.com/user/sxnian/\" target=\"_blank\" rel=\"noopener noreferrer\">Reddit</a>, <a href=\"https://github.com/Lefeaker\" target=\"_blank\" rel=\"noopener noreferrer\">Github</a> ou <a href=\"mailto:zendio@sxnian.com\">e-mail</a>.",
   "schemaResourceContactEmailDescription": "zendio@sxnian.com",

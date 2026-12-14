@@ -80,7 +80,7 @@ export function createReaderSessionDependencies(
       overrides.exporter ??
       new ReaderSessionExporter({
         loadMarkdownBuilders: () =>
-          import('./utils/markdownBuilder').then(
+          import('./readerNotebook').then(
             ({ buildReaderFullMarkdown, buildReaderHighlightsMarkdown }) => ({
               buildHighlightsMarkdown: buildReaderHighlightsMarkdown,
               buildFullMarkdown: buildReaderFullMarkdown

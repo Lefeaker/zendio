@@ -463,5 +463,7 @@
   "schemaResourceChangelogV035Bullet2": "Shrani naložene in ustvarjene slike, do katerih lahko stran dostopa kot do krajevnih prilog. V vsakem shranjevanju se enkrat shranijo enake datoteke, pri čemer se ohrani vsak položaj slike.",
   "schemaResourceChangelogV035Bullet3": "Popravi manjkajoča ali podvojena sporočila in izgubljene naslove, besedilo z znakom vloge in kodo v ChatGPT, Kimi in drugih klepetih.",
   "schemaResourceChangelogV035Bullet4": "Jasnejše shranjevanje sporočil o napredku in napakah. Manjkajoča zahtevana vsebina ali slike ustavi shranjevanje z izrecno napako.",
-  "schemaResourceChangelogV035Bullet5": "Varnejše nadaljevanje in rezultati preverjanja za Reader in Video shrani. Upravičeni Video shrani lahko nadaljuje po ponovnem odpiranju z originalnimi posnetki zaslona, časa in potrjenih prilog."
+  "schemaResourceChangelogV035Bullet5": "Varnejše nadaljevanje in rezultati preverjanja za Reader in Video shrani. Upravičeni Video shrani lahko nadaljuje po ponovnem odpiranju z originalnimi posnetki zaslona, časa in potrjenih prilog.",
+  "schemaResourceChangelogV040Summary": "Urejajte zapiske ob branju in gledanju videoposnetkov v Markdownu.",
+  "schemaResourceChangelogV040Bullet1": "Pred izvozom prilepite slike in popravite opombe."
 }

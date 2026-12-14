@@ -463,5 +463,7 @@
   "schemaResourceChangelogV035Bullet2": "Salva come allegati locali le immagini caricate o generate accessibili dalla pagina. In ogni salvataggio, i file identici vengono memorizzati una sola volta, mantenendo tutte le posizioni delle immagini.",
   "schemaResourceChangelogV035Bullet3": "Corretti messaggi mancanti o duplicati e la perdita di titoli, etichette di ruolo e codice in ChatGPT, Kimi e altre chat.",
   "schemaResourceChangelogV035Bullet4": "Avanzamento ed errori di salvataggio più precisi. Se mancano contenuti o immagini necessari, il salvataggio si interrompe con un errore esplicito.",
-  "schemaResourceChangelogV035Bullet5": "Continuazione e verifica dei risultati più affidabili per i salvataggi di lettura e video. I salvataggi video idonei possono riprendere dopo la riapertura con schermate, orario e allegati confermati originali."
+  "schemaResourceChangelogV035Bullet5": "Continuazione e verifica dei risultati più affidabili per i salvataggi di lettura e video. I salvataggi video idonei possono riprendere dopo la riapertura con schermate, orario e allegati confermati originali.",
+  "schemaResourceChangelogV040Summary": "Modifica le note di lettura e dei video in Markdown.",
+  "schemaResourceChangelogV040Bullet1": "Incolla immagini e rivedi le annotazioni prima di esportare."
 }

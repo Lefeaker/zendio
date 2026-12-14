@@ -242,6 +242,8 @@
   "schemaResourceChangelogV035Bullet4": "Jasnije spašava poruke o napretku i neuspjehu. Nedostatak potrebnog sadržaja ili slika zaustavlja spašavanje izričito pogreškom.",
   "schemaResourceChangelogV035Bullet5": "Sigurniji nastavak i provjere rezultata za čitatelj i video sačuvaju. Prihvatljivi video snimci mogu se ponovno pojaviti nakon ponovnog otvaranja s originalnim snimkama zaslona, vremenom i potvrđenim prilogama.",
   "schemaResourceChangelogV035Summary": "Kompletnije razgovore AI, sa slikama sačuvane uz njih.",
+  "schemaResourceChangelogV040Bullet1": "Zalijepite slike i uredite komentare prije izvoza.",
+  "schemaResourceChangelogV040Summary": "Uređujte bilješke uz čitanje i videozapise u Markdownu.",
   "schemaResourceContactChannelsGroupTitle": "Kontaktni linkovi",
   "schemaResourceContactDescription": "Ako cijenite ovaj projekt ili želite povezati, posjetite <a href=\"https://sxnian.com\" target=\"_blank\" rel=\"noopener noreferrer\">Internetska stranica autora</a>, <a href=\"https://www.reddit.com/user/sxnian/\" target=\"_blank\" rel=\"noopener noreferrer\">Reddit</a>, <a href=\"https://github.com/Lefeaker\" target=\"_blank\" rel=\"noopener noreferrer\">GitHub</a>ili <a href=\"mailto:zendio@sxnian.com\">e-mail</a>.",
   "schemaResourceContactEmailDescription": "zendio@sxnian.com",

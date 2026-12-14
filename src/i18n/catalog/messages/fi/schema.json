@@ -463,5 +463,7 @@
   "schemaResourceChangelogV035Bullet2": "Tallenna ladatut ja luodut kuvat sivun voi käyttää paikallisten liitetiedostojen. Jokaisessa tallennuksessa identtiset tiedostot tallennetaan kerran, ja jokainen kuva-asento säilytetään.",
   "schemaResourceChangelogV035Bullet3": "Korjaa puuttuvat viestit tai kaksoisviestit ja kadotetut otsikot, roolimerkkiteksti ja koodi ChatGPT, Kimi ja muita keskusteluja.",
   "schemaResourceChangelogV035Bullet4": "Selvempi tallenna edistymisen ja epäonnistumisviestit. Tarvittavan sisällön tai kuvien puuttuminen pysäyttää tallennuksen nimenomaisella virheellä.",
-  "schemaResourceChangelogV035Bullet5": "Turvallisempi jatkuvuus ja tulokset tarkistaa Reader ja Video säästää. Oikeutetut videon tallennukset voivat jatkua, kun alkuperäiset kuvakaappaukset, aika ja vahvistetut liitteet on avattu uudelleen."
+  "schemaResourceChangelogV035Bullet5": "Turvallisempi jatkuvuus ja tulokset tarkistaa Reader ja Video säästää. Oikeutetut videon tallennukset voivat jatkua, kun alkuperäiset kuvakaappaukset, aika ja vahvistetut liitteet on avattu uudelleen.",
+  "schemaResourceChangelogV040Summary": "Muokkaa luku- ja videomuistiinpanoja Markdownilla.",
+  "schemaResourceChangelogV040Bullet1": "Liitä kuvia ja muokkaa kommentteja ennen vientiä."
 }

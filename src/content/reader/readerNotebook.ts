@@ -95,3 +95,5 @@ async function attachImages(payload: ReaderMarkdownPayload, markdown: string) {
       attachments: [...(payload.meta?.attachments ?? []), ...images]
     };
 }
+
+export { buildReaderFullMarkdown, buildReaderHighlightsMarkdown } from './utils/markdownBuilder';

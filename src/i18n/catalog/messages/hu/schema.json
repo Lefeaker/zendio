@@ -463,5 +463,7 @@
   "schemaResourceChangelogV035Bullet2": "A feltöltött és generált képek elmentése az oldalon helyi csatolmányként érhető el. Minden egyes mentés, azonos fájlokat tárolnak egyszer, minden kép pozíció megőrizve.",
   "schemaResourceChangelogV035Bullet3": "Hiányzó üzenetek és az elveszett címek, a Role-Label szöveg és a ChatGPT, Kimi és más chatek rögzítése.",
   "schemaResourceChangelogV035Bullet4": "Tisztábban mentse haladás és a hiba üzenetek. Hiányzó tartalom vagy képek leállítják a mentést egy kifejezett hibával.",
-  "schemaResourceChangelogV035Bullet5": "Biztonságosabb folytatás és eredmények ellenőrzése Reader és Video megtakarítások. A Támogatható Videó mentések az eredeti screenshotok, idő és megerősített csatolmányok újraindítása után folytathatók."
+  "schemaResourceChangelogV035Bullet5": "Biztonságosabb folytatás és eredmények ellenőrzése Reader és Video megtakarítások. A Támogatható Videó mentések az eredeti screenshotok, idő és megerősített csatolmányok újraindítása után folytathatók.",
+  "schemaResourceChangelogV040Summary": "Szerkessze olvasási és videójegyzeteit Markdownban.",
+  "schemaResourceChangelogV040Bullet1": "Exportálás előtt illesszen be képeket és javítsa a megjegyzéseket."
 }

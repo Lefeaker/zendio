@@ -8,7 +8,7 @@
 
 [Website](https://zendio.sxnian.com/en/) · [GitHub Releases](https://github.com/Lefeaker/zendio/releases) · [Report an issue](https://github.com/Lefeaker/zendio/issues)
 
-**Source version: v0.3.5.** Use the official store pages below to check the currently published version.
+**Source candidate v0.4.0** Use the official store pages below to check the currently published version.
 
 | Browser         | Store                                                                                                                              | Current version     |
 | --------------- | ---------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
@@ -21,6 +21,12 @@ For browser-specific packages, see the [latest GitHub Release](https://github.co
 **Vivaldi, Opera, Perplexity Comet and Brave (desktop)** use the same [Chrome Web Store listing](https://chromewebstore.google.com/detail/eoohmbhdepgknfemajanfaejmonckgmo). For a manual install, extract the Chrome ZIP and load the folder from the browser’s extensions manager in developer mode.
 
 Open Storage and check the first vault row. If **Choose Local Folder** is available, grant access to the vault root and test the connection. If the picker is unavailable (including on Brave with default settings in our macOS test), configure [Obsidian Local REST API](https://github.com/coddingtonbear/obsidian-local-rest-api) or save to Downloads. Test on a normal web page with site access enabled. Browser-internal pages and Comet’s built-in assistant panel are outside the scope of web clipping.
+
+## What’s new in v0.4.0
+
+- Switch between clippings and the Markdown notebook in Reader and Video. Edit the text, paste images, and review annotations before export. Handwritten footnotes keep their numbers.
+- When you reopen a draft, timestamps and screenshots stay with their video. If a draft exceeds 512 KiB, copy the text and save images separately before closing the page.
+- The interface now supports 57 language choices, including right-to-left layouts. On desktop Chromium browsers, check Storage to see which vault connections are available.
 
 ## What's New in v0.3.5
 

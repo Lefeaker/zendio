@@ -1,7 +1,7 @@
 import { createLazyLocalVaultPermissionPrompt } from './runtime/localVaultPermissionPromptLoader';
 import { watchContentRuntimeConnection } from './runtime/contentRuntimeConnection';
 import { createSelectionController } from './clipper/services/selectionController';
-import { createClipperDialogPromptGateway } from './clipper/presentation/clipperDialogPrompt';
+import type { ClipPromptGateway } from './clipper/application/clipPromptGateway';
 import { getPlatformServices } from '../platform';
 import { bootstrapContentScript, configureContentBootstrapStorage } from './bootstrap';
 import {
@@ -56,7 +56,14 @@ function initializeClipperRuntime(): void {
   });
   const sessionDraftLeaseOwners = createSessionDraftLeaseOwnerRegistry();
   const stopRuntimeThemeSync = startRuntimeThemeSync(primaryOptionsRepository, window);
-  const clipPromptGateway = createClipperDialogPromptGateway();
+  const clipPromptGateway: ClipPromptGateway = {
+    async requestSelectionAction(request) {
+      const { createClipperDialogPromptGateway } = await import('./runtime/clipFlowSelection');
+      if (extensionRuntime.isContextValid?.() === false || document.hidden)
+        return { action: 'cancel', comment: '' };
+      return createClipperDialogPromptGateway().requestSelectionAction(request);
+    }
+  };
   const supportPrompt = createLazySupportPrompt(document);
   const localVaultPermissionPrompt = createLazyLocalVaultPermissionPrompt({
     document,

@@ -463,5 +463,7 @@
   "schemaResourceChangelogV035Bullet2": "Hifadhi iliyopakiwa na kuzalisha picha ukurasa unaweza kufikia kama viambatanisho vya ndani. Ndani ya kila kuokoa, faili zinazofanana zinahifadhiwa mara moja, na kila nafasi ya picha iliyohifadhiwa.",
   "schemaResourceChangelogV035Bullet3": "Weka ujumbe wa kukosa au duplicate na vichwa vilivyopotea, maandishi ya sauti na msimbo katika ChatGPT, Kimi na mazungumzo mengine.",
   "schemaResourceChangelogV035Bullet4": "Kuokoa maendeleo na ujumbe wa kushindwa. Kukosekana kwa maudhui au picha zinazohitajika huacha kuhifadhi kwa kosa la wazi.",
-  "schemaResourceChangelogV035Bullet5": "Uendelezaji salama na ukaguzi wa matokeo kwa ajili ya kuokoa msomaji na video. Hifadhi za Video zinazofaa zinaweza kuanza tena baada ya kufungua tena na viwambo vya awali, wakati na vifungo vilivyothibitishwa."
+  "schemaResourceChangelogV035Bullet5": "Uendelezaji salama na ukaguzi wa matokeo kwa ajili ya kuokoa msomaji na video. Hifadhi za Video zinazofaa zinaweza kuanza tena baada ya kufungua tena na viwambo vya awali, wakati na vifungo vilivyothibitishwa.",
+  "schemaResourceChangelogV040Summary": "Hariri madokezo ya usomaji na video katika Markdown.",
+  "schemaResourceChangelogV040Bullet1": "Bandika picha na urekebishe maoni kabla ya kuhamisha faili."
 }

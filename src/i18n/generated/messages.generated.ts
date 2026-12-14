@@ -830,6 +830,8 @@ export const GENERATED_MESSAGE_KEYS = [
   'schemaResourceChangelogV035Bullet4',
   'schemaResourceChangelogV035Bullet5',
   'schemaResourceChangelogV035Summary',
+  'schemaResourceChangelogV040Bullet1',
+  'schemaResourceChangelogV040Summary',
   'schemaResourceContactChannelsGroupTitle',
   'schemaResourceContactDescription',
   'schemaResourceContactEmailDescription',

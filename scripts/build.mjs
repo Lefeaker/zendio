@@ -159,12 +159,7 @@ const cssPackEntryPoints = {
 
 const appBuildOptions = {
   ...sharedBuildOptions,
-  entryPoints: includeHarnesses
-    ? {
-        ...productionAppEntryPoints,
-        ...harnessEntryPoints
-      }
-    : productionAppEntryPoints,
+  entryPoints: productionAppEntryPoints,
   format: 'esm',
   splitting: true,
   chunkNames: 'chunks/[name]-[hash]'
@@ -182,18 +177,18 @@ const cssPackBuildOptions = {
   logLevel: 'info'
 };
 
+// A test page importing internal services must not change how esbuild splits
+// the extension's entry points. Keep each harness self-contained.
+const builds = [backgroundBuildOptions, appBuildOptions, cssPackBuildOptions];
+if (includeHarnesses) {
+  builds.push({ ...sharedBuildOptions, entryPoints: harnessEntryPoints, format: 'esm' });
+}
 if (watch) {
-  const backgroundCtx = await context(backgroundBuildOptions);
-  const appCtx = await context(appBuildOptions);
-  const cssPackCtx = await context(cssPackBuildOptions);
-  await Promise.all([backgroundCtx.watch(), appCtx.watch(), cssPackCtx.watch()]);
+  const contexts = await Promise.all(builds.map((options) => context(options)));
+  await Promise.all(contexts.map((ctx) => ctx.watch()));
   console.log('👀 Watching for changes...');
 } else {
-  await Promise.all([
-    build(backgroundBuildOptions),
-    build(appBuildOptions),
-    build(cssPackBuildOptions)
-  ]);
+  await Promise.all(builds.map((options) => build(options)));
 }
 
 await mkdir(join(distDir, 'content'), { recursive: true });

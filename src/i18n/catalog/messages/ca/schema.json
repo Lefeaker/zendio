@@ -463,5 +463,7 @@
   "schemaResourceChangelogV035Bullet2": "Desa les imatges pujades i generades la pàgina pot accedir a adjunts locals. En cada estalvi, els fitxers idèntics es desen una vegada, amb cada posició de la imatge preservada.",
   "schemaResourceChangelogV035Bullet3": "S' ha perdut la correcció de missatges o duplicats i s' han perdut capçaleres, text de rol- label i codi en ChatGPT, Kimi i altres xats.",
   "schemaResourceChangelogV035Bullet4": "Netejar desa el progrés i els missatges d' error. Falta contingut o imatges que s' aturin amb un error explícit.",
-  "schemaResourceChangelogV035Bullet5": "La continuació i el resultat del lector i de vídeo s'estalvien. Eligible Video desa pot reprendre després de reobrir amb instantànies originals, temps i confirmació d' adjunts."
+  "schemaResourceChangelogV035Bullet5": "La continuació i el resultat del lector i de vídeo s'estalvien. Eligible Video desa pot reprendre després de reobrir amb instantànies originals, temps i confirmació d' adjunts.",
+  "schemaResourceChangelogV040Summary": "Edita les notes de lectura i de vídeo en Markdown.",
+  "schemaResourceChangelogV040Bullet1": "Enganxa imatges i revisa les anotacions abans d’exportar."
 }
