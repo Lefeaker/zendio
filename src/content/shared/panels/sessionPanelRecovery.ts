@@ -20,7 +20,10 @@ const states = new WeakMap<Document, Map<Surface, RecoveryState>>();
 function restore(state: RecoveryState): void {
   delete state.host.dataset.sessionRecovery;
   const editor = state.host.shadowRoot?.querySelector<HTMLElement>('.session-notebook-editor');
-  if (editor) editor.contentEditable = 'true';
+  if (editor && !editor.hasAttribute('aria-busy')) {
+    editor.removeAttribute('aria-readonly');
+    editor.contentEditable = 'true';
+  }
   for (const [control, original] of state.controls) {
     control.disabled = original.disabled;
     if ('readOnly' in control && original.readOnly !== undefined)

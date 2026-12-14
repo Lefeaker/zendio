@@ -165,3 +165,48 @@ it('projects the edited timestamp without copying a fenced example into the list
   );
   expect(changes).toEqual(['latest']);
 });
+
+it('leaves an independently authored mark and its definition together when the list changes', () => {
+  const note = '==Independent thought==[^1]\n\n[^1]: My citation';
+  const draft = {
+    notebook: note,
+    notebookBase: '- ==First== [^1]\n\n[^1]: Old',
+    notebookFootnotes: ['a']
+  };
+  expect(notebookBody('- ==First== [^1]\n\n[^1]: Corrected', draft, ['a'])).toBe(note);
+});
+
+it('renumbers generated clippings around personal labels without unbounded allocation', async () => {
+  const { numberClippings } = await import('@content/shared/panels/notebookLabels');
+  const manual = 'Text[^1][^3][^999999999]\n\n[^1]: One\n\n[^3]: Three\n\n~~~\n[^2]: Example\n~~~';
+  const generated = '- ==A== [^1]\n\n- ==B== [^2]\n\n[^1]: alpha\n\n[^2]: beta';
+  const aligned = numberClippings(generated, { notebook: manual, notebookBase: '' }, ['a', 'b']);
+  expect(aligned.ids).toEqual(['', 'a', '', 'b']);
+  expect(aligned.source).toBe('- ==A== [^2]\n\n- ==B== [^4]\n\n[^2]: alpha\n\n[^4]: beta');
+  const edited = manual + '\n\n' + aligned.source;
+  const draft = { notebook: edited, notebookBase: aligned.source, notebookFootnotes: aligned.ids };
+  const merged = notebookBody('- ==B== [^1]\n\n[^1]: final', draft, ['b']);
+  expect(merged).toContain(manual);
+  expect(merged).toContain('==B== [^2]');
+  expect(merged).toContain('[^2]: final');
+  expect(merged).not.toMatch(/alpha|beta|\[\^4\]/u);
+});
+
+it('maps a hidden timestamp by its adjacent slot even with identical handwritten prose', () => {
+  const slot = '\n\t' + frameToken('frame');
+  const old = '## Video timestamps\n\nsame' + slot;
+  const draft = { notebookBase: old, notebook: 'same\n\n' + old };
+  expect(notebookBody('## Video timestamps\n\nlatest' + slot, draft)).toBe(
+    'same\n\n## Video timestamps\n\nlatest' + slot
+  );
+});
+
+it('does not append a duplicate clipping after clearing the only inline annotation', () => {
+  const link = '    [](https://example.org/#a)';
+  const draft = {
+    notebookBase: '- ==One== [^1]' + link + '\n\n[^1]: Note',
+    notebook: '==One==[^1]\n\nRevised\n\n[^1]: Note',
+    notebookFootnotes: ['one']
+  };
+  expect(notebookBody('- ==One==' + link, draft, [])).toBe('==One==\n\nRevised');
+});

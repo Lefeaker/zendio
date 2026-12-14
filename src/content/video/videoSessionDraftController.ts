@@ -95,6 +95,7 @@ export class VideoSessionDraftController implements VideoSessionDraftRuntimePort
     >({
       repository: this.draftRepository,
       buildEnvelope: () => this.buildDraftEnvelope(),
+      removeEmpty: () => this.remove(),
       onPersistedEnvelope: (envelope) => this.acceptPersistedEnvelope(envelope)
     });
   }
@@ -226,7 +227,7 @@ export class VideoSessionDraftController implements VideoSessionDraftRuntimePort
   async scheduleSave(): Promise<void> {
     if (this.terminalState.targets !== null) throw new Error('SESSION_DRAFT_TERMINAL_PENDING');
     if (!this.buildDraftEnvelope()) {
-      await this.remove();
+      await this.flushEmptyDraft();
       return;
     }
     if (this.legacyMigration) {
@@ -256,7 +257,7 @@ export class VideoSessionDraftController implements VideoSessionDraftRuntimePort
         isCleaningUp: cleanupState.isCleaningUp,
         syncCommentDrafts: () => this.syncCommentDrafts(),
         buildDraftEnvelope: () => this.buildDraftEnvelope(),
-        removeDraft: () => this.remove(),
+        removeDraft: () => this.flushEmptyDraft(),
         draftPersister: this.draftPersister,
         persistDraft: () =>
           status === 'restorable'
@@ -276,6 +277,12 @@ export class VideoSessionDraftController implements VideoSessionDraftRuntimePort
     } finally {
       this.pendingDraftStatus = 'active';
     }
+  }
+
+  private flushEmptyDraft(): Promise<void> {
+    return this.legacyMigration
+      ? this.remove()
+      : flushVideoSessionDraftPersister(this.draftPersister);
   }
 
   async remove(): Promise<void> {

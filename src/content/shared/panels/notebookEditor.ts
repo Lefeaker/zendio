@@ -8,7 +8,7 @@ export function createNotebookEditor(
   editor: HTMLElement,
   mode: NotebookMode,
   video: NotebookVideoCaptures | undefined,
-  write: (markdown: string) => void,
+  write: (markdown: string, before: string, from: number, to: number, value: string) => void,
   report: () => void,
   onPasteError: () => void = report
 ) {
@@ -62,11 +62,12 @@ export function createNotebookEditor(
   }
   function apply(from: number, to: number, value: string, at: number) {
     deletion.clear();
+    const before = source;
     const patched = map.editText(from, to, value, source);
     source = source.slice(0, from) + value + source.slice(to);
     if (patched) place(at);
     else render(at);
-    write(source);
+    write(source, before, from, to, value);
   }
   function remove(range: NotebookSpan) {
     if (blocked()) return;
@@ -139,7 +140,10 @@ export function createNotebookEditor(
     if (item.timestampId) video?.hideTimestamp(item.timestampId, reverse);
   }
 
-  editor.onpointerdown = deletion.clear;
+  editor.onpointerdown = () => {
+    map.releaseCaret();
+    deletion.clear();
+  };
   editor.addEventListener('focusout', (event) => {
     if (!(event.relatedTarget instanceof Node) || !editor.contains(event.relatedTarget))
       deletion.clear();
@@ -147,6 +151,7 @@ export function createNotebookEditor(
   editor.onkeydown = (event) => {
     event.stopPropagation();
     if (event.isComposing || composition || blocked()) return;
+    if (/^(?:Arrow|Home|End|Page)/u.test(event.key)) map.releaseCaret();
     if (!['Backspace', 'Delete'].includes(event.key)) deletion.clear();
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z') {
       event.preventDefault();

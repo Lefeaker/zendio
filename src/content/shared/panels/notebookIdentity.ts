@@ -1,3 +1,4 @@
+import { linkedNotes, codeLines } from './notebookSyntax';
 // The full article already contains this clipping inline. Its first list
 // comment adds a reference to that mark, not a second clipping.
 export function attachInlineNote(lines: string[], old: string | undefined, next: string) {
@@ -26,10 +27,9 @@ const timestamp = /^\d+\. \[\d+:[\d:]+\]\(.+?\) ?/u;
 
 function footnotes(lines: string[], ids?: string[]) {
   const identities = new Map<string, string>();
-  let fenced = false;
-  for (const line of lines) {
-    if (/^\s*(?:```|~~~)/u.test(line)) fenced = !fenced;
-    if (fenced) continue;
+  const code = codeLines(lines);
+  for (const [i, line] of lines.entries()) {
+    if (code.has(i)) continue;
     for (const match of line.matchAll(reference)) {
       const number = match[1];
       if (!number) continue;
@@ -98,12 +98,12 @@ export function reconcileNotebookIdentities(
   const renumber = new Map<string, string | undefined>();
   for (const [number, id] of from) renumber.set(number, targets.get(id)?.shift());
   if (from.size) {
+    const owned = linkedNotes(lines, old);
     const definitions = new Set(old.filter((line) => /^\[\^\d+\]: /u.test(line)));
     for (const rows of [lines, old]) {
-      let fenced = false;
+      const code = codeLines(rows);
       rows.forEach((line, i) => {
-        if (/^\s*(?:```|~~~)/u.test(line)) fenced = !fenced;
-        if (fenced) return;
+        if (code.has(i)) return;
         const definition = /^\[\^(\d+)\]: /u.exec(line)?.[1];
         if (definition && renumber.has(definition) && !renumber.get(definition)) {
           rows[i] = definitions.has(line) ? '' : line.slice(definition.length + 5);
@@ -112,10 +112,11 @@ export function reconcileNotebookIdentities(
         rows[i] = line.replace(
           /(^|==[ \t]*)\[\^(\d+)\](: )?/gu,
           (token: string, prefix: string, n: string, colon?: string) => {
-            if (!renumber.has(n) || (!prefix && !colon)) return token;
+            if ((rows === lines && !owned.has(n)) || !renumber.has(n) || (!prefix && !colon))
+              return token;
             const mapped = renumber.get(n);
             if (mapped) return prefix + '[^' + mapped + ']' + (colon ?? '');
-            return prefix;
+            return prefix.trimEnd();
           }
         );
       });

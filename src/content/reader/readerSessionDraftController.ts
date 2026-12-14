@@ -76,6 +76,7 @@ export class ReaderSessionDraftController {
     >({
       repository: this.repository,
       buildEnvelope: () => this.buildEnvelope('active'),
+      removeEmpty: () => this.clearPersistedDraft(),
       onPersistedEnvelope: (envelope) => this.acceptPersistedEnvelope(envelope)
     });
   }
@@ -143,7 +144,7 @@ export class ReaderSessionDraftController {
   async persistMutation(): Promise<void> {
     if (this.terminalState.targets !== null) throw new Error('SESSION_DRAFT_TERMINAL_PENDING');
     if (!this.hasPersistableDraftContent()) {
-      await this.clearPersistedDraft();
+      await Promise.all([this.persister.scheduleSave(), this.persister.flushNow()]);
       return;
     }
 

@@ -2100,6 +2100,11 @@ test('video notebook and list agree on the last comment and preserve literal fra
   expect(md).toContain(literal);
 });
 
+async function readNotebookDownload(file: string | undefined) {
+  const content = await readFile(requireDownload(file, 'Markdown'), 'utf8');
+  return content.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/u, '').trim();
+}
+
 async function openEditedArticle(context: BrowserContext, extensionPage: Page, comment = '') {
   const { page, tabId } = await openFixtureWithRuntime(
     context,
@@ -2138,12 +2143,7 @@ async function openEditedArticle(context: BrowserContext, extensionPage: Page, c
           )?.filename
       );
     await expect.poll(file, { timeout: 5000 }).toBeTruthy();
-    return (
-      (await readFile(requireDownload(await file(), 'Markdown'), 'utf8'))
-        .split('---')
-        .at(-1)
-        ?.trim() ?? ''
-    );
+    return readNotebookDownload(await file());
   };
   const current = async () => (await recoveryDrafts(extensionPage, page.url()))[0]?.record.payload;
   return { page, tabId, panel, toggle, editor, input, current, finish };
@@ -2304,12 +2304,7 @@ async function openEditableTimestamp(context: BrowserContext, extensionPage: Pag
           )?.filename
       );
     await expect.poll(file).toBeTruthy();
-    return (
-      (await readFile(requireDownload(await file(), 'Markdown'), 'utf8'))
-        .split('---')
-        .at(-1)
-        ?.trim() ?? ''
-    );
+    return readNotebookDownload(await file());
   };
   const current = async () => (await recoveryDrafts(extensionPage, page.url()))[0]?.record.payload;
   return { page, tabId, panel, toggle, editor, input, current, finish, link };
@@ -2443,26 +2438,7 @@ for (const shape of ['legacy', 'detached', 'current'])
       await editor.press('End');
       if (shape !== 'legacy') await page.keyboard.insertText(' new words');
       await toggle.click();
-      await page.evaluate(() => {
-        const r = document.createRange();
-        const node = document.querySelector('article p:last-child')?.firstChild;
-        if (!node) throw new Error('Missing second paragraph');
-        r.setStart(node, 0);
-        r.setEnd(node, 16);
-        const sel = document.getSelection();
-        sel?.removeAllRanges();
-        sel?.addRange(r);
-      });
-      await extensionPage.evaluate(
-        (id) => chrome.tabs.sendMessage(id, { action: 'clipSelection' }),
-        tabId
-      );
-      await page.locator('[data-action-id="reader"]').click();
-      const inputs = panel.locator('input[data-highlight-input]');
-      await expect(inputs).toHaveCount(2);
-      await inputs.last().fill('New annotation');
-      await inputs.last().press('Enter');
-      await expect(inputs.last()).toHaveValue('New annotation');
+      await addSecondAnnotation(page, extensionPage, tabId, panel, 'New annotation');
       const md = await finish();
       expect(md).toContain('New annotation');
       expect(md).toContain('Other paragraphs');
@@ -2495,3 +2471,316 @@ test('Notebook video cancel removes a previously owned draft after quota rejecti
   await expect(panel).toHaveCount(0);
   await expect.poll(current).toBeUndefined();
 });
+
+async function addSecondAnnotation(
+  page: Page,
+  extensionPage: Page,
+  tabId: number,
+  panel: Locator,
+  comment: string
+) {
+  await page.evaluate(() => {
+    const r = document.createRange();
+    const node = document.querySelector('article p:last-child')?.firstChild;
+    if (!node) throw new Error('Missing second paragraph');
+    r.setStart(node, 0);
+    r.setEnd(node, 16);
+    const sel = document.getSelection();
+    sel?.removeAllRanges();
+    sel?.addRange(r);
+  });
+  await extensionPage.evaluate(
+    (id) => chrome.tabs.sendMessage(id, { action: 'clipSelection' }),
+    tabId
+  );
+  await page.locator('[data-action-id="reader"]').click();
+  const inputs = panel.locator('input[data-highlight-input]');
+  await expect(inputs).toHaveCount(2);
+  await inputs.last().fill(comment);
+  await inputs.last().press('Enter');
+  await expect(inputs.last()).toHaveValue(comment);
+}
+
+installedTest(
+  'installed notebook typing, caret placement, undo and reopen preserve the complete Markdown',
+  async ({ context, extensionPage }) => {
+    const { editor, page, tabId, toggle, finish, current } = await openEditedArticle(
+      context,
+      extensionPage
+    );
+    await editor.fill('intro **bold** suffix');
+    await editor.evaluate((el) => {
+      const start = el.firstElementChild?.firstChild;
+      if (!start) throw new Error('Missing first line');
+      el.ownerDocument.getSelection()?.collapse(start, 0);
+    });
+    await page.keyboard.type('PRE: ');
+    await editor.evaluate((el) => {
+      const end = el.lastElementChild?.lastChild;
+      if (!end?.textContent) throw new Error('Missing suffix');
+      el.ownerDocument.getSelection()?.collapse(end, end.textContent.length);
+    });
+    const lines = [
+      '# Heading',
+      '- **bold** and *italic* end',
+      '> quote ==note== here',
+      '~~remove~~ \x60code\x60 tail',
+      '- [site](https://example.com) ok',
+      '---',
+      'plain'
+    ];
+    for (const line of lines) {
+      await page.keyboard.press('Enter');
+      await page.keyboard.type(line);
+    }
+    await page.keyboard.insertText('中文🙂');
+    await page.keyboard.press('ControlOrMeta+z');
+    await page.keyboard.press('ControlOrMeta+Shift+z');
+    const text = ['PRE: intro **bold** suffix', ...lines].join('\n') + '中文🙂';
+    await expect.poll(current).toMatchObject({ notebook: text });
+    await page.reload();
+    await injectContentRuntime(extensionPage, tabId);
+    await toggle.click();
+    await expect(editor).toBeFocused();
+    expect(await finish()).toBe(text);
+  }
+);
+
+installedTest(
+  'installed notebook keeps manual citations separate through list edits and reload',
+  async ({ context, extensionPage }) => {
+    const { page, tabId, editor, toggle, input, finish, current } = await openEditedArticle(
+      context,
+      extensionPage
+    );
+    await editor.fill('==First highlight==\n\nMy citation[^1]\n\n[^1]: My book');
+    await toggle.click();
+    await input.fill('From list');
+    await input.press('Enter');
+    await toggle.click();
+    await expect(editor).toBeFocused();
+    const row = editor.locator('.notebook-annotation');
+    await expect(row).toHaveText('From list');
+    await row.evaluate((el) => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      const selection = document.getSelection();
+      selection?.removeAllRanges();
+      selection?.addRange(range);
+    });
+    await page.keyboard.insertText('Changed via notebook');
+    await expect.poll(current).toMatchObject({ highlights: [{ comment: 'Changed via notebook' }] });
+    await page.reload();
+    await injectContentRuntime(extensionPage, tabId);
+    await expect(input).toHaveValue('Changed via notebook');
+    await input.fill('Last decision');
+    await input.press('Enter');
+    const saved = await finish();
+    expect(saved).toContain('==First highlight==[^2]');
+    expect(saved).toContain('My citation[^1]');
+    expect(saved).toContain('[^1]: My book');
+    expect(saved).toContain('[^2]: Last decision');
+    expect(saved.match(/\[\^1\]:/gu)).toHaveLength(1);
+  }
+);
+
+installedTest(
+  'installed notebook reserves authored numbers when a new selection is added',
+  async ({ context, extensionPage }) => {
+    const { editor, toggle, panel, page, tabId, current, finish } = await openEditedArticle(
+      context,
+      extensionPage
+    );
+    const own = 'My notes [^1]\n\n[^1]: Book title';
+    await editor.fill(own);
+    await expect.poll(current).toMatchObject({ notebook: own });
+    await toggle.click();
+    await addSecondAnnotation(page, extensionPage, tabId, panel, 'My annotation');
+    await expect
+      .poll(current)
+      .toMatchObject({ highlights: [{ comment: '' }, { comment: 'My annotation' }] });
+    await page.reload();
+    await injectContentRuntime(extensionPage, tabId);
+    await toggle.click();
+    await expect(editor).toBeFocused();
+    const md = await finish();
+    expect(md).toContain(own);
+    expect(md).toContain('==Other paragraphs== [^2]');
+    expect(md).toContain('[^2]: My annotation');
+  }
+);
+
+installedTest(
+  'installed notebook keeps a locally edited mark linked to its annotation',
+  async ({ context, extensionPage }) => {
+    const { page, input, toggle, editor, finish } = await openEditedArticle(
+      context,
+      extensionPage,
+      'Initial'
+    );
+    await editor
+      .locator('mark')
+      .first()
+      .evaluate((el) => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        const selection = document.getSelection();
+        selection?.removeAllRanges();
+        selection?.addRange(range);
+      });
+    await page.keyboard.insertText('Edited highlight');
+    await toggle.click();
+    await input.fill('Latest');
+    await input.press('Enter');
+    const md = await finish();
+    expect(md).toContain('==Edited highlight==[^1]');
+    expect(md).toContain('[^1]: Latest');
+    expect(md).not.toContain('Initial');
+  }
+);
+
+installedTest(
+  'installed notebook leaves fenced image and annotation examples literal',
+  async ({ context, extensionPage }) => {
+    const { editor, toggle, input, finish } = await openEditedArticle(
+      context,
+      extensionPage,
+      'Before'
+    );
+    const literal =
+      '~~~~md\n**literal**\n~~~\n[^1]: Before\n![diagram.png](aiob-attachment:ai-image-' +
+      'a'.repeat(64) +
+      ')\n~~~~';
+    await editor.fill(literal + '\n\n==First highlight==[^1]\n\n[^1]: Before');
+    await expect(editor.locator('img,strong')).toHaveCount(0);
+    await expect(editor).toContainText('**literal**');
+    await toggle.click();
+    await input.fill('After');
+    await input.press('Enter');
+    const md = await finish();
+    expect(md).toContain(literal);
+    expect(md).toContain('[^1]: After');
+  }
+);
+
+installedTest(
+  'installed notebook blocks edits while waiting for a delayed list submission',
+  async ({ context, extensionPage }) => {
+    const { editor, page, input, toggle, tabId } = await openEditedArticle(
+      context,
+      extensionPage,
+      'Initial'
+    );
+    await toggle.click();
+    await interceptRecoveryReply(extensionPage, tabId, 'save', 'delay');
+    try {
+      await input.fill('Updated');
+      await input.press('Enter');
+      await expect(page.locator('html')).toHaveAttribute('data-recovery-fault', 'save');
+      await toggle.click();
+      await expect(editor).toHaveAttribute('aria-busy', 'true');
+      await expect(editor).not.toBeEditable();
+    } finally {
+      await releaseRecoveryReply(extensionPage, tabId);
+    }
+    await expect(editor).toBeFocused();
+    await expect(editor).toBeEditable();
+    await expect(editor).toContainText('Updated');
+  }
+);
+
+installedTest(
+  'installed notebook clears and replaces the last clipping while a save reply is pending',
+  async ({ context, extensionPage }) => {
+    const { editor, toggle, panel, page, current, tabId, finish } = await openEditedArticle(
+      context,
+      extensionPage
+    );
+    await editor.fill('Previous');
+    await expect.poll(current).toMatchObject({ notebook: 'Previous' });
+    await toggle.click();
+    await panel.locator('[data-action-id="reader:delete"]').click();
+    await toggle.click();
+    await expect(editor).toBeFocused();
+    await interceptRecoveryReply(extensionPage, tabId, 'save', 'delay');
+    try {
+      await editor.fill('Earlier save');
+      await expect(page.locator('html')).toHaveAttribute('data-recovery-fault', 'save');
+      await editor.press('ControlOrMeta+a');
+      await page.keyboard.press('Backspace');
+      await page.keyboard.insertText('New words');
+    } finally {
+      await releaseRecoveryReply(extensionPage, tabId);
+    }
+    await expect.poll(current).toMatchObject({ notebook: 'New words', highlights: [] });
+    expect(await finish()).toBe('New words');
+  }
+);
+
+installedTest(
+  'installed notebook late timestamp acknowledgement leaves the user-selected editor focused',
+  async ({ context, extensionPage }) => {
+    const { page, panel, tabId, toggle, input, current } = await openEditableTimestamp(
+      context,
+      extensionPage
+    );
+    await toggle.click();
+    const inputs = panel.locator('[data-capture-input]');
+    await expect(inputs).toHaveCount(1);
+    await expect.poll(current).toMatchObject({ destination: { kind: 'downloads' } });
+    await interceptRecoveryReply(extensionPage, tabId, 'save', 'delay');
+    try {
+      await panel.locator('[data-role="add-btn"]').click();
+      await expect(inputs).toHaveCount(2);
+      await expect(page.locator('html')).toHaveAttribute('data-recovery-fault', 'save');
+      await input.focus();
+      await expect(input).toBeFocused();
+    } finally {
+      await releaseRecoveryReply(extensionPage, tabId);
+    }
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+        )
+    );
+    await page.keyboard.insertText(' stays on the first row');
+    await expect(input).toBeFocused();
+    await expect(input).toHaveValue(/stays on the first row/u);
+    await expect(inputs.last()).toHaveValue('');
+    await expect
+      .poll(async () => JSON.stringify(await current()))
+      .toContain('stays on the first row');
+  }
+);
+
+installedTest(
+  'installed notebook serializes replacement text behind a delayed deletion acknowledgement',
+  async ({ context, extensionPage }) => {
+    const { editor, toggle, panel, page, current, tabId, finish } = await openEditedArticle(
+      context,
+      extensionPage
+    );
+    await editor.fill('Before clearing');
+    await expect.poll(current).toMatchObject({ notebook: 'Before clearing' });
+    await toggle.click();
+    await panel.locator('[data-action-id="reader:delete"]').click();
+    await toggle.click();
+    await expect(editor).toBeFocused();
+    await interceptRecoveryReply(extensionPage, tabId, 'removeExact', 'delay');
+    try {
+      await editor.press('ControlOrMeta+a');
+      await page.keyboard.press('Backspace');
+      await expect(page.locator('html')).toHaveAttribute('data-recovery-fault', 'removeExact');
+      await page.keyboard.insertText('Replacement after removal');
+      // Hold the acknowledgement beyond the 150 ms autosave debounce.
+      await page.evaluate(() => new Promise<void>((resolve) => setTimeout(resolve, 400)));
+    } finally {
+      await releaseRecoveryReply(extensionPage, tabId);
+    }
+    await expect
+      .poll(current)
+      .toMatchObject({ notebook: 'Replacement after removal', highlights: [] });
+    expect(await finish()).toBe('Replacement after removal');
+  }
+);

@@ -3,7 +3,8 @@ import { readerAnnotations } from './readerAnnotations';
 import { createPrimitiveButtonElement } from '@ui/primitives/button';
 import type { NotebookVideoCaptures } from './notebookVideoCaptures';
 import { createNotebookEditor } from './notebookEditor';
-import { notebookBody, type NotebookSource, type NotebookDraft } from './notebookDocument';
+import { numberClippings, rebaseMark } from './notebookLabels';
+import { mergeNotebook, type NotebookSource, type NotebookDraft } from './notebookDocument';
 import type { NotebookMode } from './notebookImages';
 import { createContentI18nTranslator, getContentI18nResource } from '@content/i18n/context';
 import { RUNTIME_SURFACE_FALLBACK_MESSAGES as messages } from '@i18n/catalog/runtimeSurfaceFallbackMessages';
@@ -66,8 +67,9 @@ export function bindSessionNotebook(
     editor,
     mode,
     model.video,
-    (markdown) => {
-      const text = layout ? layout.serialize(markdown) : markdown;
+    (markdown, before, from, to, value) => {
+      if (layout) base = rebaseMark(base, before, from, to, value);
+      const text = layout ? layout.serialize(markdown, base) : markdown;
       revision++;
       const version = ++saveVersion;
       if (!recovery.hidden) recovery.value = text;
@@ -132,20 +134,27 @@ export function bindSessionNotebook(
 
   async function load(focus = false) {
     const current = ++revision;
-    if (focus) editor.setAttribute('aria-busy', 'true');
+    if (focus) {
+      editor.setAttribute('aria-busy', 'true');
+      editor.setAttribute('aria-readonly', 'true');
+      editor.contentEditable = 'false';
+    }
     try {
       const snapshot = await model.source();
       if (current !== revision || sheet.hidden) return;
-      const next = typeof snapshot === 'string' ? snapshot : snapshot.body;
-      ids = typeof snapshot === 'string' ? undefined : snapshot.ids;
-      base = typeof snapshot === 'string' ? next : (snapshot.base ?? next);
       const note = model.read();
+      const initial = typeof snapshot !== 'string' && snapshot.base !== undefined;
+      const aligned =
+        typeof snapshot === 'string'
+          ? { source: snapshot, ids: undefined }
+          : numberClippings(snapshot.body, note, snapshot.ids);
+      const next = aligned.source;
+      ids = aligned.ids;
+      base = typeof snapshot === 'string' ? next : (snapshot.base ?? next);
       const body =
-        note.notebookBase !== undefined &&
-        typeof snapshot !== 'string' &&
-        snapshot.base !== undefined
+        note.notebookBase !== undefined && initial
           ? (note.notebook ?? '')
-          : notebookBody(next, note, ids);
+          : mergeNotebook(next, note, ids);
       if (note.notebookMeta?.pasteFailed) report();
       const limited = note.notebookMeta?.limited;
       retention.textContent = limited
@@ -159,6 +168,10 @@ export function bindSessionNotebook(
       const entering = editor.getAttribute('aria-busy') === 'true';
       editor.removeAttribute('aria-busy');
       if (entering) {
+        const host = root.getRootNode();
+        if (host instanceof ShadowRoot && host.host.hasAttribute('data-session-recovery')) return;
+        editor.removeAttribute('aria-readonly');
+        editor.contentEditable = 'true';
         editor.focus({ preventScroll: true });
         documentEditor.end();
         editor.scrollTop = noteScroll;

@@ -143,6 +143,9 @@ export class VideoDialogPanel implements UiMountable<
     this.rerender({ captureDrafts: false });
   }
   beginEditingCapture(id: string, draft: string): void {
+    // The optimistic list is already interactive while the add is being saved.
+    // A later click in another editor takes precedence over the delayed focus.
+    if (this.hasOtherEditor(id)) return;
     this.commentDrafts.captureRenderedInputs();
     this.editingCaptureId = id;
     this.commentDrafts.remember(id, draft);
@@ -209,13 +212,22 @@ export class VideoDialogPanel implements UiMountable<
       ? this.editingCaptureId
       : null;
   }
+  private hasOtherEditor(id: string): boolean {
+    const active = this.renderRoot.shadowRoot?.activeElement;
+    if (active instanceof HTMLInputElement && active.dataset.captureInput)
+      return active.dataset.captureInput !== id;
+    return Boolean(active?.closest('.session-notebook-sheet'));
+  }
   private queueCaptureInputFocus(id: string): void {
     const token = this.invalidation.capture();
     queueContentDialogElementByDataset(
       this.renderRoot.shadowRoot,
       'captureInput',
       id,
-      () => this.invalidation.isCurrent(token) && this.editingCaptureId === id
+      () =>
+        this.invalidation.isCurrent(token) &&
+        this.editingCaptureId === id &&
+        !this.hasOtherEditor(id)
     );
   }
   private cancelActiveEditor(): void {

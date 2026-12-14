@@ -14,6 +14,7 @@ export interface SessionDraftPersisterOptions<
     save(envelope: TEnvelope, options?: { requestId?: string }): Promise<TPersistedEnvelope>;
   };
   buildEnvelope: () => MaybePromise<TEnvelope | null>;
+  removeEmpty?: () => Promise<void>;
   delayMs?: number;
   createRequestId?: () => string;
   onPersistedEnvelope?: (envelope: TPersistedEnvelope) => void;
@@ -56,6 +57,7 @@ export function createSessionDraftPersister<
 >({
   repository,
   buildEnvelope,
+  removeEmpty,
   delayMs = 150,
   createRequestId = () =>
     typeof globalThis.crypto?.randomUUID === 'function'
@@ -77,6 +79,14 @@ export function createSessionDraftPersister<
   function ensurePending(): Deferred {
     pending ??= createDeferred();
     return pending;
+  }
+
+  // An empty draft is a write too. Complete its removal on the same chain
+  // before building the next envelope with its new identity and revision.
+  async function buildOrRemoveEmpty() {
+    const envelope = await buildEnvelope();
+    if (!envelope) await removeEmpty?.();
+    return envelope;
   }
 
   async function flushPending(): Promise<void> {
@@ -108,7 +118,7 @@ export function createSessionDraftPersister<
         rejected = false;
         const replayEnvelope = retryEnvelope;
         const replayGeneration = retryGeneration;
-        const envelope = replayEnvelope ?? (await buildEnvelope());
+        const envelope = replayEnvelope ?? (await buildOrRemoveEmpty());
         if (envelope) {
           retryRequestId ??= createRequestId();
           retryEnvelope ??= envelope;
@@ -120,7 +130,7 @@ export function createSessionDraftPersister<
           onPersistedEnvelope?.(persisted);
         }
         if (replayEnvelope && targetGeneration > replayGeneration) {
-          const latestEnvelope = await buildEnvelope();
+          const latestEnvelope = await buildOrRemoveEmpty();
           if (latestEnvelope) {
             retryRequestId = createRequestId();
             retryEnvelope = latestEnvelope;

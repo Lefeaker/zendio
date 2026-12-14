@@ -1,4 +1,5 @@
 import type { NotebookMeta } from '@shared/sessionDrafts/notebook';
+import { numberClippings } from './notebookLabels';
 import { protectNotebookLines } from './notebookSyntax';
 import { attachInlineNote, notebookLineKey, reconcileNotebookIdentities } from './notebookIdentity';
 /** An absent base denotes pre-editor drafts, where notebook was an appended note. */
@@ -61,6 +62,11 @@ function indexLines(
 // Keep edits to the body. Apply new list items and updates to unedited lines only.
 // Equal lines are consumed in order, so repeated clippings remain distinct.
 export function notebookBody(source: string, draft: NotebookDraft, ids?: string[]) {
+  const aligned = numberClippings(source, draft, ids);
+  return mergeNotebook(aligned.source, draft, aligned.ids);
+}
+
+export function mergeNotebook(source: string, draft: NotebookDraft, ids?: string[]) {
   const { notebook: edited = '', notebookBase: previous } = draft;
   if (draft.notebookMeta?.detached) return edited;
   if (previous === undefined) return [source, edited].filter(Boolean).join('\n\n');
@@ -83,7 +89,19 @@ export function notebookBody(source: string, draft: NotebookDraft, ids?: string[
   const sourceIndex = indexLines(old, notebookLineKey);
   const bodyIndex = indexLines(lines);
   const additions: string[] = [];
-  const locations = old.map((line) => (line ? (bodyIndex.get(line)?.pop() ?? -1) : -1));
+  const locations = old.map((line, n) => {
+    if (!line) return -1;
+    const slot = old[n + 1];
+    if (
+      slot?.startsWith('\t![Screenshot](zendio-frame:') &&
+      !line.startsWith('## ') &&
+      !line.startsWith('\t![Screenshot]')
+    ) {
+      const at = bodyIndex.get(slot)?.at(-1);
+      if (at !== undefined) return lines[at - 1] === line ? at - 1 : -1;
+    }
+    return bodyIndex.get(line)?.pop() ?? -1;
+  });
   for (const [n, line] of next.entries()) {
     const pos = sourceIndex.get(notebookLineKey(line, next[n + 1]))?.pop() ?? -1;
     if (pos < 0) {

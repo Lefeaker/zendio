@@ -45,10 +45,10 @@ export function readerAnnotations(markdown: string, generated: string) {
   });
   return {
     text: body.filter((_, i) => !omit.has(i)).join('\n'),
-    serialize(edited: string) {
+    serialize(edited: string, currentBase?: string) {
       if (!paired.size) return edited;
       const rows = edited.split('\n');
-      const linked = linkedNotes(rows, baseline);
+      const linked = linkedNotes(rows, currentBase?.split('\n') ?? baseline);
       const blocks = noteBlocks(rows, new Set([...paired].filter((id) => linked.has(id))));
       if (!blocks.size) return edited;
       const tail: string[] = [];

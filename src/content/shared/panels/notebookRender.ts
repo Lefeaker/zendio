@@ -1,5 +1,6 @@
 import type { bindNotebookClipboard } from './notebookClipboard';
 import { createFrame, type NotebookVideoCaptures } from './notebookVideoCaptures';
+import { codeLines } from './notebookSyntax';
 import { selectionMap } from './notebookSelection';
 import type { NotebookSpan } from './notebookTimestampDeletion';
 
@@ -55,7 +56,7 @@ export function renderNotebook(editor: HTMLElement, markdown: string, options: R
           : raw.slice(0, 2)
       ) as keyof typeof styles;
       const span = doc.createElement(styles[delimiter]);
-      text(span, raw.slice(delimiter.length, -delimiter.length), range.from + delimiter.length);
+      span.textContent = raw.slice(delimiter.length, -delimiter.length);
       return span;
     }
     const label = link[2] ?? '';
@@ -119,16 +120,16 @@ export function renderNotebook(editor: HTMLElement, markdown: string, options: R
   }
 
   let start = 0;
-  let code = false;
+  const lines = markdown.split('\n');
+  const fenced = codeLines(lines);
   let continuation = false;
-  for (const line of markdown.split('\n')) {
-    const fence = /^\s*\x60{3}/u.test(line);
-    const marker =
-      !code && !fence
-        ? (/^(#{1,6} |(?:[-+*]|\d+\.) |>\s?|\[\^\d+\]: |\t(?=!\[Screenshot\]\(zendio-frame:))/u.exec(
-            line
-          )?.[0] ?? '')
-        : '';
+  for (const [index, line] of lines.entries()) {
+    const code = fenced.has(index);
+    const marker = !code
+      ? (/^(#{1,6} |(?:[-+*]|\d+\.) |>\s?|\[\^\d+\]: |\t(?=!\[Screenshot\]\(zendio-frame:))/u.exec(
+          line
+        )?.[0] ?? '')
+      : '';
     const block = doc.createElement(
       marker.startsWith('#')
         ? 'h' + (marker.length - 1)
@@ -137,7 +138,7 @@ export function renderNotebook(editor: HTMLElement, markdown: string, options: R
           : 'div'
     );
     block.className = 'notebook-line';
-    if (code || fence) block.classList.add('notebook-code');
+    if (code) block.classList.add('notebook-code');
     const previous = fragment.lastElementChild;
     const ref = previous?.querySelector('mark ~ sup');
     const annotation = !options.video && ref && marker === '[^' + ref.textContent + ']: ';
@@ -158,7 +159,7 @@ export function renderNotebook(editor: HTMLElement, markdown: string, options: R
     const offset = start + (continuation && !marker ? 4 : marker.length);
     const value = line.slice(offset - start);
     let cursor = 0;
-    if (!code && !fence)
+    if (!code)
       for (const match of value.matchAll(inline)) {
         const raw = match[0];
         const from = offset + match.index,
@@ -174,6 +175,12 @@ export function renderNotebook(editor: HTMLElement, markdown: string, options: R
           pendingTimestamp = element;
         }
         if (match.index > cursor) text(block, value.slice(cursor, match.index), offset + cursor);
+        // Register the styled text only after the plain prefix. Caret lookup
+        // walks the parts in document order, including during partial markup.
+        if (element.matches('strong,em,mark,del,code') && element.firstChild) {
+          const delimiter = (raw.length - (element.firstChild.textContent ?? '').length) / 2;
+          map.add(element.firstChild, from + delimiter, to - delimiter);
+        }
         const atomic = element.matches('img,a,sup,.session-notebook-frame');
         if (atomic) element.contentEditable = 'false';
         map.add(element, from, to, atomic);
@@ -188,7 +195,6 @@ export function renderNotebook(editor: HTMLElement, markdown: string, options: R
     }
     map.add(block, offset, start + line.length);
     fragment.append(block);
-    if (fence) code = !code;
     start += line.length + 1;
   }
   map.add(editor, 0, markdown.length);
