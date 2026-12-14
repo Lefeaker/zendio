@@ -152,10 +152,9 @@ export function videoNotebookSource(
     ...c,
     comment: state.commentDrafts[c.id] ?? c.comment
   }));
-  return videoBody(
-    sortForExport(captures),
-    messages,
-    state.canonicalUrl || state.videoUrl,
-    state.videoTitle
-  );
+  const sorted = sortForExport(captures);
+  return {
+    ids: sorted.filter((c) => c.kind === 'fragment').map((c) => c.id),
+    body: videoBody(sorted, messages, state.canonicalUrl || state.videoUrl, state.videoTitle)
+  };
 }

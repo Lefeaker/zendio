@@ -85,7 +85,7 @@ export function renderNotebook(editor: HTMLElement, markdown: string, options: R
           return;
         event.preventDefault();
         event.stopPropagation();
-        options.remove(range);
+        options.remove(map.rangeOf(img) ?? range);
       };
       options.media.preview(img, id);
       return img;
@@ -112,7 +112,7 @@ export function renderNotebook(editor: HTMLElement, markdown: string, options: R
         if (event.isComposing || !['Delete', 'Backspace'].includes(event.key)) return;
         event.preventDefault();
         event.stopPropagation();
-        options.timestamp(anchor, range, event.repeat);
+        options.timestamp(anchor, map.rangeOf(anchor) ?? range, event.repeat);
       };
     }
     return anchor;

@@ -550,6 +550,7 @@ export class VideoSession {
 
   private readonly cleanupAfterEnding = (): void => void this.cleanup();
   private async finish(): Promise<void> {
+    if (this.state.flushNotebook && !(await this.state.flushNotebook())) return;
     await this.runEnding(() => finishVideoSession(this.operationContext, this.cleanupAfterEnding));
   }
 

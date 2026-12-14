@@ -14,6 +14,7 @@ export function bindNotebookClipboard(
   const urls = new Map<string, Promise<string>>();
   const frames = new Map<Blob, string>();
   let pending = Promise.resolve();
+  let failed = false;
   function preview(img: HTMLImageElement, id: string) {
     let url = urls.get(id);
     if (!url) {
@@ -58,13 +59,18 @@ export function bindNotebookClipboard(
           links.push('![' + name + '](aiob-attachment:' + id + ')');
         }
         if (abort.signal.aborted) return;
+        if (!editor.isContentEditable || editor.getAttribute('aria-busy') === 'true')
+          throw new Error('NOTEBOOK_BUSY');
         // Never overwrite text typed while the worker was storing an image.
         const at = selection().to;
         const target = read() === original ? range : { from: at, to: at };
         insert(target, links.join('\n'));
       })
       .catch(() => {
-        if (!abort.signal.aborted) report();
+        if (!abort.signal.aborted) {
+          failed = true;
+          report();
+        }
       });
   }
   editor.addEventListener('paste', paste);
@@ -78,7 +84,17 @@ export function bindNotebookClipboard(
       }
       return value;
     },
-    flush: () => pending,
+    async flush() {
+      let last;
+      do {
+        last = pending;
+        await last;
+      } while (last !== pending);
+      if (failed || abort.signal.aborted) throw new Error('NOTEBOOK_PASTE_INCOMPLETE');
+    },
+    dismiss: () => {
+      failed = false;
+    },
     dispose: () => {
       abort.abort();
       editor.removeEventListener('paste', paste);

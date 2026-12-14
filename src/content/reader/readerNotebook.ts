@@ -28,12 +28,19 @@ export async function readerNotebookSource(ctx: ReaderSessionOperationContext) {
     highlights,
     ...(documentClone ? { documentClone } : {})
   });
-  return splitMarkdown(payload.markdown).body;
+  return {
+    body: splitMarkdown(payload.markdown).body,
+    ids: highlights.filter((h) => h.footnoteIndex).map((h) => h.id)
+  };
 }
 
-export async function applyReaderNotebook(payload: ReaderMarkdownPayload, note: NotebookDraft) {
+export async function applyReaderNotebook(
+  payload: ReaderMarkdownPayload,
+  note: NotebookDraft,
+  ids?: string[]
+) {
   const { prefix, body } = splitMarkdown(payload.markdown);
-  const markdown = notebookBody(body, note);
+  const markdown = notebookBody(body, note, ids);
   const images = await collectNotebookImages(markdown, 'reader');
   if (images.length)
     payload.meta = {

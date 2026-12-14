@@ -12,32 +12,51 @@ import {
 import type { MessageSenderInfo } from '../../platform/interfaces/messaging';
 
 const writes = createSessionDraftMutationQueue();
+const cacheName = 'zendio-notebook-images-v1';
 type DraftIndex = Pick<SessionDraftRuntimeDependencies['sessionDraftStore'], 'list'>;
 
+export function pruneNotebookImages(drafts: DraftIndex) {
+  return writes.run(async () => {
+    if (typeof caches === 'undefined' || !(await caches.has(cacheName))) return;
+    await removeExpiredImages(await caches.open(cacheName), drafts);
+  });
+}
+
 async function removeExpiredImages(store: Cache, drafts: DraftIndex) {
+  const retained = new Map<string, Set<string> | null>();
   for (const request of await store.keys()) {
     const previous = await store.match(request);
     if (!previous || Number(previous.headers.get('expires-at')) >= Date.now()) continue;
     const mode = previous.headers.get('note-mode');
     const source = previous.headers.get('note-source');
     if (source && (mode === 'reader' || mode === 'video')) {
-      const result = await drafts.list({
-        operation: 'list',
-        mode,
-        pageUrl: decodeURIComponent(source)
-      });
+      const page = mode + ':' + source;
+      if (!retained.has(page)) {
+        const result = await drafts.list({
+          operation: 'list',
+          mode,
+          pageUrl: decodeURIComponent(source)
+        });
+        const ids = new Set<string>();
+        if (result.outcome === 'listed') {
+          for (const envelope of result.envelopes) {
+            if (
+              envelope.status !== 'active' &&
+              (envelope.status !== 'restorable' || envelope.expiresAt <= Date.now())
+            )
+              continue;
+            const note = envelope.payload.notebook;
+            if (typeof note === 'string')
+              for (const match of note.matchAll(/aiob-attachment:(ai-image-[a-f0-9]{64})/gu))
+                if (match[1]) ids.add(match[1]);
+          }
+        }
+        retained.set(page, result.outcome === 'listed' ? ids : null);
+      }
       const id = new URL(request.url).pathname.split('/').pop();
-      // Keep images referenced by a renewed draft, including another tab's draft.
-      if (
-        result.outcome !== 'listed' ||
-        result.envelopes.some(
-          (envelope) =>
-            typeof envelope.payload.notebook === 'string' &&
-            envelope.payload.notebook.includes('aiob-attachment:' + id)
-        )
-      )
-        continue;
-    }
+      const used = retained.get(page);
+      if (!id || !used || used.has(id)) continue;
+    } else continue;
     await store.delete(request);
   }
 }
@@ -62,7 +81,7 @@ export async function handleNotebookImage(
     sender.url
   );
   const key = 'https://notebook.invalid/' + encodeURIComponent(scope) + '/' + message.id;
-  const store = await caches.open('zendio-notebook-images-v1');
+  const store = await caches.open(cacheName);
   if (message.operation === 'put') {
     const attachment = message.attachment;
     assertAIChatImageAttachment(attachment);

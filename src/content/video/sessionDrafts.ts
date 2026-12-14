@@ -1,3 +1,4 @@
+import { storedNotebook } from '@content/shared/panels/notebookStorage';
 import { notebookFields, type NotebookDraft } from '@content/shared/panels/notebookDocument';
 import {
   readSessionExportAttempt,
@@ -112,7 +113,8 @@ export function createVideoSessionDraftStorageKey(pageUrl: string, draftId: stri
 }
 
 export function buildVideoSessionDraftPayload(
-  args: BuildVideoSessionDraftPayloadArgs
+  args: BuildVideoSessionDraftPayloadArgs,
+  forSnapshot = false
 ): VideoSessionDraftPayloadShape {
   const captures = selectRetainedSessionDraftItems(args.captures, args.retentionPolicy).map(
     serializeVideoDraftCapture
@@ -124,7 +126,7 @@ export function buildVideoSessionDraftPayload(
 
   return {
     mode: 'video',
-    ...notebookFields(args),
+    ...(forSnapshot ? notebookFields(args) : storedNotebook(args)),
     ...(args.exportAttempt ? { exportAttempt: args.exportAttempt } : {}),
     platform: args.platform,
     videoId: args.videoId,
@@ -194,20 +196,24 @@ export function pickVideoSessionDraftCandidate<
   return [...candidates].sort((left, right) => right.updatedAt - left.updatedAt)[0] ?? null;
 }
 
+function copyFragment(
+  capture: VideoSessionDraftFragmentCaptureDraft
+): VideoSessionDraftFragmentCaptureDraft {
+  return {
+    kind: 'fragment',
+    id: capture.id,
+    comment: capture.comment,
+    selectedText: capture.selectedText,
+    selectedHtml: capture.selectedHtml,
+    fragmentUrl: capture.fragmentUrl,
+    createdAt: capture.createdAt,
+    ...(capture.timeSec !== undefined ? { timeSec: capture.timeSec } : {}),
+    ...(capture.wrapperId !== undefined ? { wrapperId: capture.wrapperId } : {})
+  };
+}
+
 function serializeVideoDraftCapture(capture: VideoCapture): VideoSessionDraftCaptureDraft {
-  if (capture.kind === 'fragment') {
-    return {
-      kind: 'fragment',
-      id: capture.id,
-      comment: capture.comment,
-      selectedText: capture.selectedText,
-      selectedHtml: capture.selectedHtml,
-      fragmentUrl: capture.fragmentUrl,
-      createdAt: capture.createdAt,
-      ...(capture.timeSec !== undefined ? { timeSec: capture.timeSec } : {}),
-      ...(capture.wrapperId !== undefined ? { wrapperId: capture.wrapperId } : {})
-    };
-  }
+  if (capture.kind === 'fragment') return copyFragment(capture);
 
   const screenshotRef = normalizeVideoScreenshotCacheRef(capture.screenshotRef);
 
@@ -228,19 +234,7 @@ function deserializeVideoDraftCapture(
   capture: VideoSessionDraftCaptureDraft,
   fallbackUrl: string
 ): VideoCapture {
-  if (capture.kind === 'fragment') {
-    return {
-      kind: 'fragment',
-      id: capture.id,
-      comment: capture.comment,
-      selectedText: capture.selectedText,
-      selectedHtml: capture.selectedHtml,
-      fragmentUrl: capture.fragmentUrl,
-      createdAt: capture.createdAt,
-      ...(capture.timeSec !== undefined ? { timeSec: capture.timeSec } : {}),
-      ...(capture.wrapperId !== undefined ? { wrapperId: capture.wrapperId } : {})
-    };
-  }
+  if (capture.kind === 'fragment') return copyFragment(capture);
 
   const screenshotRef = normalizeVideoScreenshotCacheRef(capture.screenshotRef);
 

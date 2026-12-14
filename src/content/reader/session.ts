@@ -110,7 +110,7 @@ export class ReaderSession {
           this.state,
           async () =>
             (await import('./readerNotebook')).readerNotebookSource(this.operationContext),
-          () => this.autosaveCommentDraftMutation()
+          () => this.persistDraftMutation()
         ),
         onFinish: () => this.finish(),
         onCancel: () => this.cancel(),
@@ -120,7 +120,7 @@ export class ReaderSession {
         onFocusHighlight: (id) => focusReaderHighlight(this.operationContext, id)
       },
       reconstructText: (highlight) => this.highlightManager.reconstructText(highlight),
-      onCommentDraftChange: () => this.autosaveCommentDraftMutation()
+      onCommentDraftChange: () => this.draftController?.autosaveCommentDraftMutation()
     });
     this.selectionController = this.dependencies.createSelectionController({
       doc: this.doc,
@@ -482,6 +482,7 @@ export class ReaderSession {
   });
 
   private async finish(): Promise<void> {
+    if (this.state.flushNotebook && !(await this.state.flushNotebook())) return;
     await this.runEnding(() =>
       finishReaderSession(
         this.operationContext,
@@ -570,10 +571,6 @@ export class ReaderSession {
 
   private queueDraftPersistence(): void {
     this.draftController?.queuePersistence();
-  }
-
-  private autosaveCommentDraftMutation(): void {
-    this.draftController?.autosaveCommentDraftMutation();
   }
 
   private async finalizeTerminalDraft(status: SessionDraftTerminalStatus): Promise<boolean> {

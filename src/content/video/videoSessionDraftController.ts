@@ -1,3 +1,4 @@
+import { restoreNotebook } from '../shared/panels/notebookStorage';
 import { createFeatureTimer } from '../../shared/analytics';
 import {
   createSessionDraftPersister,
@@ -181,15 +182,13 @@ export class VideoSessionDraftController implements VideoSessionDraftRuntimePort
     }
     let telemetryCaptures = readVideoDraftRestoreTelemetryCaptures(draft);
     try {
-      const hydrated = hydrateVideoSessionDraft(
-        draft.payload as VideoSessionDraftPayloadShape,
-        this.options.doc.location.href
-      );
+      const payload = draft.payload as VideoSessionDraftPayloadShape;
+      const hydrated = hydrateVideoSessionDraft(payload, this.options.doc.location.href);
       telemetryCaptures = hydrated.captures;
-      this.options.state.notebook =
-        typeof draft.payload.notebook === 'string' ? draft.payload.notebook : '';
-      this.options.state.notebookBase =
-        typeof draft.payload.notebookBase === 'string' ? draft.payload.notebookBase : undefined;
+      const note = restoreNotebook(payload);
+      this.options.state.notebook = note.notebook ?? '';
+      this.options.state.notebookBase = note.notebookBase;
+      this.options.state.notebookFootnotes = note.notebookFootnotes;
       this.options.state.captures = hydrated.captures;
       this.options.state.exportAttempt = hydrated.exportAttempt;
       applyVideoSessionCommentDrafts(this.options.state, hydrated.commentDrafts, {

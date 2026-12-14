@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { notebookFields } from '@content/shared/panels/notebookDocument';
+import { storedNotebook } from '@content/shared/panels/notebookStorage';
 import type { SessionExportAttempt } from '../../shared/sessionDrafts/exportAttempt';
 import {
   SESSION_DRAFT_SCHEMA_VERSION,
@@ -64,6 +64,7 @@ export function createReaderSessionDraftId(now = Date.now()): string {
 
 export function buildReaderSessionDraftEnvelope(args: {
   notebook?: string | undefined;
+  notebookFootnotes?: string[] | undefined;
   notebookBase?: string | undefined;
   draftId: string;
   createdAt: number;
@@ -94,7 +95,7 @@ export function buildReaderSessionDraftEnvelope(args: {
     status: args.status,
     payload: {
       mode: 'reader',
-      ...notebookFields(args),
+      ...storedNotebook(args),
       ...(args.exportAttempt ? { exportAttempt: args.exportAttempt } : {}),
       url: args.pageUrl,
       title: args.pageTitle,
@@ -107,6 +108,7 @@ export function buildReaderSessionDraftEnvelope(args: {
 
 export function buildReaderSessionDraftState(args: {
   notebook?: string | undefined;
+  notebookFootnotes?: string[] | undefined;
   notebookBase?: string | undefined;
   draftId: string | null;
   createdAt: number | null;

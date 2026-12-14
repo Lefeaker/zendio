@@ -44,6 +44,8 @@ export type SessionDraftPayload = Record<string, SessionDraftJsonValue>;
 export interface SessionDraftClientPayloadBase {
   notebook?: string;
   notebookBase?: string;
+  notebookBaseParts?: (string | [number, number])[];
+  notebookFootnotes?: string[];
   exportAttempt?: SessionExportAttempt;
   commentDrafts?: SessionCommentDraftSnapshot;
   ownerContext?: SessionDraftOwnerContext;

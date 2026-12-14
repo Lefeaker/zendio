@@ -1,4 +1,4 @@
-import { notebookFields } from '@content/shared/panels/notebookDocument';
+import { restoreNotebook } from '@content/shared/panels/notebookStorage';
 import { readSessionExportAttempt } from '../../shared/sessionDrafts/exportAttempt';
 import { z } from 'zod';
 import {
@@ -57,6 +57,11 @@ const ReaderDraftPayloadSchema = z.object({
   mode: z.literal('reader'),
   notebook: z.string().optional(),
   notebookBase: z.string().optional(),
+  notebookBaseParts: z
+    .array(z.union([z.string(), z.tuple([z.number(), z.number()])]))
+    .optional()
+    .catch([]),
+  notebookFootnotes: z.array(z.string()).optional(),
   url: z.string().url(),
   title: z.string(),
   destination: z
@@ -197,7 +202,7 @@ async function loadReaderDraftCandidate(
     ...(readSessionExportAttempt(parsed.data.exportAttempt)
       ? { exportAttempt: readSessionExportAttempt(parsed.data.exportAttempt)! }
       : {}),
-    ...notebookFields(parsed.data),
+    ...restoreNotebook(parsed.data),
     url: parsed.data.url,
     title: parsed.data.title,
     highlights: parsed.data.highlights,

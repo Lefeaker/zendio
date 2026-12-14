@@ -11,18 +11,21 @@ type SnapshotContext = Pick<VideoSessionOperationContext, 'state' | 'getExportDe
 export function videoExportSnapshotId(context: SnapshotContext): string {
   const destination = context.getExportDestinationMetadata?.();
   return sessionExportSnapshotId(
-    buildVideoSessionDraftPayload({
-      retentionPolicy: { maxItemsPerPage: null },
-      ...notebookFields(context.state),
-      captures: context.state.captures,
-      commentDrafts: context.state.commentDrafts,
-      platform: context.state.platform,
-      videoId: context.state.videoId,
-      videoUrl: context.state.videoUrl,
-      canonicalUrl: context.state.canonicalUrl,
-      videoTitle: context.state.videoTitle,
-      ...(destination ? { destination } : {})
-    })
+    buildVideoSessionDraftPayload(
+      {
+        retentionPolicy: { maxItemsPerPage: null },
+        ...notebookFields(context.state),
+        captures: context.state.captures,
+        commentDrafts: context.state.commentDrafts,
+        platform: context.state.platform,
+        videoId: context.state.videoId,
+        videoUrl: context.state.videoUrl,
+        canonicalUrl: context.state.canonicalUrl,
+        videoTitle: context.state.videoTitle,
+        ...(destination ? { destination } : {})
+      },
+      true
+    )
   );
 }
 

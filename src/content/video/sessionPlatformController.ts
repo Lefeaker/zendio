@@ -130,7 +130,11 @@ export class VideoSessionPlatformController {
     const currentKey = this.deps.state.storageKey;
 
     if (currentKey !== previousKey)
-      Object.assign(this.deps.state, { notebook: '', notebookBase: undefined });
+      Object.assign(this.deps.state, {
+        notebook: '',
+        notebookBase: undefined,
+        notebookFootnotes: undefined
+      });
     if (!currentKey) {
       this.deps.state.captures = [];
       this.deps.state.videoTitle = this.extractVideoTitle();

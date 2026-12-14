@@ -12,6 +12,8 @@ import type {
 } from '../../shared/sessionDrafts/exportAttempt';
 
 export class VideoSessionState {
+  flushNotebook: (() => Promise<boolean>) | undefined;
+  notebookFootnotes: string[] | undefined;
   notebook = '';
   notebookBase: string | undefined;
   captures: VideoCapture[] = [];

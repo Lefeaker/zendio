@@ -8,9 +8,11 @@ export interface NotebookPart extends NotebookSpan {
 export function selectionMap(editor: HTMLElement) {
   const ranges = new WeakMap<Node, NotebookPart>();
   const parts: NotebookPart[] = [];
+  const entries: NotebookPart[] = [];
   function add(node: Node, from: number, to: number, atomic = false) {
     const entry = { node, from, to, atomic };
     ranges.set(node, entry);
+    entries.push(entry);
     if (
       atomic ||
       node.nodeType === Node.TEXT_NODE ||
@@ -55,5 +57,35 @@ export function selectionMap(editor: HTMLElement) {
       sel?.collapse(node.parentNode, index + (position >= to && node.nodeName !== 'BR' ? 1 : 0));
     }
   }
-  return { add, read, place, parts };
+  // A plain text edit cannot change block structure. Keep the surrounding
+  // nodes, including attachment controls and their live selection offsets.
+  function editText(from: number, to: number, value: string, source: string) {
+    const part = parts.find(
+      (p) => p.node.nodeType === Node.TEXT_NODE && p.from <= from && p.to >= to
+    );
+    if (!part || !(part.node instanceof Text)) return false;
+    const node = part.node;
+    if (node.data !== source.slice(part.from, part.to)) return false;
+    const parent = node.parentElement;
+    if (
+      !parent?.matches('div.notebook-line') ||
+      parent.childNodes.length !== 1 ||
+      parent.hasAttribute('data-marker') ||
+      parent.classList.length !== 1
+    )
+      return false;
+    const next = node.data.slice(0, from - part.from) + value + node.data.slice(to - part.from);
+    if (!next || /[\r\n*_`~=[\]#>+-]/u.test(next) || /^\d+\. /u.test(next)) return false;
+    const delta = value.length - (to - from);
+    node.replaceData(from - part.from, to - from, value);
+    for (const entry of entries) {
+      if (entry.node === node || entry.node === parent || entry.node === editor) entry.to += delta;
+      else if (entry.from >= to) {
+        entry.from += delta;
+        entry.to += delta;
+      }
+    }
+    return true;
+  }
+  return { add, read, place, parts, editText, rangeOf: (node: Node) => ranges.get(node) };
 }

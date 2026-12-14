@@ -52,6 +52,7 @@ describe.each<'reader' | 'video'>(['reader', 'video'])('%s shared session lifecy
       complete = resolve;
     });
     const binding = {
+      dismiss: vi.fn(),
       end: vi.fn(),
       refresh: vi.fn(),
       flush: vi.fn(() => pending),

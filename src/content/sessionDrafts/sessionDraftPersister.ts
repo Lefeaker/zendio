@@ -3,6 +3,8 @@ import type {
   SessionDraftEnvelope as PersistedSessionDraftEnvelope
 } from '../../shared/sessionDrafts';
 
+// Only a validated, definitive rejection may supersede an unacknowledged save.
+export class DraftPayloadRejected extends Error {}
 type MaybePromise<T> = T | Promise<T>;
 export interface SessionDraftPersisterOptions<
   TEnvelope extends SessionDraftClientEnvelope = SessionDraftClientEnvelope,
@@ -68,6 +70,7 @@ export function createSessionDraftPersister<
   let retryRequestId: string | null = null;
   let retryEnvelope: TEnvelope | null = null;
   let retryGeneration = 0;
+  let rejected = false;
   let scheduledGeneration = 0;
   let activeRun = false;
 
@@ -97,6 +100,12 @@ export function createSessionDraftPersister<
       activeRun = true;
       try {
         const targetGeneration = scheduledGeneration;
+        if (rejected && targetGeneration > retryGeneration) {
+          retryEnvelope = null;
+          retryGeneration = 0;
+          retryRequestId = null;
+        }
+        rejected = false;
         const replayEnvelope = retryEnvelope;
         const replayGeneration = retryGeneration;
         const envelope = replayEnvelope ?? (await buildEnvelope());
@@ -125,6 +134,9 @@ export function createSessionDraftPersister<
             onPersistedEnvelope?.(persisted);
           }
         }
+      } catch (error) {
+        rejected = error instanceof DraftPayloadRejected;
+        throw error;
       } finally {
         activeRun = false;
       }

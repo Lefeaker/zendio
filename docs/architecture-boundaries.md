@@ -77,6 +77,9 @@ AI 对话的文档准备阶段持有来源页面与快照。它在导出的克�
 
 - `src/content/sessionMutations/sessionMutationTransaction.ts` 是 reader / video 会话中“乐观 UI 变更 -> 持久化 -> commit/rollback”合同的共享边界；reader 通过 `ReaderSession.runDraftMutation` 进入该边界，video 通过 `runVideoCaptureMutationTransaction` 适配同一共享 runner。
 - Reader / video 的 draft-backed mutation 不得在 durable save 成功前发送成功 telemetry，也不得在 save 失败后保留已回滚的 UI / DOM / draft 状态。
+- Notebook 的 `notebook` 保留用户编辑的完整 Markdown。`notebookFootnotes` 按生成的脚注编号记录高亮或视频片段 ID，视频时间戳与截图按 capture ID 绑定。旧草稿缺少 ID 时使用高亮文本与定位链接匹配。不要按新增行数与删除行数配对媒体或批注。
+- `notebookStorage.ts` 只在持久化时压缩较长的基线。可选字段 `notebookBaseParts` 包含原文片段和指向同一条记录正文的 UTF-16 起点及长度，读取时还原 `notebookBase`，兼容完整基线及早期追加式笔记。导出快照继续使用展开的正文和基线。回退至不支持此字段的版本前，应先在支持版本恢复并导出新草稿。
+- 完成操作等待图片粘贴队列，失败须用户确认。扩展后台启动、草稿清理和新图片入库时回收过期图片，保留活动草稿和有效可恢复草稿中的引用。读取失败不得作为删除依据。
 - `src/content/sessionDrafts/sessionDraftRepository.ts` 是 session draft restore 选择的唯一仓储边界；`discarded` 与 `exported` 属于 terminal 状态，允许留存在 exact storage key / index 中作为 cleanup evidence，但不得被 `loadLatest` 或 `listCandidates` 恢复。
 - Reader / video cancel 与 export success 必须先写入 exact-key terminal draft envelope，再执行 cleanup / success analytics；terminal 写入失败必须保留 mounted session 与 retryable visible state。
 - 已知 exact storage key 时不得用 draft id 做清理范围，因为同一 `draftId` 可能与不同 page / owner context 的 durable draft 共存。

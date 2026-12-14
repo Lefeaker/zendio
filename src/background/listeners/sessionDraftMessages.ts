@@ -93,7 +93,15 @@ export async function handleSessionDraftMessage(
 
   if (request.operation === 'readExact') return store.readExact(request);
   if (request.operation === 'list') return store.list(request);
-  if (request.operation === 'prune') return store.prune(request);
+  if (request.operation === 'prune') {
+    const result = await store.prune(request);
+    if (result.outcome === 'pruned' && typeof caches !== 'undefined') {
+      await import('../services/notebookImageCache')
+        .then(({ pruneNotebookImages }) => pruneNotebookImages(store))
+        .catch(() => undefined);
+    }
+    return result;
+  }
 
   const owner = await resolveOwner(sender);
   if (!owner) return { outcome: 'conflict', code: 'OWNER_CONTEXT_INVALID' };

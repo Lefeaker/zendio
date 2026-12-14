@@ -36,6 +36,7 @@ export interface ExportPayload {
 }
 
 export interface BuildPayloadContext {
+  notebookFootnotes?: string[];
   notebook?: string;
   notebookBase?: string | undefined;
   onPrepared?: (payload: VideoClipData) => void | Promise<void>;
@@ -111,7 +112,11 @@ export class VideoSessionExporter {
 
     const source = videoBody(sorted, ctx.messages, pageUrl, title);
     const { body, requestedScreenshotCaptures } = expandFrames(
-      notebookBody(source, ctx),
+      notebookBody(
+        source,
+        ctx,
+        fragmentCaptures.map((c) => c.id)
+      ),
       timestampCaptures
     );
     const markdown = body ? `${frontMatter}\n\n${body}\n` : `${frontMatter}\n\n`;

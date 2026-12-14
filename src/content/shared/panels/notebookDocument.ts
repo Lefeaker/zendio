@@ -1,11 +1,25 @@
+import { notebookLineKey, reconcileNotebookIdentities } from './notebookIdentity';
 /** An absent base denotes pre-editor drafts, where notebook was an appended note. */
 export interface NotebookDraft {
+  notebookFootnotes?: string[] | undefined;
   notebook?: string | undefined;
   notebookBase?: string | undefined;
 }
 
-export function notebookFields({ notebook, notebookBase }: NotebookDraft) {
-  if (typeof notebookBase === 'string') return { notebook: notebook ?? '', notebookBase };
+export function notebookFields({ notebook, notebookBase, notebookFootnotes }: NotebookDraft): {
+  notebook?: string;
+  notebookBase?: string;
+  notebookFootnotes?: string[];
+} {
+  if (typeof notebook !== 'string') notebook = '';
+  if (!Array.isArray(notebookFootnotes) || !notebookFootnotes.every((id) => typeof id === 'string'))
+    notebookFootnotes = undefined;
+  if (typeof notebookBase === 'string')
+    return {
+      notebook,
+      notebookBase,
+      ...(notebookFootnotes?.length ? { notebookFootnotes } : {})
+    };
   return notebook ? { notebook } : {};
 }
 
@@ -32,32 +46,32 @@ function indexLines(
   return index;
 }
 
-function key(line: string, next?: string) {
-  // Identical timestamp rows must reconcile against their own frame slot.
-  if (/^\d+\. \[\d+:/u.test(line) && next?.startsWith('\t![Screenshot](zendio-frame:')) {
-    return line.slice(line.indexOf('[')) + '\n' + next;
-  }
-  return line.replace(/^\d+\. (?=\[\d+:)/u, '').replace(/\[\^\d+\]/gu, '[^]');
-}
-
 // Keep edits to the body. Apply new list items and updates to unedited lines only.
 // Equal lines are consumed in order, so repeated clippings remain distinct.
-export function notebookBody(source: string, draft: NotebookDraft) {
+export function notebookBody(source: string, draft: NotebookDraft, ids?: string[]) {
   const { notebook: edited = '', notebookBase: previous } = draft;
   if (previous === undefined) return [source, edited].filter(Boolean).join('\n\n');
-  if (previous === source) return edited;
+  if (
+    previous === source &&
+    (!ids ||
+      !draft.notebookFootnotes ||
+      JSON.stringify(ids) === JSON.stringify(draft.notebookFootnotes))
+  )
+    return edited;
+  if (source === edited) return edited;
   if (previous === edited) return source;
   if (!previous) return [edited, source].filter(Boolean).join('\n\n');
   const lines = edited.split('\n');
   const old = previous.split('\n').filter(Boolean);
   const next = source.split('\n').filter(Boolean);
+  const linked = reconcileNotebookIdentities(old, next, lines, draft.notebookFootnotes, ids);
   const seen = new Set<number>();
-  const sourceIndex = indexLines(old, key);
+  const sourceIndex = indexLines(old, notebookLineKey);
   const bodyIndex = indexLines(lines);
   const additions: string[] = [];
-  const locations = old.map((line) => bodyIndex.get(line)?.pop() ?? -1);
+  const locations = old.map((line) => (line ? (bodyIndex.get(line)?.pop() ?? -1) : -1));
   for (const [n, line] of next.entries()) {
-    const pos = sourceIndex.get(key(line, next[n + 1]))?.pop() ?? -1;
+    const pos = sourceIndex.get(notebookLineKey(line, next[n + 1]))?.pop() ?? -1;
     if (pos < 0) {
       additions.push(line);
       continue;
@@ -67,7 +81,7 @@ export function notebookBody(source: string, draft: NotebookDraft) {
     if (i >= 0) lines[i] = line;
   }
   const removed = old.flatMap((line, i) => (seen.has(i) ? [] : [line]));
-  const updating = removed.length === additions.length;
+  const updating = !linked && removed.length === additions.length;
   let cursor = 0;
   for (const [i, index] of locations.entries()) {
     if (seen.has(i)) continue;
@@ -83,17 +97,29 @@ export function notebookBody(source: string, draft: NotebookDraft) {
 }
 
 export function notebookModel(
-  state: { notebook: string; notebookBase: string | undefined },
-  source: () => Promise<string>,
-  changed: () => void
+  state: {
+    flushNotebook?: (() => Promise<boolean>) | undefined;
+    notebookFootnotes?: string[] | undefined;
+    notebook: string;
+    notebookBase: string | undefined;
+  },
+  source: () => Promise<string | { body: string; ids: string[] }>,
+  changed: () => Promise<void>
 ) {
   return {
+    bindFlush(flush: () => Promise<boolean>) {
+      state.flushNotebook = flush;
+      return () => {
+        if (state.flushNotebook === flush) state.flushNotebook = undefined;
+      };
+    },
     read: () => notebookFields(state),
     source,
-    write(notebook: string, notebookBase: string) {
+    write(notebook: string, notebookBase: string, ids?: string[]) {
+      state.notebookFootnotes = ids;
       state.notebook = notebook;
       state.notebookBase = notebookBase;
-      changed();
+      return changed();
     }
   };
 }

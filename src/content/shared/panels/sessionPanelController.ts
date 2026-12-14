@@ -81,7 +81,8 @@ export class SessionPanelController {
     this.disposeEvents = options.bindEvents(
       this.handle,
       async () => {
-        await this.notebook?.flush();
+        if (!callbacks.notebook?.bindFlush && this.notebook && !(await this.notebook.flush()))
+          return;
         await callbacks.onFinish();
       },
       shadow

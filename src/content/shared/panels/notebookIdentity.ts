@@ -1,0 +1,109 @@
+// Numbers are presentation. Preserve identity across reordering, including identical highlights.
+const reference = /==[ \t]*\[\^(\d+)\]/gu;
+const frame = /^\t!\[Screenshot\]\(zendio-frame:[^)]+\)$/u;
+const timestamp = /^\d+\. \[\d+:[\d:]+\]\(.+?\)(?: |$)/u;
+
+function footnotes(lines: string[], ids?: string[]) {
+  const identities = new Map<string, string>();
+  let fenced = false;
+  for (const line of lines) {
+    if (/^\s*(?:```|~~~)/u.test(line)) fenced = !fenced;
+    if (fenced) continue;
+    for (const match of line.matchAll(reference)) {
+      const number = match[1];
+      if (!number) continue;
+      // Legacy drafts have no ID table. Match the generated highlight and locator.
+      identities.set(number, ids?.[Number(number) - 1] || line.replace(/\[\^\d+\]/gu, '[^]'));
+    }
+  }
+  return identities;
+}
+
+function frameRows(lines: string[]) {
+  const rows = new Map<string, number>();
+  lines.forEach((line, i) => {
+    if (frame.test(line) && i && timestamp.test(lines[i - 1] ?? '')) rows.set(line, i - 1);
+  });
+  return rows;
+}
+
+export function reconcileNotebookIdentities(
+  old: string[],
+  next: string[],
+  lines: string[],
+  previousIds?: string[],
+  currentIds?: string[]
+) {
+  const before = frameRows(old);
+  const after = frameRows(next);
+  const edited = frameRows(lines);
+  const slots = new Set(next.filter((line) => frame.test(line)));
+  for (const [slot, index] of before) {
+    const original = old[index];
+    if (original === undefined) continue;
+    if (!after.has(slot) && slots.has(slot)) {
+      // The editor has already removed the link. Rebase the baseline on the
+      // surviving comment so it is not appended again as a new capture.
+      old[index] = original.replace(timestamp, '');
+      continue;
+    }
+    const pos = edited.get(slot);
+    if (pos === undefined) continue;
+    const changed = lines[pos];
+    if (changed === undefined) continue;
+    const target = after.get(slot);
+    if (target === undefined) {
+      // Detach handwritten text. Never transfer a deleted link to a new capture.
+      lines[pos] = changed === original ? '' : changed.replace(timestamp, '');
+      old[index] = '';
+    } else {
+      const replacement = next[target];
+      if (replacement === undefined) continue;
+      if (changed !== original) {
+        lines[pos] = changed.replace(/^\d+\. /u, replacement.match(/^\d+\. /u)?.[0] ?? '');
+      }
+    }
+  }
+
+  const useIds = previousIds !== undefined && currentIds !== undefined;
+  const from = footnotes(old, useIds ? previousIds : undefined);
+  const to = footnotes(next, useIds ? currentIds : undefined);
+  const targets = new Map<string, string[]>();
+  for (const [number, id] of to) {
+    const matches = targets.get(id) ?? [];
+    matches.push(number);
+    targets.set(id, matches);
+  }
+  const renumber = new Map<string, string | undefined>();
+  for (const [number, id] of from) renumber.set(number, targets.get(id)?.shift());
+  if (from.size) {
+    const definitions = new Set(old.filter((line) => /^\[\^\d+\]: /u.test(line)));
+    for (const rows of [lines, old]) {
+      let fenced = false;
+      rows.forEach((line, i) => {
+        if (/^\s*(?:```|~~~)/u.test(line)) fenced = !fenced;
+        if (fenced) return;
+        const definition = /^\[\^(\d+)\]: /u.exec(line)?.[1];
+        if (definition && renumber.has(definition) && !renumber.get(definition)) {
+          rows[i] = definitions.has(line) ? '' : line.slice(definition.length + 5);
+          return;
+        }
+        rows[i] = line.replace(
+          /(^|==[ \t]*)\[\^(\d+)\](: )?/gu,
+          (token: string, prefix: string, n: string, colon?: string) => {
+            if (!renumber.has(n) || (!prefix && !colon)) return token;
+            const mapped = renumber.get(n);
+            if (mapped) return prefix + '[^' + mapped + ']' + (colon ?? '');
+            return prefix;
+          }
+        );
+      });
+    }
+  }
+  return before.size > 0 || slots.size > 0 || from.size > 0 || to.size > 0;
+}
+
+export function notebookLineKey(line: string, next?: string) {
+  if (timestamp.test(line) && next && frame.test(next)) return next + '\nlink';
+  return /^\[\^\d+\]: /u.exec(line)?.[0] ?? line;
+}

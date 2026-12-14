@@ -65,3 +65,74 @@ describe('inline notebook export', () => {
     );
   });
 });
+
+it('renumbers a user-edited definition with its remaining highlight', () => {
+  const notebookBase = '- ==A== [^1]\n\n- ==B== [^2]\n\n[^1]: first\n\n[^2]: second';
+  const notebook = notebookBase.replace('second', 'edited');
+  const actual = notebookBody('- ==B== [^1]\n\n[^1]: second', { notebookBase, notebook });
+  expect(actual).toContain('- ==B== [^1]');
+  expect(actual).toContain('[^1]: edited');
+  expect(actual).not.toContain('[^2]');
+});
+
+it('never puts a replacement frame under a deleted edited timestamp', () => {
+  const row = (id: string, time: number) =>
+    '1. [0:0' + time + '](https://example.org?t=' + time + ') note\n\t' + frameToken(id);
+  const notebookBase = row('a', 1);
+  const next = row('b', 2);
+  const merged = notebookBody(next, {
+    notebookBase,
+    notebook: notebookBase.replace('note', 'edited')
+  });
+  expect(merged).toContain(next);
+  expect(merged).not.toContain('t=1');
+  expect(merged).toContain('edited');
+  const replacement: VideoTimestampCapture = {
+    id: 'b',
+    kind: 'timestamp',
+    createdAt: 2,
+    timeSec: 2,
+    url: 'https://example.org?t=2',
+    comment: 'note',
+    screenshotRequested: true,
+    screenshot: {
+      id: 'shot-b',
+      mimeType: 'image/jpeg',
+      fileName: 'b.jpg',
+      capturedAt: 2,
+      dataUrl: 'data:image/jpeg;base64,AA=='
+    }
+  };
+  const result = expandFrames(merged, [replacement]);
+  expect(result.requestedScreenshotCaptures).toEqual([replacement]);
+  expect(result.body).toContain(
+    '[0:02](https://example.org?t=2) note\n\t![Screenshot](aiob-attachment:shot-b)'
+  );
+});
+
+it('distinguishes identical highlights by persisted IDs for deletion and reorder', () => {
+  const notebookBase = '- ==same== [^1]\n\n- ==same== [^2]\n\n[^1]: one\n\n[^2]: two';
+  const note = {
+    notebookBase,
+    notebook: notebookBase.replace('two', 'edited'),
+    notebookFootnotes: ['A', 'B']
+  };
+  const removed = notebookBody('- ==same== [^1]\n\n[^1]: two', note, ['B']);
+  expect(removed.trim()).toContain('[^1]: edited');
+  expect(removed).not.toMatch(/one|\[\^2\]/u);
+  const moved = notebookBody(
+    notebookBase.replace('one', 'two').replace('2]: two', '2]: one'),
+    note,
+    ['B', 'A']
+  );
+  expect(moved).toContain('[^1]: edited');
+  expect(moved).toContain('[^2]: one');
+});
+
+it('does not duplicate a hidden timestamp comment alongside independent edits', () => {
+  const base = '1. [0:02](https://example.org?t=2) note\n\t' + frameToken('a');
+  const hidden = 'note\n\t' + frameToken('a');
+  expect(notebookBody(hidden, { notebookBase: base, notebook: 'intro\n' + hidden })).toBe(
+    'intro\n' + hidden
+  );
+});

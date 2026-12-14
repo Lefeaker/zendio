@@ -1,3 +1,4 @@
+import { SESSION_DRAFT_MAX_ENVELOPE_BYTES } from '@shared/sessionDrafts/types';
 import { readerAnnotations } from './readerAnnotations';
 import { createPrimitiveButtonElement } from '@ui/primitives/button';
 import type { NotebookVideoCaptures } from './notebookVideoCaptures';
@@ -9,9 +10,10 @@ import { RUNTIME_SURFACE_FALLBACK_MESSAGES as messages } from '@i18n/catalog/run
 import type { RuntimeSurfaceHandle } from '@content/stitch/runtimeSurfaceRenderer';
 
 export interface NotebookModel {
+  bindFlush?(flush: () => Promise<boolean>): () => void;
   read(): NotebookDraft;
-  source(): Promise<string>;
-  write(markdown: string, base: string): void;
+  source(): Promise<string | { body: string; ids: string[] }>;
+  write(markdown: string, base: string, ids?: string[]): void | Promise<void>;
   video?: NotebookVideoCaptures;
 }
 
@@ -35,23 +37,74 @@ export function bindSessionNotebook(
   sheet.className = 'session-notebook-sheet';
   const error = doc.createElement('div');
   error.setAttribute('role', 'alert');
-  sheet.append(editor, error);
+  const dismiss = doc.createElement('button');
+  dismiss.type = 'button';
+  dismiss.hidden = true;
+  const recovery = doc.createElement('textarea');
+  recovery.readOnly = true;
+  recovery.hidden = true;
+  recovery.onfocus = () => recovery.select();
+  recovery.onkeydown = (event) => event.stopPropagation();
+  const warning = doc.createElement('div');
+  warning.setAttribute('role', 'alert');
+  let saveVersion = 0;
+  sheet.append(editor, error, dismiss, warning, recovery);
   let base = '';
+  let ids: string[] | undefined;
   let layout: ReturnType<typeof readerAnnotations> | undefined;
   let revision = 0;
   const report = () => {
-    error.textContent = getContentI18nResource()?.get('errorContentStorageOperationFailed') ?? '⚠';
+    error.textContent = getContentI18nResource()?.get('saveFailureExtraction') ?? '⚠';
+    dismiss.textContent = getContentI18nResource()?.get('learningUpdateDismiss') ?? '×';
+    dismiss.hidden = false;
   };
   const documentEditor = createNotebookEditor(
     editor,
     mode,
     model.video,
     (markdown) => {
-      error.textContent = '';
-      model.write(layout ? layout.serialize(markdown) : markdown, base);
+      const text = layout ? layout.serialize(markdown) : markdown;
+      const version = ++saveVersion;
+      if (!recovery.hidden) recovery.value = text;
+      void persist();
+      async function persist() {
+        try {
+          await model.write(text, base, ids);
+          if (version !== saveVersion) return;
+          warning.textContent = '';
+          recovery.hidden = true;
+          recovery.value = '';
+        } catch (reason) {
+          if (version !== saveVersion) return;
+          const limit = reason instanceof Error && reason.message.includes('PAYLOAD_TOO_LARGE');
+          const copy = 'Ctrl / ⌘ + C';
+          const message = getContentI18nResource()?.get('aiConfigSaveFailed') ?? '⚠';
+          const size = limit ? ' (> ' + SESSION_DRAFT_MAX_ENVELOPE_BYTES / 1024 + ' KiB)' : '';
+          warning.textContent = message + size + ' · ' + copy;
+          recovery.setAttribute('aria-label', copy);
+          recovery.value = text;
+          recovery.hidden = false;
+        }
+      }
     },
     report
   );
+  dismiss.onclick = () => {
+    documentEditor.dismiss();
+    dismiss.hidden = true;
+    error.textContent = '';
+  };
+  async function flush() {
+    try {
+      await documentEditor.flush();
+      return true;
+    } catch {
+      if (sheet.hidden) toggle.click();
+      report();
+      return false;
+    }
+  }
+  const unbind = model.bindFlush?.(flush);
   collapseTrigger.before(toggle);
   itemList.before(sheet);
   sheet.hidden = true;
@@ -62,10 +115,12 @@ export function bindSessionNotebook(
     const current = ++revision;
     if (focus) editor.setAttribute('aria-busy', 'true');
     try {
-      const next = await model.source();
+      const snapshot = await model.source();
       if (current !== revision || sheet.hidden) return;
+      const next = typeof snapshot === 'string' ? snapshot : snapshot.body;
+      ids = typeof snapshot === 'string' ? undefined : snapshot.ids;
       base = next;
-      const body = notebookBody(next, model.read());
+      const body = notebookBody(next, model.read(), ids);
       layout = mode === 'reader' ? readerAnnotations(body, next) : undefined;
       documentEditor.refresh(layout?.text ?? body);
       const entering = editor.getAttribute('aria-busy') === 'true';
@@ -119,11 +174,13 @@ export function bindSessionNotebook(
   refresh();
   return {
     refresh,
-    flush: documentEditor.flush,
+    flush,
     dispose() {
       revision++;
       sessionWindow.classList.remove('session-notebook-open');
       toggle.remove();
+      saveVersion++;
+      unbind?.();
       documentEditor.dispose();
       sheet.remove();
       itemList.hidden = false;

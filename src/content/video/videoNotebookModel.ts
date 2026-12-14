@@ -16,10 +16,7 @@ export function createVideoNotebook(
         const { videoNotebookSource } = await import('./videoNotebookBody');
         return videoNotebookSource(state, context().messages);
       },
-      () => {
-        const { drafts, applyHint } = context();
-        void drafts.scheduleSave().catch(() => applyHint('failure'));
-      }
+      () => context().drafts.scheduleSave()
     ),
     video: {
       readCaptures: () => state.captures.filter((capture) => capture.kind === 'timestamp'),

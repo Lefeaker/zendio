@@ -13,7 +13,7 @@ export function createNotebookEditor(
 ) {
   let source = '';
   let map: ReturnType<typeof renderNotebook>;
-  const history: { source: string; at: number }[] = [];
+  const history: { from: number; removed: string; inserted: string }[] = [];
   const redo: typeof history = [];
   let composition: NotebookSpan | null = null;
   const read = () => map.read(source.length);
@@ -26,7 +26,9 @@ export function createNotebookEditor(
     const top = editor.scrollTop;
     map = renderNotebook(editor, source, { media, video, remove, timestamp: deletion.press });
     editor.scrollTop = top;
-    if (at === undefined) return;
+    if (at !== undefined) place(at);
+  }
+  function place(at: number) {
     map.place(at);
     const selection = editorSelection(editor);
     if (!selection?.rangeCount) return;
@@ -38,11 +40,17 @@ export function createNotebookEditor(
   }
   function replace({ from, to }: NotebookSpan, value: string) {
     if (blocked()) return;
-    history.push({ source, at: from });
+    history.push({ from, removed: source.slice(from, to), inserted: value });
     if (history.length > 80) history.shift();
     redo.length = 0;
+    apply(from, to, value, from + value.length);
+  }
+  function apply(from: number, to: number, value: string, at: number) {
+    deletion.clear();
+    const patched = map.editText(from, to, value, source);
     source = source.slice(0, from) + value + source.slice(to);
-    render(from + value.length);
+    if (patched) place(at);
+    else render(at);
     write(source);
   }
   function remove(range: NotebookSpan) {
@@ -109,10 +117,10 @@ export function createNotebookEditor(
     const stack = reverse ? redo : history;
     const item = stack.pop();
     if (!item) return;
-    (reverse ? history : redo).push({ source, at: read().from });
-    source = item.source;
-    render(item.at);
-    write(source);
+    (reverse ? history : redo).push(item);
+    const { from, removed, inserted } = item;
+    if (reverse) apply(from, from + removed.length, inserted, from + inserted.length);
+    else apply(from, from + inserted.length, removed, from);
   }
 
   editor.onpointerdown = deletion.clear;
@@ -196,7 +204,8 @@ export function createNotebookEditor(
       }
       render(at);
     },
-    flush: media.flush,
+    flush: () => media.flush(),
+    dismiss: media.dismiss,
     dispose: media.dispose
   };
 }

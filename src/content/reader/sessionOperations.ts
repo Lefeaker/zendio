@@ -416,7 +416,11 @@ export async function finishReaderSession(
         });
         if (note.notebook !== undefined) {
           const { applyReaderNotebook } = await import('./readerNotebook');
-          await applyReaderNotebook(payload, note);
+          await applyReaderNotebook(
+            payload,
+            note,
+            highlights.filter((h) => h.footnoteIndex).map((h) => h.id ?? '')
+          );
         }
         if (exportDestination) {
           payload.meta = {

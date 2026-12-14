@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createSessionDraftPersister } from '@content/sessionDrafts/sessionDraftPersister';
+import {
+  createSessionDraftPersister,
+  DraftPayloadRejected
+} from '@content/sessionDrafts/sessionDraftPersister';
 import type { SessionDraftClientEnvelope as SessionDraftEnvelope } from '@shared/sessionDrafts';
 
 function createEnvelope(draftId: string, updatedAt: number): SessionDraftEnvelope {
@@ -27,6 +30,23 @@ const explicitFlushOperations: readonly ('flushNow' | 'dispose')[] = ['flushNow'
 describe('sessionDraftPersister', () => {
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  it('saves a corrected draft instead of replaying a rejected oversized payload', async () => {
+    let current = createEnvelope('draft', 1);
+    const save = vi
+      .fn((draft: SessionDraftEnvelope) => Promise.resolve(draft))
+      .mockRejectedValueOnce(new DraftPayloadRejected('PAYLOAD_TOO_LARGE'));
+    const persister = createSessionDraftPersister({
+      repository: { save },
+      buildEnvelope: () => current
+    });
+    const first = persister.scheduleSave();
+    await expect(Promise.all([first, persister.flushNow()])).rejects.toThrow('PAYLOAD_TOO_LARGE');
+    current = createEnvelope('draft', 2);
+    const next = persister.scheduleSave();
+    await Promise.all([next, persister.flushNow()]);
+    expect(save.mock.calls.map(([draft]) => draft.updatedAt)).toEqual([1, 2]);
   });
 
   it('coalesces rapid saves and flushes the latest envelope', async () => {
