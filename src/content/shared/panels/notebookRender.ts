@@ -32,7 +32,9 @@ export function renderNotebook(editor: HTMLElement, markdown: string, options: R
       capture
     ])
   );
-  const byUrl = new Map(captures.map((capture) => [capture.url, capture]));
+  // Each generated timestamp has its own frame slot, even without a screenshot.
+  // Multiple entries can have the same URL, so bind the link when its slot arrives.
+  let pendingTimestamp: HTMLAnchorElement | undefined;
   function text(parent: HTMLElement, value: string, start: number) {
     const node = doc.createTextNode(value);
     map.add(node, start, start + value.length);
@@ -60,8 +62,16 @@ export function renderNotebook(editor: HTMLElement, markdown: string, options: R
     const url = link[3] ?? '';
     if (link[1]) {
       const frame = frameMap.get(url.slice('zendio-frame:'.length));
-      if (url.startsWith('zendio-frame:') && frame && options.video)
+      if (url.startsWith('zendio-frame:') && frame && options.video) {
+        if (
+          !frame.notebookTimestampHidden &&
+          pendingTimestamp?.getAttribute('href') === frame.url
+        ) {
+          pendingTimestamp.dataset.notebookCaptureId = frame.id;
+        }
+        pendingTimestamp = undefined;
         return createFrame(doc, frame, options.video, options.media.frame);
+      }
       const id = /^aiob-attachment:(ai-image-[a-f0-9]{64})$/u.exec(url)?.[1];
       if (!id) return null;
       const img = doc.createElement('img');
@@ -90,12 +100,13 @@ export function renderNotebook(editor: HTMLElement, markdown: string, options: R
     anchor.draggable = false;
     if (/^(?:\d+:)?\d+:\d{2}$/u.test(label)) {
       anchor.className = 'session-notebook-link';
-      const capture = byUrl.get(url);
+
       anchor.onclick = (event) => {
         if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
         event.preventDefault();
         anchor.focus();
-        if (capture) options.video?.focusTimestamp(capture.id);
+        const id = anchor.dataset.notebookCaptureId;
+        if (id) options.video?.focusTimestamp(id);
       };
       anchor.onkeydown = (event) => {
         if (event.isComposing || !['Delete', 'Backspace'].includes(event.key)) return;
@@ -154,6 +165,14 @@ export function renderNotebook(editor: HTMLElement, markdown: string, options: R
           to = from + raw.length;
         const element = item(raw, { from, to });
         if (!element) continue;
+        if (
+          element instanceof HTMLAnchorElement &&
+          element.matches('.session-notebook-link') &&
+          match.index === 0 &&
+          /^\d+\. /u.test(marker)
+        ) {
+          pendingTimestamp = element;
+        }
         if (match.index > cursor) text(block, value.slice(cursor, match.index), offset + cursor);
         const atomic = element.matches('img,a,sup,.session-notebook-frame');
         if (atomic) element.contentEditable = 'false';

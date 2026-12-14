@@ -773,6 +773,10 @@ export function createPreparationVideoHarness(
     set: currentTimeSetSpy,
     configurable: true
   });
+  Object.defineProperty(video, 'readyState', {
+    value: HTMLMediaElement.HAVE_CURRENT_DATA,
+    configurable: true
+  });
   Object.defineProperty(video, 'videoWidth', {
     get: () => videoWidth,
     configurable: true

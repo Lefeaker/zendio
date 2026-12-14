@@ -16,12 +16,15 @@ export function splitMarkdown(markdown: string) {
   return { prefix: markdown.slice(0, boundary), body: markdown.slice(boundary) };
 }
 
-function indexLines(lines: string[], normalize = (line: string) => line) {
+function indexLines(
+  lines: string[],
+  normalize: (line: string, next?: string) => string = (line) => line
+) {
   const index = new Map<string, number[]>();
   for (let i = lines.length - 1; i >= 0; i--) {
     const line = lines[i];
     if (line === undefined) continue;
-    const label = normalize(line);
+    const label = normalize(line, lines[i + 1]);
     const positions = index.get(label) ?? [];
     positions.push(i);
     index.set(label, positions);
@@ -29,7 +32,11 @@ function indexLines(lines: string[], normalize = (line: string) => line) {
   return index;
 }
 
-function key(line: string) {
+function key(line: string, next?: string) {
+  // Identical timestamp rows must reconcile against their own frame slot.
+  if (/^\d+\. \[\d+:/u.test(line) && next?.startsWith('\t![Screenshot](zendio-frame:')) {
+    return line.slice(line.indexOf('[')) + '\n' + next;
+  }
   return line.replace(/^\d+\. (?=\[\d+:)/u, '').replace(/\[\^\d+\]/gu, '[^]');
 }
 
@@ -49,8 +56,8 @@ export function notebookBody(source: string, draft: NotebookDraft) {
   const bodyIndex = indexLines(lines);
   const additions: string[] = [];
   const locations = old.map((line) => bodyIndex.get(line)?.pop() ?? -1);
-  for (const line of next) {
-    const pos = sourceIndex.get(key(line))?.pop() ?? -1;
+  for (const [n, line] of next.entries()) {
+    const pos = sourceIndex.get(key(line, next[n + 1]))?.pop() ?? -1;
     if (pos < 0) {
       additions.push(line);
       continue;

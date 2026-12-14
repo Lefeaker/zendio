@@ -1311,6 +1311,71 @@ for (const mode of ['reader', 'video'] as const) {
   });
 }
 
+test('deleting the second same-second timestamp keeps the first through reload and export', async ({
+  context,
+  extensionPage
+}) => {
+  const { page, tabId } = await openFixtureWithRuntime(
+    context,
+    extensionPage,
+    YOUTUBE_URL,
+    youtubeFixtureHtml()
+  );
+  await openVideoPanelFromControlBar(page, 'Keep this link', { captureScreenshotEnabled: false });
+  await expandVideoPanel(page);
+  await page.locator('[data-role="add-note-input"]').click();
+  const inputs = page.locator('[data-capture-input]');
+  await expect(inputs).toHaveCount(2);
+  await expect(inputs.last()).toBeFocused();
+  await inputs.last().fill('Keep only this text');
+  await inputs.last().press('Enter');
+  const toggle = page.locator('.session-notebook-toggle');
+  await toggle.click();
+  const links = page.locator('.session-notebook-link');
+  await expect(links).toHaveCount(2);
+  await expect(page.locator('.session-notebook-editor')).toContainText('Keep only this text');
+  expect(await links.last().getAttribute('href')).toBe(await links.first().getAttribute('href'));
+  await links.last().focus();
+  await links.last().press('Backspace');
+  await expect(links.last()).toHaveClass(/is-selected/);
+  await expect(links).toHaveCount(2);
+  await page.keyboard.press('Backspace');
+  await expect
+    .poll(async () => {
+      const payload = (await recoveryDrafts(extensionPage, page.url()))[0]?.record.payload;
+      if (!payload || !('captures' in payload) || !Array.isArray(payload.captures)) return [];
+      return payload.captures.map((item: unknown) => {
+        if (!item || typeof item !== 'object' || !('kind' in item) || item.kind !== 'timestamp')
+          return null;
+        return 'notebookTimestampHidden' in item && item.notebookTimestampHidden === true;
+      });
+    })
+    .toEqual([false, true]);
+  await expect(links).toHaveCount(1);
+  await page.reload();
+  await injectContentRuntime(extensionPage, tabId);
+  await expandVideoPanel(page);
+  await toggle.click();
+  await expect(links).toHaveCount(1);
+  await expect(links.locator('..')).toContainText('Keep this link');
+  await expect(page.locator('.session-notebook-editor')).toContainText('Keep only this text');
+  await page.locator('.export-destination-row summary').click();
+  await page.locator('[data-destination-id="downloads"]').click();
+  await page.locator('[data-action-id="video:finish"]').click();
+  const file = () =>
+    extensionPage.evaluate(
+      async () =>
+        (await chrome.downloads.search({ state: 'complete' })).find((f) =>
+          f.filename.endsWith('.md')
+        )?.filename
+    );
+  await expect.poll(file).toBeTruthy();
+  const markdown = await readFile(requireDownload(await file(), 'Markdown'), 'utf8');
+  expect(markdown.match(/\[\d+:\d{2}\]\(/gu)).toHaveLength(1);
+  expect(markdown).toContain(') Keep this link');
+  expect(markdown).toContain('Keep only this text');
+});
+
 test('notebook timestamp selection and screenshot visibility are independent', async ({
   context,
   extensionPage

@@ -81,6 +81,8 @@ AI 对话的文档准备阶段持有来源页面与快照。它在导出的克�
 
 ## 5.2 截图缓存与后台草稿服务
 
+- 视频笔记用 `zendio-frame:` 标记中的记录 ID 关联时间戳、备注与截图。相同秒数和相同链接可以对应多条记录。即使没有截图，也要保留标记到导出前，单条删除与草稿合并都要区分这些记录。
+- 截图只使用已解码画面的原生尺寸。隐藏播放器有 1 像素的布局框，不能据此判断视频已经就绪。主动截图时，当前画面与取整后的时间戳在同一秒即可使用。需要跳转时只能调整隐藏播放器，并等待定位完成。
 - `src/shared/videoScreenshotCache/` 拥有截图值模型、缓存引用、仓储端口、消息协议和纯索引策略；不依赖 content、background 或 storage adapter。截图与页面 capture 的组合仍在 `src/content/video/types.ts`。
 - `src/infrastructure/videoScreenshotCache/` 实现仓储、IndexedDB Blob store 和旧 storage.local 适配器。旧索引读写及串行队列属于该适配器；共享 policy 只计算保留/移除集合。数据库名、版本、storage key 与消息格式保持兼容。
 - `src/background/services/videoScreenshotCacheService.ts` 组合仓储并处理消息；`src/content/video/videoScreenshotCacheClientRepository.ts` 通过共享协议访问后台，页面不导入持久化实现。旧 content 缓存实现入口已移除。

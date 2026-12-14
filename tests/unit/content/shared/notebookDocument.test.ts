@@ -26,6 +26,15 @@ describe('inline notebook export', () => {
     expect(notebookBody('item\nitem\nlast\nnew', draft)).toBe('item\nmy note\nitem\nlast\n\nnew');
   });
 
+  it('keeps the unselected timestamp when identical entries share a time and comment', () => {
+    const link = '[0:02](https://example.org?t=2)';
+    const first = '\n\t' + frameToken('a');
+    const second = '\n\t' + frameToken('b');
+    const base = '1. ' + link + ' note' + first + '\n\n2. ' + link + ' note' + second;
+    const edited = 'note' + first + '\n\n2. ' + link + ' note' + second;
+    expect(notebookBody(edited, { notebook: edited, notebookBase: base })).toBe(edited);
+  });
+
   it('keeps a hidden screenshot slot inside the note and only exports referenced active frames', () => {
     const capture: VideoTimestampCapture = {
       id: 'one',

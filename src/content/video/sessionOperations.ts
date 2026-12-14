@@ -129,10 +129,13 @@ export async function handleVideoSessionAddCapture(
         capture_count_bucket: bucketCount(context.state.captures.length)
       });
       context.syncPanel();
-      if (options.beginEditing !== false) {
-        context.dom.beginEditingCapture(capture.id, capture.comment);
-      } else {
-        context.dom.stopEditing(capture.id);
+      // The optimistic row is already editable while the initial save is in flight.
+      if (context.state.commentDrafts[capture.id] === undefined) {
+        if (options.beginEditing !== false) {
+          context.dom.beginEditingCapture(capture.id, capture.comment);
+        } else {
+          context.dom.stopEditing(capture.id);
+        }
       }
       if (options.resumePlayback && typeof video.play === 'function') {
         void Promise.resolve(video.play()).catch(() => undefined);

@@ -54,16 +54,14 @@ export function createNotebookEditor(
       element.querySelector<HTMLButtonElement>('button[aria-pressed=true]')?.click();
       return;
     }
-    const raw = source.slice(range.from, range.to);
-    const match = /^\[(?:\d+:)?\d+:\d{2}\]\((https?:\/\/.*)\)$/u.exec(raw);
-    const capture =
-      match && video?.readCaptures().find((c) => c.url === match[1] && !c.notebookTimestampHidden);
-    if (capture && video) {
+    const captureId =
+      element instanceof HTMLAnchorElement ? element.dataset.notebookCaptureId : undefined;
+    if (captureId && video) {
       const preceding = /(?:^|\n)(\d+\. )$/u.exec(source.slice(0, range.from))?.[1] ?? '';
       const from = range.from - preceding.length;
       const to = range.to + (preceding && source[range.to] === ' ' ? 1 : 0);
       replace({ from, to }, '');
-      video.hideTimestamp(capture.id);
+      video.hideTimestamp(captureId);
     } else replace(range, '');
   }
 

@@ -429,6 +429,10 @@ async function installVideoProbe(
               });
             }
           });
+          Object.defineProperty(video, 'readyState', {
+            value: HTMLMediaElement.HAVE_CURRENT_DATA,
+            configurable: true
+          });
           Object.defineProperty(video, 'videoWidth', {
             configurable: true,
             get: () => 320

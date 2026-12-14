@@ -4,7 +4,7 @@ export interface AbortableVideoScope {
   dispose(): void;
 }
 
-const HIDDEN_VIDEO_READY_EVENTS = ['loadedmetadata', 'loadeddata', 'canplay'] as const;
+const HIDDEN_VIDEO_READY_EVENTS = ['loadeddata', 'canplay', 'seeked'] as const;
 
 interface WaitForAbortableVideoConditionArgs {
   eventNames: readonly string[];
@@ -185,13 +185,9 @@ export function seekHiddenVideo(
   if (!Number.isFinite(targetTime) || targetTime < 0) {
     return Promise.resolve(false);
   }
-  if (approximatelyEqual(video.currentTime, targetTime, 0.001)) {
-    return Promise.resolve(true);
-  }
-
   return waitForAbortableVideoCondition(video, {
     eventNames: ['seeked'],
-    isReady: () => approximatelyEqual(video.currentTime, targetTime, 0.001),
+    isReady: () => !video.seeking && approximatelyEqual(video.currentTime, targetTime, 0.001),
     signal,
     start: () => {
       try {
@@ -205,10 +201,13 @@ export function seekHiddenVideo(
   });
 }
 
-function hasUsableVideoFrame(video: HTMLVideoElement): boolean {
+// Hidden players have a 1px layout box even before decoding their first frame.
+export function hasUsableVideoFrame(video: HTMLVideoElement): boolean {
   return (
-    Math.floor(video.videoWidth || video.clientWidth || 0) > 0 &&
-    Math.floor(video.videoHeight || video.clientHeight || 0) > 0
+    !video.seeking &&
+    video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA &&
+    video.videoWidth > 0 &&
+    video.videoHeight > 0
   );
 }
 

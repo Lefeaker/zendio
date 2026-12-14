@@ -176,6 +176,11 @@
   outline: 0;
 }
 
+/* Leave room for the screenshot hit area next to the left resize handle. */
+.video-surface-window .session-item-list {
+  padding-left: var(--space-3);
+}
+
 .video-surface-window .session-item-card,
 .video-surface-window .reader-session-item-card,
 .video-surface-window .session-add-capture-card {

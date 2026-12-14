@@ -149,22 +149,16 @@ class BackgroundVideoScreenshotPreparationQueue implements VideoScreenshotPrepar
     }
     let didUpdate = false;
     for (const capture of this.captureIndex.listTrackedPending()) {
+      // New timestamps are floored to seconds; the paused frame can be up to 999 ms later.
+      const now = visibleVideo.currentTime;
+      const sameSecond =
+        Math.floor(now) === capture.timeSec && this.requestStore.hasExplicitVisible(capture.id);
       if (
-        !approximatelyEqualVideoTime(
-          visibleVideo.currentTime,
-          capture.timeSec,
-          this.getToleranceSec()
-        )
+        !sameSecond &&
+        !approximatelyEqualVideoTime(now, capture.timeSec, this.getToleranceSec())
       ) {
-        const explicitTolerance = this.getExplicitVisibleTolerance(
-          capture.id,
-          reason,
-          visibleVideo
-        );
-        if (
-          explicitTolerance === null ||
-          !approximatelyEqualVideoTime(visibleVideo.currentTime, capture.timeSec, explicitTolerance)
-        ) {
+        const tolerance = this.getExplicitVisibleTolerance(capture.id, reason, visibleVideo);
+        if (tolerance === null || !approximatelyEqualVideoTime(now, capture.timeSec, tolerance)) {
           this.requestStore.clearVisibleAttempted(capture.id);
           continue;
         }
