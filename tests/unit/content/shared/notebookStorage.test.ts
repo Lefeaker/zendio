@@ -97,3 +97,39 @@ it('persists a replacement independently when a legacy baseline cannot fit', () 
     notebookMeta: { detached: true }
   });
 });
+
+it('keeps an unresolved paste error independent from retention metadata', () => {
+  const { notebookMeta } = restoreNotebook({
+    notebook: 'ok',
+    notebookBase: '',
+    notebookMeta: { pasteFailed: true, limited: [-1, 5] }
+  });
+  expect(notebookMeta?.pasteFailed).toBe(true);
+  expect(notebookMeta?.limited).toBeUndefined();
+});
+it('removes moved slots for dropped frames but preserves literal examples', () => {
+  const slot = '![Screenshot](zendio-frame:old)';
+  const stored = storedNotebook(
+    { notebook: 'moved ' + slot + '\n~~~\n' + slot + '\n~~~', notebookBase: 'original\n\t' + slot },
+    20,
+    21,
+    ['old']
+  );
+  expect(stored.notebook).toBe('moved \n~~~\n' + slot + '\n~~~');
+  expect(restoreNotebook(stored).notebookBase).toBe('original');
+});
+it('reconnects a detached draft after a fresh edit without reimporting old text', async () => {
+  const { notebookBody, notebookModel } = await import('@content/shared/panels/notebookDocument');
+  const state: { notebook: string; notebookBase: string; notebookMeta?: { detached?: true } } = {
+    notebook: 'old words',
+    notebookBase: '',
+    notebookMeta: { detached: true }
+  };
+  const model = notebookModel(
+    state,
+    () => Promise.resolve('baseline'),
+    () => Promise.resolve()
+  );
+  await model.write('new words', 'baseline');
+  expect(notebookBody('baseline\nnew selection', state)).toBe('new words\n\nnew selection');
+});

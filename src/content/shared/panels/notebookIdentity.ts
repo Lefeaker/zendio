@@ -1,7 +1,28 @@
+// The full article already contains this clipping inline. Its first list
+// comment adds a reference to that mark, not a second clipping.
+export function attachInlineNote(lines: string[], old: string | undefined, next: string) {
+  const mark = /^- (==.+?==) {4}\[\]\(/u.exec(old ?? '')?.[1];
+  const ref = /==[ \t]*(\[\^\d+\]) {4}\[\]\(/u.exec(next)?.[1];
+  if (!mark || !ref) return;
+  let found = -1;
+  for (const [i, line] of lines.entries()) {
+    const start = line.indexOf(mark);
+    if (start < 0) continue;
+    if (
+      found !== -1 ||
+      start !== line.lastIndexOf(mark) ||
+      /^[ \t]*\[\^/u.test(line.slice(start + mark.length))
+    )
+      return;
+    found = i;
+  }
+  const line = lines[found];
+  if (line !== undefined) lines[found] = line.replace(mark, () => mark + ref);
+}
 // Numbers are presentation. Preserve identity across reordering, including identical highlights.
 const reference = /==[ \t]*\[\^(\d+)\]/gu;
 const frame = /^\t!\[Screenshot\]\(zendio-frame:[^)]+\)$/u;
-const timestamp = /^\d+\. \[\d+:[\d:]+\]\(.+?\)(?: |$)/u;
+const timestamp = /^\d+\. \[\d+:[\d:]+\]\(.+?\) ?/u;
 
 function footnotes(lines: string[], ids?: string[]) {
   const identities = new Map<string, string>();
@@ -104,6 +125,9 @@ export function reconcileNotebookIdentities(
 }
 
 export function notebookLineKey(line: string, next?: string) {
-  if (timestamp.test(line) && next && frame.test(next)) return next + '\nlink';
+  if (next && frame.test(next) && !frame.test(line) && !line.startsWith('## '))
+    return next + '\nlink';
+  if (line.startsWith('- ==') && line.includes('    []('))
+    return line.replace(/(==)[ \t]*\[\^\d+\](?= {4}\[\]\()/u, '$1');
   return /^\[\^\d+\]: /u.exec(line)?.[0] ?? line;
 }

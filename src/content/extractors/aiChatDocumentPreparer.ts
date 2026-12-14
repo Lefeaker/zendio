@@ -1,3 +1,4 @@
+import { scanWindows, coversViewport } from './deepseekWindowScan';
 import type { PlatformId } from '../../third_party/ai-chat-exporter/types';
 import { prepareGrokDocumentForExtraction } from './grokDocumentPreparer';
 import { prepareChatGPTDocumentForExtraction } from './chatgptDocumentPreparer';
@@ -12,7 +13,6 @@ const DEEPSEEK_PRINTABLE_VIRTUAL_LIST_SELECTOR = '.ds-virtual-list--printable';
 const DEEPSEEK_MESSAGE_SELECTOR = '.ds-message';
 const DEEPSEEK_ASSISTANT_CONTENT_SELECTOR = '.ds-assistant-message-main-content';
 const DEEPSEEK_SCROLL_SETTLE_ATTEMPTS = 6;
-const DEEPSEEK_MIN_SCROLL_STEP_PX = 480;
 
 type CollectedMessage = {
   element: HTMLElement;
@@ -51,12 +51,22 @@ function getMountedMessageSignature(container: HTMLElement): string {
     .join('\n---\n');
 }
 
-async function waitForDeepSeekVirtualListToSettle(container: HTMLElement): Promise<boolean> {
+async function waitForDeepSeekVirtualListToSettle(
+  container: HTMLElement,
+  beforeMove?: string
+): Promise<boolean> {
   let previousSignature = '';
   for (let attempt = 0; attempt < DEEPSEEK_SCROLL_SETTLE_ATTEMPTS; attempt++) {
     await waitForFrame(container.ownerDocument);
     const current = getMountedMessageSignature(container);
-    if (current && current === previousSignature) return true;
+    // Two equal reads immediately after scrolling can both be the previous
+    // window. Allow a delayed renderer the full bounded settling interval.
+    if (
+      current &&
+      current === previousSignature &&
+      (beforeMove !== current || attempt === DEEPSEEK_SCROLL_SETTLE_ATTEMPTS - 1)
+    )
+      return true;
     previousSignature = current;
   }
   return false;
@@ -188,37 +198,6 @@ function mergeDeepSeekMessageWindow(
   return true;
 }
 
-// Virtual lists refine their height as rows are measured. Confirm the actual
-// bottom twice and fail closed if the page keeps extending or stops scrolling.
-async function scanWindows(
-  container: HTMLElement,
-  visit: (position: number) => Promise<void>,
-  fail: () => never
-) {
-  let position = 0;
-  let bottom = -1;
-  for (let n = 0; n < 1024; n++) {
-    await visit(position);
-    const height = Math.max(container.clientHeight, 1);
-    const end = Math.max(0, container.scrollHeight - height);
-    const actual = container.scrollTop;
-    if (actual >= end - 1) {
-      if (bottom === end) return;
-      bottom = end;
-      position = end;
-    } else {
-      bottom = -1;
-      const next = Math.min(
-        end,
-        actual + Math.max(Math.floor(height * 0.8), DEEPSEEK_MIN_SCROLL_STEP_PX)
-      );
-      if (next <= position) fail();
-      position = next;
-    }
-  }
-  fail();
-}
-
 function createHydratedDeepSeekDocument(
   sourceDoc: Document,
   messages: CollectedMessage[]
@@ -276,16 +255,25 @@ async function prepareDeepSeekDocumentForExtraction(
   let lastPosition = 0;
   const visit = async (position: number, depth = 0): Promise<void> => {
     assertCurrent();
+    const prior =
+      scroller.scrollTop === position ? undefined : getMountedMessageSignature(scroller);
     setScrollTop(scroller, position);
-    const stable = await waitForDeepSeekVirtualListToSettle(scroller);
+    const stable = await waitForDeepSeekVirtualListToSettle(scroller, prior);
     assertCurrent();
     if (!stable) throw incomplete('deepseek_window_unstable');
-    if (!mergeDeepSeekMessageWindow(messages, collectMountedDeepSeekMessages(scroller), images)) {
+    const mounted = collectMountedDeepSeekMessages(scroller);
+    if (!mergeDeepSeekMessageWindow(messages, mounted, images)) {
       const middle = Math.floor((lastPosition + position) / 2);
       if (depth >= 3 || middle <= lastPosition) throw incomplete('deepseek_history_gap');
       await visit(middle, depth + 1);
       await visit(position, depth + 1);
       return;
+    }
+    if (scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 1) {
+      const tail = mounted.at(-1);
+      if (!tail || tail.key !== messages.at(-1)?.key) throw incomplete('deepseek_history_gap');
+      if (messages.length === mounted.length && position > 0 && !coversViewport(scroller, mounted))
+        throw incomplete('deepseek_window_unstable');
     }
     lastPosition = position;
     await images?.flush();

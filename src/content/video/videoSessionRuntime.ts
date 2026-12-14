@@ -282,11 +282,12 @@ export class VideoSession {
         panelCallbacks: {
           notebook: createVideoNotebook(
             () => this.operationContext,
-            (id) => void this.toggleCaptureScreenshot(id)
+            (id) => void this.toggleCaptureScreenshot(id),
+            () => this.mutationCoordinator.waitForIdle()
           ),
           onAddCapture: (source) => this.handleAddCapture(source),
           onFinish: () => this.finish(),
-          onCancel: () => this.cancel(),
+          onCancel: (source) => this.cancel(source),
           onSelectDestination: (id) => this.selectDestination(id),
           onDeleteCapture: (id) => removeVideoSessionCapture(this.operationContext, id),
           onSubmitCaptureEdit: (id, comment) =>
@@ -554,8 +555,10 @@ export class VideoSession {
     await this.runEnding(() => finishVideoSession(this.operationContext, this.cleanupAfterEnding));
   }
 
-  private cancel(): void {
-    void this.runEnding(() => cancelVideoSession(this.operationContext, this.cleanupAfterEnding));
+  private cancel(source?: 'button'): void {
+    void this.runEnding(() =>
+      cancelVideoSession(this.operationContext, this.cleanupAfterEnding, source)
+    );
   }
 
   private cleanup(): Promise<void> | undefined {

@@ -550,14 +550,18 @@ export async function finishReaderSession(
   }
 }
 
-export async function cancelReaderSession(context: ReaderSessionOperationContext): Promise<void> {
+export async function cancelReaderSession(
+  context: ReaderSessionOperationContext,
+  source?: 'button'
+): Promise<void> {
   if (context.state.exporting) {
     return;
   }
   context.state.exporting = true;
   const terminalized =
     (await context.finalizeTerminalDraft?.(
-      context.state.exportDispatched ? 'exported' : 'discarded'
+      context.state.exportDispatched ? 'exported' : 'discarded',
+      source
     )) ?? true;
   if (!terminalized) {
     context.state.exporting = false;

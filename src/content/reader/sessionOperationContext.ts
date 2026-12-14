@@ -25,7 +25,10 @@ export interface ReaderSessionOperationContext {
   resumeExport?: (action: SessionExportRecoveryAction) => void;
   disposeDraftPersistence?: () => Promise<void>;
   clearPersistedDraft?: () => Promise<void>;
-  finalizeTerminalDraft?: (status: SessionDraftTerminalStatus) => Promise<boolean>;
+  finalizeTerminalDraft?: (
+    status: SessionDraftTerminalStatus,
+    source?: 'button'
+  ) => Promise<boolean>;
   runDraftMutation?: <Result>(
     transaction: SessionMutationTransaction<Result, void>
   ) => Promise<boolean>;

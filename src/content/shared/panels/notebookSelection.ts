@@ -40,7 +40,13 @@ export function selectionMap(editor: HTMLElement) {
     const b = offset(sel.focusNode, sel.focusOffset, length);
     const from = Math.min(a, b),
       to = Math.max(a, b);
-    if (!sel.isCollapsed && from <= (parts[0]?.from ?? 0) && to >= (parts.at(-1)?.to ?? length))
+    // Text inside a styled span ends before its closing Markdown delimiter.
+    const last = parts.at(-1);
+    const visibleEnd =
+      last?.node instanceof HTMLElement && !last.atomic && last.node.firstChild
+        ? ranges.get(last.node.firstChild)?.to
+        : last?.to;
+    if (!sel.isCollapsed && from <= (parts[0]?.from ?? 0) && to >= (visibleEnd ?? length))
       return { from: 0, to: length };
     return { from, to };
   }

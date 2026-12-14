@@ -1,5 +1,6 @@
 import type { NotebookMeta } from '@shared/sessionDrafts/notebook';
-import { notebookLineKey, reconcileNotebookIdentities } from './notebookIdentity';
+import { protectNotebookLines } from './notebookSyntax';
+import { attachInlineNote, notebookLineKey, reconcileNotebookIdentities } from './notebookIdentity';
 /** An absent base denotes pre-editor drafts, where notebook was an appended note. */
 export type NotebookSource = string | { body: string; ids: string[]; base?: string };
 export interface NotebookDraft {
@@ -76,6 +77,7 @@ export function notebookBody(source: string, draft: NotebookDraft, ids?: string[
   const lines = edited.split('\n');
   const old = previous.split('\n').filter(Boolean);
   const next = source.split('\n').filter(Boolean);
+  const restoreProtected = protectNotebookLines(lines, old);
   const linked = reconcileNotebookIdentities(old, next, lines, draft.notebookFootnotes, ids);
   const seen = new Set<number>();
   const sourceIndex = indexLines(old, notebookLineKey);
@@ -91,6 +93,7 @@ export function notebookBody(source: string, draft: NotebookDraft, ids?: string[
     seen.add(pos);
     const i = locations[pos] ?? -1;
     if (i >= 0) lines[i] = line;
+    else if (old[pos] !== line) attachInlineNote(lines, old[pos], line);
   }
   const removed = old.flatMap((line, i) => (seen.has(i) ? [] : [line]));
   const updating = !linked && removed.length === additions.length;
@@ -101,6 +104,7 @@ export function notebookBody(source: string, draft: NotebookDraft, ids?: string[
     if (index < 0) continue;
     lines[index] = replacement ?? '';
   }
+  restoreProtected();
   const extra = additions
     .slice(cursor)
     .join('\n\n')
@@ -137,6 +141,11 @@ export function notebookModel(
     read: () => notebookFields(state),
     source,
     write(notebook: string, notebookBase: string, ids?: string[]) {
+      if (state.notebookMeta?.detached) {
+        const meta = { ...state.notebookMeta };
+        delete meta.detached;
+        state.notebookMeta = Object.keys(meta).length ? meta : undefined;
+      }
       state.notebookFootnotes = ids;
       state.notebook = notebook;
       state.notebookBase = project?.(notebook, notebookBase, ids ?? []) ?? notebookBase;

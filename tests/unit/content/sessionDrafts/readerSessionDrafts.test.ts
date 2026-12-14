@@ -512,7 +512,11 @@ describe('readerSessionDrafts', () => {
   });
 });
 
-it('retains readable notebook text on malformed optional metadata', async () => {
+it.each([
+  { notebookBase: null },
+  { notebookFootnotes: [null], notebookMeta: { limited: 5 } },
+  { notebookBase: null, notebookMeta: { pasteFailed: true } }
+])('retains readable notebook text on malformed optional metadata %j', async (fields) => {
   const storage = createDraftFixture();
   try {
     const repo = createSessionDraftRepository(storage);
@@ -533,11 +537,13 @@ it('retains readable notebook text on malformed optional metadata', async () => 
     const key = createSessionDraftStorageKey(saved);
     await storage.set(key, {
       ...saved,
-      payload: { ...saved.payload, notebookFootnotes: [null], notebookMeta: { limited: 5 } }
+      payload: { ...saved.payload, ...fields }
     });
     const restored = await loadLatestReaderSessionDraft(repo, pageUrl);
     expect(restored?.payload.notebook).toBe('irreplaceable text');
     expect(restored?.payload.notebookMeta?.detached).toBe(true);
+    if (fields.notebookMeta && 'pasteFailed' in fields.notebookMeta)
+      expect(restored?.payload.notebookMeta?.pasteFailed).toBe(true);
     expect(await storage.get(key)).toBeDefined();
   } finally {
     configureSessionDraftRuntimeMessenger(null);

@@ -190,6 +190,7 @@ export function createVideoSessionControllers(args: {
       }
     : destinationState;
   const draftController = new VideoSessionDraftController({
+    getMessages,
     doc,
     state,
     destinationState: draftDestinationState,

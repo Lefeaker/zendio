@@ -49,6 +49,7 @@ export function bindSessionNotebook(
   const warning = doc.createElement('div');
   warning.setAttribute('role', 'alert');
   let saveVersion = 0;
+  let projecting = false;
   const retention = doc.createElement('div');
   retention.setAttribute('role', 'status');
   sheet.append(editor, error, dismiss, warning, recovery, retention);
@@ -67,12 +68,19 @@ export function bindSessionNotebook(
     model.video,
     (markdown) => {
       const text = layout ? layout.serialize(markdown) : markdown;
+      revision++;
       const version = ++saveVersion;
       if (!recovery.hidden) recovery.value = text;
       void persist();
       async function persist() {
         try {
-          const saving = model.write(text, base, ids);
+          projecting = true;
+          let saving;
+          try {
+            saving = model.write(text, base, ids);
+          } finally {
+            projecting = false;
+          }
           base = model.read().notebookBase ?? base;
           await saving;
           if (version !== saveVersion) return;
@@ -193,7 +201,7 @@ export function bindSessionNotebook(
 
   function refresh() {
     updateLabels();
-    if (!sheet.hidden) void load();
+    if (!sheet.hidden && !projecting) void load();
   }
 
   refresh();

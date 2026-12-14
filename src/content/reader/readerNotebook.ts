@@ -8,6 +8,22 @@ import {
 import { collectNotebookImages } from '../shared/panels/notebookImages';
 import { splitMarkdown, notebookBody, type NotebookDraft } from '../shared/panels/notebookDocument';
 
+// Upgrade pre-editor baselines once, before the session accepts new selections.
+// The restored clippings are the starting set, never fresh content from the page.
+export function restoreReaderBaseline(note: NotebookDraft, params: ReaderMarkdownParams) {
+  if (note.notebookBase === undefined || (note.notebookMeta?.reader && !note.notebookMeta.detached))
+    return;
+  let index = 0;
+  const highlights = params.highlights.map((h) => ({
+    ...h,
+    ...(h.comment.trim() ? { footnoteIndex: ++index } : {})
+  }));
+  note.notebookBase = readerClipBody({ ...params, highlights });
+  note.notebookFootnotes = highlights.filter((h) => h.footnoteIndex).map((h) => h.id ?? '');
+  note.notebookMeta = { ...note.notebookMeta, reader: true };
+  delete note.notebookMeta.detached;
+}
+
 export async function readerNotebookSource(ctx: ReaderSessionOperationContext) {
   const { exporter } = ctx.dependencies;
   const drafts = ctx.panelCoordinator.snapshotCommentDrafts();

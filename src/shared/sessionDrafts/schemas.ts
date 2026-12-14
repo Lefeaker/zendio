@@ -86,7 +86,7 @@ function isAllowedJson(value: unknown, seen: Set<object>, allowLegacyOwner: bool
   if (value === null || typeof value === 'boolean' || typeof value === 'string') {
     // A MIME example without a payload is ordinary prose. Continue rejecting
     // actual inline image URLs (including non-base64 and parameterized data).
-    return typeof value !== 'string' || !/data:image\/[^,\s]*(?:,|;base64)/iu.test(value);
+    return typeof value !== 'string' || !/data:image\/[^,\s]*(?:,(?=\S)|;base64)/iu.test(value);
   }
   if (typeof value === 'number') return Number.isFinite(value);
   if (typeof value !== 'object') return false;

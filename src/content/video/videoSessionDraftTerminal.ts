@@ -1,3 +1,4 @@
+import { DraftPayloadRejected } from '../sessionDrafts/sessionDraftPersister';
 import type {
   SessionDraftEnvelope,
   SessionDraftStatus,
@@ -46,16 +47,30 @@ export async function finalizeVideoSessionTerminalDraft(args: {
     options?: BuildVideoSessionDraftEnvelopeOptions
   ) => VideoSessionDraftEnvelope | null;
   flushPendingDraft: () => Promise<void>;
+  ownsCurrent?: () => boolean;
   cleanupTerminalDrafts: () => Promise<void>;
 }) {
+  let omitUncommitted = false;
   return finalizeTerminalSessionDraft<VideoSessionDraftEnvelope>({
     repository: args.repository,
     state: args.state,
-    flushPendingDraft: args.flushPendingDraft,
+    flushPendingDraft: async () => {
+      try {
+        await args.flushPendingDraft();
+      } catch (error) {
+        if (
+          args.status !== 'discarded' ||
+          !args.ownsCurrent ||
+          !(error instanceof DraftPayloadRejected)
+        )
+          throw error;
+        omitUncommitted = !args.ownsCurrent();
+      }
+    },
     buildTerminalEnvelopes: async () => {
       const currentEnvelope = args.buildEnvelope({ status: args.status, allowEmpty: true });
       const envelopes = new Map<string, VideoSessionDraftEnvelope>();
-      if (currentEnvelope) {
+      if (currentEnvelope && !omitUncommitted) {
         envelopes.set(
           createVideoSessionDraftStorageKey(currentEnvelope.pageUrl, currentEnvelope.draftId),
           currentEnvelope

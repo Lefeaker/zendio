@@ -492,14 +492,16 @@ export async function finishVideoSession(
 
 export async function cancelVideoSession(
   context: VideoSessionOperationContext,
-  onCleanup: () => void
+  onCleanup: () => void,
+  source?: 'button'
 ): Promise<void> {
   if (context.state.exporting) {
     return;
   }
   context.state.exporting = true;
   const terminalized = await context.drafts.finalizeTerminal(
-    context.state.exportDispatched ? 'exported' : 'discarded'
+    context.state.exportDispatched ? 'exported' : 'discarded',
+    source
   );
   if (!terminalized) {
     context.state.exporting = false;

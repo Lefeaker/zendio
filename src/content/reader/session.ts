@@ -1,4 +1,4 @@
-import { createReaderNotebook } from './readerNotebookModel';
+import { createReaderNotebook, restoredReaderNotebook } from './readerNotebookModel';
 import { notebookFields } from '@content/shared/panels/notebookDocument';
 import { assertSessionDraftRestorePage } from '../sessionDrafts/sessionDraftClientState';
 import { createSessionEndingCoordinator } from '../sessionMutations/sessionEndingCoordinator';
@@ -91,8 +91,8 @@ export class ReaderSession {
       },
       disposeDraftPersistence: () => this.disposeDraftPersistence(),
       clearPersistedDraft: () => this.clearPersistedDraft(),
-      finalizeTerminalDraft: (status: SessionDraftTerminalStatus) =>
-        this.finalizeTerminalDraft(status),
+      finalizeTerminalDraft: async (status: SessionDraftTerminalStatus, source?: 'button') =>
+        (await this.draftController?.finalizeTerminalDraft(status, source)) ?? true,
       runDraftMutation: <Result>(transaction: SessionMutationTransaction<Result, void>) =>
         this.runDraftMutation(transaction)
     };
@@ -107,9 +107,12 @@ export class ReaderSession {
     this.panelCoordinator = this.dependencies.createPanelCoordinator({
       viewFactory: this.dependencies.viewFactory,
       callbacks: {
-        notebook: createReaderNotebook(() => this.operationContext),
+        notebook: createReaderNotebook(
+          () => this.operationContext,
+          () => this.draftMutationRunner.waitForIdle()
+        ),
         onFinish: () => this.finish(),
-        onCancel: () => this.cancel(),
+        onCancel: (source) => this.cancel(source),
         onSelectDestination: (id) => this.selectDestination(id),
         onDeleteHighlight: (id) => this.removeHighlightById(id),
         onSubmitHighlightEdit: (id, comment) => this.submitHighlightEdit(id, comment),
@@ -365,6 +368,7 @@ export class ReaderSession {
       }
 
       const loadedDraft = loadedDraftResult.draft;
+      const note = await restoredReaderNotebook(loadedDraft.payload);
       this.draftController.claimLoadedDraft(loadedDraft);
       if (this.state.disconnected) this.draftController.suspend();
       if (this.state.ending || this.state.disconnected) return true;
@@ -376,7 +380,7 @@ export class ReaderSession {
           highlights: loadedDraft.payload.highlights
         });
 
-        Object.assign(this.state, notebookFields(loadedDraft.payload));
+        Object.assign(this.state, note);
         this.state.exportAttempt = loadedDraft.payload.exportAttempt;
         this.destinationState.applyMetadata(loadedDraft.payload.destination);
         this.panelCoordinator.hydrateCommentDrafts(loadedDraft.payload.commentDrafts);
@@ -549,8 +553,8 @@ export class ReaderSession {
     }
   }
 
-  private cancel(): void {
-    void this.runEnding(() => cancelReaderSession(this.operationContext));
+  private cancel(source?: 'button'): void {
+    void this.runEnding(() => cancelReaderSession(this.operationContext, source));
   }
 
   private buildDraftEnvelope(status: Parameters<ReaderSessionDraftController['buildEnvelope']>[0]) {
@@ -567,10 +571,6 @@ export class ReaderSession {
 
   private queueDraftPersistence(): void {
     this.draftController?.queuePersistence();
-  }
-
-  private async finalizeTerminalDraft(status: SessionDraftTerminalStatus): Promise<boolean> {
-    return (await this.draftController?.finalizeTerminalDraft(status)) ?? true;
   }
 
   private async runDraftMutation<Result>(

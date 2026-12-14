@@ -44,7 +44,7 @@ export function storedNotebook(
     if (droppedFrameIds?.length) {
       const dropped = new Set(droppedFrameIds.map(frameToken));
       const trim = (text: string) =>
-        replaceFrameSlots(text, (slot, indent) => (indent && dropped.has(slot) ? '' : undefined));
+        replaceFrameSlots(text, (slot) => (dropped.has(slot) ? '' : undefined));
       fields.notebook = trim(fields.notebook);
       if (fields.notebookBase) fields.notebookBase = trim(fields.notebookBase);
     }
@@ -81,6 +81,12 @@ export function restoreNotebook(
           notebookMeta: { detached: true }
         })
       : notebookFields({});
+  if (draft.notebookBase !== undefined && parsed.data.notebookBase === undefined)
+    return notebookFields({
+      notebook: parsed.data.notebook,
+      notebookBase: '',
+      notebookMeta: { ...parsed.data.notebookMeta, detached: true }
+    });
   draft = parsed.data;
   const { notebook, notebookBaseParts: parts } = parsed.data;
   if (typeof notebook !== 'string' || draft.notebookBase !== undefined || !Array.isArray(parts))

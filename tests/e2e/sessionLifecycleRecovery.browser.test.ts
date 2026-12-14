@@ -2099,3 +2099,399 @@ test('video notebook and list agree on the last comment and preserve literal fra
   const md = await readFile(requireDownload(await file(), 'Markdown'), 'utf8');
   expect(md).toContain(literal);
 });
+
+async function openEditedArticle(context: BrowserContext, extensionPage: Page, comment = '') {
+  const { page, tabId } = await openFixtureWithRuntime(
+    context,
+    extensionPage,
+    'https://session-notebook.test/recheck',
+    '<title>Book</title><article><p id="selectable">First highlight</p><p>Other paragraphs which are long enough for article parsing and still remain in the article after edits.</p></article>',
+    createOptionsFixture({ selectionTriggerMode: 'disabled' }, { exportMode: 'full' })
+  );
+  await page.bringToFront();
+  await expect(page.locator('html')).toHaveAttribute('data-aiob-content-runtime', 'true');
+  await selectFixtureText(page);
+  await extensionPage.evaluate(
+    (id) => chrome.tabs.sendMessage(id, { action: 'clipSelection' }),
+    tabId
+  );
+  await page.locator('[data-action-id="reader"]').click();
+  const panel = page.locator('#aiob-reader-panel');
+  await panel.locator('.export-destination-summary').click();
+  await panel.locator('[data-destination-id="downloads"]').click();
+  const toggle = panel.locator('.session-notebook-toggle'),
+    editor = panel.locator('.session-notebook-editor'),
+    input = panel.locator('input[data-highlight-input]').first();
+  if (comment) {
+    await input.fill(comment);
+    await input.press('Enter');
+  }
+  await toggle.click();
+  await expect(editor).toBeFocused();
+  const finish = async () => {
+    await panel.locator('[data-action-id="reader:finish"]').click();
+    const file = () =>
+      extensionPage.evaluate(
+        async () =>
+          (await chrome.downloads.search({ state: 'complete' })).find((f) =>
+            f.filename.endsWith('.md')
+          )?.filename
+      );
+    await expect.poll(file, { timeout: 5000 }).toBeTruthy();
+    return (
+      (await readFile(requireDownload(await file(), 'Markdown'), 'utf8'))
+        .split('---')
+        .at(-1)
+        ?.trim() ?? ''
+    );
+  };
+  const current = async () => (await recoveryDrafts(extensionPage, page.url()))[0]?.record.payload;
+  return { page, tabId, panel, toggle, editor, input, current, finish };
+}
+test('Notebook add first comment to existing full highlight after editing', async ({
+  context,
+  extensionPage
+}) => {
+  const { page, input, editor, toggle, finish } = await openEditedArticle(context, extensionPage);
+  await editor.press('End');
+  await page.keyboard.insertText(' revised');
+  await toggle.click();
+  await input.fill('First comment');
+  await input.press('Enter');
+  const md = await finish();
+  expect(md.match(/First highlight/gu)).toHaveLength(1);
+  expect(md).toContain('First comment');
+});
+test('Notebook independent numbered reference without highlight markup', async ({
+  context,
+  extensionPage
+}) => {
+  const { editor, toggle, input, finish } = await openEditedArticle(
+    context,
+    extensionPage,
+    'My original note'
+  );
+  const own = 'My article [^1]\n\n[^1]: citation of book';
+  await editor.fill(own);
+  await toggle.click();
+  const list = await input.inputValue();
+  await input.fill('Corrected note');
+  await input.press('Enter');
+  const md = await finish();
+  expect(list).toBe('My original note');
+  expect(md).toContain('citation of book');
+});
+test('Notebook change a list comment with exact original definition in fenced example', async ({
+  context,
+  extensionPage
+}) => {
+  const { editor, toggle, input, finish } = await openEditedArticle(
+    context,
+    extensionPage,
+    'Initial'
+  );
+  const literal = '\x60\x60\x60md\n[^1]: Initial\n\x60\x60\x60';
+  await editor.fill(literal + '\n\n==First highlight==[^1]\n\n[^1]: Initial');
+  await toggle.click();
+  await input.fill('Latest value');
+  await input.press('Enter');
+  const md = await finish();
+  expect(md).toContain(literal);
+  expect(md).toMatch(/\[\^1\]: Latest value$/u);
+});
+
+test('Notebook retyping an emptied annotation waits for the previous list submission', async ({
+  context,
+  extensionPage
+}) => {
+  const { editor, page, toggle, input, finish, current } = await openEditedArticle(
+    context,
+    extensionPage,
+    'Before'
+  );
+  const line = editor.locator('.notebook-annotation').first();
+  await expect(line).toHaveText('Before');
+  await line.evaluate((el) => {
+    const r = document.createRange();
+    if (!el.firstChild) throw new Error('Missing annotation');
+    r.selectNodeContents(el.firstChild);
+    const s = document.getSelection();
+    s?.removeAllRanges();
+    s?.addRange(r);
+  });
+  await page.keyboard.press('Backspace');
+  await expect.poll(current).toMatchObject({ highlights: [{ comment: '' }] });
+  await expect(editor).not.toContainText('Before');
+  await page.keyboard.type('Retyped');
+  await toggle.click();
+  await expect(input).toHaveValue('Retyped');
+  const md = await finish();
+  expect(md).toContain('[^1]: Retyped');
+  expect(md).not.toContain('Before');
+});
+test('Notebook multiline comments survive the single-line list view', async ({
+  context,
+  extensionPage
+}) => {
+  const { editor, toggle, finish } = await openEditedArticle(context, extensionPage, 'Origin');
+  const note = '[^1]: First\n    Second';
+  await editor.fill('==First highlight==[^1]\n\n' + note);
+  await toggle.click();
+  expect(await finish()).toContain(note);
+});
+test('Notebook keyboard select all includes the last Markdown delimiter', async ({
+  context,
+  extensionPage
+}) => {
+  const { editor, page, finish } = await openEditedArticle(context, extensionPage);
+  await editor.fill('# Intro\n\n中文🙂\n\n**tail**');
+  await editor.press('ControlOrMeta+a');
+  await page.keyboard.insertText('Replacement');
+  expect(await finish()).toBe('Replacement');
+});
+test('Notebook ordinary MIME lists persist and Cancel discards a rejected edit', async ({
+  context,
+  extensionPage
+}) => {
+  const { editor, panel, current } = await openEditedArticle(context, extensionPage);
+  const text = 'Accepted formats: data:image/png, data:image/jpeg, and others.';
+  await editor.fill(text);
+  await expect.poll(current).toMatchObject({ notebook: text });
+  await editor.fill('超'.repeat(180000) + ' END');
+  const backup = panel.locator('.session-notebook-sheet textarea');
+  await expect(backup).toBeVisible();
+  // The backdrop also requests a close. A rejected draft must survive that
+  // implicit action, even if the prior revision has already been saved.
+  const busy = await panel.evaluate((host) => {
+    let root = host.shadowRoot?.querySelector('.session-notebook-editor');
+    if (!root) throw new Error('Missing editor');
+    while (root.parentElement) root = root.parentElement;
+    root.dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true }));
+    return host.getAttribute('data-session-recovery');
+  });
+  expect(busy).toBe('busy');
+  await expect(editor).toBeEditable();
+  expect((await backup.inputValue()).endsWith(' END')).toBe(true);
+  await panel.locator('[data-action-id="reader:cancel"]').click();
+  await expect(panel).toHaveCount(0);
+  await expect.poll(current).toBeUndefined();
+});
+async function openEditableTimestamp(context: BrowserContext, extensionPage: Page) {
+  const { page, tabId } = await openFixtureWithRuntime(
+    context,
+    extensionPage,
+    YOUTUBE_URL,
+    youtubeFixtureHtml()
+  );
+  await openVideoPanelFromControlBar(page, 'Original message', { captureScreenshotEnabled: false });
+  await expandVideoPanel(page);
+  const panel = page.locator('#aiob-video-panel'),
+    toggle = panel.locator('.session-notebook-toggle'),
+    editor = panel.locator('.session-notebook-editor'),
+    input = panel.locator('[data-capture-input]').first();
+  await panel.locator('.export-destination-row summary').click();
+  await panel.locator('[data-destination-id="downloads"]').click();
+  await toggle.click();
+  await expect(editor).toContainText('Original message');
+  const link = editor.locator('.session-notebook-link').first();
+  const finish = async () => {
+    await panel.locator('[data-action-id="video:finish"]').click();
+    const file = () =>
+      extensionPage.evaluate(
+        async () =>
+          (await chrome.downloads.search({ state: 'complete' })).find((f) =>
+            f.filename.endsWith('.md')
+          )?.filename
+      );
+    await expect.poll(file).toBeTruthy();
+    return (
+      (await readFile(requireDownload(await file(), 'Markdown'), 'utf8'))
+        .split('---')
+        .at(-1)
+        ?.trim() ?? ''
+    );
+  };
+  const current = async () => (await recoveryDrafts(extensionPage, page.url()))[0]?.record.payload;
+  return { page, tabId, panel, toggle, editor, input, current, finish, link };
+}
+test('Notebook hidden timestamp comment list change', async ({ context, extensionPage }) => {
+  const { page, editor, toggle, link, input, finish } = await openEditableTimestamp(
+    context,
+    extensionPage
+  );
+  await link.focus();
+  await link.press('Backspace');
+  await link.press('Backspace');
+  await expect(link).toHaveCount(0);
+  const line = editor.locator('.notebook-line').filter({ hasText: 'Original message' }).first();
+  await editor.focus();
+  await line.evaluate((el) => {
+    const r = document.createRange();
+    r.selectNodeContents(el);
+    r.collapse(false);
+    const s = document.getSelection();
+    s?.removeAllRanges();
+    s?.addRange(r);
+  });
+  await page.keyboard.insertText(' added');
+  await expect(editor).toContainText('added');
+  await toggle.click();
+  const list = await input.inputValue();
+  await input.fill('Corrected');
+  await input.press('Enter');
+  const md = await finish();
+  expect(list).toContain('added');
+  expect(md).toContain('Corrected');
+  expect(md).not.toContain('Original message');
+});
+test('Notebook video edit timestamp comment via plain keyboard without leading space', async ({
+  context,
+  extensionPage
+}) => {
+  const { editor, page, toggle, input, link, finish } = await openEditableTimestamp(
+    context,
+    extensionPage
+  );
+  await link.evaluate((el) => {
+    const r = document.createRange();
+    if (!el.nextSibling) throw new Error('Missing timestamp text');
+    r.selectNodeContents(el.nextSibling);
+    const s = document.getSelection();
+    s?.removeAllRanges();
+    s?.addRange(r);
+  });
+  await page.keyboard.insertText('Notebook correction');
+  await expect(editor).toContainText('Notebook correction');
+  await toggle.click();
+  const list = await input.inputValue();
+  await input.fill('Last update');
+  await input.press('Enter');
+  const md = await finish();
+  expect(list).toBe('Notebook correction');
+  expect(md).toContain('Last update');
+});
+test('Notebook undo generated timestamp removal', async ({ context, extensionPage }) => {
+  const { page, editor, link, finish, current, toggle, input } = await openEditableTimestamp(
+    context,
+    extensionPage
+  );
+  await link.focus();
+  await link.press('Backspace');
+  await link.press('Backspace');
+  await expect(link).toHaveCount(0);
+  await editor.focus();
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(link).toBeVisible();
+  await expect.poll(current).toMatchObject({ notebook: expect.stringContaining('[0:00]') });
+  await toggle.click();
+  await input.fill('after undo');
+  await input.press('Enter');
+  const md = await finish();
+  expect(md).toContain('[0:00]');
+  expect(md).toContain('after undo');
+  expect(md).not.toContain('Original message');
+});
+for (const shape of ['legacy', 'detached', 'current'])
+  test(
+    'Notebook new explicit highlight after ' + shape + ' restore',
+    async ({ context, extensionPage }) => {
+      const { editor, page, tabId, toggle, panel, finish, current } = await openEditedArticle(
+        context,
+        extensionPage
+      );
+      await editor.fill('User retained original prose');
+      await expect.poll(current).toMatchObject({ notebook: 'User retained original prose' });
+      const url = page.url();
+      await page.goto('about:blank');
+      await expect
+        .poll(async () => (await recoveryDrafts(extensionPage, url))[0]?.record.status)
+        .toBe('restorable');
+      const key = (await recoveryDrafts(extensionPage, url))[0]?.key;
+      if (!key) throw new Error('Missing restorable draft');
+      await extensionPage.evaluate(
+        async ({ key, shape }) => {
+          const record = (await chrome.storage.local.get(key))[key];
+          if (
+            !record ||
+            typeof record !== 'object' ||
+            !('payload' in record) ||
+            !record.payload ||
+            typeof record.payload !== 'object'
+          )
+            throw new Error('Missing stored notebook');
+          const p = record.payload;
+          if (shape === 'legacy') {
+            Object.assign(p, {
+              notebook: 'User retained original prose',
+              notebookBase:
+                '==First highlight==\n\nOther paragraphs which are long enough for article parsing and still remain in the article after edits.'
+            });
+            Reflect.deleteProperty(p, 'notebookMeta');
+          }
+          if (shape === 'detached') {
+            Object.assign(p, { notebookBase: '', notebookMeta: { reader: true, detached: true } });
+          }
+          await chrome.storage.local.set({ [key]: record });
+        },
+        { key, shape }
+      );
+      await page.goto(url);
+      await injectContentRuntime(extensionPage, tabId);
+      await expect(panel).toHaveCount(1);
+      await toggle.click();
+      await expect(editor).toContainText('User retained original prose');
+      await editor.press('End');
+      if (shape !== 'legacy') await page.keyboard.insertText(' new words');
+      await toggle.click();
+      await page.evaluate(() => {
+        const r = document.createRange();
+        const node = document.querySelector('article p:last-child')?.firstChild;
+        if (!node) throw new Error('Missing second paragraph');
+        r.setStart(node, 0);
+        r.setEnd(node, 16);
+        const sel = document.getSelection();
+        sel?.removeAllRanges();
+        sel?.addRange(r);
+      });
+      await extensionPage.evaluate(
+        (id) => chrome.tabs.sendMessage(id, { action: 'clipSelection' }),
+        tabId
+      );
+      await page.locator('[data-action-id="reader"]').click();
+      const inputs = panel.locator('input[data-highlight-input]');
+      await expect(inputs).toHaveCount(2);
+      await inputs.last().fill('New annotation');
+      await inputs.last().press('Enter');
+      await expect(inputs.last()).toHaveValue('New annotation');
+      const md = await finish();
+      expect(md).toContain('New annotation');
+      expect(md).toContain('Other paragraphs');
+    }
+  );
+
+test('Notebook video cancel removes a previously owned draft after quota rejection', async ({
+  context,
+  extensionPage
+}) => {
+  const { panel, editor, current } = await openEditableTimestamp(context, extensionPage);
+  await editor.fill('Preceding video draft');
+  await expect.poll(current).toMatchObject({ notebook: 'Preceding video draft' });
+  await editor.fill('超'.repeat(180000) + ' END');
+  const backup = panel.locator('.session-notebook-sheet textarea');
+  await expect(backup).toBeVisible();
+  // The backdrop also requests a close. A rejected draft must survive that
+  // implicit action, even if the prior revision has already been saved.
+  const busy = await panel.evaluate((host) => {
+    let root = host.shadowRoot?.querySelector('.session-notebook-editor');
+    if (!root) throw new Error('Missing editor');
+    while (root.parentElement) root = root.parentElement;
+    root.dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true }));
+    return host.getAttribute('data-session-recovery');
+  });
+  expect(busy).toBe('busy');
+  await expect(editor).toBeEditable();
+  expect((await backup.inputValue()).endsWith(' END')).toBe(true);
+  await panel.locator('[data-action-id="video:cancel"]').click();
+  await expect(panel).toHaveCount(0);
+  await expect.poll(current).toBeUndefined();
+});

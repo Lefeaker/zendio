@@ -1,6 +1,10 @@
 import type { VideoCapture } from './types';
 import type { VideoScreenshotCacheRepository } from '../../shared/videoScreenshotCache/contracts';
-import { clearTimestampScreenshotRef, setTimestampScreenshot } from './screenshotIntent';
+import {
+  clearTimestampScreenshotRef,
+  setTimestampScreenshot,
+  markTimestampScreenshotPreparationFailed
+} from './screenshotIntent';
 import {
   normalizeVideoScreenshotCacheRef,
   type VideoScreenshotCacheRef
@@ -59,7 +63,7 @@ export function createVideoSessionDraftScreenshotCacheMaintenance(
 export async function restoreVideoDraftCachedScreenshots(
   captures: VideoCapture[],
   screenshotCache?: Pick<VideoSessionDraftScreenshotCache, 'load'>,
-  options: { concurrency?: number } = {}
+  options: { concurrency?: number; preserveRefs?: boolean } = {}
 ): Promise<VideoDraftCachedScreenshotRestoreResult> {
   const result: VideoDraftCachedScreenshotRestoreResult = {
     hydratedCount: 0,
@@ -68,20 +72,19 @@ export async function restoreVideoDraftCachedScreenshots(
     failedCount: 0
   };
 
-  if (!screenshotCache) {
-    return result;
-  }
+  if (!screenshotCache) return result;
+  const unavailable = options.preserveRefs
+    ? markTimestampScreenshotPreparationFailed
+    : clearTimestampScreenshotRef;
 
   const candidates: VideoDraftCachedScreenshotRestoreCandidate[] = [];
   for (const capture of captures) {
-    if (capture.kind !== 'timestamp') {
-      continue;
-    }
+    if (capture.kind !== 'timestamp') continue;
 
     const screenshotRef = normalizeVideoScreenshotCacheRef(capture.screenshotRef);
     if (!screenshotRef) {
       if (Object.prototype.hasOwnProperty.call(capture, 'screenshotRef')) {
-        clearTimestampScreenshotRef(capture);
+        unavailable(capture);
         result.invalidRefCount += 1;
       }
       continue;
@@ -101,7 +104,7 @@ export async function restoreVideoDraftCachedScreenshots(
           result.hydratedCount += 1;
           return;
         }
-        clearTimestampScreenshotRef(capture);
+        unavailable(capture);
         result.staleRefCount += 1;
       } catch (error) {
         result.failedCount += 1;
@@ -187,9 +190,7 @@ export function collectVideoDraftScreenshotRefs(
   const refs: VideoScreenshotCacheRef[] = [];
 
   for (const capture of captures) {
-    if (capture.kind !== 'timestamp') {
-      continue;
-    }
+    if (capture.kind !== 'timestamp') continue;
 
     const screenshotRef = normalizeVideoScreenshotCacheRef(capture.screenshotRef);
     if (screenshotRef) {

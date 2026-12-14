@@ -1,3 +1,4 @@
+import { flushVideoSessionDraftPersister } from './captureStorage';
 import { notebookFields } from '@content/shared/panels/notebookDocument';
 import { bucketCount, type FeatureTimer } from '../../shared/analytics';
 import { VIDEO_TITLE_FALLBACK } from '../../i18n/catalog/runtimeFallbackMessages';
@@ -60,13 +61,14 @@ export function trackVideoDraftRestoreEvent(
   track: VideoSessionDraftControllerOptions['trackDraftRestoreEvent'],
   params: VideoDraftRestoreTelemetryParams
 ): void {
-  if (!track) return;
-  void Promise.resolve(track(params)).catch((error) => {
-    console.debug('[VideoSession] Failed to send draft restore analytics event:', error);
-  });
+  if (track)
+    void Promise.resolve(track(params)).catch((error) =>
+      console.debug('[VideoSession] Failed to send draft restore analytics event:', error)
+    );
 }
 
 export function scheduleVideoDraftScreenshotHydration(args: {
+  preserveRefs?: boolean;
   captures: VideoCapture[];
   restoreTimer: FeatureTimer;
   options: Pick<
@@ -81,6 +83,7 @@ export function scheduleVideoDraftScreenshotHydration(args: {
   scheduleSave: () => Promise<void>;
 }): void {
   scheduleRestoredVideoDraftScreenshotHydration({
+    preserveRefs: args.preserveRefs ?? false,
     captures: args.captures,
     screenshotCache: args.options.screenshotCache,
     isCurrent: args.isCurrent,
@@ -229,14 +232,7 @@ export async function flushVideoSessionDraftNow(options: {
     if (options.persistDraft) {
       await options.persistDraft();
     } else {
-      const pending = options.draftPersister.scheduleSave();
-      try {
-        await options.draftPersister.flushNow();
-        await pending;
-      } catch (error) {
-        await pending.catch(() => undefined);
-        throw error;
-      }
+      await flushVideoSessionDraftPersister(options.draftPersister);
     }
   } finally {
     if (options.trackSavingState) {

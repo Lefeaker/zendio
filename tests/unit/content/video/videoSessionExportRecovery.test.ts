@@ -152,3 +152,83 @@ it('does not require a removed frame to resume an export of the remaining notebo
   await expect(prepareVideoRecoveryCaptures(context)).resolves.toHaveLength(1);
   expect(cache.load).not.toHaveBeenCalled();
 });
+
+it.each([true, false])(
+  'resumes only B after preview hydration misses removed A, preserveRefs=%s',
+  async (preserveRefs) => {
+    const { context, cache, capture, screenshot } = recoveryContext();
+    const { videoNotebookSource, planVideoNotebook } =
+      await import('@content/video/videoNotebookBody');
+    const { DEFAULT_SESSION_MESSAGES } = await import('@content/video/sessionMessages');
+    const { scheduleRestoredVideoDraftScreenshotHydration } =
+      await import('@content/video/videoSessionDraftScreenshotHydration');
+    const { state } = context;
+    if (!capture.screenshotRef || !state.exportAttempt) throw new Error('Missing snapshot fixture');
+    const b: VideoTimestampCapture = {
+      ...capture,
+      id: 'capB',
+      timeSec: 43,
+      url: 'https://example.com/video?t=43',
+      screenshotRef: {
+        ...capture.screenshotRef,
+        key: 'aiob.videoScreenshotCache.v1.page.capB.shotB',
+        captureId: 'capB',
+        id: 'shotB'
+      }
+    };
+    state.captures.push(b);
+    const { body } = videoNotebookSource(state, DEFAULT_SESSION_MESSAGES);
+    state.notebookBase = body;
+    state.notebook = body.replace('\n\t![Screenshot](zendio-frame:capture)', '');
+    state.exportAttempt.snapshotId = videoExportSnapshotId(context);
+    const requested = planVideoNotebook(
+      state.captures,
+      DEFAULT_SESSION_MESSAGES,
+      '',
+      '',
+      state
+    ).requestedScreenshotCaptures;
+    expect(requested.map((x) => x.id)).toEqual(['capB']);
+    expect(canContinueVideoExport(context)).toBe(true);
+    cache.load.mockImplementation((ref) =>
+      Promise.resolve(ref.captureId === 'capture' ? null : { ...screenshot, id: 'shotB' })
+    );
+    const save = vi.fn(() => Promise.resolve());
+    const result = await new Promise((done) =>
+      scheduleRestoredVideoDraftScreenshotHydration({
+        preserveRefs,
+        captures: state.captures,
+        screenshotCache: cache,
+        isCurrent: () => true,
+        scheduleSave: save,
+        onScreenshotHydrationSettled: done
+      })
+    );
+    expect(result).toMatchObject({ hydratedCount: 1, staleRefCount: 1 });
+    expect(save).toHaveBeenCalledTimes(preserveRefs ? 0 : 1);
+    expect(b.screenshot?.id).toBe('shotB');
+    expect(canContinueVideoExport(context)).toBe(true);
+    await expect(prepareVideoRecoveryCaptures(context)).resolves.toHaveLength(2);
+    delete b.screenshotRef;
+    expect(canContinueVideoExport(context)).toBe(false);
+  }
+);
+
+it('keeps the original reference but refuses to continue after a confirmed required cache miss', async () => {
+  const { context, cache, ref, capture } = recoveryContext();
+  const { scheduleRestoredVideoDraftScreenshotHydration } =
+    await import('@content/video/videoSessionDraftScreenshotHydration');
+  cache.load.mockResolvedValue(null);
+  await new Promise((done) =>
+    scheduleRestoredVideoDraftScreenshotHydration({
+      captures: context.state.captures,
+      screenshotCache: cache,
+      isCurrent: () => true,
+      preserveRefs: true,
+      scheduleSave: () => Promise.resolve(),
+      onScreenshotHydrationSettled: done
+    })
+  );
+  expect(capture.screenshotRef).toEqual(ref);
+  expect(canContinueVideoExport(context)).toBe(false);
+});

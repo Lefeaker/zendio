@@ -9,7 +9,15 @@ export const notebookMetadataSchema = z
     limited: z.tuple([z.number().int().nonnegative(), z.number().int().nonnegative()]).optional()
   })
   .optional()
-  .catch({ detached: true })
+  .catch(({ input }) => ({
+    detached: true,
+    ...(input && typeof input === 'object' && 'pasteFailed' in input && input.pasteFailed === true
+      ? { pasteFailed: true as const }
+      : {}),
+    ...(input && typeof input === 'object' && 'reader' in input && input.reader === true
+      ? { reader: true as const }
+      : {})
+  }))
   .transform(
     (value) =>
       value && {
@@ -23,7 +31,7 @@ export const notebookMetadataSchema = z
 export type NotebookMeta = NonNullable<z.output<typeof notebookMetadataSchema>>;
 export const notebookPayloadSchema = z.object({
   notebook: z.string().optional(),
-  notebookBase: z.string().optional(),
+  notebookBase: z.string().optional().catch(undefined),
   notebookBaseParts: z
     .array(z.union([z.string(), z.tuple([z.number(), z.number()])]))
     .optional()

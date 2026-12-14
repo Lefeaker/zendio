@@ -32,3 +32,17 @@ describe('reader annotations in the notebook', () => {
     expect(view.serialize(draft)).toBe(draft);
   });
 });
+
+it('does not move unrelated footnotes or merge adjacent prose after a complete rewrite', () => {
+  const original = 'Intro ==one==[^1] end.\n\n[^1]: A';
+  const view = readerAnnotations(original, original);
+  const own = 'Personal [^1]\n\n[^1]: book\n\nNext paragraph.';
+  expect(view.serialize(own)).toBe(own);
+});
+it('pairs a referenced mark even after an unannotated mark on the same line', () => {
+  const view = readerAnnotations(
+    '==one== and ==two==[^1]\n\n[^1]: A',
+    '- ==one==\n\n- ==two== [^1]\n\n[^1]: A'
+  );
+  expect(view.text).toBe('==one== and ==two==[^1]\n[^1]: A');
+});

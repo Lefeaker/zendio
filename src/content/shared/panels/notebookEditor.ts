@@ -14,7 +14,7 @@ export function createNotebookEditor(
 ) {
   let source = '';
   let map: ReturnType<typeof renderNotebook>;
-  const history: { from: number; removed: string; inserted: string }[] = [];
+  const history: { from: number; removed: string; inserted: string; timestampId?: string }[] = [];
   const redo: typeof history = [];
   let composition: NotebookSpan | null = null;
   const read = () => map.read(source.length);
@@ -48,9 +48,14 @@ export function createNotebookEditor(
       editor.scrollTop += rect.bottom - bounds.bottom + 10;
     if (rect.height && rect.top < bounds.top) editor.scrollTop -= bounds.top - rect.top + 10;
   }
-  function replace({ from, to }: NotebookSpan, value: string) {
+  function replace({ from, to }: NotebookSpan, value: string, timestampId?: string) {
     if (blocked()) return;
-    history.push({ from, removed: source.slice(from, to), inserted: value });
+    history.push({
+      from,
+      removed: source.slice(from, to),
+      inserted: value,
+      ...(timestampId ? { timestampId } : {})
+    });
     if (history.length > 80) history.shift();
     redo.length = 0;
     apply(from, to, value, from + value.length);
@@ -78,8 +83,8 @@ export function createNotebookEditor(
       const preceding = /(?:^|\n)(\d+\. )$/u.exec(source.slice(0, range.from))?.[1] ?? '';
       const from = range.from - preceding.length;
       const to = range.to + (preceding && source[range.to] === ' ' ? 1 : 0);
-      replace({ from, to }, '');
-      video.hideTimestamp(captureId);
+      replace({ from, to }, '', captureId);
+      video.hideTimestamp(captureId, true);
     } else replace(range, '');
   }
 
@@ -131,6 +136,7 @@ export function createNotebookEditor(
     const { from, removed, inserted } = item;
     if (reverse) apply(from, from + removed.length, inserted, from + inserted.length);
     else apply(from, from + inserted.length, removed, from);
+    if (item.timestampId) video?.hideTimestamp(item.timestampId, reverse);
   }
 
   editor.onpointerdown = deletion.clear;

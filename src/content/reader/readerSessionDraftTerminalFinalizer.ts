@@ -6,6 +6,7 @@ import {
   type SessionDraftTerminalState,
   type SessionDraftPersister
 } from '../sessionDrafts';
+import { DraftPayloadRejected } from '../sessionDrafts/sessionDraftPersister';
 import {
   createSessionDraftStorageKey,
   type ReaderSessionDraftEnvelope,
@@ -14,6 +15,7 @@ import {
 
 export async function finalizeReaderSessionTerminalDraft(args: {
   status: SessionDraftTerminalStatus;
+  discardRejected?: boolean;
   state?: SessionDraftTerminalState;
   currentDraftStorageKey: string | null;
   repository: ReturnType<typeof createSessionDraftRepository>;
@@ -33,7 +35,19 @@ export async function finalizeReaderSessionTerminalDraft(args: {
   return finalizeTerminalSessionDraft<ReaderSessionDraftEnvelope>({
     repository: args.repository,
     state: args.state,
-    flushPendingDraft: () => args.persister.flushNow(),
+    flushPendingDraft: async () => {
+      try {
+        await args.persister.flushNow();
+      } catch (error) {
+        // Explicit discard finalizes the already owned key. Never swallow a lost acknowledgement.
+        if (
+          !args.discardRejected ||
+          args.status !== 'discarded' ||
+          !(error instanceof DraftPayloadRejected)
+        )
+          throw error;
+      }
+    },
     buildTerminalEnvelopes: async () => {
       const terminalEnvelope = await buildTerminalDraftEnvelope(args);
       if (!terminalEnvelope) {

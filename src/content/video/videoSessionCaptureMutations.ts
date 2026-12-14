@@ -47,24 +47,6 @@ function cleanupRemovedCaptureScreenshotRefs(
   });
 }
 
-export function hideNotebookTimestamp(context: VideoSessionOperationContext, id: string) {
-  return runVideoSessionCaptureMutation(context, {
-    apply: () => {
-      const capture = context.state.captures.find((item) => item.id === id);
-      if (capture?.kind !== 'timestamp' || capture.notebookTimestampHidden) return;
-      capture.notebookTimestampHidden = true;
-      context.syncPanel();
-      return capture;
-    },
-    save: () => saveVideoSessionCaptures(context),
-    rollback: (capture) => {
-      if (capture) delete capture.notebookTimestampHidden;
-      context.syncPanel();
-      context.applyHint('failure');
-    }
-  });
-}
-
 export async function submitVideoSessionCaptureEdit(
   context: VideoSessionOperationContext,
   id: string,

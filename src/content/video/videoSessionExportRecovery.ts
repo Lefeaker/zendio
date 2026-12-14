@@ -8,31 +8,66 @@ import { planVideoNotebook, sortForExport } from './videoNotebookBody';
 import { DEFAULT_SESSION_MESSAGES } from './sessionMessages';
 import type { VideoSessionOperationContext } from './videoSessionOperationContext';
 
-type SnapshotContext = Pick<VideoSessionOperationContext, 'state' | 'getExportDestinationMetadata'>;
+type SnapshotContext = Pick<
+  VideoSessionOperationContext,
+  'state' | 'getExportDestinationMetadata'
+> &
+  Partial<Pick<VideoSessionOperationContext, 'messages'>>;
 
 export function videoExportSnapshotId(context: SnapshotContext): string {
   const destination = context.getExportDestinationMetadata?.();
-  return sessionExportSnapshotId(
-    buildVideoSessionDraftPayload(
-      {
-        retentionPolicy: { maxItemsPerPage: null },
-        ...notebookFields(context.state),
-        captures: context.state.captures,
-        commentDrafts: context.state.commentDrafts,
-        platform: context.state.platform,
-        videoId: context.state.videoId,
-        videoUrl: context.state.videoUrl,
-        canonicalUrl: context.state.canonicalUrl,
-        videoTitle: context.state.videoTitle,
-        ...(destination ? { destination } : {})
-      },
-      true
-    )
+  const payload = buildVideoSessionDraftPayload(
+    {
+      retentionPolicy: { maxItemsPerPage: null },
+      ...notebookFields(context.state),
+      captures: context.state.captures,
+      commentDrafts: context.state.commentDrafts,
+      platform: context.state.platform,
+      videoId: context.state.videoId,
+      videoUrl: context.state.videoUrl,
+      canonicalUrl: context.state.canonicalUrl,
+      videoTitle: context.state.videoTitle,
+      ...(destination ? { destination } : {})
+    },
+    true
   );
+  const { state } = context;
+  if (
+    state.notebookBase !== undefined &&
+    state.captures.some((c) => c.kind === 'timestamp' && c.screenshotRef)
+  ) {
+    // Keep previously issued snapshot IDs valid. A dropped preview cache ref
+    // must not invalidate a new export that never included those bytes.
+    const previous = state.exportAttempt?.snapshotId;
+    if (previous && previous === sessionExportSnapshotId(payload)) return previous;
+    const requested = new Set(referencedScreenshots(context, state.captures).map((c) => c.id));
+    for (const capture of payload.captures)
+      if (capture.kind === 'timestamp' && !requested.has(capture.id)) delete capture.screenshotRef;
+  }
+  return sessionExportSnapshotId(payload);
+}
+
+function referencedScreenshots(context: SnapshotContext, captures: VideoCapture[]) {
+  const { state } = context;
+  return planVideoNotebook(
+    sortForExport([...captures]),
+    context.messages ?? DEFAULT_SESSION_MESSAGES,
+    state.canonicalUrl || state.videoUrl,
+    state.videoTitle,
+    state
+  ).requestedScreenshotCaptures;
 }
 
 export function canContinueVideoExport(context: SnapshotContext): boolean {
-  const { exportAttempt, frozenExportPayload } = context.state;
+  const { exportAttempt, frozenExportPayload, captures } = context.state;
+  if (
+    !frozenExportPayload &&
+    exportAttempt &&
+    captures.some((c) => c.kind === 'timestamp' && c.screenshotPreparationFailed)
+  ) {
+    const required = referencedScreenshots(context, captures);
+    if (required.some((c) => c.screenshotPreparationFailed && !c.screenshot)) return false;
+  }
   return Boolean(
     frozenExportPayload ||
     (exportAttempt?.rebuild === 'video-v1' &&
@@ -42,20 +77,12 @@ export function canContinueVideoExport(context: SnapshotContext): boolean {
 
 /** Reuse original cache refs; a new frame is never a replacement for the exported bytes. */
 export async function prepareVideoRecoveryCaptures(
-  context: SnapshotContext &
-    Partial<Pick<VideoSessionOperationContext, 'messages'>> & {
-      dependencies: Pick<VideoSessionOperationContext['dependencies'], 'screenshotCacheRepository'>;
-    }
+  context: SnapshotContext & {
+    dependencies: Pick<VideoSessionOperationContext['dependencies'], 'screenshotCacheRepository'>;
+  }
 ): Promise<VideoCapture[]> {
   const captures = snapshotVideoExportCaptures(context.state.captures);
-  const { state } = context;
-  const { requestedScreenshotCaptures: requested } = planVideoNotebook(
-    sortForExport([...captures]),
-    context.messages ?? DEFAULT_SESSION_MESSAGES,
-    state.canonicalUrl || state.videoUrl,
-    state.videoTitle,
-    state
-  );
+  const requested = referencedScreenshots(context, captures);
   await restoreVideoDraftCachedScreenshots(
     requested.filter((capture) => !capture.screenshot),
     context.dependencies.screenshotCacheRepository

@@ -1,3 +1,4 @@
+import { codeLines, linkedNotes } from './notebookSyntax';
 // Reader exports keep definitions at the end. Project them into the editable
 // text itself so that selection, paste and undo all follow the visible order.
 const highlightRef = /==[ \t]*\[\^(\d+)\](?: {4}\[\]\(https?:\/\/[^\n]*\))?/gu;
@@ -5,12 +6,11 @@ const definition = /^\[\^(\d+)\]: /u;
 
 export function noteBlocks(lines: string[], ids: Set<string>) {
   const blocks = new Map<string, { start: number; end: number; text: string }>();
-  let fenced = false;
+  const code = codeLines(lines);
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
     if (!line) continue;
-    if (/^\s*(?:```|~~~)/u.test(line)) fenced = !fenced;
-    const id = !fenced && definition.exec(line)?.[1];
+    const id = !code.has(i) && definition.exec(line)?.[1];
     if (!id || !ids.has(id) || blocks.has(id)) continue;
     let end = i + 1;
     while (lines[end]?.startsWith('    ')) end++;
@@ -21,20 +21,17 @@ export function noteBlocks(lines: string[], ids: Set<string>) {
 }
 
 export function readerAnnotations(markdown: string, generated: string) {
-  const ids = new Set<string>();
-  for (const [, id] of generated.matchAll(highlightRef)) {
-    if (id) ids.add(id);
-  }
-  if (!ids.size) return { text: markdown, serialize: (edited: string) => edited };
   const lines = markdown.split('\n');
+  const baseline = generated.split('\n');
+  const ids = linkedNotes(lines, baseline);
+  if (!ids.size) return { text: markdown, serialize: (edited: string) => edited };
   const notes = noteBlocks(lines, ids);
   const paired = new Set<string>();
   const splitParagraph = new Set<string>();
   const omit = new Set<number>();
-  let fenced = false;
+  const code = codeLines(lines);
   const body = lines.map((line, index) => {
-    if (/^\s*(?:```|~~~)/u.test(line)) fenced = !fenced;
-    if (fenced) return line;
+    if (code.has(index)) return line;
     return line.replace(highlightRef, (ref: string, id: string, offset: number) => {
       const note = notes.get(id);
       if (!note || note.start <= index || paired.has(id)) return ref;
@@ -51,7 +48,9 @@ export function readerAnnotations(markdown: string, generated: string) {
     serialize(edited: string) {
       if (!paired.size) return edited;
       const rows = edited.split('\n');
-      const blocks = noteBlocks(rows, paired);
+      const linked = linkedNotes(rows, baseline);
+      const blocks = noteBlocks(rows, new Set([...paired].filter((id) => linked.has(id))));
+      if (!blocks.size) return edited;
       const tail: string[] = [];
       for (const [id, block] of Array.from(blocks).reverse()) {
         tail.unshift(block.text);

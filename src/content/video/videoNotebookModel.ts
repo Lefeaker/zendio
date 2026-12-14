@@ -3,18 +3,23 @@ import { projectComments } from '../shared/panels/notebookComments';
 import { notebookModel } from '../shared/panels/notebookDocument';
 import type { NotebookModel } from '../shared/panels/sessionNotebook';
 import { focusVideoSessionCapture } from './sessionOperations';
-import { hideNotebookTimestamp } from './videoSessionCaptureMutations';
+import { saveVideoSessionCaptures } from './videoCaptureMutationTransaction';
+import { runVideoSessionCaptureMutation } from './videoSessionCaptureMutations';
 import type { VideoSessionOperationContext } from './videoSessionOperationContext';
 
 export function createVideoNotebook(
   context: () => VideoSessionOperationContext,
-  toggleScreenshot: (id: string) => void
+  toggleScreenshot: (id: string) => void,
+  waitForIdle: () => Promise<void>
 ): NotebookModel {
   const { state } = context();
   return {
     ...notebookModel(
       state,
-      () => Promise.resolve(videoNotebookSource(state, context().messages)),
+      async () => {
+        await waitForIdle();
+        return videoNotebookSource(state, context().messages);
+      },
       () => context().drafts.scheduleSave(),
       (text, base, ids) => {
         let updated = false;
@@ -43,7 +48,30 @@ export function createVideoNotebook(
       readCaptures: () => state.captures.filter((capture) => capture.kind === 'timestamp'),
       toggleScreenshot,
       focusTimestamp: (id) => focusVideoSessionCapture(context(), id),
-      hideTimestamp: (id) => void hideNotebookTimestamp(context(), id)
+      hideTimestamp: (id, hidden) => void hideNotebookTimestamp(context(), id, hidden)
     }
   };
+}
+
+function hideNotebookTimestamp(context: VideoSessionOperationContext, id: string, hidden: boolean) {
+  return runVideoSessionCaptureMutation(context, {
+    apply: () => {
+      const capture = context.state.captures.find((item) => item.id === id);
+      if (capture?.kind !== 'timestamp' || Boolean(capture.notebookTimestampHidden) === hidden)
+        return;
+      if (hidden) capture.notebookTimestampHidden = true;
+      else delete capture.notebookTimestampHidden;
+      context.syncPanel();
+      return capture;
+    },
+    save: () => saveVideoSessionCaptures(context),
+    rollback: (capture) => {
+      if (capture) {
+        if (hidden) delete capture.notebookTimestampHidden;
+        else capture.notebookTimestampHidden = true;
+      }
+      context.syncPanel();
+      context.applyHint('failure');
+    }
+  });
 }

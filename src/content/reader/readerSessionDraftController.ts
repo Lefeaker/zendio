@@ -174,9 +174,13 @@ export class ReaderSessionDraftController {
     });
   }
 
-  async finalizeTerminalDraft(status: SessionDraftTerminalStatus): Promise<boolean> {
+  async finalizeTerminalDraft(
+    status: SessionDraftTerminalStatus,
+    source?: 'button'
+  ): Promise<boolean> {
     this.leaseLifecycle.stop(true);
     const finalized = await finalizeReaderSessionTerminalDraft({
+      discardRejected: source === 'button',
       status,
       currentDraftStorageKey: this.draftStorageKey,
       state: this.terminalState,
@@ -204,9 +208,7 @@ export class ReaderSessionDraftController {
   }
 
   async clearPersistedDraft(): Promise<void> {
-    if (!this.draftStorageKey) {
-      return;
-    }
+    if (!this.draftStorageKey) return;
 
     const draftStorageKey = this.draftStorageKey;
     await this.repository.remove({ key: draftStorageKey });
@@ -221,9 +223,7 @@ export class ReaderSessionDraftController {
   }
 
   bindLifecycleListeners(): void {
-    if (this.removeLifecycleListeners) {
-      return;
-    }
+    if (this.removeLifecycleListeners) return;
 
     const removeListeners = bindReaderSessionDraftLifecycle(this.options.doc, () =>
       this.flushForRestore()

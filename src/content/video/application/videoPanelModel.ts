@@ -5,7 +5,7 @@ export interface VideoPanelCallbacks {
   notebook?: import('@content/shared/panels/sessionNotebook').NotebookModel;
   onAddCapture: (source?: VideoAddCaptureSource) => void | Promise<void>;
   onFinish: () => void | Promise<void>;
-  onCancel: () => void;
+  onCancel: (source?: 'button') => void;
   onSelectDestination?: (id: string) => void | Promise<void>;
   onDeleteCapture: (id: string) => void;
   onSubmitCaptureEdit: (id: string, comment: string) => void | Promise<void>;

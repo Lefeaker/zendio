@@ -5,7 +5,7 @@ import { RUNTIME_SURFACE_FALLBACK_MESSAGES as messages } from '@i18n/catalog/run
 export interface NotebookVideoCaptures {
   readCaptures(): readonly VideoTimestampCapture[];
   focusTimestamp(id: string): void;
-  hideTimestamp(id: string): void;
+  hideTimestamp(id: string, hidden: boolean): void;
   toggleScreenshot(id: string): void;
 }
 

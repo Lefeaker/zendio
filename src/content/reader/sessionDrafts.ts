@@ -196,7 +196,7 @@ async function loadReaderDraftCandidate(
     ...(readSessionExportAttempt(parsed.data.exportAttempt)
       ? { exportAttempt: readSessionExportAttempt(parsed.data.exportAttempt)! }
       : {}),
-    ...restoreNotebook(parsed.data),
+    ...restoreNotebook(stored.payload),
     url: parsed.data.url,
     title: parsed.data.title,
     highlights: parsed.data.highlights,
