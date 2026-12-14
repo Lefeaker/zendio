@@ -469,7 +469,9 @@ export async function finishVideoSession(
         'video',
         error instanceof Error && error.message === 'CLIP_EXPORT_SNAPSHOT_UNAVAILABLE'
           ? 'saveContinuationUnavailable'
-          : failure.message.key,
+          : !writeRequested && failure.message.key === 'saveFailureGeneric'
+            ? 'saveFailureWrite'
+            : failure.message.key,
         failure.outcome === 'unknown' ? context.resumeExport : undefined,
         context.state.exportAttempt,
         canContinueVideoExport(context)

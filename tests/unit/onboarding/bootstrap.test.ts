@@ -629,6 +629,36 @@ describe('onboarding bootstrap', () => {
     expect(window.open).not.toHaveBeenCalled();
   });
 
+  it.each(['notification', 'focus'])(
+    'recovers from an initial consent read failure on %s',
+    async (event) => {
+      const { OnboardingController } = await import('../../../src/onboarding/bootstrap');
+      const snapshot = {
+        privacyPreferences: { analytics: true, errorReporting: false, debugMode: false }
+      };
+      let notify: (value: typeof snapshot) => void = () => {
+        throw new Error('Missing subscription');
+      };
+      const onChange = vi.fn((listener: typeof notify) => {
+        notify = listener;
+        return () => {};
+      });
+      const get = vi.fn().mockRejectedValueOnce(new Error('transient')).mockResolvedValue(snapshot);
+      const controller = new OnboardingController(
+        createNavigationRepoMock(),
+        createOnboardingDependencies({ optionsRepository: { get, patch: vi.fn(), onChange } })
+      );
+      controller.initialize();
+      const input = getInputById('onboardingAnalyticsConsent');
+      await vi.waitFor(() => expect(input?.indeterminate).toBe(true));
+      if (event === 'notification') notify(snapshot);
+      else window.dispatchEvent(new Event('focus'));
+      await vi.waitFor(() => expect(input?.indeterminate).toBe(false));
+      expect(onChange).toHaveBeenCalledOnce();
+      expect(input?.checked).toBe(true);
+      controller.dispose();
+    }
+  );
   it('ignores late privacy replies and detaches on dispose', async () => {
     const { OnboardingController } = await import('../../../src/onboarding/bootstrap');
     const snapshot = (analytics: boolean, errorReporting: boolean) => ({

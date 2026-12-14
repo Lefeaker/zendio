@@ -136,3 +136,32 @@ it('does not duplicate a hidden timestamp comment alongside independent edits', 
     'intro\n' + hidden
   );
 });
+
+it('preserves frame examples in code, escaped syntax and unknown references', () => {
+  const token = frameToken('example');
+  const text = ['~~~md', token, '~~~', '`' + token + '`', '\\' + token, frameToken('unknown')].join(
+    '\n'
+  );
+  const capture: VideoTimestampCapture = {
+    kind: 'timestamp',
+    id: 'example',
+    createdAt: 1,
+    url: 'https://example.com',
+    comment: '',
+    timeSec: 2,
+    screenshotRequested: true
+  };
+  expect(expandFrames(text, [capture])).toEqual({ body: text, requestedScreenshotCaptures: [] });
+});
+
+it('projects the edited timestamp without copying a fenced example into the list', async () => {
+  const { projectComments } = await import('@content/shared/panels/notebookComments');
+  const row = (value: string) =>
+    '1. [0:02](https://example.org?t=2) ' + value + '\n\t' + frameToken('one');
+  const changes: string[] = [];
+  const text = [row('latest'), '~~~md', row('example'), '~~~'].join('\n');
+  expect(projectComments(text, row('first'), [], (_, value) => changes.push(value), true)).toBe(
+    row('latest')
+  );
+  expect(changes).toEqual(['latest']);
+});

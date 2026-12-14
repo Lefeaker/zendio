@@ -133,3 +133,22 @@ describe('Video reopened export preparation', () => {
     expect(context.state.captures[0]?.comment).toBe('New edit during recovery');
   });
 });
+
+it('does not require a removed frame to resume an export of the remaining notebook', async () => {
+  const { context, cache } = recoveryContext();
+  const { videoNotebookSource, planVideoNotebook } =
+    await import('@content/video/videoNotebookBody');
+  const { DEFAULT_SESSION_MESSAGES } = await import('@content/video/sessionMessages');
+  const { state } = context;
+  const { body } = videoNotebookSource(state, DEFAULT_SESSION_MESSAGES);
+  state.notebookBase = body;
+  state.notebook = 'Text without a frame';
+  if (!state.exportAttempt) throw new Error('Missing attempt');
+  state.exportAttempt.snapshotId = videoExportSnapshotId(context);
+  expect(
+    planVideoNotebook(state.captures, DEFAULT_SESSION_MESSAGES, '', '', state)
+      .requestedScreenshotCaptures
+  ).toHaveLength(0);
+  await expect(prepareVideoRecoveryCaptures(context)).resolves.toHaveLength(1);
+  expect(cache.load).not.toHaveBeenCalled();
+});

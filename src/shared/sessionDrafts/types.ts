@@ -1,3 +1,4 @@
+import type { StoredNotebook } from './notebook';
 import type { ExportDestinationMetadata } from '../exportDestination';
 import type { SessionExportAttempt } from './exportAttempt';
 import type {
@@ -41,11 +42,7 @@ export type SessionCommentDraftSnapshot = Record<string, string>;
 export type SessionDraftJsonPrimitive = string | number | boolean | null;
 export type SessionDraftJsonValue = SessionDraftJsonPrimitive | SessionDraftJsonValue[] | object;
 export type SessionDraftPayload = Record<string, SessionDraftJsonValue>;
-export interface SessionDraftClientPayloadBase {
-  notebook?: string;
-  notebookBase?: string;
-  notebookBaseParts?: (string | [number, number])[];
-  notebookFootnotes?: string[];
+export interface SessionDraftClientPayloadBase extends StoredNotebook {
   exportAttempt?: SessionExportAttempt;
   commentDrafts?: SessionCommentDraftSnapshot;
   ownerContext?: SessionDraftOwnerContext;

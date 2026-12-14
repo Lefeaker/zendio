@@ -1555,3 +1555,28 @@ describe('videoScreenshotPreparationQueue', () => {
 });
 
 const HIDDEN_WAIT_EVENT_COUNT = 3;
+
+it('do not assign a loading frame after canvas refuses an undecoded source', async () => {
+  const captures = [createTimestampCapture('probe', 42)];
+  const visible = createVideoHarness({
+    currentTime: 42,
+    readyState: 1,
+    sourceUrl: 'blob:https://video.example/demo'
+  });
+  Object.defineProperty(visible.video, 'seeking', { get: () => true });
+  const fallback = vi.fn(() => Promise.resolve(createScreenshot(42)));
+  const queue = createVideoScreenshotPreparationQueue({
+    doc: document,
+    getCaptures: () => captures,
+    getVisibleVideo: () => visible.video,
+    captureVisibleFrame: fallback,
+    syncPanel: vi.fn()
+  });
+  document.body.append(visible.video);
+  queue.handleVideoElementChange(visible.video);
+  queue.request('probe');
+  await flushAsyncWork(24);
+  expect(fallback).not.toHaveBeenCalled();
+  queue.dispose();
+  expect(captures[0]?.screenshot).toBeUndefined();
+});

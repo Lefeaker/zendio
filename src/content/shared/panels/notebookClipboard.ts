@@ -8,14 +8,18 @@ export function bindNotebookClipboard(
   selection: () => NotebookSpan,
   read: () => string,
   insert: (range: NotebookSpan, value: string) => void,
-  report: () => void
+  report: () => void,
+  onFailure: () => void = report
 ) {
   const abort = new AbortController();
   const urls = new Map<string, Promise<string>>();
   const frames = new Map<Blob, string>();
   let pending = Promise.resolve();
   let failed = false;
+  const usedUrls = new Set<string>();
+  const usedFrames = new Set<Blob>();
   function preview(img: HTMLImageElement, id: string) {
+    usedUrls.add(id);
     let url = urls.get(id);
     if (!url) {
       url = loadNotebookImage(id, mode).then((attachment) => {
@@ -32,7 +36,7 @@ export function bindNotebookClipboard(
         if (!abort.signal.aborted && editor.contains(img)) img.src = value;
       })
       .catch(() => {
-        urls.delete(id);
+        if (urls.get(id) === url) urls.delete(id);
         if (editor.contains(img)) report();
       });
   }
@@ -69,7 +73,7 @@ export function bindNotebookClipboard(
       .catch(() => {
         if (!abort.signal.aborted) {
           failed = true;
-          report();
+          onFailure();
         }
       });
   }
@@ -77,12 +81,27 @@ export function bindNotebookClipboard(
   return {
     preview,
     frame: (blob: Blob) => {
+      usedFrames.add(blob);
       let value = frames.get(blob);
       if (!value) {
         value = URL.createObjectURL(blob);
         frames.set(blob, value);
       }
       return value;
+    },
+    afterRender() {
+      for (const [id, url] of urls)
+        if (!usedUrls.has(id)) {
+          urls.delete(id);
+          void url.then((value) => URL.revokeObjectURL(value)).catch(() => {});
+        }
+      for (const [blob, url] of frames)
+        if (!usedFrames.has(blob)) {
+          frames.delete(blob);
+          URL.revokeObjectURL(url);
+        }
+      usedUrls.clear();
+      usedFrames.clear();
     },
     async flush() {
       let last;

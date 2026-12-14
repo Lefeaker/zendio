@@ -48,7 +48,6 @@ function getMountedMessageSignature(container: HTMLElement): string {
     .map((element) =>
       JSON.stringify([getDeepSeekStableId(element), aiChatSnapshotSignature(element, 'deepseek')])
     )
-    .filter(Boolean)
     .join('\n---\n');
 }
 
@@ -189,18 +188,35 @@ function mergeDeepSeekMessageWindow(
   return true;
 }
 
-function getDeepSeekScrollPositions(container: HTMLElement): number[] {
-  const clientHeight = Math.max(container.clientHeight, 1);
-  const maxScrollTop = Math.max(container.scrollHeight - clientHeight, 0);
-  const scrollStep = Math.max(Math.floor(clientHeight * 0.8), DEEPSEEK_MIN_SCROLL_STEP_PX);
-  const positions: number[] = [];
-
-  for (let position = 0; position < maxScrollTop; position += scrollStep) {
-    positions.push(position);
+// Virtual lists refine their height as rows are measured. Confirm the actual
+// bottom twice and fail closed if the page keeps extending or stops scrolling.
+async function scanWindows(
+  container: HTMLElement,
+  visit: (position: number) => Promise<void>,
+  fail: () => never
+) {
+  let position = 0;
+  let bottom = -1;
+  for (let n = 0; n < 1024; n++) {
+    await visit(position);
+    const height = Math.max(container.clientHeight, 1);
+    const end = Math.max(0, container.scrollHeight - height);
+    const actual = container.scrollTop;
+    if (actual >= end - 1) {
+      if (bottom === end) return;
+      bottom = end;
+      position = end;
+    } else {
+      bottom = -1;
+      const next = Math.min(
+        end,
+        actual + Math.max(Math.floor(height * 0.8), DEEPSEEK_MIN_SCROLL_STEP_PX)
+      );
+      if (next <= position) fail();
+      position = next;
+    }
   }
-  positions.push(maxScrollTop);
-
-  return [...new Set(positions)];
+  fail();
 }
 
 function createHydratedDeepSeekDocument(
@@ -231,7 +247,6 @@ async function prepareDeepSeekDocumentForExtraction(
   const scroller = findDeepSeekVirtualMessageScroller(doc);
   if (!scroller) return doc;
 
-  const originalMessageCount = scroller.querySelectorAll(DEEPSEEK_MESSAGE_SELECTOR).length;
   const originalScrollTop = scroller.scrollTop;
   const messages: CollectedMessage[] = [];
   const sourceUrl = doc.URL;
@@ -277,17 +292,15 @@ async function prepareDeepSeekDocumentForExtraction(
     assertCurrent();
   };
   try {
-    for (const position of getDeepSeekScrollPositions(scroller)) await visit(position);
+    await scanWindows(scroller, visit, () => {
+      throw incomplete('deepseek_window_unstable');
+    });
   } finally {
     if (stillCurrent()) {
       setScrollTop(scroller, originalScrollTop);
       await waitForDeepSeekVirtualListToSettle(scroller);
       assertCurrent();
     }
-  }
-
-  if (!images && messages.length <= originalMessageCount) {
-    return doc;
   }
 
   return createHydratedDeepSeekDocument(doc, messages);

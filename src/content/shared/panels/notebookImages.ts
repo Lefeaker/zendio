@@ -1,3 +1,8 @@
+import {
+  MAX_CLIP_ATTACHMENT_COUNT,
+  MAX_CLIP_RESULT_BYTES
+} from '@shared/attachments/clipPayloadBudget';
+import { ClipSaveError, createClipSaveFailure } from '@shared/types/clipResult';
 import { countClipAttachmentReferences } from '@shared/attachments/clipAttachmentReferences';
 import type { PlatformServices } from '@platform/types';
 import { getService, TOKENS } from '@shared/di';
@@ -54,8 +59,24 @@ export function notebookImageIds(markdown: string) {
   return ids.filter((id) => references.has(id));
 }
 
-export async function collectNotebookImages(markdown: string, mode: NotebookMode) {
+function overCapacity(): never {
+  throw new ClipSaveError({
+    ...createClipSaveFailure('failed', 'validation', 'prepare'),
+    code: 'CLIP_EXPORT_CAPACITY_EXCEEDED',
+    message: { key: 'saveFailureAttachmentCapacity' }
+  });
+}
+
+export async function collectNotebookImages(markdown: string, mode: NotebookMode, reserved = 0) {
   const attachments: BinaryClipAttachment[] = [];
-  for (const id of notebookImageIds(markdown)) attachments.push(await loadNotebookImage(id, mode));
+  const ids = notebookImageIds(markdown);
+  if (reserved + ids.length > MAX_CLIP_ATTACHMENT_COUNT) overCapacity();
+  let bytes = new TextEncoder().encode(markdown).byteLength;
+  for (const id of ids) {
+    const image = await loadNotebookImage(id, mode);
+    bytes += image.content.data.length;
+    if (bytes > MAX_CLIP_RESULT_BYTES) overCapacity();
+    attachments.push(image);
+  }
   return attachments;
 }

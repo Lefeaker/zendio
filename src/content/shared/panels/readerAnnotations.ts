@@ -3,7 +3,7 @@
 const highlightRef = /==[ \t]*\[\^(\d+)\](?: {4}\[\]\(https?:\/\/[^\n]*\))?/gu;
 const definition = /^\[\^(\d+)\]: /u;
 
-function noteBlocks(lines: string[], ids: Set<string>) {
+export function noteBlocks(lines: string[], ids: Set<string>) {
   const blocks = new Map<string, { start: number; end: number; text: string }>();
   let fenced = false;
   for (let i = 0; i < lines.length; i++) {

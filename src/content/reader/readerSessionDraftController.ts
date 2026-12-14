@@ -255,12 +255,10 @@ export class ReaderSessionDraftController {
   }
 
   private hasPersistableDraftContent(): boolean {
-    return (
-      Boolean(this.options.getNotebook?.().notebook) ||
-      hasPersistableReaderSessionDraftContent(
-        this.options.getHighlights(),
-        this.options.getCommentDrafts()
-      )
+    return hasPersistableReaderSessionDraftContent(
+      this.options.getHighlights(),
+      this.options.getCommentDrafts(),
+      this.options.getNotebook?.()
     );
   }
 

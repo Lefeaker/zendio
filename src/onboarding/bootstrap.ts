@@ -97,6 +97,7 @@ export class OnboardingController {
   private stopPrivacy?: () => void;
   private readonly listeners = new AbortController();
   private privacyRevision = 0;
+  private privacyUnavailable = false;
   private initialized = false;
 
   dispose(): void {
@@ -119,6 +120,13 @@ export class OnboardingController {
     if (this.initialized || this.listeners.signal.aborted) return;
     this.initialized = true;
     this.bindEventHandlers();
+    window.addEventListener(
+      'focus',
+      () => {
+        if (this.privacyUnavailable) void this.initializePrivacyConsentControls();
+      },
+      { signal: this.listeners.signal }
+    );
     void this.initializePrivacyConsentControls();
     void this.trackOnboardingStarted();
   }
@@ -276,20 +284,13 @@ export class OnboardingController {
   private async initializePrivacyConsentControls(): Promise<void> {
     const optionsRepository = this.getOptionsRepository();
     if (!optionsRepository) {
-      this.applyPrivacySnapshotToControls({
-        analytics: false,
-        errorReporting: false,
-        debugMode: false
-      });
+      this.setPrivacyUnavailable();
       return;
     }
 
+    this.privacyUnavailable = false;
     const revision = ++this.privacyRevision;
     try {
-      const snapshot = await optionsRepository.get();
-      if (this.listeners.signal.aborted) return;
-      if (revision === this.privacyRevision)
-        this.applyPrivacySnapshotToControls(this.normalizePrivacySnapshot(snapshot));
       if (!this.stopPrivacy && typeof optionsRepository.onChange === 'function') {
         this.stopPrivacy = optionsRepository.onChange((options) => {
           if (this.listeners.signal.aborted) return;
@@ -297,13 +298,21 @@ export class OnboardingController {
           this.applyPrivacySnapshotToControls(this.normalizePrivacySnapshot(options));
         });
       }
+      const snapshot = await optionsRepository.get();
+      if (this.listeners.signal.aborted) return;
+      if (revision === this.privacyRevision)
+        this.applyPrivacySnapshotToControls(this.normalizePrivacySnapshot(snapshot));
     } catch {
       if (revision !== this.privacyRevision) return;
-      this.applyPrivacySnapshotToControls({
-        analytics: false,
-        errorReporting: false,
-        debugMode: false
-      });
+      this.setPrivacyUnavailable();
+    }
+  }
+
+  private setPrivacyUnavailable() {
+    this.privacyUnavailable = true;
+    for (const id of ['onboardingAnalyticsConsent', 'onboardingErrorReportingConsent']) {
+      const input = document.getElementById(id);
+      if (input instanceof HTMLInputElement) input.indeterminate = true;
     }
   }
 
@@ -319,12 +328,15 @@ export class OnboardingController {
   }
 
   private applyPrivacySnapshotToControls(snapshot: OnboardingPrivacySnapshot): void {
+    this.privacyUnavailable = false;
     const analytics = document.getElementById('onboardingAnalyticsConsent');
     const errorReporting = document.getElementById('onboardingErrorReportingConsent');
     if (analytics instanceof HTMLInputElement) {
+      analytics.indeterminate = false;
       analytics.checked = snapshot.analytics;
     }
     if (errorReporting instanceof HTMLInputElement) {
+      errorReporting.indeterminate = false;
       errorReporting.checked = snapshot.errorReporting;
     }
   }

@@ -387,10 +387,16 @@ export async function finishReaderSession(
           context.highlightManager
         );
         const note = notebookFields(context.state);
+        if (note.notebookMeta?.reader) {
+          for (const [index, h] of highlights.entries()) {
+            const record = context.state.highlights[index];
+            if (record?.id === h.id && record?.selectedText) h.selectedText = record.selectedText;
+          }
+        }
         const snapshotId = readerExportSnapshotId(context);
         const pageTitle = context.doc.title || new URL(context.url).hostname;
         const documentClone =
-          context.state.readingConfig.exportMode === 'full'
+          context.state.readingConfig.exportMode === 'full' && note.notebookBase === undefined
             ? (context.doc.cloneNode(true) as Document)
             : undefined;
 
@@ -406,21 +412,25 @@ export async function finishReaderSession(
           }
         });
         attempt = createSessionExportAttempt(snapshotId, exportTarget);
-        payload = await context.dependencies.exporter.buildMarkdown({
+        const params = {
           exportIdentity: { operationId: attempt.operationId, exportStartedAt: attempt.startedAt },
           mode: context.state.readingConfig.exportMode,
           pageTitle,
           pageUrl: context.url,
-          highlights,
-          ...(documentClone !== undefined && { documentClone })
-        });
-        if (note.notebook !== undefined) {
-          const { applyReaderNotebook } = await import('./readerNotebook');
-          await applyReaderNotebook(
-            payload,
-            note,
-            highlights.filter((h) => h.footnoteIndex).map((h) => h.id ?? '')
-          );
+          highlights
+        };
+        if (note.notebookBase !== undefined) {
+          const { buildEditedReaderPayload } = await import('./readerNotebook');
+          payload = await buildEditedReaderPayload(params, note, params.mode);
+        } else {
+          payload = await context.dependencies.exporter.buildMarkdown({
+            ...params,
+            ...(documentClone && { documentClone })
+          });
+          if (note.notebook !== undefined) {
+            const { appendLegacyNotebook } = await import('./readerNotebook');
+            await appendLegacyNotebook(payload, note);
+          }
         }
         if (exportDestination) {
           payload.meta = {
@@ -520,7 +530,9 @@ export async function finishReaderSession(
       showSessionExportNotice(
         context.doc,
         'reader',
-        failure.message.key,
+        !writeRequested && failure.message.key === 'saveFailureGeneric'
+          ? 'saveFailureWrite'
+          : failure.message.key,
         failure.outcome === 'unknown' ? context.resumeExport : undefined,
         context.state.exportAttempt,
         Boolean(context.state.frozenExportPayload)

@@ -187,6 +187,7 @@ export class VideoSessionDraftController implements VideoSessionDraftRuntimePort
       telemetryCaptures = hydrated.captures;
       const note = restoreNotebook(payload);
       this.options.state.notebook = note.notebook ?? '';
+      this.options.state.notebookMeta = note.notebookMeta;
       this.options.state.notebookBase = note.notebookBase;
       this.options.state.notebookFootnotes = note.notebookFootnotes;
       this.options.state.captures = hydrated.captures;
@@ -306,7 +307,7 @@ export class VideoSessionDraftController implements VideoSessionDraftRuntimePort
   async finalizeTerminal(status: SessionDraftTerminalStatus): Promise<boolean> {
     this.syncCommentDrafts();
     const hasTerminalTarget =
-      Boolean(this.options.state.notebook) ||
+      Boolean(this.options.state.notebook || this.options.state.notebookMeta?.pasteFailed) ||
       this.options.state.captures.length > 0 ||
       Object.keys(this.options.state.commentDrafts).length > 0 ||
       this.options.destinationState.metadata !== undefined ||

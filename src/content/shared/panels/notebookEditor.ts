@@ -9,7 +9,8 @@ export function createNotebookEditor(
   mode: NotebookMode,
   video: NotebookVideoCaptures | undefined,
   write: (markdown: string) => void,
-  report: () => void
+  report: () => void,
+  onPasteError: () => void = report
 ) {
   let source = '';
   let map: ReturnType<typeof renderNotebook>;
@@ -17,7 +18,15 @@ export function createNotebookEditor(
   const redo: typeof history = [];
   let composition: NotebookSpan | null = null;
   const read = () => map.read(source.length);
-  const media = bindNotebookClipboard(editor, mode, read, () => source, replace, report);
+  const media = bindNotebookClipboard(
+    editor,
+    mode,
+    read,
+    () => source,
+    replace,
+    report,
+    onPasteError
+  );
   const deletion = timestampDeletion(editor, remove);
   const blocked = () => !editor.isContentEditable || editor.getAttribute('aria-busy') === 'true';
 
@@ -25,6 +34,7 @@ export function createNotebookEditor(
     deletion.clear();
     const top = editor.scrollTop;
     map = renderNotebook(editor, source, { media, video, remove, timestamp: deletion.press });
+    media.afterRender();
     editor.scrollTop = top;
     if (at !== undefined) place(at);
   }

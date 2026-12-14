@@ -1,12 +1,21 @@
+import type { NotebookMeta } from '@shared/sessionDrafts/notebook';
 import { notebookLineKey, reconcileNotebookIdentities } from './notebookIdentity';
 /** An absent base denotes pre-editor drafts, where notebook was an appended note. */
+export type NotebookSource = string | { body: string; ids: string[]; base?: string };
 export interface NotebookDraft {
+  notebookMeta?: NotebookMeta | undefined;
   notebookFootnotes?: string[] | undefined;
   notebook?: string | undefined;
   notebookBase?: string | undefined;
 }
 
-export function notebookFields({ notebook, notebookBase, notebookFootnotes }: NotebookDraft): {
+export function notebookFields({
+  notebook,
+  notebookBase,
+  notebookFootnotes,
+  notebookMeta
+}: NotebookDraft): {
+  notebookMeta?: NotebookMeta;
   notebook?: string;
   notebookBase?: string;
   notebookFootnotes?: string[];
@@ -14,13 +23,15 @@ export function notebookFields({ notebook, notebookBase, notebookFootnotes }: No
   if (typeof notebook !== 'string') notebook = '';
   if (!Array.isArray(notebookFootnotes) || !notebookFootnotes.every((id) => typeof id === 'string'))
     notebookFootnotes = undefined;
+  const flags = notebookMeta ? { notebookMeta } : {};
   if (typeof notebookBase === 'string')
     return {
+      ...flags,
       notebook,
       notebookBase,
       ...(notebookFootnotes?.length ? { notebookFootnotes } : {})
     };
-  return notebook ? { notebook } : {};
+  return notebook ? { ...flags, notebook } : flags;
 }
 
 export function splitMarkdown(markdown: string) {
@@ -50,6 +61,7 @@ function indexLines(
 // Equal lines are consumed in order, so repeated clippings remain distinct.
 export function notebookBody(source: string, draft: NotebookDraft, ids?: string[]) {
   const { notebook: edited = '', notebookBase: previous } = draft;
+  if (draft.notebookMeta?.detached) return edited;
   if (previous === undefined) return [source, edited].filter(Boolean).join('\n\n');
   if (
     previous === source &&
@@ -98,13 +110,15 @@ export function notebookBody(source: string, draft: NotebookDraft, ids?: string[
 
 export function notebookModel(
   state: {
+    notebookMeta?: NotebookMeta | undefined;
     flushNotebook?: (() => Promise<boolean>) | undefined;
     notebookFootnotes?: string[] | undefined;
     notebook: string;
     notebookBase: string | undefined;
   },
-  source: () => Promise<string | { body: string; ids: string[] }>,
-  changed: () => Promise<void>
+  source: () => Promise<NotebookSource>,
+  changed: () => Promise<void>,
+  project?: (text: string, base: string, ids: string[]) => string
 ) {
   return {
     bindFlush(flush: () => Promise<boolean>) {
@@ -113,12 +127,19 @@ export function notebookModel(
         if (state.flushNotebook === flush) state.flushNotebook = undefined;
       };
     },
+    async setPasteFailure(failed: boolean) {
+      const meta = { ...state.notebookMeta };
+      if (failed) meta.pasteFailed = true;
+      else delete meta.pasteFailed;
+      state.notebookMeta = Object.keys(meta).length ? meta : undefined;
+      await changed();
+    },
     read: () => notebookFields(state),
     source,
     write(notebook: string, notebookBase: string, ids?: string[]) {
       state.notebookFootnotes = ids;
       state.notebook = notebook;
-      state.notebookBase = notebookBase;
+      state.notebookBase = project?.(notebook, notebookBase, ids ?? []) ?? notebookBase;
       return changed();
     }
   };

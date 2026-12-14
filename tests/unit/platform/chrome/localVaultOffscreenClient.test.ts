@@ -160,3 +160,55 @@ describe('offscreen discovery across Chromium versions', () => {
     expect(createDocument).toHaveBeenCalledTimes(2);
   });
 });
+
+it('first discovery never settles; next request must resume after timeout', async () => {
+  vi.useFakeTimers();
+  const getContexts = vi
+    .fn()
+    .mockImplementationOnce(() => new Promise(() => {}))
+    .mockResolvedValue([{}]);
+  const sendMessage = vi.fn().mockResolvedValue({ ok: true });
+  vi.stubGlobal('chrome', {
+    runtime: { getURL: (p: string) => 'chrome-extension://test/' + p, getContexts, sendMessage },
+    offscreen: { createDocument: vi.fn() }
+  });
+  const run = () =>
+    writeLocalVaultFileInOffscreen({ ...base, deadlineAt: Date.now() + 150 }).then(
+      () => 'saved',
+      (err: unknown) => (err instanceof Error ? err.name : String(err))
+    );
+  const a = run();
+  await vi.advanceTimersByTimeAsync(200);
+  const b = run();
+  await vi.advanceTimersByTimeAsync(200);
+  expect(await a).toBe('RequestInterruptedError');
+  expect(await b).toBe('saved');
+  expect(sendMessage).toHaveBeenCalledTimes(1);
+});
+
+it('keeps discovery alive for a second caller when the first aborts', async () => {
+  let release: (items: object[]) => void = () => {
+    throw new Error('No request');
+  };
+  const getContexts = vi.fn(
+    () =>
+      new Promise<object[]>((resolve) => {
+        release = resolve;
+      })
+  );
+  const sendMessage = vi.fn().mockResolvedValue({ ok: true });
+  vi.stubGlobal('chrome', {
+    runtime: { getURL: (p: string) => 'chrome-extension://test/' + p, getContexts, sendMessage },
+    offscreen: { createDocument: vi.fn() }
+  });
+  const controller = new AbortController();
+  const first = writeLocalVaultFileInOffscreen({ ...base, signal: controller.signal });
+  const second = writeLocalVaultFileInOffscreen(base);
+  await vi.waitFor(() => expect(getContexts).toHaveBeenCalledOnce());
+  controller.abort();
+  await expect(first).rejects.toMatchObject({ timedOut: false });
+  release([{}]);
+  await second;
+  expect(getContexts).toHaveBeenCalledOnce();
+  expect(sendMessage).toHaveBeenCalledOnce();
+});

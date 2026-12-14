@@ -1,3 +1,4 @@
+import { notebookPayloadSchema } from '@shared/sessionDrafts/notebook';
 import { restoreNotebook } from '@content/shared/panels/notebookStorage';
 import { readSessionExportAttempt } from '../../shared/sessionDrafts/exportAttempt';
 import { z } from 'zod';
@@ -52,16 +53,9 @@ export async function discardReaderSessionDraftCandidate(
   }
 }
 
-const ReaderDraftPayloadSchema = z.object({
+const ReaderDraftPayloadSchema = notebookPayloadSchema.extend({
   exportAttempt: z.unknown().optional(),
   mode: z.literal('reader'),
-  notebook: z.string().optional(),
-  notebookBase: z.string().optional(),
-  notebookBaseParts: z
-    .array(z.union([z.string(), z.tuple([z.number(), z.number()])]))
-    .optional()
-    .catch([]),
-  notebookFootnotes: z.array(z.string()).optional(),
   url: z.string().url(),
   title: z.string(),
   destination: z

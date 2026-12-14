@@ -1,6 +1,7 @@
+import { collectNotebookImages } from '../shared/panels/notebookImages';
 import { formatDateTime } from '../clipper/utils/datetime';
-import { videoBody, expandFrames, sortForExport } from './videoNotebookBody';
-import { notebookBody } from '../shared/panels/notebookDocument';
+import { planVideoNotebook, sortForExport } from './videoNotebookBody';
+import type { NotebookDraft } from '../shared/panels/notebookDocument';
 import { generateYamlFrontMatter } from '../../shared/utils/yamlGenerator';
 import type { VideoCapture, VideoFragmentCapture, VideoTimestampCapture } from './types';
 import type { VideoSessionMessages } from './sessionMessages';
@@ -35,10 +36,7 @@ export interface ExportPayload {
   meta: ExportPayloadMeta;
 }
 
-export interface BuildPayloadContext {
-  notebookFootnotes?: string[];
-  notebook?: string;
-  notebookBase?: string | undefined;
+export interface BuildPayloadContext extends NotebookDraft {
   onPrepared?: (payload: VideoClipData) => void | Promise<void>;
   attachmentProgress?: ClipAttachmentProgress;
   operationId?: string;
@@ -110,14 +108,12 @@ export class VideoSessionExporter {
       }
     );
 
-    const source = videoBody(sorted, ctx.messages, pageUrl, title);
-    const { body, requestedScreenshotCaptures } = expandFrames(
-      notebookBody(
-        source,
-        ctx,
-        fragmentCaptures.map((c) => c.id)
-      ),
-      timestampCaptures
+    const { body, requestedScreenshotCaptures } = planVideoNotebook(
+      sorted,
+      ctx.messages,
+      pageUrl,
+      title,
+      ctx
     );
     const markdown = body ? `${frontMatter}\n\n${body}\n` : `${frontMatter}\n\n`;
 
@@ -138,8 +134,7 @@ export class VideoSessionExporter {
     };
     let images: ClipAttachment[] = [];
     if (ctx.notebook) {
-      const { collectNotebookImages } = await import('../shared/panels/notebookImages');
-      images = await collectNotebookImages(body, 'video');
+      images = await collectNotebookImages(body, 'video', requestedScreenshotCaptures.length);
     }
     const attachments = await serializeVideoScreenshotAttachments(
       requestedScreenshotCaptures,

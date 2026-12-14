@@ -926,6 +926,71 @@ testWithExtension.describe('Reader Panel E2E Flow', () => {
   );
 
   testWithExtension(
+    'exports the last confirmed list correction after a notebook annotation edit',
+    async ({ page, context, extensionPage }, testInfo) => {
+      await seedOptions(extensionPage, testInfo);
+      await installReaderExportCaptureListener(extensionPage, testInfo);
+      const tabId = await openReaderFixtureWithRuntime(
+        page,
+        context,
+        extensionPage,
+        testInfo,
+        REAL_READER_FIXTURE_URL
+      );
+      await expect(page.locator('html')).toHaveAttribute('data-aiob-content-runtime', 'true');
+      const panel = page.locator('[data-stitch-surface="reader"]');
+      const inputs = panel.locator('input[data-highlight-input]');
+      await openReaderFromSelection(
+        page,
+        extensionPage,
+        tabId,
+        { elementId: 'p1', endOffset: 10 },
+        testInfo
+      );
+      await inputs.first().fill('First comment');
+      await openReaderFromSelection(
+        page,
+        extensionPage,
+        tabId,
+        { elementId: 'p2', endOffset: 11 },
+        testInfo
+      );
+      await expect(inputs).toHaveCount(2);
+      await inputs.last().fill('Second comment');
+      const toggle = panel.locator('.session-notebook-toggle');
+      await toggle.click();
+      const editor = panel.locator('.session-notebook-editor');
+      const comments = editor.locator('.notebook-annotation');
+      await expect(editor.locator('mark')).toHaveText(['Alpha Beta', 'Lambda Mu N']);
+      await expect(editor.locator('.notebook-line:has(mark) + .notebook-line')).toHaveText([
+        'First comment',
+        'Second comment'
+      ]);
+      await comments.last().evaluate((el) => {
+        const selection = el.ownerDocument.getSelection();
+        const range = el.ownerDocument.createRange();
+        range.selectNodeContents(el);
+        selection?.removeAllRanges();
+        selection?.addRange(range);
+      });
+      await page.keyboard.insertText('Revised comment');
+
+      await expect(comments.last()).toHaveText('Revised comment');
+      await toggle.click();
+
+      await expect(inputs.last()).toHaveValue('Revised comment');
+      await inputs.last().fill('Latest list correction');
+      await inputs.last().press('Enter');
+      await expect(inputs.last()).toHaveValue('Latest list correction');
+      await panel.locator('[data-role="export-btn"]').click();
+      await expect.poll(() => readCapturedReaderClip(extensionPage)).not.toBeNull();
+      const markdown = (await readCapturedReaderClip(extensionPage))?.markdown ?? '';
+
+      expect(markdown).not.toContain('Revised comment');
+      expect(markdown).toContain('Latest list correction');
+    }
+  );
+  testWithExtension(
     'retains the edited comment when removing the preceding highlight',
     async ({ page, context, extensionPage }, testInfo) => {
       await seedOptions(extensionPage, testInfo);

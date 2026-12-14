@@ -119,6 +119,7 @@ export function buildVideoDraftEnvelopeFromRuntime(
   if (
     !options.allowEmpty &&
     !runtime.state.notebook &&
+    !runtime.state.notebookMeta?.pasteFailed &&
     runtime.state.captures.length === 0 &&
     Object.keys(runtime.state.commentDrafts).length === 0 &&
     runtime.destinationState.metadata === undefined

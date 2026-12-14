@@ -68,14 +68,21 @@ export function selectionMap(editor: HTMLElement) {
     if (node.data !== source.slice(part.from, part.to)) return false;
     const parent = node.parentElement;
     if (
-      !parent?.matches('div.notebook-line') ||
+      !parent?.matches('.notebook-line') ||
       parent.childNodes.length !== 1 ||
-      parent.hasAttribute('data-marker') ||
       parent.classList.length !== 1
     )
       return false;
     const next = node.data.slice(0, from - part.from) + value + node.data.slice(to - part.from);
-    if (!next || /[\r\n*_`~=[\]#>+-]/u.test(next) || /^\d+\. /u.test(next)) return false;
+    if (!next || /[\r\n]/u.test(next) || next.includes('](')) return false;
+    // Hyphens and punctuation inside prose do not change its block type.
+    // Reparse only if the edit can introduce markup or change a block prefix.
+    if (
+      /[*_`~=[\]]/u.test(value) ||
+      /[*_`~=[\]]/u.test(node.data.slice(from - part.from, to - part.from))
+    )
+      return false;
+    if (/^(?:#{1,6} |[-+*] |\d+\. |>|\s*```)/u.test(next)) return false;
     const delta = value.length - (to - from);
     node.replaceData(from - part.from, to - from, value);
     for (const entry of entries) {

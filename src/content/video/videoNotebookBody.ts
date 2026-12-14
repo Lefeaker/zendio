@@ -1,4 +1,7 @@
-import { buildReaderHighlightsMarkdown } from '../reader/utils/markdownBuilder';
+import { frameToken, replaceFrameSlots } from '../shared/panels/notebookFrames';
+import { notebookBody, type NotebookDraft } from '../shared/panels/notebookDocument';
+export { frameToken };
+import { readerClipBody } from '../reader/utils/markdownBuilder';
 import type { VideoCapture, VideoTimestampCapture, VideoFragmentCapture } from './types';
 import type { VideoSessionMessages } from './sessionMessages';
 
@@ -13,11 +16,18 @@ export function sortForExport(captures: VideoCapture[]) {
   });
 }
 
-export function frameToken(id: string) {
-  return (
-    '![Screenshot](zendio-frame:' +
-    encodeURIComponent(id).replaceAll('(', '%28').replaceAll(')', '%29') +
-    ')'
+export function planVideoNotebook(
+  sorted: VideoCapture[],
+  messages: VideoSessionMessages,
+  url: string,
+  title: string,
+  note: NotebookDraft
+) {
+  const ids = sorted.filter((c) => c.kind === 'fragment').map((c) => c.id);
+  const source = videoBody(sorted, messages, url, title);
+  return expandFrames(
+    notebookBody(source, note, ids),
+    sorted.filter((c) => c.kind === 'timestamp')
   );
 }
 
@@ -25,16 +35,14 @@ export function frameToken(id: string) {
 export function expandFrames(markdown: string, timestamps: VideoTimestampCapture[]) {
   const frames = new Map(timestamps.map((capture) => [frameToken(capture.id), capture]));
   const requested = new Set<VideoTimestampCapture>();
-  const body = markdown.replace(
-    /(\n\t)?(!\[Screenshot\]\(zendio-frame:[^)\n]*\))/gu,
-    (_whole: string, indent: string | undefined, token: string) => {
-      const capture = frames.get(token);
-      if (!capture?.screenshotRequested) return '';
-      requested.add(capture);
-      const prefix = capture.notebookTimestampHidden ? '\n' : (indent ?? '');
-      return prefix + '![Screenshot](aiob-attachment:' + (capture.screenshot?.id ?? '') + ')';
-    }
-  );
+  const body = replaceFrameSlots(markdown, (token, indent) => {
+    const capture = frames.get(token);
+    if (!capture) return undefined;
+    if (!capture.screenshotRequested) return '';
+    requested.add(capture);
+    const prefix = capture.notebookTimestampHidden ? '\n' : indent;
+    return prefix + '![Screenshot](aiob-attachment:' + (capture.screenshot?.id ?? '') + ')';
+  });
   return { body: body.trimEnd(), requestedScreenshotCaptures: [...requested] };
 }
 
@@ -94,7 +102,7 @@ function buildFragmentsMarkdown(
   pageTitle: string
 ): string {
   try {
-    const { markdown } = buildReaderHighlightsMarkdown({
+    const markdown = readerClipBody({
       pageTitle,
       pageUrl,
       highlights: captures.map((capture, index) => ({
@@ -105,15 +113,6 @@ function buildFragmentsMarkdown(
         footnoteIndex: index + 1
       }))
     });
-    const marker = '\n---\n\n';
-    const markerIndex = markdown.indexOf(marker);
-    if (markerIndex !== -1) {
-      return markdown.slice(markerIndex + marker.length).trim();
-    }
-    const doubleNewline = markdown.indexOf('\n\n');
-    if (doubleNewline !== -1) {
-      return markdown.slice(doubleNewline + 2).trim();
-    }
     return markdown.trim();
   } catch {
     return captures

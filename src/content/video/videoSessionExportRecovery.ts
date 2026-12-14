@@ -3,7 +3,9 @@ import { snapshotVideoExportCaptures } from './videoSessionExporter';
 import { sessionExportSnapshotId } from '../../shared/sessionDrafts/exportAttempt';
 import { buildVideoSessionDraftPayload } from './sessionDrafts';
 import { restoreVideoDraftCachedScreenshots } from './videoSessionDraftScreenshotCache';
-import type { VideoCapture, VideoTimestampCapture } from './types';
+import type { VideoCapture } from './types';
+import { planVideoNotebook, sortForExport } from './videoNotebookBody';
+import { DEFAULT_SESSION_MESSAGES } from './sessionMessages';
 import type { VideoSessionOperationContext } from './videoSessionOperationContext';
 
 type SnapshotContext = Pick<VideoSessionOperationContext, 'state' | 'getExportDestinationMetadata'>;
@@ -40,14 +42,19 @@ export function canContinueVideoExport(context: SnapshotContext): boolean {
 
 /** Reuse original cache refs; a new frame is never a replacement for the exported bytes. */
 export async function prepareVideoRecoveryCaptures(
-  context: SnapshotContext & {
-    dependencies: Pick<VideoSessionOperationContext['dependencies'], 'screenshotCacheRepository'>;
-  }
+  context: SnapshotContext &
+    Partial<Pick<VideoSessionOperationContext, 'messages'>> & {
+      dependencies: Pick<VideoSessionOperationContext['dependencies'], 'screenshotCacheRepository'>;
+    }
 ): Promise<VideoCapture[]> {
   const captures = snapshotVideoExportCaptures(context.state.captures);
-  const requested = captures.filter(
-    (capture): capture is VideoTimestampCapture =>
-      capture.kind === 'timestamp' && capture.screenshotRequested === true
+  const { state } = context;
+  const { requestedScreenshotCaptures: requested } = planVideoNotebook(
+    sortForExport([...captures]),
+    context.messages ?? DEFAULT_SESSION_MESSAGES,
+    state.canonicalUrl || state.videoUrl,
+    state.videoTitle,
+    state
   );
   await restoreVideoDraftCachedScreenshots(
     requested.filter((capture) => !capture.screenshot),

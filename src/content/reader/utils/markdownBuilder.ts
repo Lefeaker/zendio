@@ -57,16 +57,29 @@ interface HighlightSectionResult {
   footnotes: string[];
 }
 
+export function readerClipBody(params: ReaderMarkdownParams) {
+  const { pageUrl, highlights } = params;
+  const { body, footnotes } = buildHighlightSection(pageUrl, highlights, {
+    includeFragmentLinks: true
+  });
+  return [body, ...footnotes].join('\n\n');
+}
+
 export function buildReaderHighlightsMarkdown(params: ReaderMarkdownParams): ReaderMarkdownPayload {
+  return buildReaderDocument(params, 'highlights', readerClipBody(params));
+}
+
+export function buildReaderDocument(
+  params: ReaderMarkdownParams,
+  mode: 'highlights' | 'full',
+  body: string
+): ReaderMarkdownPayload {
   const { pageTitle, pageUrl, highlights } = params;
   const identity = params.exportIdentity ?? createClipperExportIdentity();
   const now = new Date(identity.exportStartedAt);
   const clippedAt = formatDateTime(now);
   const clipTitle = generateClipperTitle(pageTitle, now, identity.operationId);
 
-  const { body, footnotes } = buildHighlightSection(pageUrl, highlights, {
-    includeFragmentLinks: true
-  });
   const domain = deriveDomain(pageUrl);
   const normalizedDomain = domain === 'unknown' ? undefined : domain;
   const frontMatter = generateYamlFrontMatter(
@@ -77,7 +90,7 @@ export function buildReaderHighlightsMarkdown(params: ReaderMarkdownParams): Rea
       url: pageUrl,
       clipped_at: clippedAt,
       highlight_count: highlights.length,
-      export_mode: 'highlights',
+      export_mode: mode,
       tags: ['clipping', 'reading'],
       ...(normalizedDomain !== undefined && { domain: normalizedDomain })
     },
@@ -86,11 +99,7 @@ export function buildReaderHighlightsMarkdown(params: ReaderMarkdownParams): Rea
     }
   );
 
-  let markdown = `${frontMatter}\n\n${body}`;
-
-  if (footnotes.length) {
-    markdown += `\n\n${footnotes.join('\n\n')}`;
-  }
+  const markdown = `${frontMatter}\n\n${body}`;
 
   const commentCount = highlights.filter((highlight) => highlight.comment).length;
 
@@ -107,20 +116,14 @@ export function buildReaderHighlightsMarkdown(params: ReaderMarkdownParams): Rea
       fragmentUrls: highlights.map((highlight) => highlight.fragmentUrl),
       clippedAtISO: clippedAt,
       readerMode: true,
-      exportMode: 'highlights'
+      exportMode: mode
     }
   };
 }
 
 export function buildReaderFullMarkdown(params: ReaderFullMarkdownParams): ReaderMarkdownPayload {
-  const { pageTitle, pageUrl, highlights, documentClone } = params;
-  const identity = params.exportIdentity ?? createClipperExportIdentity();
-  const now = new Date(identity.exportStartedAt);
-  const clippedAt = formatDateTime(now);
-  const clipTitle = generateClipperTitle(pageTitle, now, identity.operationId);
-
+  const { pageUrl, highlights, documentClone } = params;
   const { footnotes } = buildHighlightSection(pageUrl, highlights);
-
   documentClone.getElementById('aiob-reader-panel')?.remove();
   documentClone.getElementById('obsidian-clipper-dialog')?.remove();
 
@@ -173,49 +176,7 @@ export function buildReaderFullMarkdown(params: ReaderFullMarkdownParams): Reade
   let articleMarkdown = turndown.turndown(articleHtml).trim();
   articleMarkdown = applyHighlightTokens(articleMarkdown);
 
-  const domain = deriveDomain(pageUrl);
-  const normalizedDomain = domain === 'unknown' ? undefined : domain;
-  const frontMatter = generateYamlFrontMatter(
-    'clipper',
-    {
-      type: 'clipper',
-      title: pageTitle,
-      url: pageUrl,
-      clipped_at: clippedAt,
-      highlight_count: highlights.length,
-      export_mode: 'full',
-      tags: ['clipping', 'reading'],
-      ...(normalizedDomain !== undefined && { domain: normalizedDomain })
-    },
-    {
-      ...(normalizedDomain !== undefined && { domain: normalizedDomain })
-    }
-  );
-
-  let markdown = `${frontMatter}\n\n${articleMarkdown}`;
-
-  if (footnotes.length) {
-    markdown += `\n\n${footnotes.join('\n\n')}`;
-  }
-
-  const commentCount = highlights.filter((highlight) => highlight.comment).length;
-
-  return {
-    type: 'clipper',
-    title: clipTitle,
-    markdown,
-    meta: {
-      ...identity,
-      url: pageUrl,
-      domain,
-      highlightCount: highlights.length,
-      commentCount,
-      fragmentUrls: highlights.map((highlight) => highlight.fragmentUrl),
-      clippedAtISO: clippedAt,
-      readerMode: true,
-      exportMode: 'full'
-    }
-  };
+  return buildReaderDocument(params, 'full', [articleMarkdown, ...footnotes].join('\n\n'));
 }
 
 function buildHighlightSection(

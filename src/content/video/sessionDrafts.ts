@@ -119,14 +119,19 @@ export function buildVideoSessionDraftPayload(
   const captures = selectRetainedSessionDraftItems(args.captures, args.retentionPolicy).map(
     serializeVideoDraftCapture
   );
-  const commentDrafts = filterSessionCommentDraftsForRetainedIds(
-    args.commentDrafts,
-    captures.map((capture) => capture.id)
-  );
-
+  const retained = captures.map((c) => c.id);
+  const commentDrafts = filterSessionCommentDraftsForRetainedIds(args.commentDrafts, retained);
+  const droppedFrames: string[] = [];
+  if (!forSnapshot && retained.length < args.captures.length) {
+    const kept = new Set(retained);
+    for (const capture of args.captures)
+      if (capture.kind === 'timestamp' && !kept.has(capture.id)) droppedFrames.push(capture.id);
+  }
   return {
     mode: 'video',
-    ...(forSnapshot ? notebookFields(args) : storedNotebook(args)),
+    ...(forSnapshot
+      ? notebookFields(args)
+      : storedNotebook(args, retained.length, args.captures.length, droppedFrames)),
     ...(args.exportAttempt ? { exportAttempt: args.exportAttempt } : {}),
     platform: args.platform,
     videoId: args.videoId,

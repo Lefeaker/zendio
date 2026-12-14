@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { NotebookDraft } from '@content/shared/panels/notebookDocument';
 import { storedNotebook } from '@content/shared/panels/notebookStorage';
 import type { SessionExportAttempt } from '../../shared/sessionDrafts/exportAttempt';
 import {
@@ -62,24 +63,28 @@ export function createReaderSessionDraftId(now = Date.now()): string {
   return `reader-${now}-${Math.random().toString(16).slice(2)}`;
 }
 
-export function buildReaderSessionDraftEnvelope(args: {
-  notebook?: string | undefined;
-  notebookFootnotes?: string[] | undefined;
-  notebookBase?: string | undefined;
-  draftId: string;
-  createdAt: number;
-  now?: number;
-  pageUrl: string;
-  pageTitle: string;
-  destination?: ExportDestinationMetadata;
-  exportAttempt?: SessionExportAttempt | undefined;
-  highlights: ReaderHighlightRecord[];
-  commentDrafts: SessionCommentDraftSnapshot;
-  retentionPolicy?: ReaderDraftRetentionPolicy;
-  status: SessionDraftStatus;
-}): ReaderSessionDraftEnvelope | null {
+export function buildReaderSessionDraftEnvelope(
+  args: NotebookDraft & {
+    draftId: string;
+    createdAt: number;
+    now?: number;
+    pageUrl: string;
+    pageTitle: string;
+    destination?: ExportDestinationMetadata;
+    exportAttempt?: SessionExportAttempt | undefined;
+    highlights: ReaderHighlightRecord[];
+    commentDrafts: SessionCommentDraftSnapshot;
+    retentionPolicy?: ReaderDraftRetentionPolicy;
+    status: SessionDraftStatus;
+  }
+): ReaderSessionDraftEnvelope | null {
   const { highlights, commentDrafts } = createReaderSessionDraftPayload(args);
-  if (!args.notebook && highlights.length === 0 && Object.keys(commentDrafts).length === 0)
+  if (
+    !args.notebook &&
+    !args.notebookMeta?.pasteFailed &&
+    highlights.length === 0 &&
+    Object.keys(commentDrafts).length === 0
+  )
     return null;
   const updatedAt = args.now ?? Date.now();
   return {
@@ -95,7 +100,7 @@ export function buildReaderSessionDraftEnvelope(args: {
     status: args.status,
     payload: {
       mode: 'reader',
-      ...storedNotebook(args),
+      ...storedNotebook(args, highlights.length, args.highlights.length),
       ...(args.exportAttempt ? { exportAttempt: args.exportAttempt } : {}),
       url: args.pageUrl,
       title: args.pageTitle,
@@ -106,21 +111,20 @@ export function buildReaderSessionDraftEnvelope(args: {
   };
 }
 
-export function buildReaderSessionDraftState(args: {
-  notebook?: string | undefined;
-  notebookFootnotes?: string[] | undefined;
-  notebookBase?: string | undefined;
-  draftId: string | null;
-  createdAt: number | null;
-  pageUrl: string;
-  pageTitle: string;
-  destination?: ExportDestinationMetadata;
-  exportAttempt?: SessionExportAttempt | undefined;
-  highlights: ReaderHighlightRecord[];
-  commentDrafts: SessionCommentDraftSnapshot;
-  retentionPolicy?: ReaderDraftRetentionPolicy;
-  status: SessionDraftStatus;
-}) {
+export function buildReaderSessionDraftState(
+  args: NotebookDraft & {
+    draftId: string | null;
+    createdAt: number | null;
+    pageUrl: string;
+    pageTitle: string;
+    destination?: ExportDestinationMetadata;
+    exportAttempt?: SessionExportAttempt | undefined;
+    highlights: ReaderHighlightRecord[];
+    commentDrafts: SessionCommentDraftSnapshot;
+    retentionPolicy?: ReaderDraftRetentionPolicy;
+    status: SessionDraftStatus;
+  }
+) {
   const now = Date.now();
   const draftId = args.draftId ?? createReaderSessionDraftId(now);
   const createdAt = args.createdAt ?? now;
@@ -136,9 +140,14 @@ export function buildReaderSessionDraftState(args: {
 
 export function hasPersistableReaderSessionDraftContent(
   highlights: readonly ReaderHighlightRecord[],
-  commentDrafts: SessionCommentDraftSnapshot
+  commentDrafts: SessionCommentDraftSnapshot,
+  note?: NotebookDraft
 ): boolean {
-  return highlights.length > 0 || Object.keys(commentDrafts).length > 0;
+  return (
+    Boolean(note?.notebook || note?.notebookMeta?.pasteFailed) ||
+    highlights.length > 0 ||
+    Object.keys(commentDrafts).length > 0
+  );
 }
 
 export const ReaderDraftHighlightSchema = z.object({

@@ -2,7 +2,7 @@ import type { VideoSessionDraftPayloadShape } from '../../src/content/video/sess
 import { readSessionExportAttempt } from '../../src/shared/sessionDrafts/exportAttempt';
 import { configureSink, patchSinkOptions } from './utils/exportTitleSinks';
 import { LEARNING_PROGRESS_KEY } from '../../src/shared/learningProgress';
-import { expect, type BrowserContext, type Page } from '@playwright/test';
+import { expect, type BrowserContext, type Locator, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
@@ -1179,6 +1179,19 @@ function requireDownload(file: string | undefined, kind: string): string {
   return file;
 }
 
+const png =
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jX1sAAAAASUVORK5CYII=';
+async function pasteDiagram(editor: Locator) {
+  await editor.evaluate((element, content) => {
+    const bytes = Uint8Array.from(atob(content), (ch) => ch.charCodeAt(0));
+    const data = new DataTransfer();
+    data.items.add(new File([bytes], 'diagram.png', { type: 'image/png' }));
+    element.dispatchEvent(
+      new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true })
+    );
+  }, png);
+}
+
 for (const mode of ['reader', 'video'] as const) {
   test(`${mode} notebook survives switching and reload and exports without clippings`, async ({
     context,
@@ -1242,16 +1255,7 @@ for (const mode of ['reader', 'video'] as const) {
     await expect(editor.locator('h1')).toHaveText('Review');
     await expect(editor.locator('strong')).toHaveText('First thought');
     await editor.press('End');
-    const png =
-      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jX1sAAAAASUVORK5CYII=';
-    await editor.evaluate((element, content) => {
-      const bytes = Uint8Array.from(atob(content), (ch) => ch.charCodeAt(0));
-      const data = new DataTransfer();
-      data.items.add(new File([bytes], 'diagram.png', { type: 'image/png' }));
-      element.dispatchEvent(
-        new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true })
-      );
-    }, png);
+    await pasteDiagram(editor);
     const pastedImage = editor.locator('img');
     await expect(pastedImage).toHaveJSProperty('naturalWidth', 1);
     await page.keyboard.insertText(' · after image');
@@ -1750,7 +1754,7 @@ test('long notebook keeps plain edits local and restores the edited body before 
     });
     observer.observe(editor, { childList: true });
     const start = performance.now();
-    for (const data of 'longNotebookEdit')
+    for (const data of 'long-NotebookEdit')
       editor.dispatchEvent(
         new InputEvent('beforeinput', {
           inputType: 'insertText',
@@ -1768,23 +1772,26 @@ test('long notebook keeps plain edits local and restores the edited body before 
   });
   console.log('Notebook typing', sample);
   expect(sample).toMatchObject({ replaced: 0 });
-  await expect(target).toContainText('longNotebookEdit');
+  await expect(target).toContainText('long-NotebookEdit');
   await editor.press('ControlOrMeta+z');
-  await expect(target).not.toContainText('longNotebookEdit');
+  await expect(target).not.toContainText('long-NotebookEdit');
   await editor.press('ControlOrMeta+Shift+z');
-  await expect(target).toContainText('longNotebookEdit');
+  await expect(target).toContainText('long-NotebookEdit');
   await expect
     .poll(async () => (await recoveryDrafts(extensionPage, page.url()))[0]?.record.payload, {
       timeout: 15000
     })
     .toMatchObject({
-      notebook: expect.stringContaining('longNotebookEdit'),
-      notebookBaseParts: expect.any(Array)
+      notebook: expect.stringContaining('long-NotebookEdit'),
+      notebookMeta: { reader: true },
+      notebookBase: expect.stringContaining('First highlight')
     });
+  const payload = (await recoveryDrafts(extensionPage, page.url()))[0]?.record.payload;
+  expect(Buffer.byteLength(JSON.stringify(payload))).toBeLessThan(512 * 1024);
   await page.reload();
   await injectContentRuntime(extensionPage, tabId);
   await toggle.click();
-  await expect(target).toContainText('longNotebookEdit');
+  await expect(target).toContainText('long-NotebookEdit');
   await panel.locator('[data-action-id="reader:finish"]').click();
   const download = () =>
     extensionPage.evaluate(
@@ -1795,7 +1802,7 @@ test('long notebook keeps plain edits local and restores the edited body before 
     );
   await expect.poll(download).toBeTruthy();
   const saved = await readFile(requireDownload(await download(), 'Markdown'), 'utf8');
-  expect(saved.match(/longNotebookEdit/gu)).toHaveLength(1);
+  expect(saved.match(/long-NotebookEdit/gu)).toHaveLength(1);
   expect(saved).toContain('Paragraph 599');
   expect(Buffer.byteLength(saved)).toBeGreaterThan(270 * 1024);
 });
@@ -1835,8 +1842,26 @@ test('failed image paste blocks Finish until acknowledged even after switching v
   await panel.locator('[data-action-id="video:finish"]').click();
   await expect(panel.locator('.session-notebook-sheet [role=alert]:visible')).toBeVisible();
   await expect(editor).toContainText('Keep my text');
+  await expect
+    .poll(async () => (await recoveryDrafts(extensionPage, page.url()))[0]?.record.payload)
+    .toMatchObject({ notebookMeta: { pasteFailed: true } });
+  await page.reload();
+  await injectContentRuntime(extensionPage, tabId);
+  await expandVideoPanel(page);
+  await panel.locator('[data-action-id="video:finish"]').click();
+  await expect(panel.locator('.session-notebook-sheet [role=alert]:visible')).toBeVisible();
+  await expect(editor).toContainText('Keep my text');
   await panel.locator('.session-notebook-sheet > button').click();
   await expect(panel.locator('.session-notebook-sheet [role=alert]:visible')).toHaveCount(0);
+  await expect
+    .poll(async () =>
+      JSON.stringify((await recoveryDrafts(extensionPage, page.url()))[0]?.record.payload)
+    )
+    .not.toContain('pasteFailed');
+  await panel.locator('.export-destination-row summary').click();
+  await panel.locator('[data-destination-id="downloads"]').click();
+  await panel.locator('[data-action-id="video:finish"]').click();
+  await expect(panel).toHaveCount(0);
 });
 
 test('oversized notebook exposes the full unsaved text and recovers after shortening', async ({
@@ -1867,9 +1892,210 @@ test('oversized notebook exposes the full unsaved text and recovers after shorte
   await expect(backup).toBeVisible();
   expect((await backup.inputValue()) === tooLarge).toBe(true);
   await expect(panel.locator('.session-notebook-sheet')).toContainText('512 KiB');
+  await editor.press('End');
+  await pasteDiagram(editor);
+  const image = editor.locator('img');
+  await expect(image).toHaveJSProperty('naturalWidth', 1);
+  await expect
+    .poll(async () => (await backup.inputValue()).includes('![diagram.png](aiob-attachment:'))
+    .toBe(true);
+  // The preview must remain independently readable while all draft writes are rejected.
+  const bytes = await image.evaluate(async (node: HTMLImageElement) =>
+    Array.from(new Uint8Array(await (await fetch(node.src)).arrayBuffer()))
+  );
+  expect(Buffer.from(bytes)).toEqual(Buffer.from(png, 'base64'));
+  expect((await backup.inputValue()).includes(tooLarge)).toBe(true);
   await editor.fill('Shorter');
   await expect(backup).toBeHidden();
   await expect
     .poll(async () => (await recoveryDrafts(extensionPage, page.url()))[0]?.record.payload)
     .toMatchObject({ notebook: 'Shorter' });
+});
+test('new highlights do not resurrect replaced paragraphs or import page changes', async ({
+  context,
+  extensionPage
+}) => {
+  const { page, tabId } = await openFixtureWithRuntime(
+    context,
+    extensionPage,
+    'https://session-notebook.test/full',
+    '<title>Chapter</title><article><h1>Chapter</h1><p id="selectable">A highlighted idea.</p><p>The rest of this article remains editable, including sentences that were never highlighted.</p></article>',
+    createOptionsFixture({ selectionTriggerMode: 'disabled' }, { exportMode: 'full' })
+  );
+  await expect(page.locator('html')).toHaveAttribute('data-aiob-content-runtime', 'true');
+  await selectFixtureText(page);
+  await extensionPage.evaluate(
+    (id) => chrome.tabs.sendMessage(id, { action: 'clipSelection' }),
+    tabId
+  );
+  await page.locator('[data-action-id="reader"]').click();
+  const panel = page.locator('#aiob-reader-panel');
+  await panel.locator('.export-destination-summary').click();
+  await panel.locator('[data-destination-id="downloads"]').click();
+  await panel.getByRole('button', { name: 'Notebook', exact: true }).click();
+  const editor = panel.getByRole('textbox', { name: 'Notebook' });
+  await expect(editor).toBeFocused();
+  await expect(editor).toContainText('never highlighted');
+  await expect(editor).not.toContainText('clipped_at:');
+
+  const paragraph = editor
+    .locator('.notebook-line')
+    .filter({ hasText: 'never highlighted' })
+    .first();
+  await paragraph.evaluate((el) => {
+    const r = document.createRange();
+    r.selectNodeContents(el);
+    const sel = document.getSelection();
+    sel?.removeAllRanges();
+    sel?.addRange(r);
+  });
+  await page.keyboard.insertText('Corrected paragraph.');
+  await expect(editor).toContainText('Corrected paragraph.');
+  await panel.locator('.session-notebook-toggle').click();
+  await page.evaluate(() => {
+    const r = document.createRange();
+    const node = document.querySelector('article p:last-child')?.firstChild;
+    if (!node) throw Error('No second paragraph');
+    r.setStart(node, 0);
+    r.setEnd(node, 16);
+    const sel = document.getSelection();
+    sel?.removeAllRanges();
+    sel?.addRange(r);
+  });
+  await extensionPage.evaluate(
+    (id) => chrome.tabs.sendMessage(id, { action: 'clipSelection' }),
+    tabId
+  );
+  await page.locator('[data-action-id="reader"]').click();
+  const inputs = panel.locator('input[data-highlight-input]');
+  await expect(inputs).toHaveCount(2);
+  await inputs.last().fill('New annotation');
+  await inputs.last().press('Enter');
+  await page.evaluate(() => {
+    const ad = document.createElement('p');
+    ad.textContent = 'New subscription advert';
+    document.querySelector('article')?.append(ad);
+  });
+  await panel.locator('[data-action-id="reader:finish"]').click();
+  const note = () =>
+    extensionPage.evaluate(
+      async () =>
+        (await chrome.downloads.search({ state: 'complete' })).find((f) =>
+          f.filename.endsWith('.md')
+        )?.filename
+    );
+  await expect.poll(note).toBeTruthy();
+  const saved = await readFile(requireDownload(await note(), 'Markdown'), 'utf8');
+
+  expect(saved).toContain('Corrected paragraph.');
+  expect(saved).toContain('New annotation');
+  expect(saved).toContain('The rest of this');
+  expect(saved).not.toContain('New subscription advert');
+  expect(saved).not.toContain('never highlighted');
+});
+test('short replacement of oversized article with MIME example survives reload', async ({
+  context,
+  extensionPage
+}) => {
+  test.slow();
+  const paragraph = '正文'.repeat(80) + ' data:image/png';
+  const { page, tabId } = await openFixtureWithRuntime(
+    context,
+    extensionPage,
+    'https://session-notebook.test/long',
+    '<title>Book</title><article><p id="selectable">First highlight</p>' +
+      Array.from({ length: 1200 }, (_, i) => '<p>Paragraph ' + i + ' ' + paragraph + '</p>').join(
+        ''
+      ) +
+      '</article>',
+    createOptionsFixture({ selectionTriggerMode: 'disabled' }, { exportMode: 'full' })
+  );
+  await page.bringToFront();
+  await expect(page.locator('html')).toHaveAttribute('data-aiob-content-runtime', 'true');
+  await selectFixtureText(page);
+  await extensionPage.evaluate(
+    (id) => chrome.tabs.sendMessage(id, { action: 'clipSelection' }),
+    tabId
+  );
+  await page.locator('[data-action-id="reader"]').click();
+  const panel = page.locator('#aiob-reader-panel');
+  await panel.locator('.export-destination-summary').click();
+  await panel.locator('[data-destination-id="downloads"]').click();
+  const toggle = panel.locator('.session-notebook-toggle');
+  const editor = panel.locator('.session-notebook-editor');
+  await toggle.click();
+  await expect(editor).toBeFocused();
+
+  await editor.fill('Keep just this line');
+
+  const current = async () => (await recoveryDrafts(extensionPage, page.url()))[0]?.record.payload;
+  await expect.poll(current).toMatchObject({ notebook: 'Keep just this line' });
+  await page.reload();
+  await injectContentRuntime(extensionPage, tabId);
+  await toggle.click();
+  await expect(editor).toHaveText('Keep just this line');
+  await panel.locator('[data-action-id="reader:finish"]').click();
+  const file = () =>
+    extensionPage.evaluate(
+      async () =>
+        (await chrome.downloads.search({ state: 'complete' })).find((f) =>
+          f.filename.endsWith('.md')
+        )?.filename
+    );
+  await expect.poll(file).toBeTruthy();
+  const md = await readFile(requireDownload(await file(), 'Markdown'), 'utf8');
+  expect(md.split('---').at(-1)?.trim()).toBe('Keep just this line');
+});
+
+test('video notebook and list agree on the last comment and preserve literal frame examples', async ({
+  context,
+  extensionPage
+}) => {
+  const { page } = await openFixtureWithRuntime(
+    context,
+    extensionPage,
+    YOUTUBE_URL,
+    youtubeFixtureHtml()
+  );
+  await openVideoPanelFromControlBar(page, 'Original message', { captureScreenshotEnabled: false });
+  await expandVideoPanel(page);
+  const panel = page.locator('#aiob-video-panel');
+  const toggle = panel.locator('.session-notebook-toggle');
+  const editor = panel.locator('.session-notebook-editor');
+  await toggle.click();
+  await expect(editor).toContainText('Original message');
+  await editor.locator('.session-notebook-link').evaluate((el) => {
+    const text = el.nextSibling;
+    if (!text?.textContent) throw new Error('Missing timestamp comment');
+    const range = document.createRange();
+    range.selectNodeContents(text);
+    const sel = document.getSelection();
+    sel?.removeAllRanges();
+    sel?.addRange(range);
+  });
+  await page.keyboard.insertText(' Notebook correction');
+  await expect(editor).toContainText('Notebook correction');
+  await toggle.click();
+  const input = panel.locator('[data-capture-input]').first();
+  await expect(input).toHaveValue('Notebook correction');
+  await input.fill('List correction');
+  await input.press('Enter');
+  await toggle.click();
+  await expect(editor).toContainText('List correction');
+  await expect(editor).not.toContainText('Notebook correction');
+  const literal = '```markdown\n![Screenshot](zendio-frame:example)\n```';
+  await editor.fill('List correction\n\n' + literal);
+  await panel.locator('.export-destination-row summary').click();
+  await panel.locator('[data-destination-id="downloads"]').click();
+  await panel.locator('[data-action-id="video:finish"]').click();
+  const file = () =>
+    extensionPage.evaluate(
+      async () =>
+        (await chrome.downloads.search({ state: 'complete' })).find((f) =>
+          f.filename.endsWith('.md')
+        )?.filename
+    );
+  await expect.poll(file).toBeTruthy();
+  const md = await readFile(requireDownload(await file(), 'Markdown'), 'utf8');
+  expect(md).toContain(literal);
 });

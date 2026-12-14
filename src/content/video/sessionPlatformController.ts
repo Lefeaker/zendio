@@ -132,6 +132,7 @@ export class VideoSessionPlatformController {
     if (currentKey !== previousKey)
       Object.assign(this.deps.state, {
         notebook: '',
+        notebookMeta: undefined,
         notebookBase: undefined,
         notebookFootnotes: undefined
       });

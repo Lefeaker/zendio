@@ -1,4 +1,5 @@
-import { notebookFields, notebookModel } from '@content/shared/panels/notebookDocument';
+import { createReaderNotebook } from './readerNotebookModel';
+import { notebookFields } from '@content/shared/panels/notebookDocument';
 import { assertSessionDraftRestorePage } from '../sessionDrafts/sessionDraftClientState';
 import { createSessionEndingCoordinator } from '../sessionMutations/sessionEndingCoordinator';
 import { setSessionPanelRecovery } from '../shared/panels/sessionPanelRecovery';
@@ -106,12 +107,7 @@ export class ReaderSession {
     this.panelCoordinator = this.dependencies.createPanelCoordinator({
       viewFactory: this.dependencies.viewFactory,
       callbacks: {
-        notebook: notebookModel(
-          this.state,
-          async () =>
-            (await import('./readerNotebook')).readerNotebookSource(this.operationContext),
-          () => this.persistDraftMutation()
-        ),
+        notebook: createReaderNotebook(() => this.operationContext),
         onFinish: () => this.finish(),
         onCancel: () => this.cancel(),
         onSelectDestination: (id) => this.selectDestination(id),

@@ -1,12 +1,17 @@
 import type { ReaderSessionOperationContext } from './sessionOperationContext';
-import type { ReaderMarkdownPayload } from './utils/markdownBuilder';
+import {
+  buildReaderDocument,
+  readerClipBody,
+  type ReaderMarkdownParams,
+  type ReaderMarkdownPayload
+} from './utils/markdownBuilder';
 import { collectNotebookImages } from '../shared/panels/notebookImages';
 import { splitMarkdown, notebookBody, type NotebookDraft } from '../shared/panels/notebookDocument';
 
 export async function readerNotebookSource(ctx: ReaderSessionOperationContext) {
   const { exporter } = ctx.dependencies;
   const drafts = ctx.panelCoordinator.snapshotCommentDrafts();
-  const mode = ctx.state.readingConfig.exportMode;
+  const mode = ctx.state.notebookMeta?.reader ? 'highlights' : ctx.state.readingConfig.exportMode;
   const documentClone = mode === 'full' ? (ctx.doc.cloneNode(true) as Document) : undefined;
   let footnote = 0;
   const highlights = ctx.state.highlights.map((record) => {
@@ -14,7 +19,7 @@ export async function readerNotebookSource(ctx: ReaderSessionOperationContext) {
     return {
       id: record.id,
       selectedHtml: record.selectedHtml,
-      selectedText: ctx.highlightManager.reconstructText(record),
+      selectedText: record.selectedText || ctx.highlightManager.reconstructText(record),
       comment,
       fragmentUrl: record.fragmentUrl,
       ...(comment ? { footnoteIndex: ++footnote } : {})
@@ -30,22 +35,47 @@ export async function readerNotebookSource(ctx: ReaderSessionOperationContext) {
   });
   return {
     body: splitMarkdown(payload.markdown).body,
+    ...(mode === 'full'
+      ? { base: readerClipBody({ pageTitle: ctx.doc.title, pageUrl: ctx.url, highlights }) }
+      : {}),
     ids: highlights.filter((h) => h.footnoteIndex).map((h) => h.id)
   };
 }
 
-export async function applyReaderNotebook(
-  payload: ReaderMarkdownPayload,
+// A full article is the initial editing surface. Only explicit highlights are
+// live after the first edit. Never treat later page mutations as user captures.
+export async function buildEditedReaderPayload(
+  params: ReaderMarkdownParams,
   note: NotebookDraft,
-  ids?: string[]
+  mode: 'full' | 'highlights'
 ) {
+  const body =
+    mode === 'full' && !note.notebookMeta?.reader
+      ? (note.notebook ?? '')
+      : notebookBody(
+          readerClipBody(params),
+          note,
+          params.highlights.filter((h) => h.footnoteIndex).map((h) => h.id ?? '')
+        );
+  const payload = buildReaderDocument(params, mode, body);
+  await attachImages(payload, body);
+  return payload;
+}
+export async function appendLegacyNotebook(payload: ReaderMarkdownPayload, note: NotebookDraft) {
   const { prefix, body } = splitMarkdown(payload.markdown);
-  const markdown = notebookBody(body, note, ids);
-  const images = await collectNotebookImages(markdown, 'reader');
+  const markdown = notebookBody(body, note);
+  await attachImages(payload, markdown);
+  payload.markdown = prefix + markdown;
+}
+async function attachImages(payload: ReaderMarkdownPayload, markdown: string) {
+  const images = await collectNotebookImages(
+    markdown,
+    'reader',
+    payload.meta?.attachments?.length ?? 0
+  );
   if (images.length)
     payload.meta = {
       ...payload.meta,
       attachments: [...(payload.meta?.attachments ?? []), ...images]
     };
-  payload.markdown = prefix + markdown;
 }

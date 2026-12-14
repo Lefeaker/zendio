@@ -511,3 +511,35 @@ describe('readerSessionDrafts', () => {
     expect(restored.highlights[0]?.wrapper.isConnected).toBe(false);
   });
 });
+
+it('retains readable notebook text on malformed optional metadata', async () => {
+  const storage = createDraftFixture();
+  try {
+    const repo = createSessionDraftRepository(storage);
+    const pageUrl = 'https://example.org/metadata';
+    const env = buildReaderSessionDraftEnvelope({
+      draftId: 'draft',
+      createdAt: Date.now(),
+      pageUrl,
+      pageTitle: 'Article',
+      status: 'restorable',
+      highlights: [],
+      commentDrafts: {},
+      notebook: 'irreplaceable text',
+      notebookBase: 'original'
+    });
+    if (!env) throw new Error('Missing envelope');
+    const saved = await repo.save(env);
+    const key = createSessionDraftStorageKey(saved);
+    await storage.set(key, {
+      ...saved,
+      payload: { ...saved.payload, notebookFootnotes: [null], notebookMeta: { limited: 5 } }
+    });
+    const restored = await loadLatestReaderSessionDraft(repo, pageUrl);
+    expect(restored?.payload.notebook).toBe('irreplaceable text');
+    expect(restored?.payload.notebookMeta?.detached).toBe(true);
+    expect(await storage.get(key)).toBeDefined();
+  } finally {
+    configureSessionDraftRuntimeMessenger(null);
+  }
+});

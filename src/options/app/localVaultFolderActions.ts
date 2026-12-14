@@ -119,8 +119,8 @@ export function createVaultFolderBinding(
       if (!response.result.didWrite) throw new OptionsMutationError('INVALID_OPTIONS_MUTATION');
       status = 'committed';
       // A second window may already have superseded this commit while the reply
-      // was in transit. Never replay the older selection onto a rebased draft.
-      if (options.readOptions && options.getDraft().vaultRouter !== liveRouter) {
+      // was in transit. Storage notifications can arrive after the reply.
+      if (options.readOptions) {
         const latest = await options.readOptions();
         const row = latest.vaultRouter && uniqueVault(latest.vaultRouter, id);
         if (!row || row.localFolderId !== selection?.id) throw conflict();

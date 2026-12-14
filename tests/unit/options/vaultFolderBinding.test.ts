@@ -27,7 +27,15 @@ const original = {
 };
 const other = { ...original, id: 'two', name: 'Two', vault: 'Two', isDefault: false };
 const selection = { id: 'selected', name: 'Selected' };
-type Mode = 'ok' | 'reject' | 'lost' | 'pending' | 'conflict' | 'superseded' | 'recovery';
+type Mode =
+  | 'lagged'
+  | 'ok'
+  | 'reject'
+  | 'lost'
+  | 'pending'
+  | 'conflict'
+  | 'superseded'
+  | 'recovery';
 async function setup(mode: Mode = 'ok', native = false) {
   const storage = createMemoryStorageService();
   const repository = new ChromeOptionsRepository(storage);
@@ -63,14 +71,14 @@ async function setup(mode: Mode = 'ok', native = false) {
         { path: ['vaultRouter'], value: { defaultVaultId: 'two', vaults: [other], rules: [] } }
       ]);
     const response = await handleOptionsMutationMessage(coordinator, message);
-    if (mode === 'superseded') {
+    if (mode === 'superseded' || mode === 'lagged') {
       await coordinator.patch([
         {
           path: ['vaultRouter'],
           value: { defaultVaultId: 'one', vaults: [original, other], rules: [] }
         }
       ]);
-      draft = await repository.get();
+      if (mode !== 'lagged') draft = await repository.get();
     }
     if (mode === 'lost') throw new Error('Lost reply after durable commit');
     return response;
@@ -220,4 +228,15 @@ describe('folder selection and authoritative changes', () => {
       }
     }
   );
+});
+
+it('second writer before acknowledgement but delayed local change event', async () => {
+  const f = await setup('lagged');
+  f.release();
+  await f.controller.chooseVaultLocalFolder(0);
+  const durable = (await f.repository.get()).vaultRouter?.vaults[0]?.localFolderId;
+  const shown = f.draft().vaultRouter?.vaults[0]?.localFolderId;
+  expect(durable).toBeUndefined();
+  expect(shown).toEqual(durable);
+  expect(f.notice).toHaveBeenCalled();
 });

@@ -3,7 +3,7 @@ import { readerAnnotations } from './readerAnnotations';
 import { createPrimitiveButtonElement } from '@ui/primitives/button';
 import type { NotebookVideoCaptures } from './notebookVideoCaptures';
 import { createNotebookEditor } from './notebookEditor';
-import { notebookBody, type NotebookDraft } from './notebookDocument';
+import { notebookBody, type NotebookSource, type NotebookDraft } from './notebookDocument';
 import type { NotebookMode } from './notebookImages';
 import { createContentI18nTranslator, getContentI18nResource } from '@content/i18n/context';
 import { RUNTIME_SURFACE_FALLBACK_MESSAGES as messages } from '@i18n/catalog/runtimeSurfaceFallbackMessages';
@@ -12,7 +12,8 @@ import type { RuntimeSurfaceHandle } from '@content/stitch/runtimeSurfaceRendere
 export interface NotebookModel {
   bindFlush?(flush: () => Promise<boolean>): () => void;
   read(): NotebookDraft;
-  source(): Promise<string | { body: string; ids: string[] }>;
+  source(): Promise<NotebookSource>;
+  setPasteFailure?(failed: boolean): Promise<void>;
   write(markdown: string, base: string, ids?: string[]): void | Promise<void>;
   video?: NotebookVideoCaptures;
 }
@@ -48,7 +49,9 @@ export function bindSessionNotebook(
   const warning = doc.createElement('div');
   warning.setAttribute('role', 'alert');
   let saveVersion = 0;
-  sheet.append(editor, error, dismiss, warning, recovery);
+  const retention = doc.createElement('div');
+  retention.setAttribute('role', 'status');
+  sheet.append(editor, error, dismiss, warning, recovery, retention);
   let base = '';
   let ids: string[] | undefined;
   let layout: ReturnType<typeof readerAnnotations> | undefined;
@@ -69,7 +72,9 @@ export function bindSessionNotebook(
       void persist();
       async function persist() {
         try {
-          await model.write(text, base, ids);
+          const saving = model.write(text, base, ids);
+          base = model.read().notebookBase ?? base;
+          await saving;
           if (version !== saveVersion) return;
           warning.textContent = '';
           recovery.hidden = true;
@@ -87,16 +92,22 @@ export function bindSessionNotebook(
         }
       }
     },
-    report
+    report,
+    () => {
+      report();
+      void model.setPasteFailure?.(true).catch(report);
+    }
   );
   dismiss.onclick = () => {
     documentEditor.dismiss();
+    void model.setPasteFailure?.(false).catch(report);
     dismiss.hidden = true;
     error.textContent = '';
   };
   async function flush() {
     try {
       await documentEditor.flush();
+      if (model.read().notebookMeta?.pasteFailed) throw new Error('NOTEBOOK_PASTE_INCOMPLETE');
       return true;
     } catch {
       if (sheet.hidden) toggle.click();
@@ -119,8 +130,22 @@ export function bindSessionNotebook(
       if (current !== revision || sheet.hidden) return;
       const next = typeof snapshot === 'string' ? snapshot : snapshot.body;
       ids = typeof snapshot === 'string' ? undefined : snapshot.ids;
-      base = next;
-      const body = notebookBody(next, model.read(), ids);
+      base = typeof snapshot === 'string' ? next : (snapshot.base ?? next);
+      const note = model.read();
+      const body =
+        note.notebookBase !== undefined &&
+        typeof snapshot !== 'string' &&
+        snapshot.base !== undefined
+          ? (note.notebook ?? '')
+          : notebookBody(next, note, ids);
+      if (note.notebookMeta?.pasteFailed) report();
+      const limited = note.notebookMeta?.limited;
+      retention.textContent = limited
+        ? (getContentI18nResource()?.get('sessionClippings') ?? messages.sessionClippings) +
+          ' ' +
+          limited.join(' / ')
+        : '';
+      if (note.notebookMeta?.detached) report();
       layout = mode === 'reader' ? readerAnnotations(body, next) : undefined;
       documentEditor.refresh(layout?.text ?? body);
       const entering = editor.getAttribute('aria-busy') === 'true';

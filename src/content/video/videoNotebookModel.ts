@@ -1,3 +1,5 @@
+import { videoNotebookSource } from './videoNotebookBody';
+import { projectComments } from '../shared/panels/notebookComments';
 import { notebookModel } from '../shared/panels/notebookDocument';
 import type { NotebookModel } from '../shared/panels/sessionNotebook';
 import { focusVideoSessionCapture } from './sessionOperations';
@@ -12,11 +14,30 @@ export function createVideoNotebook(
   return {
     ...notebookModel(
       state,
-      async () => {
-        const { videoNotebookSource } = await import('./videoNotebookBody');
-        return videoNotebookSource(state, context().messages);
-      },
-      () => context().drafts.scheduleSave()
+      () => Promise.resolve(videoNotebookSource(state, context().messages)),
+      () => context().drafts.scheduleSave(),
+      (text, base, ids) => {
+        let updated = false;
+        const aligned = projectComments(
+          text,
+          base,
+          ids,
+          (id, comment) => {
+            const capture = state.captures.find((c) => c.id === id);
+            if (!capture) return;
+            capture.comment = comment;
+            delete state.commentDrafts[id];
+            updated = true;
+          },
+          true
+        );
+        if (updated) {
+          const ctx = context();
+          ctx.dom.setCommentDrafts(state.commentDrafts);
+          ctx.syncPanel();
+        }
+        return aligned;
+      }
     ),
     video: {
       readCaptures: () => state.captures.filter((capture) => capture.kind === 'timestamp'),

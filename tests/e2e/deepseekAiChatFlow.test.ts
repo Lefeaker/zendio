@@ -164,6 +164,76 @@ describe('deepseek ai chat integration', () => {
     expect(filePath).toBe('AI/deepseek/2025/03/04/代码片段.md');
   });
 
+  it('DeepSeek list grows when scrolling', async () => {
+    const dom = new JSDOM(
+      `<!doctype html>
+      <html lang="en">
+        <head>
+          <title>Comparison of Three Leading AI Companies - DeepSeek</title>
+        </head>
+        <body>
+          <main>
+            <div class="ds-virtual-list ds-virtual-list--printable ds-scroll-area ds-scroll-area--enabled">
+              <div class="ds-virtual-list-visible-items"></div>
+            </div>
+          </main>
+        </body>
+      </html>`,
+      { url: deepseekUrl, pretendToBeVisual: true }
+    );
+    installJsdom(dom, { includeLocalStorage: false });
+
+    const doc = dom.window.document;
+    const scroller = doc.querySelector<HTMLElement>('.ds-virtual-list--printable');
+    const visibleItems = doc.querySelector<HTMLElement>('.ds-virtual-list-visible-items');
+    if (!scroller || !visibleItems) {
+      throw new Error('Expected DeepSeek virtual list fixture nodes');
+    }
+
+    Object.defineProperty(scroller, 'clientHeight', { configurable: true, value: 700 });
+
+    let total = 1400;
+    Object.defineProperty(scroller, 'scrollHeight', { get: () => total });
+    const seen: number[] = [];
+    function render() {
+      if (!scroller || !visibleItems) throw new Error('Missing list');
+      const y = scroller.scrollTop;
+      seen.push(y);
+      if (y > 0) total = 2800;
+      const first = y === 0 ? 0 : y < 1000 ? 1 : y < 1700 ? 2 : 3;
+      visibleItems.innerHTML = [first, first + 1, first + 2]
+        .map((i) =>
+          i % 2
+            ? '<div class="ds-message" data-message-id="m' +
+              i +
+              '"><div class="ds-markdown ds-assistant-message-main-content"><p>answer ' +
+              i +
+              '</p></div></div>'
+            : '<div class="ds-message" data-message-id="m' +
+              i +
+              '"><div class="fbb737a4">question ' +
+              i +
+              '</div></div>'
+        )
+        .join('');
+    }
+    render();
+    scroller.addEventListener('scroll', render);
+    const { createDefaultExtractorRegistry } =
+      await import('../../src/content/extractors/registry');
+    const registry = createDefaultExtractorRegistry({
+      optionsRepository: createE2eOptionsRepository({
+        aiChat: { includeTimestamps: true, userName: 'Analyst' },
+        deepResearch: { pureMode: false }
+      })
+    });
+
+    const clip = await registry.extract({ document: doc, url: deepseekUrl });
+
+    expect(seen).toContain(2100);
+    expect(clip.markdown).toContain('answer 5');
+    expect(clip.meta.messageCount).toBe(6);
+  });
   it('hydrates DeepSeek virtualized messages before parsing from a bottom scroll position', async () => {
     const dom = new JSDOM(
       `<!doctype html>
