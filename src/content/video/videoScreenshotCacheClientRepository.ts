@@ -142,19 +142,12 @@ export function createVideoScreenshotCacheClientRepository({
     },
 
     async load(ref: VideoScreenshotCacheRef): Promise<VideoCaptureScreenshot | null> {
-      try {
-        const response = await send({
-          type: VIDEO_SCREENSHOT_CACHE_MESSAGE,
-          operation: 'load',
-          ref
-        });
-        if (!response.success || response.operation !== 'load' || response.status !== 'loaded') {
-          return null;
-        }
-        return deserializeScreenshot(response.screenshot);
-      } catch {
-        return null;
-      }
+      const response = await send({ type: VIDEO_SCREENSHOT_CACHE_MESSAGE, operation: 'load', ref });
+      if (!response.success) throw new Error(response.error);
+      if (response.operation !== 'load') throw new Error('Unexpected load response.');
+      if (response.status === 'missing') return null;
+      if (response.status !== 'loaded') throw new Error('Invalid load status.');
+      return deserializeScreenshot(response.screenshot);
     },
 
     remove(ref: VideoScreenshotCacheRef): Promise<void> {

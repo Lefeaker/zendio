@@ -4,6 +4,7 @@ import { createReaderPanelViewFactory } from '@content/reader/presentation/reade
 import { ReaderSessionExporter } from '@content/reader/services/exporter';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { createReaderSessionDependencies } from '@content/reader/sessionDependencies';
+import * as budget from '@shared/attachments/clipPayloadBudget';
 import { DI_TOKENS } from '@shared/di/tokens';
 
 const resolveRepository = vi.fn<(...args: unknown[]) => unknown>();
@@ -62,6 +63,24 @@ describe('createReaderSessionDependencies', () => {
       await expect(deps.dispatchClipResult({ markdown: '# keep me' })).rejects.toThrow();
     }
   );
+
+  it('rejects an oversized Reader payload before sending it', async () => {
+    const check = vi.spyOn(budget, 'isClipResultWithinTransportBudget').mockReturnValueOnce(false);
+    const messaging = { send: vi.fn() };
+    const deps = createReaderSessionDependencies({
+      optionsRepository: new MockOptionsRepository(),
+      storage: createMemoryStorageService(),
+      messaging,
+      runtime: { getURL: (path) => path }
+    });
+    try {
+      await expect(deps.dispatchClipResult({ markdown: '正文😀' })).rejects.toThrow();
+      expect(check).toHaveBeenCalledWith({ markdown: '正文😀' });
+      expect(messaging.send).not.toHaveBeenCalled();
+    } finally {
+      check.mockRestore();
+    }
+  });
 
   it('honors dependency overrides', async () => {
     resolveRepository.mockReturnValue({ type: 'readerRepository' });

@@ -1,0 +1,32 @@
+import type { ExportDestinationMetadata } from '@shared/exportDestination';
+import type { ClipPromptGateway } from '../clipper/application/clipPromptGateway';
+import type { SessionDraftTerminalStatus } from '@shared/sessionDrafts';
+import type { SessionMutationTransaction } from '../sessionDrafts';
+import type { ReaderPanelCoordinator } from './panelCoordinator';
+import type { ReaderHighlightManager } from './services/highlightManager';
+import type { ReaderSessionLifecycle } from './sessionLifecycle';
+import type { ReaderSessionDependencies } from './sessionTypes';
+import type { ReaderSessionState } from './sessionState';
+import type { SessionExportRecoveryAction } from '../../shared/sessionDrafts/exportAttempt';
+export interface ReaderSessionOperationContext {
+  session: object;
+  doc: Document;
+  url: string;
+  clipPrompt?: ClipPromptGateway;
+  state: ReaderSessionState;
+  highlightManager: ReaderHighlightManager;
+  panelCoordinator: ReaderPanelCoordinator;
+  lifecycle: ReaderSessionLifecycle;
+  dependencies: ReaderSessionDependencies;
+  getExportDestinationMetadata?: () => ExportDestinationMetadata | undefined;
+  getExportTargetPreview?: () => { label: string; path: string } | undefined;
+  persistDraftMutation?: () => Promise<void>;
+  persistExportAttempt?: () => Promise<void>;
+  resumeExport?: (action: SessionExportRecoveryAction) => void;
+  disposeDraftPersistence?: () => Promise<void>;
+  clearPersistedDraft?: () => Promise<void>;
+  finalizeTerminalDraft?: (status: SessionDraftTerminalStatus) => Promise<boolean>;
+  runDraftMutation?: <Result>(
+    transaction: SessionMutationTransaction<Result, void>
+  ) => Promise<boolean>;
+}

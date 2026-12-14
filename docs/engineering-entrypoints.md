@@ -37,6 +37,12 @@ node scripts/run-bounded-command.mjs --profile playwright-v1 -- test tests/e2e/o
 
 本地开发构建用 `node scripts/run-bounded-command.mjs --profile npm-script-build-v1 -- build:dev`。watch 只监听构建。按目标用自动化或已加载该产物的实际页面观察交互。先完成质量检查，再用同一构建 profile 的 `build:fast` 生成 Chrome 生产输出，`package:ci` 打包已有输出。不同任务避免同时覆盖同一 dist。
 
+完成 Chrome 生产构建后，可用下列命令直接验证当前产物。测试读取实际下载、浏览器本地目录和测试 REST 服务接收的字节，暂停首个附件的确认并终止后台，重启后检查草稿和文件。该配置不启动开发构建服务。架构报告的命令结果单列于 CI 的 Static reporting audits 摘要，报告仍为非阻塞检查。
+
+```bash
+node scripts/run-bounded-command.mjs --profile playwright-v1 -- test --config=tests/e2e/performance/installedRecovery.config.ts
+```
+
 ## 推荐运行环境
 
 - Node.js 版本以本次检出的 `.nvmrc` 为准。

@@ -129,17 +129,16 @@ function mergeWindow(
   doc: Document,
   collected: Map<string, HTMLElement>,
   turns: CollectedTurn[],
-  signatures: Map<string, string>,
+  signatures: Map<string, { signature: string; index: number }>,
   images?: AIChatImagePreparation
 ): void {
   if (collected.size > 0) {
-    const keys = Array.from(collected.keys());
-    const start = keys.indexOf(turns[0]?.key ?? '');
+    const start = signatures.get(turns[0]?.key ?? '')?.index ?? -1;
     if (
       start < 0 ||
       turns.some((turn, offset) => {
-        const expected = keys[start + offset];
-        return expected !== undefined && turn.key !== expected;
+        const index = signatures.get(turn.key)?.index;
+        return start + offset < collected.size ? index !== start + offset : index !== undefined;
       })
     ) {
       failPreparation(doc, collected.size, 'grok_transcript_window_gap');
@@ -149,14 +148,15 @@ function mergeWindow(
     const previous = collected.get(turn.key);
     const contentSignature =
       images?.contentSignature(turn.element) ?? aiChatSnapshotSignature(turn.element, 'grok');
-    if (previous && signatures.get(turn.key) !== contentSignature)
+    if (previous && signatures.get(turn.key)?.signature !== contentSignature)
       failPreparation(doc, collected.size, 'grok_transcript_content_changed');
     if (!previous)
       collected.set(
         turn.key,
         images?.clone(turn.element, turn.key) ?? doc.importNode(turn.element, true)
       );
-    signatures.set(turn.key, contentSignature);
+    if (!previous)
+      signatures.set(turn.key, { signature: contentSignature, index: collected.size - 1 });
   }
 }
 
@@ -198,7 +198,7 @@ async function collectGrokDocument(
   const originalScrollTop = scroller.scrollTop;
   const deadline = performance.now() + MAX_DURATION_MS;
   const collected = new Map<string, HTMLElement>();
-  const signatures = new Map<string, string>();
+  const signatures = new Map<string, { signature: string; index: number }>();
   let position = 0;
 
   try {

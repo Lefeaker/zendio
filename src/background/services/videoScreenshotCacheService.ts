@@ -156,26 +156,14 @@ export function createBackgroundVideoScreenshotCacheHandler(
   async function handleLoad(
     message: Extract<VideoScreenshotCacheMessage, { operation: 'load' }>
   ): Promise<VideoScreenshotCacheResponse> {
-    let screenshot: VideoCaptureScreenshot | null;
-    try {
-      screenshot = await repository.load(message.ref);
-    } catch {
-      return toLoadMissing();
-    }
-    if (!screenshot) {
-      return toLoadMissing();
-    }
-
-    try {
-      return {
-        success: true,
-        operation: 'load',
-        status: 'loaded',
-        screenshot: await serializeScreenshot(screenshot)
-      };
-    } catch {
-      return toLoadMissing();
-    }
+    const screenshot = await repository.load(message.ref);
+    if (!screenshot) return toLoadMissing();
+    return {
+      success: true,
+      operation: 'load',
+      status: 'loaded',
+      screenshot: await serializeScreenshot(screenshot)
+    };
   }
 
   async function handleMessage(

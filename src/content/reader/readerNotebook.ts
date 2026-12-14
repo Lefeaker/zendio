@@ -1,4 +1,4 @@
-import type { ReaderSessionOperationContext } from './sessionOperations';
+import type { ReaderSessionOperationContext } from './sessionOperationContext';
 import type { ReaderMarkdownPayload } from './utils/markdownBuilder';
 import { collectNotebookImages } from '../shared/panels/notebookImages';
 import { splitMarkdown, notebookBody, type NotebookDraft } from '../shared/panels/notebookDocument';

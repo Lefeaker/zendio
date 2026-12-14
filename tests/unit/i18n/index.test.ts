@@ -112,7 +112,7 @@ describe('i18n storage fallbacks', () => {
     getSpy.mockRestore();
   });
 
-  it('handles storage write errors without throwing', async () => {
+  it('reports and propagates storage write errors', async () => {
     const { configureI18nRuntimeLanguageProvider, configureI18nStorage, setCurrentLanguage } =
       await import('../../../src/i18n');
     const { errorHandler } = await import('@shared/errors/errorHandler');
@@ -123,7 +123,7 @@ describe('i18n storage fallbacks', () => {
       .mockRejectedValueOnce(new Error('write failure'));
     const handleSpy = vi.spyOn(errorHandler, 'handle');
 
-    await expect(setCurrentLanguage('en')).resolves.toBeUndefined();
+    await expect(setCurrentLanguage('en')).rejects.toThrow('write failure');
     expect(handleSpy).toHaveBeenCalledTimes(1);
     const [error] = handleSpy.mock.calls[0];
     expect(error).toMatchObject({ code: 'I18N_LANGUAGE_SAVE_FAILED', domain: 'i18n' });

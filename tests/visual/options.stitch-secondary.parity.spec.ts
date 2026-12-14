@@ -472,6 +472,28 @@ test.describe('Stitch Secondary preview-to-production parity', () => {
     const production = await collectStitchContract(page);
     expectSharedOptionsParity(production, preview, 'dark', getPreviewSourceKind());
 
+    const active = page.locator('.nav button.is-active:visible').first();
+    await expect(active).toBeVisible();
+    const contrast = await active.evaluate((button) => {
+      const ctx = document.createElement('canvas').getContext('2d');
+      if (!ctx) throw new Error('Missing color sampler');
+      const luminance = (color: string) => {
+        ctx.fillStyle = color;
+        ctx.fillRect(0, 0, 1, 1);
+        const [r, g, b] = Array.from(ctx.getImageData(0, 0, 1, 1).data).map((value) => {
+          const c = value / 255;
+          return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+        });
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      };
+      const layers: Element[] = [];
+      for (let el: Element | null = button; el; el = el.parentElement) layers.unshift(el);
+      let bg = luminance('white');
+      for (const layer of layers) bg = luminance(getComputedStyle(layer).backgroundColor);
+      const fg = luminance(getComputedStyle(button.querySelector('strong') ?? button).color);
+      return (Math.max(bg, fg) + 0.05) / (Math.min(bg, fg) + 0.05);
+    });
+    expect(contrast).toBeGreaterThanOrEqual(4.5);
     await page.screenshot({
       path: testInfo.outputPath('options-stitch-secondary-production-desktop.png'),
       fullPage: true

@@ -37,14 +37,26 @@ class FakeWritableFileStream implements FileSystemWritableFileStreamLike {
     private readonly root: FakeDirectoryHandle
   ) {}
 
+  private staged: string | undefined;
+  private finished = false;
   async write(data: string | Blob | ArrayBuffer | Uint8Array): Promise<void> {
     if (this.root.failWrites) {
       throw new Error('fake local write failed');
     }
-    this.file.content = await stringifyContent(data);
+    const staged = await stringifyContent(data);
+    if (this.finished) throw new Error('Stream ended');
+    this.staged = staged;
   }
 
+  abort(): Promise<void> {
+    this.staged = undefined;
+    this.finished = true;
+    return Promise.resolve();
+  }
   close(): Promise<void> {
+    if (this.finished) return Promise.reject(new Error('Stream ended'));
+    if (this.staged !== undefined) this.file.content = this.staged;
+    this.finished = true;
     return Promise.resolve();
   }
 }

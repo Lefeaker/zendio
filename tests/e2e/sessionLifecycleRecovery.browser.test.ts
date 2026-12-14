@@ -1,5 +1,6 @@
 import type { VideoSessionDraftPayloadShape } from '../../src/content/video/sessionDrafts';
 import { readSessionExportAttempt } from '../../src/shared/sessionDrafts/exportAttempt';
+import { configureSink, patchSinkOptions } from './utils/exportTitleSinks';
 import { LEARNING_PROGRESS_KEY } from '../../src/shared/learningProgress';
 import { expect, type BrowserContext, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
@@ -642,7 +643,7 @@ async function setAttachmentRecoveryClock(
 async function openTwoAttachmentRecoveryVideo(
   context: BrowserContext,
   extensionPage: Page,
-  faultAt: number,
+  faultAt: number | (() => Promise<void>),
   clock?: number
 ) {
   const url = `${YOUTUBE_URL}&recovery=two-attachments`;
@@ -652,6 +653,11 @@ async function openTwoAttachmentRecoveryVideo(
     url,
     youtubeFixtureHtml()
   );
+  if (typeof faultAt === 'function') {
+    await faultAt();
+    await page.reload();
+    await injectContentRuntime(extensionPage, tabId);
+  }
   await installVideoScreenshotProbe(extensionPage, tabId);
   if (clock !== undefined) await setAttachmentRecoveryClock(context, extensionPage, tabId, clock);
   await openVideoPanelFromControlBar(page, 'First attachment note', {
@@ -686,6 +692,7 @@ async function openTwoAttachmentRecoveryVideo(
     'data-screenshot-state',
     'on'
   );
+  if (typeof faultAt === 'function') return { page, tabId, url };
   const destination = page.locator('#aiob-video-panel .export-destination-row');
   await destination.locator('summary').click();
   await destination.locator('[data-destination-id="downloads"]').click();
@@ -1566,3 +1573,128 @@ test('reader notebook replaces the full article body in place and preserves gene
   expect(saved).not.toContain('A highlighted idea.');
   expect(saved.match(/never highlighted/gu)).toHaveLength(1);
 });
+
+// Use the installed Options page so this interruption suite also runs on production builds.
+const installedTest = test.extend({
+  extensionPage: async ({ context }, use) => {
+    const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'));
+    const page = await context.newPage();
+    await page.goto(new URL('/options/index.html', worker.url()).href);
+    try {
+      await use(page);
+    } finally {
+      await page.close();
+    }
+  }
+});
+for (const destination of ['downloads', 'local', 'rest'] as const) {
+  installedTest(
+    'worker interruption after durable attachment before acknowledgement in ' + destination,
+    async ({ context, extensionPage }, testInfo) => {
+      let configured: Awaited<ReturnType<typeof configureSink>> | undefined;
+      try {
+        const { page, tabId, url } = await openTwoAttachmentRecoveryVideo(
+          context,
+          extensionPage,
+          async () => {
+            configured = await configureSink(
+              extensionPage,
+              destination,
+              testInfo.outputPath('downloads')
+            );
+            await patchSinkOptions(extensionPage, [
+              { path: ['templates', 'video'], value: 'Video/interrupted.md' },
+              {
+                path: ['video', 'screenshotAttachment'],
+                value: {
+                  locationTemplate: './assets/interrupted',
+                  fileNameTemplate: '${originalAttachmentFileName}',
+                  markdownUrlFormat: ''
+                }
+              }
+            ]);
+          }
+        );
+        const sink = configured;
+        if (!sink) throw new Error('Sink not configured');
+        const worker = context.serviceWorkers()[0];
+        if (!worker) throw new Error('Background worker missing');
+        if (destination === 'rest') sink.holdWriteReply();
+        await worker.evaluate((target) => {
+          Object.defineProperty(globalThis, 'interruptedWorker', { value: true });
+          const pause = async () => {
+            await chrome.storage.local.set({ attachmentReplyPaused: true });
+            await new Promise<void>(() => {});
+          };
+          if (target === 'downloads') {
+            const start = chrome.downloads.download.bind(chrome.downloads);
+            Object.defineProperty(chrome.downloads, 'download', {
+              configurable: true,
+              value: async (options: chrome.downloads.DownloadOptions) => {
+                const id = await start(options);
+                await pause();
+                return id;
+              }
+            });
+          } else if (target === 'local') {
+            const prototype = FileSystemWritableFileStream.prototype;
+            prototype.close = async function () {
+              await WritableStream.prototype.close.call(this);
+              await pause();
+            };
+          }
+        }, destination);
+        await page.locator('[data-action-id="video:finish"]').click();
+        if (destination !== 'rest')
+          await expect
+            .poll(() =>
+              extensionPage.evaluate(
+                async () =>
+                  (await chrome.storage.local.get('attachmentReplyPaused')).attachmentReplyPaused
+              )
+            )
+            .toBe(true);
+        const inspect = async () => {
+          if (destination === 'downloads') {
+            const files = await extensionPage.evaluate(() => chrome.downloads.search({}));
+            if (files.length !== 1 || files[0]?.state !== 'complete') return null;
+            return [...(await readFile(files[0].filename))];
+          }
+          const directory = 'Video/assets/interrupted';
+          const names = await sink.list(directory);
+          if (names.length !== 1) return null;
+          return sink.readBytes(directory + '/' + names[0]);
+        };
+        const bytes = [255, 216, 255, 217];
+        await expect.poll(inspect).toEqual(bytes);
+        const [draft] = await recoveryDrafts(extensionPage, url);
+        expect(JSON.stringify(draft?.record.payload)).toContain('"outcome":"unknown"');
+        // This persistent test profile owns its only extension worker.
+        const cdp = await context.newCDPSession(extensionPage);
+        await cdp.send('ServiceWorker.enable');
+        await cdp.send('ServiceWorker.stopAllWorkers');
+        await cdp.detach();
+        await page.reload();
+        await injectContentRuntime(extensionPage, tabId);
+        await expect(page.locator('[data-session-export-notice="video"]')).toContainText(
+          'unknown',
+          { timeout: 15000 }
+        );
+        await expandVideoPanel(page);
+        const resumed = context
+          .serviceWorkers()
+          .find((candidate) => candidate.url() === worker.url());
+        if (!resumed) throw new Error('Worker did not restart');
+        expect(await resumed.evaluate(() => 'interruptedWorker' in globalThis)).toBe(false);
+        await page.locator('[data-action-id="video:finish"]').click();
+        expect((await recoveryDrafts(extensionPage, url))[0]?.key).toBe(draft?.key);
+        expect(await inspect()).toEqual(bytes);
+        if (destination === 'rest') expect(sink.writeAttempts).toBe(1);
+        if (destination !== 'downloads')
+          expect(await sink.readBytes('Video/interrupted.md')).toBeNull();
+      } finally {
+        await configured?.close();
+      }
+    }
+  );
+}

@@ -142,7 +142,8 @@ const EXPECTED_RUNS = Object.freeze({
   'static-reporting-audits': [
     'node scripts/run-bounded-command.mjs --profile dependency-cruiser-v1',
     'node scripts/run-bounded-command.mjs --profile npm-script-standard-v1 -- audit:platform-services:report',
-    'node scripts/run-bounded-command.mjs --profile npm-script-standard-v1 -- audit:design-tokens:report'
+    'node scripts/run-bounded-command.mjs --profile npm-script-standard-v1 -- audit:design-tokens:report',
+    'node scripts/run-bounded-command.mjs --profile node-script-standard-v1 -- tools/summarize-architecture-reports.mjs ${{ steps.boundaries.outcome }} ${{ steps.platform.outcome }} ${{ steps.tokens.outcome }} >> "$GITHUB_STEP_SUMMARY"'
   ],
   coverage: [
     'node scripts/run-bounded-command.mjs --profile vitest-v1 -- run --config vitest.unit.config.ts --coverage',

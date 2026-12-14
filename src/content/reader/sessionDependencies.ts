@@ -1,4 +1,4 @@
-import { awaitClipSaveResult, ClipSaveError } from '../../shared/types/clipResult';
+import { ClipSaveError } from '../../shared/types/clipResult';
 import { DEFAULT_SETUP_URL } from '../../shared/exportDestination';
 import { resolveRepository } from '../../shared/di/serviceRegistry';
 import { DI_TOKENS } from '../../shared/di/tokens';
@@ -90,12 +90,8 @@ export function createReaderSessionDependencies(
     dispatchClipResult:
       overrides.dispatchClipResult ??
       (async (payload) => {
-        const response = await awaitClipSaveResult(() =>
-          deps.messaging.send({
-            type: 'CLIP_RESULT',
-            payload
-          })
-        );
+        const { dispatchClipPayload } = await import('../runtime/clipFlowDispatch');
+        const response = await dispatchClipPayload(deps.messaging, payload);
         if (!response.success) throw new ClipSaveError(response);
       })
   };

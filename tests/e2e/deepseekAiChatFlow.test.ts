@@ -212,15 +212,27 @@ describe('deepseek ai chat integration', () => {
         <div class="ds-message _63c77b1"><div class="ds-markdown ds-assistant-message-main-content"><p>Here are code examples in HTML, Markdown, JavaScript, TypeScript, and Python.</p></div></div>`;
     };
 
+    // Model absolute row positions even though jsdom has no layout engine.
+    function positionRows(first: number) {
+      visibleItems?.querySelectorAll('.ds-message').forEach((element, index) => {
+        const view = element.ownerDocument.defaultView;
+        if (!view) throw new Error('Missing virtual list window');
+        element.getBoundingClientRect = () =>
+          new view.DOMRect(0, (first + index) * 800 - (scroller?.scrollTop ?? 0), 600, 800);
+      });
+    }
     scroller.addEventListener('scroll', () => {
       if (scroller.scrollTop <= 0) {
         renderTopWindow();
+        positionRows(0);
       } else {
         renderBottomWindow();
+        positionRows(1);
       }
     });
 
     renderBottomWindow();
+    positionRows(1);
     scroller.scrollTop = 4500;
 
     const { createDefaultExtractorRegistry } =

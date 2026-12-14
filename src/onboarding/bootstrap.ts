@@ -88,7 +88,17 @@ export class OnboardingController {
   private readonly onboardingStartedAt: number;
   private readonly now: () => number;
   private startedTracked = false;
-  private privacySubscriptionActive = false;
+  private stopPrivacy?: () => void;
+  private readonly listeners = new AbortController();
+  private privacyRevision = 0;
+  private initialized = false;
+
+  dispose(): void {
+    if (this.listeners.signal.aborted) return;
+    this.listeners.abort();
+    this.privacyRevision++;
+    this.stopPrivacy?.();
+  }
 
   constructor(
     private readonly navigationRepo: INavigationRepository,
@@ -100,6 +110,8 @@ export class OnboardingController {
   }
 
   initialize(): void {
+    if (this.initialized || this.listeners.signal.aborted) return;
+    this.initialized = true;
     this.bindEventHandlers();
     void this.initializePrivacyConsentControls();
     void this.trackOnboardingStarted();
@@ -226,12 +238,16 @@ export class OnboardingController {
     if (!element) {
       return;
     }
-    element.addEventListener('click', (event) => {
-      if (options?.preventDefault) {
-        event.preventDefault();
-      }
-      void handler();
-    });
+    element.addEventListener(
+      'click',
+      (event) => {
+        if (options?.preventDefault) {
+          event.preventDefault();
+        }
+        void handler();
+      },
+      { signal: this.listeners.signal }
+    );
   }
 
   private bindCheckboxChange(
@@ -242,9 +258,13 @@ export class OnboardingController {
     if (!(element instanceof HTMLInputElement)) {
       return;
     }
-    element.addEventListener('change', () => {
-      void handler(element.checked);
-    });
+    element.addEventListener(
+      'change',
+      () => {
+        void handler(element.checked);
+      },
+      { signal: this.listeners.signal }
+    );
   }
 
   private async initializePrivacyConsentControls(): Promise<void> {
@@ -258,17 +278,21 @@ export class OnboardingController {
       return;
     }
 
+    const revision = ++this.privacyRevision;
     try {
-      this.applyPrivacySnapshotToControls(
-        this.normalizePrivacySnapshot(await optionsRepository.get())
-      );
-      if (!this.privacySubscriptionActive && typeof optionsRepository.onChange === 'function') {
-        this.privacySubscriptionActive = true;
-        optionsRepository.onChange((options) => {
+      const snapshot = await optionsRepository.get();
+      if (this.listeners.signal.aborted) return;
+      if (revision === this.privacyRevision)
+        this.applyPrivacySnapshotToControls(this.normalizePrivacySnapshot(snapshot));
+      if (!this.stopPrivacy && typeof optionsRepository.onChange === 'function') {
+        this.stopPrivacy = optionsRepository.onChange((options) => {
+          if (this.listeners.signal.aborted) return;
+          this.privacyRevision++;
           this.applyPrivacySnapshotToControls(this.normalizePrivacySnapshot(options));
         });
       }
     } catch {
+      if (revision !== this.privacyRevision) return;
       this.applyPrivacySnapshotToControls({
         analytics: false,
         errorReporting: false,
@@ -308,16 +332,18 @@ export class OnboardingController {
       return;
     }
 
+    const revision = ++this.privacyRevision;
     try {
       const committed = await optionsRepository.patch({
         path: ['privacyPreferences', field],
         value
       });
-      this.applyPrivacySnapshotToControls(this.normalizePrivacySnapshot(committed));
+      if (revision === this.privacyRevision)
+        this.applyPrivacySnapshotToControls(this.normalizePrivacySnapshot(committed));
       if (field === 'errorReporting') await this.applyRuntimePrivacySnapshot();
     } catch (error) {
       console.error('[onboarding] Failed to persist privacy preference:', error);
-      await this.initializePrivacyConsentControls();
+      if (revision === this.privacyRevision) await this.initializePrivacyConsentControls();
     }
   }
 
@@ -429,6 +455,8 @@ export class OnboardingController {
   }
 }
 
+let mountedController: OnboardingController | undefined;
+let stopLearning: (() => void) | undefined;
 export async function bootstrapOnboardingApp(): Promise<void> {
   const dependencies = resolveOnboardingDependencies();
   onboardingBrowserTarget = dependencies.runtime?.getBrowserTarget() ?? 'chrome';
@@ -440,6 +468,9 @@ export async function bootstrapOnboardingApp(): Promise<void> {
   await applyStoredOnboardingTheme();
   const navigationRepo = resolveRepository<INavigationRepository>(DI_TOKENS.INavigationRepository);
   const controller = new OnboardingController(navigationRepo, dependencies);
+  stopLearning?.();
+  mountedController?.dispose();
+  mountedController = controller;
   controller.initialize();
   const learningRoot = document.getElementById('learningRoot');
   if (learningRoot) {
@@ -450,7 +481,17 @@ export async function bootstrapOnboardingApp(): Promise<void> {
       declarativeI18nController?.getCurrentResource()?.messages ?? {},
       dependencies.downloads
     );
-    window.addEventListener('pagehide', stop, { once: true });
+    if (controller !== mountedController) {
+      stop();
+      return;
+    }
+    const release = () => {
+      window.removeEventListener('pagehide', release);
+      stopLearning = undefined;
+      stop();
+    };
+    stopLearning = release;
+    window.addEventListener('pagehide', release, { once: true });
   }
 }
 

@@ -45,20 +45,28 @@ export function createHighlightWrappers(
 ): HTMLElement[] {
   const baseRange = range.cloneRange();
   const textNodes: Text[] = [];
-  const walker = doc.createTreeWalker(range.commonAncestorContainer, NodeFilter.SHOW_TEXT, {
-    acceptNode: (node) => {
-      if (!range.intersectsNode(node)) {
-        return NodeFilter.FILTER_REJECT;
-      }
-      if (!node.textContent?.trim()) {
-        return NodeFilter.FILTER_REJECT;
-      }
-      return NodeFilter.FILTER_ACCEPT;
-    }
-  });
-
-  while (walker.nextNode()) {
-    textNodes.push(walker.currentNode as Text);
+  // Start at the first selected child. Stop at the first text node past the
+  // range, before wrapping anything (wrapping mutates live range boundaries).
+  const walker = doc.createTreeWalker(range.commonAncestorContainer, NodeFilter.SHOW_TEXT);
+  const start = range.startContainer;
+  const first = start.nodeType === Node.TEXT_NODE ? start : start.childNodes[range.startOffset];
+  if (!first && start.lastChild) {
+    let last = start.lastChild;
+    while (last.lastChild) last = last.lastChild;
+    walker.currentNode = last;
+  } else walker.currentNode = first ?? start;
+  let current =
+    range.commonAncestorContainer.nodeType === Node.TEXT_NODE
+      ? null
+      : first?.nodeType === Node.TEXT_NODE
+        ? first
+        : walker.nextNode();
+  while (current) {
+    if (range.comparePoint(current, 0) > 0) break;
+    if (range.intersectsNode(current) && current.textContent?.trim())
+      textNodes.push(current as Text);
+    if (current === range.endContainer) break;
+    current = walker.nextNode();
   }
 
   const wrappers: HTMLElement[] = [];

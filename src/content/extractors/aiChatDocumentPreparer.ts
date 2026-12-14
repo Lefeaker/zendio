@@ -45,26 +45,22 @@ function waitForFrame(doc: Document): Promise<void> {
 
 function getMountedMessageSignature(container: HTMLElement): string {
   return Array.from(container.querySelectorAll<HTMLElement>(DEEPSEEK_MESSAGE_SELECTOR))
-    .map((element) => aiChatSnapshotSignature(element, 'deepseek'))
+    .map((element) =>
+      JSON.stringify([getDeepSeekStableId(element), aiChatSnapshotSignature(element, 'deepseek')])
+    )
     .filter(Boolean)
     .join('\n---\n');
 }
 
-async function waitForDeepSeekVirtualListToSettle(container: HTMLElement): Promise<void> {
+async function waitForDeepSeekVirtualListToSettle(container: HTMLElement): Promise<boolean> {
   let previousSignature = '';
-  let stableReads = 0;
-
-  for (let attempt = 0; attempt < DEEPSEEK_SCROLL_SETTLE_ATTEMPTS; attempt += 1) {
+  for (let attempt = 0; attempt < DEEPSEEK_SCROLL_SETTLE_ATTEMPTS; attempt++) {
     await waitForFrame(container.ownerDocument);
-    const currentSignature = getMountedMessageSignature(container);
-    if (currentSignature === previousSignature) {
-      stableReads += 1;
-      if (stableReads >= 1) return;
-    } else {
-      stableReads = 0;
-      previousSignature = currentSignature;
-    }
+    const current = getMountedMessageSignature(container);
+    if (current && current === previousSignature) return true;
+    previousSignature = current;
   }
+  return false;
 }
 
 function setScrollTop(container: HTMLElement, scrollTop: number): void {
@@ -143,48 +139,26 @@ function collectMountedDeepSeekMessages(container: HTMLElement): CollectedMessag
   return messages;
 }
 
-function messageWindowAlreadyCollected(
-  collectedMessages: CollectedMessage[],
-  windowMessages: CollectedMessage[]
-): boolean {
-  if (windowMessages.length === 0) return true;
-  if (windowMessages.length > collectedMessages.length) return false;
-
-  for (let start = 0; start <= collectedMessages.length - windowMessages.length; start += 1) {
-    if (
-      windowMessages.every(
-        (message, offset) => message.key === collectedMessages[start + offset]?.key
-      )
-    ) {
-      return true;
-    }
+// Accept a window only when it matches an existing contiguous range or
+// extends a suffix. Prefer the longest overlap for repeated message text.
+function overlap(history: CollectedMessage[], window: CollectedMessage[]): number {
+  if (!history.length) return 0;
+  for (let start = 0; start < history.length; start++) {
+    if (history[start].key !== window[0].key) continue;
+    const length = Math.min(history.length - start, window.length);
+    let index = 1;
+    while (index < length && history[start + index].key === window[index].key) index++;
+    if (index === length) return length;
   }
-
-  return false;
-}
-
-function getDeepSeekWindowOverlapLength(
-  collectedMessages: CollectedMessage[],
-  windowMessages: CollectedMessage[]
-): number {
-  const maxOverlap = Math.min(collectedMessages.length, windowMessages.length);
-  for (let size = maxOverlap; size > 0; size -= 1) {
-    const collectedOffset = collectedMessages.length - size;
-    const hasOverlap = windowMessages
-      .slice(0, size)
-      .every((message, offset) => message.key === collectedMessages[collectedOffset + offset]?.key);
-    if (hasOverlap) return size;
-  }
-
-  return 0;
+  return -1;
 }
 
 function mergeDeepSeekMessageWindow(
   collectedMessages: CollectedMessage[],
   windowMessages: CollectedMessage[],
   images?: AIChatImagePreparation
-): void {
-  if (windowMessages.length === 0) return;
+): boolean {
+  if (!windowMessages.length) return false;
   for (const message of windowMessages) {
     const previous = message.stableId && collectedMessages.find((item) => item.key === message.key);
     if (previous && previous.signature !== message.signature)
@@ -195,30 +169,24 @@ function mergeDeepSeekMessageWindow(
         parserDiagnosticCodes: ['deepseek_message_changed']
       });
   }
-  const append = (messages: CollectedMessage[]) => {
-    for (const message of messages) {
-      collectedMessages.push({
-        ...message,
-        element:
-          images?.clone(message.element, `deepseek-${collectedMessages.length}`) ??
-          cloneDeepSeekMessageElement(message.element)
-      });
-    }
-  };
-  if (collectedMessages.length === 0) {
-    append(windowMessages);
-    return;
+  const length = overlap(collectedMessages, windowMessages);
+  if (length < 0) return false;
+  const tail = windowMessages.slice(length);
+  if (
+    tail.some(
+      (message) => message.stableId && collectedMessages.some((item) => item.key === message.key)
+    )
+  )
+    return false;
+  for (const message of tail) {
+    collectedMessages.push({
+      ...message,
+      element:
+        images?.clone(message.element, 'deepseek-' + collectedMessages.length) ??
+        cloneDeepSeekMessageElement(message.element)
+    });
   }
-
-  const overlapLength = getDeepSeekWindowOverlapLength(collectedMessages, windowMessages);
-  if (overlapLength > 0) {
-    append(windowMessages.slice(overlapLength));
-    return;
-  }
-
-  if (!messageWindowAlreadyCollected(collectedMessages, windowMessages)) {
-    append(windowMessages);
-  }
+  return true;
 }
 
 function getDeepSeekScrollPositions(container: HTMLElement): number[] {
@@ -282,16 +250,34 @@ async function prepareDeepSeekDocumentForExtraction(
     images?.assertCurrent();
   };
 
-  try {
-    for (const position of getDeepSeekScrollPositions(scroller)) {
-      assertCurrent();
-      setScrollTop(scroller, position);
-      await waitForDeepSeekVirtualListToSettle(scroller);
-      assertCurrent();
-      mergeDeepSeekMessageWindow(messages, collectMountedDeepSeekMessages(scroller), images);
-      await images?.flush();
-      assertCurrent();
+  const incomplete = (code: string) =>
+    extractionErrors.aiChatPreparationIncomplete({
+      type: 'ai_chat',
+      platform: 'deepseek',
+      messageCount: messages.length,
+      parserDiagnosticCodes: [code]
+    });
+  // Retry a disconnected window at a smaller stride before declaring a gap.
+  let lastPosition = 0;
+  const visit = async (position: number, depth = 0): Promise<void> => {
+    assertCurrent();
+    setScrollTop(scroller, position);
+    const stable = await waitForDeepSeekVirtualListToSettle(scroller);
+    assertCurrent();
+    if (!stable) throw incomplete('deepseek_window_unstable');
+    if (!mergeDeepSeekMessageWindow(messages, collectMountedDeepSeekMessages(scroller), images)) {
+      const middle = Math.floor((lastPosition + position) / 2);
+      if (depth >= 3 || middle <= lastPosition) throw incomplete('deepseek_history_gap');
+      await visit(middle, depth + 1);
+      await visit(position, depth + 1);
+      return;
     }
+    lastPosition = position;
+    await images?.flush();
+    assertCurrent();
+  };
+  try {
+    for (const position of getDeepSeekScrollPositions(scroller)) await visit(position);
   } finally {
     if (stillCurrent()) {
       setScrollTop(scroller, originalScrollTop);

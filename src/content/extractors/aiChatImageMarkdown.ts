@@ -1,7 +1,4 @@
-import {
-  countClipAttachmentReferences,
-  replaceClipAttachmentReferences
-} from '../../shared/attachments/clipAttachmentReferences';
+import { replaceClipAttachmentReferences } from '../../shared/attachments/clipAttachmentReferences';
 import { ATTACHMENT_ESCAPABLE } from '../../shared/attachments/clipAttachmentLinks';
 import { AI_CHAT_IMAGE_TOKEN, type PreparedAIChatDocument } from './aiChatImagePreparation';
 
@@ -24,17 +21,19 @@ export function finalizeAIChatImageMarkdown(
   markdown: string,
   prepared: PreparedAIChatDocument
 ): string {
-  const counts = countClipAttachmentReferences(markdown, [...prepared.occurrences.keys()]);
+  const counts = new Map<string | undefined, number>();
+  const output = replaceClipAttachmentReferences(
+    markdown,
+    [...prepared.occurrences].map(([id, occurrence]) => ({
+      id,
+      markdownUrl: 'aiob-attachment:' + occurrence.attachmentId
+    })),
+    counts
+  );
   if (
     counts.has(undefined) ||
     [...prepared.occurrences.keys()].some((token) => counts.get(token) !== 1)
   )
     throw new Error('AI_CHAT_IMAGE_OCCURRENCE_MISSING');
-  return replaceClipAttachmentReferences(
-    markdown,
-    [...prepared.occurrences].map(([id, occurrence]) => ({
-      id,
-      markdownUrl: `aiob-attachment:${occurrence.attachmentId}`
-    }))
-  );
+  return output;
 }

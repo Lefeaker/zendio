@@ -61,6 +61,7 @@ export async function patchSinkOptions(page: Page, patches: OptionsPatch[]): Pro
 export async function configureSink(page: Page, destination: Destination, outputDirectory: string) {
   const received = new Map<string, Buffer>();
   let writeStatus = 200;
+  let holdReply = false;
   let writeAttempts = 0;
   let failWriteAt: number | undefined;
   let readAttempts = 0;
@@ -81,6 +82,7 @@ export async function configureSink(page: Page, destination: Destination, output
         writeAttempts += 1;
         status = writeAttempts === failWriteAt ? 500 : writeStatus;
         if (status < 400) received.set(key, Buffer.concat(chunks));
+        if (holdReply) return;
       }
       response.writeHead(status, { 'Content-Type': 'application/json' });
       response.end('{}');
@@ -191,8 +193,9 @@ export async function configureSink(page: Page, destination: Destination, output
           if (!hasKeys(folder)) throw new Error('Native directory iteration unavailable');
           for await (const key of folder.keys()) result.push(key);
           return result;
-        } catch {
-          return [];
+        } catch (error) {
+          if (error instanceof DOMException && error.name === 'NotFoundError') return [];
+          throw error;
         }
       },
       { id: folderId, directory }
@@ -200,6 +203,9 @@ export async function configureSink(page: Page, destination: Destination, output
   };
   return {
     list,
+    holdWriteReply() {
+      holdReply = true;
+    },
     setWriteStatus(status: number) {
       writeStatus = status;
     },
@@ -299,8 +305,9 @@ export async function configureSink(page: Page, destination: Destination, output
                 if (!name) throw new Error('Missing note filename');
                 for (const part of parts) directory = await directory.getDirectoryHandle(part);
                 return await (await (await directory.getFileHandle(name)).getFile()).text();
-              } catch {
-                return null;
+              } catch (error) {
+                if (error instanceof DOMException && error.name === 'NotFoundError') return null;
+                throw new Error('Cannot read ' + relativePath + ' (' + String(error) + ')');
               }
             },
             { id: folderId, relativePath }
@@ -315,6 +322,7 @@ export async function configureSink(page: Page, destination: Destination, output
       return fs.readFile(path.join(outputDirectory, filename), 'utf8');
     },
     async close() {
+      if (holdReply) server.closeAllConnections();
       await new Promise<void>((resolve, reject) =>
         server.close((error) => (error ? reject(error) : resolve()))
       );

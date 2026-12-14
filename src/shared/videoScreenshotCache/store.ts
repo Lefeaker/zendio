@@ -6,6 +6,7 @@ import {
 } from './policy';
 import {
   normalizeVideoScreenshotCacheIndexEntry,
+  type VideoScreenshotCacheRef,
   type VideoScreenshotCacheIndexEntry
 } from './types';
 
@@ -44,7 +45,8 @@ export interface VideoScreenshotCacheBlobStore {
     entry: VideoScreenshotCacheBlobEntry,
     options: VideoScreenshotCacheBlobStorePruneOptions
   ): Promise<string[]>;
-  put(entry: VideoScreenshotCacheBlobEntry): Promise<void>;
+  deleteMatching(refs: readonly VideoScreenshotCacheRef[]): Promise<void>;
+  put(entry: VideoScreenshotCacheBlobEntry, onlyIfAbsent?: boolean): Promise<void>;
   get(key: string): Promise<VideoScreenshotCacheBlobEntry | null>;
   delete(key: string): Promise<void>;
   deleteMany(keys: readonly string[]): Promise<void>;
@@ -109,4 +111,25 @@ function normalizeBlob(
     return null;
   }
   return value.type === metadata.mimeType ? value : value.slice(0, value.size, metadata.mimeType);
+}
+
+export function createMaintenanceMetadata(
+  lastPrunedAt: number | null
+): VideoScreenshotCacheMaintenanceMetadata {
+  return {
+    id: VIDEO_SCREENSHOT_CACHE_BLOB_STORE_MAINTENANCE_ID,
+    schemaVersion: VIDEO_SCREENSHOT_CACHE_BLOB_STORE_METADATA_SCHEMA_VERSION,
+    lastPrunedAt
+  };
+}
+export function isMaintenanceMetadata(value: RuntimePropertyValue): boolean {
+  return (
+    isObjectRecord(value) &&
+    value.id === VIDEO_SCREENSHOT_CACHE_BLOB_STORE_MAINTENANCE_ID &&
+    value.schemaVersion === VIDEO_SCREENSHOT_CACHE_BLOB_STORE_METADATA_SCHEMA_VERSION &&
+    (value.lastPrunedAt === null ||
+      (typeof value.lastPrunedAt === 'number' &&
+        Number.isInteger(value.lastPrunedAt) &&
+        value.lastPrunedAt >= 0))
+  );
 }
