@@ -27,9 +27,9 @@ import {
   VIDEO_SCREENSHOT_CACHE_BLOB_STORE_DB_NAME as DB_NAME,
   VIDEO_SCREENSHOT_CACHE_BLOB_STORE_DB_VERSION as DB_VERSION,
   VIDEO_SCREENSHOT_CACHE_BLOB_STORE_EXPIRES_AT_INDEX_NAME as EXPIRES_AT_INDEX,
-  VIDEO_SCREENSHOT_CACHE_BLOB_STORE_MAINTENANCE_ID as MAINTENANCE_ID,
+  createMaintenanceMetadata,
+  isMaintenanceMetadata,
   VIDEO_SCREENSHOT_CACHE_BLOB_STORE_METADATA_OBJECT_STORE_NAME as METADATA_STORE,
-  VIDEO_SCREENSHOT_CACHE_BLOB_STORE_METADATA_SCHEMA_VERSION as METADATA_SCHEMA_VERSION,
   VIDEO_SCREENSHOT_CACHE_BLOB_STORE_OBJECT_STORE_NAME as ENTRY_STORE,
   VIDEO_SCREENSHOT_CACHE_BLOB_STORE_PAGE_CAPTURE_INDEX_NAME as PAGE_CAPTURE_INDEX,
   VIDEO_SCREENSHOT_CACHE_BLOB_STORE_PAGE_KEY_INDEX_NAME as PAGE_KEY_INDEX,
@@ -41,9 +41,9 @@ import {
   type VideoScreenshotCacheBlobMetadata as BlobMetadata,
   type VideoScreenshotCacheBlobStore as BlobStore,
   type VideoScreenshotCacheBlobStorePruneOptions as PruneOptions,
-  type VideoScreenshotCacheBlobStorePruneResult as PruneResult,
-  type VideoScreenshotCacheMaintenanceMetadata as MaintenanceMetadata
+  type VideoScreenshotCacheBlobStorePruneResult as PruneResult
 } from '../../shared/videoScreenshotCache/store';
+import { matchesVideoScreenshotCacheRef } from '../../shared/videoScreenshotCache/policy';
 import { isVideoScreenshotCachePageKey } from '../../shared/videoScreenshotCache/types';
 
 const ENTRY_STORE_SCHEMA = { name: ENTRY_STORE, keyPath: 'key', autoIncrement: false };
@@ -131,22 +131,38 @@ export function createVideoScreenshotCacheIndexedDbStore(
         }
       );
     },
-    async put(entry) {
+    async deleteMatching(refs) {
+      await withEntryStore(databaseOptions, 'readwrite', async (store) => {
+        for (const ref of refs) {
+          const raw = await requestToPromise(
+            store.get(ref.key),
+            'Failed to check screenshot version.'
+          );
+          const entry = isObjectRecord(raw) ? normalizeEntry(raw) : null;
+          if (entry && matchesVideoScreenshotCacheRef(entry, ref))
+            await deleteKeys(store, [ref.key]);
+        }
+      });
+    },
+    async put(entry, onlyIfAbsent = false) {
       const normalizedEntry = requireEntry(entry);
-      await withEntryStore(databaseOptions, 'readwrite', (store) =>
-        requestToPromise(
+      await withEntryStore(databaseOptions, 'readwrite', async (store) => {
+        if (
+          onlyIfAbsent &&
+          (await requestToPromise(store.get(entry.key), 'Failed to check migrated screenshot.')) !==
+            undefined
+        )
+          return;
+        await requestToPromise(
           store.put(normalizedEntry),
           'Failed to write video screenshot cache blob entry.'
-        )
-      );
+        );
+      });
     },
     async get(key) {
       if (!isNonEmptyString(key)) return null;
       return withEntryStore(databaseOptions, 'readwrite', async (store) => {
-        const rawValue = await requestToPromise(
-          store.get(key),
-          'Failed to read video screenshot cache blob entry.'
-        );
+        const rawValue = await requestToPromise(store.get(key), 'Failed to read screenshot.');
         if (!isObjectRecord(rawValue)) return null;
         const entry = normalizeEntry(rawValue);
         if (entry !== null) return entry;
@@ -155,9 +171,8 @@ export function createVideoScreenshotCacheIndexedDbStore(
       });
     },
     async delete(key) {
-      if (isNonEmptyString(key)) {
-        await withEntryStore(databaseOptions, 'readwrite', (store) => deleteKeys(store, [key]));
-      }
+      if (!isNonEmptyString(key)) return;
+      await withEntryStore(databaseOptions, 'readwrite', (store) => deleteKeys(store, [key]));
     },
     async deleteMany(keys) {
       const uniqueKeys = sanitizeKeys(keys);
@@ -360,24 +375,6 @@ function collectEntries(rawValues: readonly ObjectRecord[]): {
     }
   }
   return { entries, invalidKeys: sanitizeKeys(invalidKeys) };
-}
-function createMaintenanceMetadata(lastPrunedAt: number | null): MaintenanceMetadata {
-  return {
-    id: MAINTENANCE_ID,
-    schemaVersion: METADATA_SCHEMA_VERSION,
-    lastPrunedAt
-  };
-}
-function isMaintenanceMetadata(value: RuntimePropertyValue): boolean {
-  return (
-    isObjectRecord(value) &&
-    value.id === MAINTENANCE_ID &&
-    value.schemaVersion === METADATA_SCHEMA_VERSION &&
-    (value.lastPrunedAt === null ||
-      (typeof value.lastPrunedAt === 'number' &&
-        Number.isInteger(value.lastPrunedAt) &&
-        value.lastPrunedAt >= 0))
-  );
 }
 function extractKey(value: RuntimePropertyValue): string | null {
   return isObjectRecord(value) && isNonEmptyString(value.key) ? value.key : null;

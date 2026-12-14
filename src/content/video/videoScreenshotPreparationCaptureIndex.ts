@@ -22,7 +22,11 @@ export class VideoScreenshotPreparationCaptureIndex {
 
   listPending(): VideoTimestampCapture[] {
     return this.getCaptures().filter(
-      (capture) => !capture.screenshot && capture.screenshotPreparationFailed !== true
+      // Only a confirmed miss may authorize replacing a previously cached frame.
+      (capture) =>
+        !capture.screenshot &&
+        !capture.screenshotRef &&
+        capture.screenshotPreparationFailed !== true
     );
   }
 

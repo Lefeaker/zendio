@@ -336,9 +336,10 @@ describe('mountProductionStitchShell runtime surface i18n', () => {
     expect(taskSuccess.querySelector('.resource-modal-headings p')?.textContent).toBe(
       'Task Success Description Sentinel'
     );
-    expect(
-      taskSuccess.querySelector('.task-success-header .surface-window-title')?.textContent
-    ).toBe('Support Prompt Title Sentinel');
+    expect(taskSuccess.querySelector('.task-support-strip')?.getAttribute('aria-label')).toBe(
+      'Support Prompt Title Sentinel'
+    );
+    expect(taskSuccess.querySelector('.task-success-header .surface-window-title')).toBeNull();
     expect(taskSuccess.querySelector('.task-header-status')?.textContent).toBe(
       'Task Status Sentinel Research Vault'
     );
@@ -366,8 +367,14 @@ describe('mountProductionStitchShell runtime surface i18n', () => {
     expect(
       taskSuccess.querySelector<HTMLAnchorElement>('a.task-support-link[href*="afdian.com"]')
     ).toBeNull();
-    expect(taskSuccess.textContent).toContain('Like Label Sentinel');
-    expect(taskSuccess.textContent).toContain('Dislike Label Sentinel');
+    expect(
+      taskSuccess.querySelector('[data-action-id="task-success:like"]')?.getAttribute('aria-label')
+    ).toBe('Like Label Sentinel');
+    expect(
+      taskSuccess
+        .querySelector('[data-action-id="task-success:dislike"]')
+        ?.getAttribute('aria-label')
+    ).toBe('Dislike Label Sentinel');
     expect(taskSuccess.textContent).toContain('Task Dismiss Sentinel');
     expect(taskSuccess.textContent).not.toContain('整页内容已按当前仓库路由写入');
     expect(taskSuccess.textContent).not.toContain('Articles/Research/2026');

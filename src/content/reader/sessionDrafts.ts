@@ -1,3 +1,4 @@
+import { notebookFields } from '@content/shared/panels/notebookDocument';
 import { readSessionExportAttempt } from '../../shared/sessionDrafts/exportAttempt';
 import { z } from 'zod';
 import {
@@ -19,6 +20,7 @@ import type { ReaderHighlightManager, ReaderHighlightRecord } from './services/h
 import { createDetachedReaderHighlight } from './sessionOperationSelection';
 import { createExactTextRangeResolver } from './sessionDraftTextResolver';
 import {
+  ReaderDraftHighlightSchema,
   buildReaderSessionDraftEnvelope,
   countStoredReaderDraftHighlights,
   createReaderSessionDraftId
@@ -50,18 +52,11 @@ export async function discardReaderSessionDraftCandidate(
   }
 }
 
-const ReaderDraftHighlightSchema = z.object({
-  id: z.string().min(1),
-  selectedHtml: z.string(),
-  selectedText: z.string(),
-  comment: z.string(),
-  fragmentUrl: z.string(),
-  createdAt: z.number().int().nonnegative().finite()
-});
-
 const ReaderDraftPayloadSchema = z.object({
   exportAttempt: z.unknown().optional(),
   mode: z.literal('reader'),
+  notebook: z.string().optional(),
+  notebookBase: z.string().optional(),
   url: z.string().url(),
   title: z.string(),
   destination: z
@@ -202,6 +197,7 @@ async function loadReaderDraftCandidate(
     ...(readSessionExportAttempt(parsed.data.exportAttempt)
       ? { exportAttempt: readSessionExportAttempt(parsed.data.exportAttempt)! }
       : {}),
+    ...notebookFields(parsed.data),
     url: parsed.data.url,
     title: parsed.data.title,
     highlights: parsed.data.highlights,

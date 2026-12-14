@@ -578,6 +578,20 @@ function requireIndex(store: StoreState, name: string) {
 }
 
 describe('videoScreenshotCacheIndexedDbStore', () => {
+  it('protects a newer version from migration and stale cleanup in the store transaction', async () => {
+    const store = createVideoScreenshotCacheIndexedDbStore({
+      indexedDb: new FakeIndexedDbFactory()
+    });
+    const old = createEntry();
+    const current = createEntry({ expiresAt: old.expiresAt + 100 });
+    await store.put(current);
+    await store.put(old, true);
+    await store.deleteMatching([old]);
+    expect((await store.get(current.key))?.expiresAt).toBe(current.expiresAt);
+    await store.deleteMatching([current]);
+    expect(await store.get(current.key)).toBeNull();
+  });
+
   it('atomically replaces a capture and enforces expiry, page and global limits', async () => {
     const indexedDb = new FakeIndexedDbFactory();
     const store = createVideoScreenshotCacheIndexedDbStore({ indexedDb });

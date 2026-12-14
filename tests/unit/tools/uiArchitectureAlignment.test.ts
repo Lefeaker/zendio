@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -14,11 +14,17 @@ type OwnershipManifest = {
 };
 
 type UiArchitectureModule = {
+  collectUiArchitectureFindings: (options: {
+    root: string;
+    manifest: OwnershipManifest;
+  }) => string[];
   collectManifestTreeFindings: (root: string, manifest: OwnershipManifest) => string[];
 };
 
 function isUiArchitectureModule(value: object): value is UiArchitectureModule {
   return (
+    'collectUiArchitectureFindings' in value &&
+    typeof value.collectUiArchitectureFindings === 'function' &&
     'collectManifestTreeFindings' in value &&
     typeof value.collectManifestTreeFindings === 'function'
   );
@@ -33,7 +39,8 @@ async function loadUiArchitectureModule(): Promise<UiArchitectureModule> {
   return moduleValue;
 }
 
-const { collectManifestTreeFindings } = await loadUiArchitectureModule();
+const { collectManifestTreeFindings, collectUiArchitectureFindings } =
+  await loadUiArchitectureModule();
 
 function write(root: string, relativePath: string): void {
   const fullPath = join(root, relativePath);
@@ -51,6 +58,38 @@ function withFixture(run: (root: string) => void): void {
 }
 
 describe('ui architecture ownership alignment', () => {
+  it('checks both feature adapters and both shared session renderer calls', () => {
+    withFixture((root) => {
+      const reader = 'src/content/reader/ui/ReaderDialogPanel.ts';
+      const video = 'src/content/video/ui/VideoDialogPanel.ts';
+      const controller = 'src/content/shared/panels/sessionPanelController.ts';
+      const runtime = 'src/ui/current/runtime.ts';
+      for (const file of [reader, video, controller, runtime]) write(root, file);
+      const manifest: OwnershipManifest = {
+        closureState: 'final',
+        rows: [{ path: runtime, disposition: 'production-runtime' }]
+      };
+      const sessionFindings = () =>
+        collectUiArchitectureFindings({ root, manifest }).filter((finding) =>
+          [reader, video, controller].some((path) => finding.startsWith(path))
+        );
+      const missing = sessionFindings();
+      for (const adapter of [reader, video]) {
+        expect(missing).toContain(adapter + ' missing snippet: new SessionPanelController(');
+      }
+      for (const call of [
+        'renderStitchRuntimeSessionSurface(',
+        'renderStitchRuntimeSessionTemplate('
+      ]) {
+        expect(missing).toContain(controller + ' missing snippet: ' + call);
+      }
+      for (const file of [reader, video, controller]) {
+        writeFileSync(join(root, file), readFileSync(join(process.cwd(), file)));
+      }
+      expect(sessionFindings()).toEqual([]);
+    });
+  });
+
   it('accepts an intermediate manifest without embedding future retirement filenames', () => {
     withFixture((root) => {
       const paths = [

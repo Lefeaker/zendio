@@ -1,5 +1,6 @@
 import type { VideoScreenshotCacheSaveResult } from '../../shared/videoScreenshotCache/contracts';
 import {
+  isValidSerializedClipAttachmentBinaryContent,
   serializeBlobAttachmentContent,
   serializedAttachmentContentToBlob
 } from '../../shared/attachments/clipAttachmentBinary';
@@ -47,7 +48,8 @@ export type VideoScreenshotCacheBlobSaveInput = {
 
 export async function removeLegacyVideoScreenshotCacheKeys(
   area: StorageAreaService | undefined,
-  keys: Iterable<string>
+  keys: Iterable<string>,
+  refs?: readonly VideoScreenshotCacheRef[]
 ): Promise<void> {
   if (!area) {
     return;
@@ -59,6 +61,15 @@ export async function removeLegacyVideoScreenshotCacheKeys(
 
   await runSerializedVideoScreenshotCacheIndexMutation(area, async () => {
     const indexState = await readVideoScreenshotCacheIndexState(area);
+    if (refs) {
+      const rows = await area.getMany([...keySet]);
+      for (const key of keySet) {
+        const entry = normalizeVideoScreenshotCacheEntry(rows[key]);
+        if (entry && !refs.some((ref) => matchesVideoScreenshotCacheRef(entry, ref)))
+          keySet.delete(key);
+      }
+      if (!keySet.size) return;
+    }
     const nextEntries = indexState.entries.filter((entry) => !keySet.has(entry.key));
     await persistVideoScreenshotCacheIndex(
       area,
@@ -93,37 +104,24 @@ export async function loadLegacyVideoScreenshotCacheEntry(
     return null;
   }
 
-  const rawEntry = await area.get(ref.key);
-  if (rawEntry === undefined) {
-    await removeLegacyVideoScreenshotCacheKeys(area, [ref.key]);
-    return null;
-  }
-
-  const entry = normalizeVideoScreenshotCacheEntry(rawEntry);
+  const entry = normalizeVideoScreenshotCacheEntry(await area.get(ref.key));
   if (
     entry === null ||
     entry.expiresAt <= operationTime ||
-    !matchesVideoScreenshotCacheRef(entry, ref)
+    !isValidSerializedClipAttachmentBinaryContent(entry.content)
   ) {
-    await removeLegacyVideoScreenshotCacheKeys(area, [ref.key]);
+    await removeLegacyVideoScreenshotCacheKeys(area, [ref.key], [ref]);
     return null;
   }
 
-  try {
-    return {
-      entry,
-      blob: serializedAttachmentContentToBlob(
-        {
-          kind: 'base64',
-          binary: entry.content
-        },
-        entry.mimeType
-      )
-    };
-  } catch {
-    await removeLegacyVideoScreenshotCacheKeys(area, [ref.key]);
-    return null;
-  }
+  if (!matchesVideoScreenshotCacheRef(entry, ref)) return null;
+  return {
+    entry,
+    blob: serializedAttachmentContentToBlob(
+      { kind: 'base64', binary: entry.content },
+      entry.mimeType
+    )
+  };
 }
 
 export async function saveLegacyVideoScreenshotCacheEntry(

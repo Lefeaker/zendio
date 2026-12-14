@@ -62,7 +62,7 @@ function isCollapsedSessionPanel(panel: HTMLElement): boolean {
   return panel.classList.contains('is-collapsed');
 }
 
-function applyPersistedPanelDimensions(panel: HTMLElement): void {
+export function applyPersistedPanelDimensions(panel: HTMLElement): void {
   const layout = getSessionPanelLayoutSnapshot();
   if (isCollapsedSessionPanel(panel)) {
     return;

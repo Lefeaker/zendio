@@ -711,6 +711,8 @@
   "footerChangelogLink": "Changelog",
   "runtimeReloadRequired": "Zendio buvo pakrautas. Kopijuoti visas neišsaugotas pastabas, tada įkelti šį puslapį.",
   "sessionFinishRetry": "Prašome dar kartą pabandyti užbaigti arba Atšaukti užbaigti šią sesiją.",
+  "sessionClippings": "Ištraukos",
+  "sessionNotebook": "Užrašinė",
   "sessionPanelGuideTitle": "Greitas patarimas",
   "sessionPanelGuideResize": "Vilkite kairįjį kraštą, kad pakeistų plotį, arba viršutinį kraštą, kad būtų pakeistas aukštis.",
   "sessionPanelGuideSettings": "Paspauskite piktogramą viršuje kairėje atverti nustatymus naujoje kortelėje.",

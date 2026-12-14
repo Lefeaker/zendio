@@ -1,5 +1,6 @@
 import type { VideoSessionDraftPayloadShape } from '../../src/content/video/sessionDrafts';
 import { readSessionExportAttempt } from '../../src/shared/sessionDrafts/exportAttempt';
+import { configureSink, patchSinkOptions } from './utils/exportTitleSinks';
 import { LEARNING_PROGRESS_KEY } from '../../src/shared/learningProgress';
 import { expect, type BrowserContext, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
@@ -13,6 +14,7 @@ import {
   openFixtureWithRuntime,
   openVideoPanelFromControlBar,
   expandVideoPanel,
+  selectFixtureText,
   findCurrentTabId,
   youtubeFixtureHtml,
   YOUTUBE_URL
@@ -641,7 +643,7 @@ async function setAttachmentRecoveryClock(
 async function openTwoAttachmentRecoveryVideo(
   context: BrowserContext,
   extensionPage: Page,
-  faultAt: number,
+  faultAt: number | (() => Promise<void>),
   clock?: number
 ) {
   const url = `${YOUTUBE_URL}&recovery=two-attachments`;
@@ -651,6 +653,11 @@ async function openTwoAttachmentRecoveryVideo(
     url,
     youtubeFixtureHtml()
   );
+  if (typeof faultAt === 'function') {
+    await faultAt();
+    await page.reload();
+    await injectContentRuntime(extensionPage, tabId);
+  }
   await installVideoScreenshotProbe(extensionPage, tabId);
   if (clock !== undefined) await setAttachmentRecoveryClock(context, extensionPage, tabId, clock);
   await openVideoPanelFromControlBar(page, 'First attachment note', {
@@ -685,6 +692,7 @@ async function openTwoAttachmentRecoveryVideo(
     'data-screenshot-state',
     'on'
   );
+  if (typeof faultAt === 'function') return { page, tabId, url };
   const destination = page.locator('#aiob-video-panel .export-destination-row');
   await destination.locator('summary').click();
   await destination.locator('[data-destination-id="downloads"]').click();
@@ -1164,4 +1172,529 @@ for (const failure of preparationFailures) {
     await expect.poll(async () => (await recoveryDrafts(extensionPage, url)).length).toBe(0);
     await page.close();
   });
+}
+
+function requireDownload(file: string | undefined, kind: string): string {
+  if (!file) throw new Error('Missing notebook export: ' + kind);
+  return file;
+}
+
+for (const mode of ['reader', 'video'] as const) {
+  test(`${mode} notebook survives switching and reload and exports without clippings`, async ({
+    context,
+    extensionPage
+  }, testInfo) => {
+    test.slow();
+    const fixture = await openFixtureWithRuntime(
+      context,
+      extensionPage,
+      mode === 'reader' ? 'https://session-notebook.test/article' : YOUTUBE_URL,
+      mode === 'reader'
+        ? '<title>Notebook</title><p id="selectable">An article excerpt.</p>'
+        : youtubeFixtureHtml(),
+      createOptionsFixture({ selectionTriggerMode: 'disabled' })
+    );
+    const { page, tabId } = fixture;
+    await page.bringToFront();
+    await expect(page.locator('html')).toHaveAttribute('data-aiob-content-runtime', 'true');
+    if (mode === 'reader') {
+      await selectFixtureText(page);
+      await extensionPage.evaluate(
+        (id) => chrome.tabs.sendMessage(id, { action: 'clipSelection' }),
+        tabId
+      );
+      await page.locator('[data-action-id="reader"]').click();
+    } else {
+      await extensionPage.evaluate(
+        (id) => chrome.tabs.sendMessage(id, { action: 'startVideoMode' }),
+        tabId
+      );
+    }
+    if (mode === 'video') await expandVideoPanel(page);
+    const panel = page.locator(`#aiob-${mode}-panel`);
+    const openNotebook = panel.getByRole('button', { name: 'Notebook', exact: true });
+    const editor = panel.getByRole('textbox', { name: 'Notebook' });
+    await panel.locator('.export-destination-row summary').click();
+    await panel.locator('[data-destination-id="downloads"]').click();
+    const switcher = panel.locator('.surface-window-header .session-notebook-toggle');
+    const collapse = panel.locator('[data-action-id="session:toggleCollapse"]');
+    await expect(switcher).toHaveAccessibleName('Notebook');
+    await expect(panel.locator('.session-item-list')).not.toHaveAttribute('hidden');
+    const position = await switcher.boundingBox();
+    const right = await collapse.boundingBox();
+    if (!position || !right) throw new Error('Missing panel header controls');
+    expect(position.x + position.width).toBeLessThanOrEqual(right.x);
+    expect(Math.abs(position.y - right.y)).toBeLessThan(2);
+    await panel
+      .locator('.resource-modal--session')
+      .screenshot({ path: testInfo.outputPath('clippings.png') });
+    await openNotebook.click();
+    await expect(editor).toBeFocused();
+    await expect(switcher).toHaveAccessibleName('Clippings');
+    await expect(panel.locator('.session-item-list')).toBeHidden();
+    await expect(panel.locator('.session-first-use-guide')).toBeHidden();
+    await expect(panel.locator('.surface-window-body button:visible')).toHaveCount(0);
+    await expect(panel.locator('.session-notebook-sheet')).toBeVisible();
+    await expect(panel.locator('.session-footer-bar')).toBeVisible();
+    if (mode === 'reader') await expect(editor.locator('mark')).toHaveText('An article excerpt.');
+    const note = '# Review\n\n- **First thought**\n- 第二个想法';
+    await editor.fill(note);
+    await expect(editor.locator('h1')).toHaveText('Review');
+    await expect(editor.locator('strong')).toHaveText('First thought');
+    await editor.press('End');
+    const png =
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jX1sAAAAASUVORK5CYII=';
+    await editor.evaluate((element, content) => {
+      const bytes = Uint8Array.from(atob(content), (ch) => ch.charCodeAt(0));
+      const data = new DataTransfer();
+      data.items.add(new File([bytes], 'diagram.png', { type: 'image/png' }));
+      element.dispatchEvent(
+        new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true })
+      );
+    }, png);
+    const pastedImage = editor.locator('img');
+    await expect(pastedImage).toHaveJSProperty('naturalWidth', 1);
+    await page.keyboard.insertText(' · after image');
+    await pastedImage.click();
+    await expect(pastedImage).toBeFocused();
+    await page.keyboard.press('Delete');
+    await expect(pastedImage).toHaveCount(0);
+    await editor.focus();
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect(pastedImage).toHaveJSProperty('naturalWidth', 1);
+    await panel.getByRole('button', { name: 'Clippings', exact: true }).click();
+    await expect(editor).toBeHidden();
+    if (mode === 'reader') await panel.locator('[data-action-id="reader:delete"]').click();
+    await openNotebook.click();
+    await expect(editor.locator('strong')).toHaveText('First thought');
+    await expect
+      .poll(async () => (await recoveryDrafts(extensionPage, page.url()))[0]?.record.payload, {
+        timeout: 15000
+      })
+      .toMatchObject({
+        notebook: expect.stringContaining('![diagram.png](aiob-attachment:'),
+        [mode === 'reader' ? 'highlights' : 'captures']: []
+      });
+    await page.reload();
+    await injectContentRuntime(extensionPage, tabId);
+    await expect(panel).toBeAttached({ timeout: 20_000 });
+    if (mode === 'video') await expandVideoPanel(page);
+    await openNotebook.click();
+    await expect(editor.locator('strong')).toHaveText('First thought');
+    await expect(editor.locator('img')).toHaveJSProperty('naturalWidth', 1);
+    await panel
+      .locator('.resource-modal--session')
+      .screenshot({ path: testInfo.outputPath('notebook.png') });
+    await panel.locator(`[data-action-id="${mode}:finish"]`).click();
+    const downloads = () =>
+      extensionPage.evaluate(async () =>
+        (await chrome.downloads.search({ state: 'complete' })).map((item) => item.filename)
+      );
+    await expect.poll(downloads, { timeout: 30000 }).toHaveLength(2);
+    const files = await downloads();
+    const markdown = await readFile(
+      requireDownload(
+        files.find((file) => file.endsWith('.md')),
+        'Markdown'
+      ),
+      'utf8'
+    );
+    expect(markdown.match(/# Review/gu)).toHaveLength(1);
+    expect(markdown).toContain('- **First thought**');
+    expect(markdown).not.toContain('An article excerpt.');
+    expect(markdown.indexOf('![diagram.png]')).toBeGreaterThan(markdown.indexOf('第二个想法'));
+    expect(markdown.indexOf('after image')).toBeGreaterThan(markdown.indexOf('![diagram.png]'));
+    expect(markdown).toContain('![diagram.png]');
+    expect(markdown).not.toContain('aiob-attachment:');
+    expect(
+      await readFile(
+        requireDownload(
+          files.find((file) => file.endsWith('.png')),
+          'PNG attachment'
+        )
+      )
+    ).toEqual(Buffer.from(png, 'base64'));
+    await expect(panel).toHaveCount(0);
+  });
+}
+
+test('deleting the second same-second timestamp keeps the first through reload and export', async ({
+  context,
+  extensionPage
+}) => {
+  const { page, tabId } = await openFixtureWithRuntime(
+    context,
+    extensionPage,
+    YOUTUBE_URL,
+    youtubeFixtureHtml()
+  );
+  await openVideoPanelFromControlBar(page, 'Keep this link', { captureScreenshotEnabled: false });
+  await expandVideoPanel(page);
+  await page.locator('[data-role="add-note-input"]').click();
+  const inputs = page.locator('[data-capture-input]');
+  await expect(inputs).toHaveCount(2);
+  await expect(inputs.last()).toBeFocused();
+  await inputs.last().fill('Keep only this text');
+  await inputs.last().press('Enter');
+  const toggle = page.locator('.session-notebook-toggle');
+  await toggle.click();
+  const links = page.locator('.session-notebook-link');
+  await expect(links).toHaveCount(2);
+  await expect(page.locator('.session-notebook-editor')).toContainText('Keep only this text');
+  expect(await links.last().getAttribute('href')).toBe(await links.first().getAttribute('href'));
+  await links.last().focus();
+  await links.last().press('Backspace');
+  await expect(links.last()).toHaveClass(/is-selected/);
+  await expect(links).toHaveCount(2);
+  await page.keyboard.press('Backspace');
+  await expect
+    .poll(async () => {
+      const payload = (await recoveryDrafts(extensionPage, page.url()))[0]?.record.payload;
+      if (!payload || !('captures' in payload) || !Array.isArray(payload.captures)) return [];
+      return payload.captures.map((item: unknown) => {
+        if (!item || typeof item !== 'object' || !('kind' in item) || item.kind !== 'timestamp')
+          return null;
+        return 'notebookTimestampHidden' in item && item.notebookTimestampHidden === true;
+      });
+    })
+    .toEqual([false, true]);
+  await expect(links).toHaveCount(1);
+  await page.reload();
+  await injectContentRuntime(extensionPage, tabId);
+  await expandVideoPanel(page);
+  await toggle.click();
+  await expect(links).toHaveCount(1);
+  await expect(links.locator('..')).toContainText('Keep this link');
+  await expect(page.locator('.session-notebook-editor')).toContainText('Keep only this text');
+  await page.locator('.export-destination-row summary').click();
+  await page.locator('[data-destination-id="downloads"]').click();
+  await page.locator('[data-action-id="video:finish"]').click();
+  const file = () =>
+    extensionPage.evaluate(
+      async () =>
+        (await chrome.downloads.search({ state: 'complete' })).find((f) =>
+          f.filename.endsWith('.md')
+        )?.filename
+    );
+  await expect.poll(file).toBeTruthy();
+  const markdown = await readFile(requireDownload(await file(), 'Markdown'), 'utf8');
+  expect(markdown.match(/\[\d+:\d{2}\]\(/gu)).toHaveLength(1);
+  expect(markdown).toContain(') Keep this link');
+  expect(markdown).toContain('Keep only this text');
+});
+
+test('notebook timestamp selection and screenshot visibility are independent', async ({
+  context,
+  extensionPage
+}) => {
+  test.slow();
+  const { page, tabId } = await openFixtureWithRuntime(
+    context,
+    extensionPage,
+    YOUTUBE_URL,
+    youtubeFixtureHtml()
+  );
+  await installVideoScreenshotProbe(extensionPage, tabId);
+  await openVideoPanelFromControlBar(page, 'Screenshot note', { captureScreenshotEnabled: true });
+  await expect
+    .poll(async () => (await readVideoScreenshotProbe(extensionPage, tabId)).pendingBlobCallbacks)
+    .toBe(1);
+  await releasePendingVideoScreenshotBlobs(extensionPage, tabId, 'success');
+  await expandVideoPanel(page);
+  await page.getByRole('button', { name: 'Notebook', exact: true }).click();
+  const editor = page.locator('.session-notebook-editor');
+  const dot = editor.locator('.session-notebook-dot');
+  const image = editor.locator('.session-notebook-screenshot');
+  await expect(editor).toContainText('Screenshot note');
+  await expect(editor.locator('h2')).toBeVisible();
+  await expect(dot).toHaveAttribute('aria-pressed', 'true');
+  await expect(image).toBeVisible();
+  const readScreenshot = () =>
+    image.evaluate(async (node) => {
+      if (!(node instanceof HTMLImageElement)) throw new Error('Expected a screenshot image');
+      const data = await (await fetch(node.src)).arrayBuffer();
+      return Array.from(new Uint8Array(data));
+    });
+  const originalBytes = await readScreenshot();
+  expect(originalBytes.length).toBeGreaterThan(0);
+  await image.press('Backspace');
+  await expect(dot).toHaveAttribute('aria-pressed', 'false');
+  await expect(image).toBeHidden();
+  const savedTimestamp = async () => {
+    const draft = (await recoveryDrafts(extensionPage, page.url()))[0]?.record.payload as
+      | VideoSessionDraftPayloadShape
+      | undefined;
+    return draft?.captures.find((capture) => capture.kind === 'timestamp');
+  };
+  await expect
+    .poll(savedTimestamp, { timeout: 15000 })
+    .toMatchObject({ kind: 'timestamp', screenshotRef: expect.any(Object) });
+  await expect
+    .poll(async () => (await savedTimestamp())?.screenshotRequested ?? false, { timeout: 15000 })
+    .toBe(false);
+  await page.reload();
+  await injectContentRuntime(extensionPage, tabId);
+  await expect(page.locator('#aiob-video-panel')).toBeAttached({ timeout: 20_000 });
+  await expandVideoPanel(page);
+  await page.getByRole('button', { name: 'Notebook', exact: true }).click();
+  await expect(dot).toHaveAttribute('aria-pressed', 'false');
+  await expect(image).toBeHidden();
+  await dot.click();
+  await expect(image).toBeVisible();
+  await expect(dot).toHaveAttribute('aria-pressed', 'true');
+  expect(await readScreenshot()).toEqual(originalBytes);
+  const link = editor.locator('.session-notebook-link');
+  await expect(link).toHaveAttribute('href', /[?&]t=42/);
+  await link.focus();
+  await link.press('Backspace');
+  expect(await link.evaluate((node) => node.ownerDocument.getSelection()?.toString())).toBe(
+    await link.textContent()
+  );
+  await link.press('Backspace');
+  await expect(link).toBeHidden();
+  await expect(image).toBeVisible();
+  await expect(editor).toContainText('Screenshot note');
+  const timestamp = '[01:23](https://example.org/watch?t=83)';
+  await editor.focus();
+  await editor.evaluate((el) => {
+    const line = Array.from(el.children).find((node) =>
+      node.textContent?.includes('Screenshot note')
+    );
+    if (!line) throw new Error('Missing comment');
+    const range = document.createRange();
+    range.selectNodeContents(line);
+    range.collapse(false);
+    const selection = document.getSelection();
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+  });
+  await page.keyboard.insertText(' **edited** ' + timestamp);
+  await expect(editor.locator('strong')).toHaveText('edited');
+  await expect(link).toHaveText('01:23');
+  await page.keyboard.press('Backspace');
+  await expect(link).toHaveClass(/is-selected/);
+  await page.keyboard.press('Backspace');
+  await expect(link).toHaveCount(0);
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(link).toHaveText('01:23');
+  await link.evaluate((node) => {
+    const range = document.createRange();
+    range.setStartBefore(node);
+    range.collapse(true);
+    const selection = document.getSelection();
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+  });
+  await page.keyboard.press('Delete');
+  await expect(link).toHaveClass(/is-selected/);
+  await page.keyboard.press('Delete');
+  await expect(link).toHaveCount(0);
+  await expect(image).toBeVisible();
+  await page.locator('.export-destination-row summary').click();
+  await page.locator('[data-destination-id="downloads"]').click();
+  await page.locator('[data-action-id="video:finish"]').click();
+  const files = () =>
+    extensionPage.evaluate(async () =>
+      (await chrome.downloads.search({ state: 'complete' })).map((item) => item.filename)
+    );
+  await expect.poll(files, { timeout: 30000 }).toHaveLength(2);
+  const names = await files();
+  const markdown = await readFile(
+    requireDownload(
+      names.find((name) => name.endsWith('.md')),
+      'Markdown'
+    ),
+    'utf8'
+  );
+  expect(markdown.match(/Screenshot note/gu)).toHaveLength(1);
+  expect(markdown).toContain('Screenshot note **edited**');
+  expect(markdown).not.toContain('zendio-frame:');
+  expect(markdown).toContain('![Screenshot]');
+  expect(markdown).not.toMatch(/\[\d+:\d{2}\]\(/);
+  expect([
+    ...(await readFile(
+      requireDownload(
+        names.find((name) => !name.endsWith('.md')),
+        'screenshot'
+      )
+    ))
+  ]).toEqual(originalBytes);
+});
+
+test('reader notebook replaces the full article body in place and preserves generated YAML', async ({
+  context,
+  extensionPage
+}) => {
+  const { page, tabId } = await openFixtureWithRuntime(
+    context,
+    extensionPage,
+    'https://session-notebook.test/full',
+    '<title>Chapter</title><article><h1>Chapter</h1><p id="selectable">A highlighted idea.</p><p>The rest of this article remains editable, including sentences that were never highlighted.</p></article>',
+    createOptionsFixture({ selectionTriggerMode: 'disabled' }, { exportMode: 'full' })
+  );
+  await expect(page.locator('html')).toHaveAttribute('data-aiob-content-runtime', 'true');
+  await selectFixtureText(page);
+  await extensionPage.evaluate(
+    (id) => chrome.tabs.sendMessage(id, { action: 'clipSelection' }),
+    tabId
+  );
+  await page.locator('[data-action-id="reader"]').click();
+  const panel = page.locator('#aiob-reader-panel');
+  await panel.locator('.export-destination-summary').click();
+  await panel.locator('[data-destination-id="downloads"]').click();
+  await panel.getByRole('button', { name: 'Notebook', exact: true }).click();
+  const editor = panel.getByRole('textbox', { name: 'Notebook' });
+  await expect(editor).toBeFocused();
+  await expect(editor).toContainText('never highlighted');
+  await expect(editor).not.toContainText('clipped_at:');
+  const mark = editor.locator('mark').first();
+  await expect(mark).toHaveText('A highlighted idea.');
+  await mark.evaluate((el) => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    const selection = el.ownerDocument.getSelection();
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+  });
+  await page.keyboard.insertText('A revised idea.');
+  await expect(mark).toHaveText('A revised idea.');
+  await panel.locator('[data-action-id="reader:finish"]').click();
+  const note = () =>
+    extensionPage.evaluate(
+      async () =>
+        (await chrome.downloads.search({ state: 'complete' })).find((f) =>
+          f.filename.endsWith('.md')
+        )?.filename
+    );
+  await expect.poll(note).toBeTruthy();
+  const saved = await readFile(requireDownload(await note(), 'Markdown'), 'utf8');
+  expect(saved).toContain('export_mode: "full"');
+  expect(saved.match(/==A revised idea\.==/gu)).toHaveLength(1);
+  expect(saved).not.toContain('A highlighted idea.');
+  expect(saved.match(/never highlighted/gu)).toHaveLength(1);
+});
+
+// Use the installed Options page so this interruption suite also runs on production builds.
+const installedTest = test.extend({
+  extensionPage: async ({ context }, use) => {
+    const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'));
+    const page = await context.newPage();
+    await page.goto(new URL('/options/index.html', worker.url()).href);
+    try {
+      await use(page);
+    } finally {
+      await page.close();
+    }
+  }
+});
+for (const destination of ['downloads', 'local', 'rest'] as const) {
+  installedTest(
+    'worker interruption after durable attachment before acknowledgement in ' + destination,
+    async ({ context, extensionPage }, testInfo) => {
+      let configured: Awaited<ReturnType<typeof configureSink>> | undefined;
+      try {
+        const { page, tabId, url } = await openTwoAttachmentRecoveryVideo(
+          context,
+          extensionPage,
+          async () => {
+            configured = await configureSink(
+              extensionPage,
+              destination,
+              testInfo.outputPath('downloads')
+            );
+            await patchSinkOptions(extensionPage, [
+              { path: ['templates', 'video'], value: 'Video/interrupted.md' },
+              {
+                path: ['video', 'screenshotAttachment'],
+                value: {
+                  locationTemplate: './assets/interrupted',
+                  fileNameTemplate: '${originalAttachmentFileName}',
+                  markdownUrlFormat: ''
+                }
+              }
+            ]);
+          }
+        );
+        const sink = configured;
+        if (!sink) throw new Error('Sink not configured');
+        const worker = context.serviceWorkers()[0];
+        if (!worker) throw new Error('Background worker missing');
+        if (destination === 'rest') sink.holdWriteReply();
+        await worker.evaluate((target) => {
+          Object.defineProperty(globalThis, 'interruptedWorker', { value: true });
+          const pause = async () => {
+            await chrome.storage.local.set({ attachmentReplyPaused: true });
+            await new Promise<void>(() => {});
+          };
+          if (target === 'downloads') {
+            const start = chrome.downloads.download.bind(chrome.downloads);
+            Object.defineProperty(chrome.downloads, 'download', {
+              configurable: true,
+              value: async (options: chrome.downloads.DownloadOptions) => {
+                const id = await start(options);
+                await pause();
+                return id;
+              }
+            });
+          } else if (target === 'local') {
+            const prototype = FileSystemWritableFileStream.prototype;
+            prototype.close = async function () {
+              await WritableStream.prototype.close.call(this);
+              await pause();
+            };
+          }
+        }, destination);
+        await page.locator('[data-action-id="video:finish"]').click();
+        if (destination !== 'rest')
+          await expect
+            .poll(() =>
+              extensionPage.evaluate(
+                async () =>
+                  (await chrome.storage.local.get('attachmentReplyPaused')).attachmentReplyPaused
+              )
+            )
+            .toBe(true);
+        const inspect = async () => {
+          if (destination === 'downloads') {
+            const files = await extensionPage.evaluate(() => chrome.downloads.search({}));
+            if (files.length !== 1 || files[0]?.state !== 'complete') return null;
+            return [...(await readFile(files[0].filename))];
+          }
+          const directory = 'Video/assets/interrupted';
+          const names = await sink.list(directory);
+          if (names.length !== 1) return null;
+          return sink.readBytes(directory + '/' + names[0]);
+        };
+        const bytes = [255, 216, 255, 217];
+        await expect.poll(inspect).toEqual(bytes);
+        const [draft] = await recoveryDrafts(extensionPage, url);
+        expect(JSON.stringify(draft?.record.payload)).toContain('"outcome":"unknown"');
+        // This persistent test profile owns its only extension worker.
+        const cdp = await context.newCDPSession(extensionPage);
+        await cdp.send('ServiceWorker.enable');
+        await cdp.send('ServiceWorker.stopAllWorkers');
+        await cdp.detach();
+        await page.reload();
+        await injectContentRuntime(extensionPage, tabId);
+        await expect(page.locator('[data-session-export-notice="video"]')).toContainText(
+          'unknown',
+          { timeout: 15000 }
+        );
+        await expandVideoPanel(page);
+        const resumed = context
+          .serviceWorkers()
+          .find((candidate) => candidate.url() === worker.url());
+        if (!resumed) throw new Error('Worker did not restart');
+        expect(await resumed.evaluate(() => 'interruptedWorker' in globalThis)).toBe(false);
+        await page.locator('[data-action-id="video:finish"]').click();
+        expect((await recoveryDrafts(extensionPage, url))[0]?.key).toBe(draft?.key);
+        expect(await inspect()).toEqual(bytes);
+        if (destination === 'rest') expect(sink.writeAttempts).toBe(1);
+        if (destination !== 'downloads')
+          expect(await sink.readBytes('Video/interrupted.md')).toBeNull();
+      } finally {
+        await configured?.close();
+      }
+    }
+  );
 }

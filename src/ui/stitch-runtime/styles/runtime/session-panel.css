@@ -1,4 +1,89 @@
-/* Neutral session panel */
+@import './session-tokens.css';
+
+/* Shared shell. Its menu stays opaque above the translucent panel. */
+.resource-modal--session .surface-window {
+  border: 0;
+  box-shadow: var(--runtime-glass-shadow);
+}
+
+.resource-modal--session .surface-window-header {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--session-header-padding-y) var(--space-5) var(--session-header-padding-y)
+    var(--session-header-padding-x);
+  border-bottom: var(--border-default);
+  border-color: var(--runtime-line);
+  background: transparent;
+}
+
+.resource-modal--session .surface-window-brand {
+  display: contents;
+}
+
+.resource-modal--session .surface-window-brand > .surface-heading-copy {
+  transform: none;
+}
+
+.resource-modal--session .surface-window-icon {
+  grid-column: 1;
+  width: var(--session-header-icon-size);
+  height: var(--session-header-icon-size);
+  border-radius: var(--radius-sm);
+}
+
+.resource-modal--session .surface-window-icon-glyph {
+  font-size: var(--font-size-sm);
+}
+
+.resource-modal--session .surface-heading-copy {
+  --surface-window-icon-size: var(--session-header-icon-size);
+  display: flex;
+  align-items: baseline;
+  gap: var(--session-header-title-subtitle-gap);
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.resource-modal--session:not(.is-collapsed) .surface-heading-copy {
+  margin-inline-start: var(--space-2);
+}
+
+.resource-modal--session .surface-window-title,
+.resource-modal--session .surface-window-subtitle {
+  position: relative;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.resource-modal--session .surface-window-subtitle {
+  flex: 1 2 auto;
+  color: var(--runtime-subtle);
+  text-transform: none;
+  letter-spacing: normal;
+  font-weight: 400;
+  font-size: var(--font-size-xs);
+}
+
+.resource-modal--session .surface-window-body {
+  flex: 1 1 auto;
+  gap: 0;
+  padding: var(--session-body-padding-y) var(--session-body-padding-x);
+  background: transparent;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.session-panel-collapse-trigger {
+  grid-column: 3;
+  flex: none;
+  font-size: var(--runtime-icon-size);
+  font-weight: 400;
+}
+
 :host([data-session-recovery]) .resource-modal--session :disabled {
   opacity: 0.5;
   cursor: not-allowed;
@@ -117,6 +202,7 @@
 
 .resource-modal--session.is-collapsed .surface-window-header {
   grid-template-columns: minmax(0, max-content);
+  padding: var(--session-header-padding-y) var(--session-header-padding-x);
   justify-content: center;
   align-items: center;
   justify-items: center;
@@ -212,4 +298,114 @@
 
 [data-learning-update] .resource-modal--session:not(.is-collapsed) .session-first-use-guide {
   display: none;
+}
+
+.session-notebook-toggle,
+.resource-modal--session:not(.is-collapsed) .session-panel-collapse-trigger {
+  display: inline-grid;
+  place-items: center;
+  align-self: center;
+  width: var(--runtime-action-size);
+  height: var(--runtime-action-size);
+  border: 0;
+  padding: 0;
+  background: transparent;
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  color: var(--runtime-muted);
+}
+
+.session-notebook-toggle > span:empty,
+.resource-modal--session.is-collapsed .session-notebook-toggle,
+.resource-modal--session:not(.is-collapsed) .session-notebook-open .session-first-use-guide {
+  display: none;
+}
+
+.session-notebook-toggle > span {
+  display: flex;
+}
+
+.session-notebook-toggle svg {
+  width: var(--runtime-icon-size);
+  height: var(--runtime-icon-size);
+  stroke-width: 1.8;
+}
+
+.session-notebook-toggle + .session-panel-collapse-trigger {
+  grid-column: 4;
+}
+
+.session-notebook-open .session-notebook-toggle,
+.session-notebook-toggle:hover,
+.resource-modal--session:not(.is-collapsed) .session-panel-collapse-trigger:hover {
+  background: var(--runtime-chip);
+  color: var(--accent);
+}
+
+.session-notebook-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+}
+
+.resource-modal--session.floating-bottom-right:has(.session-notebook-open) {
+  --session-panel-default-max-height: min(72vh, 720px);
+}
+
+.session-footer-bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+}
+
+.resource-modal--session .session-footer-bar .surface-window-footer {
+  padding: var(--space-2-5) var(--space-6-5) var(--space-5-5);
+  border: 0;
+  background: transparent;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  row-gap: var(--space-3);
+}
+
+.session-counter {
+  align-self: center;
+  min-width: 0;
+  color: var(--runtime-muted);
+  font-size: var(--font-size-sm);
+  font-weight: 450;
+  line-height: var(--line-height-tight);
+  white-space: nowrap;
+}
+
+.session-footer-actions {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-3);
+  margin-left: auto;
+  min-width: 0;
+}
+
+.resource-modal--session .session-footer-actions .btn {
+  min-width: 0;
+  border: 0;
+  border-radius: var(--runtime-action-radius);
+  font-size: var(--font-size-md);
+  font-weight: 550;
+  min-height: var(--runtime-action-size);
+  padding-inline: var(--space-3);
+  white-space: nowrap;
+  box-shadow: none;
+}
+
+.resource-modal--session .session-footer-actions .btn.primary {
+  order: 1;
+  color: var(--session-primary-text);
+  background: var(--session-primary-background);
+  box-shadow: none;
+}
+
+.resource-modal--session .session-footer-actions .btn.primary:hover {
+  background: var(--session-primary-hover);
+  box-shadow: none;
 }

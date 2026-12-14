@@ -1,3 +1,4 @@
+import { notebookFields } from '@content/shared/panels/notebookDocument';
 import { bucketCount, type FeatureTimer } from '../../shared/analytics';
 import { VIDEO_TITLE_FALLBACK } from '../../i18n/catalog/runtimeFallbackMessages';
 import type { SessionDraftPersister } from '../sessionDrafts';
@@ -23,7 +24,7 @@ export type VideoDraftRestoreTelemetryParams = Parameters<
 
 function countRequestedDraftScreenshots(captures: readonly VideoCapture[]): number {
   return captures.filter(
-    (capture): capture is Extract<VideoCapture, { kind: 'timestamp' }> =>
+    (capture) =>
       capture.kind === 'timestamp' &&
       (hasRequestedTimestampScreenshot(capture) ||
         capture.screenshot !== undefined ||
@@ -117,6 +118,7 @@ export function buildVideoDraftEnvelopeFromRuntime(
 ): VideoSessionDraftEnvelope | null {
   if (
     !options.allowEmpty &&
+    !runtime.state.notebook &&
     runtime.state.captures.length === 0 &&
     Object.keys(runtime.state.commentDrafts).length === 0 &&
     runtime.destinationState.metadata === undefined
@@ -131,6 +133,7 @@ export function buildVideoDraftEnvelopeFromRuntime(
     updatedAt: Date.now(),
     status: options.status ?? identity.pendingStatus,
     payload: buildVideoSessionDraftPayload({
+      ...notebookFields(runtime.state),
       captures: runtime.state.captures,
       ...(runtime.state.exportAttempt ? { exportAttempt: runtime.state.exportAttempt } : {}),
       commentDrafts: runtime.state.commentDrafts,
@@ -156,9 +159,7 @@ export function applyVideoSessionCommentDrafts(
   } = {}
 ): void {
   state.commentDrafts = { ...drafts };
-  if (options.hydrateDom) {
-    options.dom?.setCommentDrafts(state.commentDrafts);
-  }
+  if (options.hydrateDom) options.dom?.setCommentDrafts(state.commentDrafts);
 }
 
 export function syncVideoSessionCommentDraftsFromDom(

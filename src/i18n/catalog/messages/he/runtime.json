@@ -711,6 +711,8 @@
   "footerChangelogLink": "שינוי",
   "runtimeReloadRequired": "Zendio הוא הוטבע מחדש. העתק כל הערות לא מחוספסות, ולאחר מכן לנסח מחדש את הדף הזה.",
   "sessionFinishRetry": "אנא נסה לסיים או לבטל כדי לסיים את הפגישה.",
+  "sessionClippings": "קטעים",
+  "sessionNotebook": "מחברת",
   "sessionPanelGuideTitle": "טיפ מהיר",
   "sessionPanelGuideResize": "להזיז את הקצה השמאלי כדי לשנות את רוחב, או את הקצה העליון כדי לשנות את הגובה.",
   "sessionPanelGuideSettings": "לחץ על הסמל בחלק העליון שמאלה כדי לפתוח הגדרות בכרטיסיה חדשה.",

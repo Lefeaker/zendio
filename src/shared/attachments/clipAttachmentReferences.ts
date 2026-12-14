@@ -11,6 +11,7 @@ const PREFIX = '(aiob-attachment:';
 /** Shared recognition boundary for validation and both planned/native URL replacement. */
 function* attachmentDestinations(markdown: string, ids: readonly string[]) {
   if (!markdown.includes(PREFIX)) return;
+  const simpleIds = ids.some((id) => id.includes(')')) ? undefined : new Set(ids);
   const references = new Set<string>();
   const blocks = [];
   for (const block of attachmentInlineBlocks(markdown)) {
@@ -60,10 +61,18 @@ function* attachmentDestinations(markdown: string, ids: readonly string[]) {
         const start = index + 2;
         const idStart = index + 1 + PREFIX.length;
         // Match the complete map first: historical IDs may themselves contain ')'.
-        const id = ids.find(
-          (candidate) =>
-            markdown.startsWith(`${candidate})`, idStart) && idStart + candidate.length < block.end
-        );
+        let id: string | undefined;
+        if (simpleIds) {
+          let close = idStart;
+          while (close < block.end && markdown[close] !== ')') close++;
+          const token = markdown.slice(idStart, close);
+          if (close < block.end && simpleIds.has(token)) id = token;
+        } else
+          id = ids.find(
+            (candidate) =>
+              markdown.startsWith(`${candidate})`, idStart) &&
+              idStart + candidate.length < block.end
+          );
         let end = idStart + (id?.length ?? 0);
         if (id === undefined) {
           while (end < block.end && !/[\r\n)]/u.test(markdown[end])) {
@@ -97,14 +106,16 @@ export function encodeAttachmentMarkdownPath(path: string): string {
 /** Replace only producer destinations; all other source bytes remain untouched. */
 export function replaceClipAttachmentReferences(
   markdown: string,
-  attachments: readonly AttachmentReference[]
+  attachments: readonly AttachmentReference[],
+  counts?: Map<string | undefined, number>
 ): string {
-  if (attachments.length === 0) return markdown;
+  if (attachments.length === 0 && !counts) return markdown;
   const urls = new Map(attachments.map((attachment) => [attachment.id, attachment.markdownUrl]));
   const ids = [...urls.keys()].sort((a, b) => b.length - a.length);
   const parts: string[] = [];
   let copied = 0;
   for (const { start, end, id } of attachmentDestinations(markdown, ids)) {
+    if (counts) counts.set(id, (counts.get(id) ?? 0) + 1);
     const url = id === undefined ? undefined : urls.get(id);
     if (url === undefined) continue;
     parts.push(markdown.slice(copied, start), url);

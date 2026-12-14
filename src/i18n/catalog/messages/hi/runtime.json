@@ -711,6 +711,8 @@
   "footerChangelogLink": "चेंजलॉग",
   "runtimeReloadRequired": "Zendio को फिर से लोड किया गया था। किसी भी सहेजे नहीं गए नोट की प्रतिलिपि बनाएँ, फिर इस पृष्ठ को फिर से लोड करें।",
   "sessionFinishRetry": "इस सत्र को समाप्त करने के लिए कृपया समाप्त या रद्द करने का फिर से प्रयास करें।",
+  "sessionClippings": "अंश",
+  "sessionNotebook": "नोटबुक",
   "sessionPanelGuideTitle": "त्वरित सलाह",
   "sessionPanelGuideResize": "चौड़ाई बदलने के लिए बाएँ किनारे को खींचें, या ऊंचाई बदलने के लिए ऊपरी किनारे को खींचिए।",
   "sessionPanelGuideSettings": "एक नए टैब में सेटिंग्स खोलने के लिए ऊपर बाईं ओर आइकन पर क्लिक करें।",

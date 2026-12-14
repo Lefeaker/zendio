@@ -1,3 +1,4 @@
+import { notebookFields, type NotebookDraft } from '@content/shared/panels/notebookDocument';
 import {
   readSessionExportAttempt,
   type SessionExportAttempt
@@ -29,6 +30,7 @@ export interface VideoSessionDraftTimestampCaptureDraft {
   url: string;
   comment: string;
   createdAt: number;
+  notebookTimestampHidden?: true;
   screenshotRequested?: boolean;
   screenshotRef?: VideoScreenshotCacheRef;
 }
@@ -61,7 +63,7 @@ export interface VideoSessionDraftPayloadShape extends VideoSessionDraftPayload 
   captures: VideoSessionDraftCaptureDraft[];
 }
 
-export interface BuildVideoSessionDraftPayloadArgs {
+export interface BuildVideoSessionDraftPayloadArgs extends NotebookDraft {
   captures: VideoCapture[];
   commentDrafts: SessionCommentDraftSnapshot;
   destination?: ExportDestinationMetadata;
@@ -122,6 +124,7 @@ export function buildVideoSessionDraftPayload(
 
   return {
     mode: 'video',
+    ...notebookFields(args),
     ...(args.exportAttempt ? { exportAttempt: args.exportAttempt } : {}),
     platform: args.platform,
     videoId: args.videoId,
@@ -215,6 +218,7 @@ function serializeVideoDraftCapture(capture: VideoCapture): VideoSessionDraftCap
     url: capture.url,
     comment: capture.comment,
     createdAt: capture.createdAt,
+    ...(capture.notebookTimestampHidden === true ? { notebookTimestampHidden: true as const } : {}),
     ...(capture.screenshotRequested ? { screenshotRequested: true } : {}),
     ...(screenshotRef ? { screenshotRef } : {})
   };
@@ -247,6 +251,7 @@ function deserializeVideoDraftCapture(
     url: capture.url || fallbackUrl,
     comment: capture.comment,
     createdAt: capture.createdAt,
+    ...(capture.notebookTimestampHidden === true ? { notebookTimestampHidden: true as const } : {}),
     ...(capture.screenshotRequested ? { screenshotRequested: true } : {}),
     ...(screenshotRef ? { screenshotRef } : {})
   };

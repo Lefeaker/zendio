@@ -711,6 +711,8 @@
   "footerChangelogLink": "التغيير",
   "runtimeReloadRequired": "Zendio أعيد تحميلها. عُلم أي ملاحظات غير مُشفّرة، ثمّ أعدّ تحميل هذه الصفحة.",
   "sessionFinishRetry": "يرجى العودة إلى الانتهاء من الانتهاء من هذه الدورة.",
+  "sessionClippings": "مقتطفات",
+  "sessionNotebook": "دفتر الملاحظات",
   "sessionPanelGuideTitle": "معلومة سريعة",
   "sessionPanelGuideResize": "اسحب الحافة اليسرى لتغيير البارود أو الحافة العلوية لتغيير الطول",
   "sessionPanelGuideSettings": "اضغطي على الشيكة في الجهة العلوية للأماكن المفتوحة في حساب جديد",

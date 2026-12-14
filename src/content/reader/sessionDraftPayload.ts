@@ -1,3 +1,5 @@
+import { z } from 'zod';
+import { notebookFields } from '@content/shared/panels/notebookDocument';
 import type { SessionExportAttempt } from '../../shared/sessionDrafts/exportAttempt';
 import {
   SESSION_DRAFT_SCHEMA_VERSION,
@@ -46,10 +48,10 @@ export function sanitizeCommentDrafts(
 }
 
 export function countStoredReaderDraftHighlights(payload: unknown): number {
-  if (typeof payload !== 'object' || payload === null) {
+  if (typeof payload !== 'object' || payload === null || !('highlights' in payload)) {
     return 0;
   }
-  const { highlights } = payload as { highlights?: unknown };
+  const { highlights } = payload;
   return Array.isArray(highlights) ? highlights.length : 0;
 }
 
@@ -61,6 +63,8 @@ export function createReaderSessionDraftId(now = Date.now()): string {
 }
 
 export function buildReaderSessionDraftEnvelope(args: {
+  notebook?: string | undefined;
+  notebookBase?: string | undefined;
   draftId: string;
   createdAt: number;
   now?: number;
@@ -74,7 +78,8 @@ export function buildReaderSessionDraftEnvelope(args: {
   status: SessionDraftStatus;
 }): ReaderSessionDraftEnvelope | null {
   const { highlights, commentDrafts } = createReaderSessionDraftPayload(args);
-  if (highlights.length === 0 && Object.keys(commentDrafts).length === 0) return null;
+  if (!args.notebook && highlights.length === 0 && Object.keys(commentDrafts).length === 0)
+    return null;
   const updatedAt = args.now ?? Date.now();
   return {
     schemaVersion: SESSION_DRAFT_SCHEMA_VERSION,
@@ -89,6 +94,7 @@ export function buildReaderSessionDraftEnvelope(args: {
     status: args.status,
     payload: {
       mode: 'reader',
+      ...notebookFields(args),
       ...(args.exportAttempt ? { exportAttempt: args.exportAttempt } : {}),
       url: args.pageUrl,
       title: args.pageTitle,
@@ -100,6 +106,8 @@ export function buildReaderSessionDraftEnvelope(args: {
 }
 
 export function buildReaderSessionDraftState(args: {
+  notebook?: string | undefined;
+  notebookBase?: string | undefined;
   draftId: string | null;
   createdAt: number | null;
   pageUrl: string;
@@ -130,3 +138,12 @@ export function hasPersistableReaderSessionDraftContent(
 ): boolean {
   return highlights.length > 0 || Object.keys(commentDrafts).length > 0;
 }
+
+export const ReaderDraftHighlightSchema = z.object({
+  id: z.string().min(1),
+  selectedHtml: z.string(),
+  selectedText: z.string(),
+  comment: z.string(),
+  fragmentUrl: z.string(),
+  createdAt: z.number().int().nonnegative().finite()
+});

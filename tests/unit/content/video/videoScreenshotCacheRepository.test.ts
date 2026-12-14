@@ -1,5 +1,6 @@
 /* @vitest-environment node */
 
+import { matchesVideoScreenshotCacheRef } from '../../../../src/shared/videoScreenshotCache/policy';
 import { describe, expect, it } from 'vitest';
 import type { StorageAreaService } from '@platform/interfaces/storage';
 import { createVideoScreenshotCacheRepository } from '../../../../src/infrastructure/videoScreenshotCache/repository';
@@ -98,7 +99,17 @@ class MemoryBlobStore implements VideoScreenshotCacheBlobStore {
     return [...replaced, ...result.removedKeys];
   }
 
-  put(entry: VideoScreenshotCacheBlobEntry): Promise<void> {
+  async deleteMatching(refs: readonly VideoScreenshotCacheRef[]) {
+    const keys = refs
+      .filter((ref) => {
+        const entry = this.values.get(ref.key);
+        return entry && matchesVideoScreenshotCacheRef(entry, ref);
+      })
+      .map((ref) => ref.key);
+    await this.deleteMany(keys);
+  }
+  put(entry: VideoScreenshotCacheBlobEntry, onlyIfAbsent = false): Promise<void> {
+    if (onlyIfAbsent && this.values.has(entry.key)) return Promise.resolve();
     const normalizedEntry = normalizeVideoScreenshotCacheBlobEntry(entry);
     if (normalizedEntry === null) {
       throw new Error('MemoryBlobStore rejected an invalid blob entry.');
@@ -306,6 +317,34 @@ async function expectLoadedText(
 }
 
 describe('videoScreenshotCacheRepository', () => {
+  for (const mode of ['legacy', 'structured']) {
+    it.each(['load', 'remove', 'removeMany'] as const)(
+      mode + ' preserves the replacement after stale %s',
+      async (action) => {
+        let time = BASE_TIME;
+        const options = { now: () => time };
+        const repo =
+          mode === 'legacy'
+            ? createVideoScreenshotCacheRepository(new MemoryStorageArea(), options)
+            : createStructuredRepository(new MemoryBlobStore(), undefined, options);
+        const input = {
+          pageKey: 'page',
+          captureId: 'cap',
+          screenshot: createScreenshot('pic', 'bytes')
+        };
+        const old = requireSaved(await repo.save(input));
+        time += 100;
+        const current = requireSaved(await repo.save(input));
+        expect(old.key).toBe(current.key);
+        expect(old.expiresAt).not.toBe(current.expiresAt);
+        if (action === 'removeMany') await repo.removeMany([old]);
+        else await repo[action](old);
+        const loaded = await repo.load(current);
+        expect(await loaded?.content?.blob.text()).toBe('bytes');
+      }
+    );
+  }
+
   it('structured save writes blobStore only and returns metadata-only ref', async () => {
     const blobStore = new MemoryBlobStore();
     const legacyArea = new MemoryStorageArea();

@@ -88,6 +88,25 @@ describe('report-performance-hotspots', () => {
 
   it('keeps the exact normalized budget transitions and every other budget unchanged', () => {
     const registeredBudgets = readRegisteredBudgets();
+    const notebookChanges: Array<[string, number | null, number]> = [
+      ['src/content/video/videoSessionCaptureMutations.ts', null, 261],
+      ['src/content/reader/ui/ReaderDialogPanel.ts', null, 268],
+      ['src/content/video/ui/VideoDialogPanel.ts', null, 267],
+      ['src/content/video/videoSessionDraftSync.ts', null, 252],
+      ['src/content/reader/readerSessionDraftController.ts', 275, 278],
+      ['src/i18n/generated/messages.generated.ts', 1379, 1381],
+      ['src/content/video/videoSessionRuntime.ts', 569, 584],
+      ['src/content/reader/session.ts', 648, 655],
+      ['src/content/reader/sessionOperations.ts', 824, 836],
+      ['src/content/reader/sessionDrafts.ts', 304, 306],
+      ['src/content/video/videoSessionExporter.ts', 289, 306],
+      ['src/content/video/sessionDrafts.ts', 253, 258]
+    ];
+    for (const [file, before, after] of notebookChanges) {
+      expect(registeredBudgets.get(file)).toBe(after);
+      if (before === null) registeredBudgets.delete(file);
+      else registeredBudgets.set(file, before);
+    }
     // Cache owners move without relaxing existing repository/IDB budgets.
     for (const [current, previous, currentBudget, previousBudget] of [
       [
@@ -402,8 +421,8 @@ describe('report-performance-hotspots', () => {
     expect(source).toContain('src/content/video/videoScreenshotPreparationRequestStore.ts');
     expect(source).toContain('src/background/listeners/runtimeMessages.ts');
     expect(source).toContain('src/content/video/videoCaptureMutationTransaction.ts');
-    expect(source).not.toContain('src/content/reader/ui/ReaderDialogPanel.ts');
-    expect(source).not.toContain('src/content/video/ui/VideoDialogPanel.ts');
+    expect(source).toContain('src/content/reader/ui/ReaderDialogPanel.ts');
+    expect(source).toContain('src/content/video/ui/VideoDialogPanel.ts');
     expect(source).toContain('src/dev/contentOrchestratorHarness.ts');
   });
 

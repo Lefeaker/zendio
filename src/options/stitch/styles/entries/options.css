@@ -13,6 +13,7 @@
 @import '../../../../ui/stitch-runtime/styles/runtime/surface-status.css';
 @import '../../../../ui/stitch-runtime/styles/runtime/session-panel.css';
 @import '../../../../ui/stitch-runtime/styles/runtime/session-items.css';
+@import '../../../../ui/stitch-runtime/styles/runtime/session-notebook.css';
 @import '../../../../ui/stitch-runtime/styles/runtime/runtime-list.css';
 @import '../../../../ui/stitch-runtime/styles/runtime/task-success.css';
 @import '../runtime/responsive.css';

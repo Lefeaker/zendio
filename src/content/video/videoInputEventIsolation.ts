@@ -1,5 +1,6 @@
 export const VIDEO_INPUT_TARGET_SELECTORS = [
   '[data-capture-input]',
+  '.session-notebook-editor',
   '[data-aiob-video-control-bar-note-input="true"]'
 ] as const;
 
@@ -34,7 +35,12 @@ export function isolateVideoInputKeyboardEvent(event: KeyboardEvent): void {
 }
 
 function needsOwnedTargetCommandHandler(event: KeyboardEvent): boolean {
-  return !event.isComposing && event.key === 'Enter';
+  return (
+    (!event.isComposing && event.key === 'Enter') ||
+    event
+      .composedPath()
+      .some((el) => el instanceof HTMLElement && el.matches('.session-notebook-editor'))
+  );
 }
 
 function isolateVideoInputKeyboardBoundaryEvent(event: KeyboardEvent): void {

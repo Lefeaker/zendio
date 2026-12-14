@@ -604,6 +604,47 @@ describe('onboarding bootstrap', () => {
     expect(window.open).not.toHaveBeenCalled();
   });
 
+  it('ignores late privacy replies and detaches on dispose', async () => {
+    const { OnboardingController } = await import('../../../src/onboarding/bootstrap');
+    const snapshot = (analytics: boolean, errorReporting: boolean) => ({
+      privacyPreferences: { analytics, errorReporting, debugMode: false }
+    });
+    function pending() {
+      let resolve!: (value: ReturnType<typeof snapshot>) => void;
+      const promise = new Promise<ReturnType<typeof snapshot>>((done) => {
+        resolve = done;
+      });
+      return { promise, resolve };
+    }
+    const first = pending();
+    const second = pending();
+    const stop = vi.fn();
+    const optionsRepository = {
+      get: () => Promise.resolve(snapshot(true, true)),
+      patch: vi.fn().mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise),
+      onChange: vi.fn(() => stop)
+    };
+    const controller = new OnboardingController(
+      createNavigationRepoMock(),
+      createOnboardingDependencies({ optionsRepository })
+    );
+    controller.initialize();
+    const x = getInputById('onboardingAnalyticsConsent'),
+      y = getInputById('onboardingErrorReportingConsent');
+    await vi.waitFor(() => expect(y?.checked && x?.checked).toBe(true));
+    x?.click();
+    y?.click();
+    second.resolve(snapshot(false, false));
+    await second.promise;
+    first.resolve(snapshot(false, true));
+    await first.promise;
+    expect(y?.checked).toBe(false);
+    controller.dispose();
+    x?.click();
+    expect(stop).toHaveBeenCalledOnce();
+    expect(optionsRepository.patch).toHaveBeenCalledTimes(2);
+  });
+
   it('syncs first-run analytics and error diagnostic toggles with Options privacy preferences', async () => {
     const { OnboardingController } = await import('../../../src/onboarding/bootstrap');
     const optionsRepository = {

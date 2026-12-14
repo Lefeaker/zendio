@@ -22,7 +22,6 @@ export default defineConfig({
         'src/dev/**',
         'src/**/__tests__/**',
         'src/**/types.ts',
-        'src/**/index.ts',
         'src/options/widgets/shared/**',
         'src/styles/**'
       ],

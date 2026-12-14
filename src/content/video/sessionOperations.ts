@@ -1,3 +1,4 @@
+import { notebookFields } from '@content/shared/panels/notebookDocument';
 import { snapshotVideoExportCaptures } from './videoSessionExporter';
 import {
   canContinueVideoExport,
@@ -128,10 +129,13 @@ export async function handleVideoSessionAddCapture(
         capture_count_bucket: bucketCount(context.state.captures.length)
       });
       context.syncPanel();
-      if (options.beginEditing !== false) {
-        context.dom.beginEditingCapture(capture.id, capture.comment);
-      } else {
-        context.dom.stopEditing(capture.id);
+      // The optimistic row is already editable while the initial save is in flight.
+      if (context.state.commentDrafts[capture.id] === undefined) {
+        if (options.beginEditing !== false) {
+          context.dom.beginEditingCapture(capture.id, capture.comment);
+        } else {
+          context.dom.stopEditing(capture.id);
+        }
       }
       if (options.resumePlayback && typeof video.play === 'function') {
         void Promise.resolve(video.play()).catch(() => undefined);
@@ -271,7 +275,7 @@ export async function finishVideoSession(
   if (context.state.exporting || context.state.saving) {
     return;
   }
-  if (!context.state.captures.length) {
+  if (!context.state.captures.length && !context.state.notebook?.trim()) {
     context.applyHint('noCaptures');
     return;
   }
@@ -356,6 +360,7 @@ export async function finishVideoSession(
               rebuild: 'video-v1' as const
             };
       const exportInput = {
+        ...notebookFields(context.state),
         onPrepared: async (
           payload: import('../../shared/repositories/IVideoRepository').VideoClipData
         ) => {

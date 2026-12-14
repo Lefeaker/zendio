@@ -711,6 +711,8 @@
   "footerChangelogLink": "Changelog",
   "runtimeReloadRequired": "Zendio blev genladet. Kopiér eventuelle ikke- gemte noter, og genindlæs derefter denne side.",
   "sessionFinishRetry": "Prøv at afslutte eller Annuller for at afslutte denne session.",
+  "sessionClippings": "Udklip",
+  "sessionNotebook": "Notesbog",
   "sessionPanelGuideTitle": "Hurtigtip",
   "sessionPanelGuideResize": "Træk venstre kant for at ændre bredden, eller den øverste kant for at skifte højden.",
   "sessionPanelGuideSettings": "Klik på ikonet øverst til venstre for at åbne indstillinger i et nyt faneblad.",

@@ -136,6 +136,7 @@ export function createLanguageService(options: LanguageServiceOptions = {}): Lan
         await storage.set(storageKey, resolvedLanguage);
       } catch (cause) {
         await options.onWriteError?.(language, cause);
+        throw cause;
       }
     }
   };

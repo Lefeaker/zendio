@@ -63,16 +63,17 @@ function planAttachment(capture: VideoTimestampCapture): {
 
 export async function serializeVideoScreenshotAttachments(
   captures: readonly VideoTimestampCapture[],
-  payload: ClipResultBudgetPayload
+  payload: ClipResultBudgetPayload,
+  images: readonly ClipAttachment[] = []
 ): Promise<ClipAttachment[]> {
-  assertVideoExportCapacity(captures.length <= MAX_CLIP_ATTACHMENT_COUNT);
+  assertVideoExportCapacity(captures.length + images.length <= MAX_CLIP_ATTACHMENT_COUNT);
   const planned = captures.map(planAttachment);
   assertVideoExportCapacity(
     planned.reduce((sum, item) => sum + item.encodedLength, 0) <= MAX_CLIP_RESULT_BYTES
   );
   const withAttachments = (attachments: ClipAttachment[]): ClipResultBudgetPayload => ({
     ...payload,
-    meta: { ...payload.meta, ...(attachments.length ? { attachments } : {}) }
+    meta: { ...payload.meta, attachments: [...attachments, ...images] }
   });
   assertVideoExportCapacity(
     isClipResultWithinTransportBudget(
@@ -92,5 +93,5 @@ export async function serializeVideoScreenshotAttachments(
     attachments.push(attachment);
   }
   assertVideoExportCapacity(isClipResultWithinTransportBudget(withAttachments(attachments)));
-  return attachments;
+  return [...attachments, ...images];
 }

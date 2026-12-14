@@ -1,8 +1,8 @@
+import { notebookFields } from '@content/shared/panels/notebookDocument';
 import {
   createSessionExportAttempt,
   prepareSessionExportDispatch,
-  sessionExportSnapshotId,
-  type SessionExportRecoveryAction
+  sessionExportSnapshotId
 } from '../../shared/sessionDrafts/exportAttempt';
 import {
   ClipSaveError,
@@ -15,18 +15,12 @@ import {
 } from '../shared/panels/sessionPanelRecovery';
 import { createReaderSessionDraftPayload } from './sessionDraftPayload';
 import { bucketCount } from '@shared/analytics/featureTimer';
-import type { ExportDestinationMetadata } from '@shared/exportDestination';
-import type { ClipPromptGateway } from '../clipper/application/clipPromptGateway';
 import { generateTextFragmentUrl } from '../clipper/utils/textFragment';
 import { clearReaderSession } from '../runtime/contentSessionRegistry';
-import type { SessionDraftTerminalStatus } from '@shared/sessionDrafts';
-import type { SessionMutationTransaction } from '../sessionDrafts';
 import { clearHighlightThemeState } from '../shared/highlightThemeState';
-import type { ReaderPanelCoordinator } from './panelCoordinator';
-import type { ReaderHighlightManager, ReaderHighlightRecord } from './services/highlightManager';
+import type { ReaderHighlightRecord } from './services/highlightManager';
 import type { ReaderSelectionPayload } from './services/selectionController';
 import { isNodeInsideReaderUi } from './sessionDom';
-import type { ReaderSessionLifecycle } from './sessionLifecycle';
 import { resolveReaderFailureCategory } from './sessionOperationFailures';
 import {
   createDetachedReaderHighlight,
@@ -34,34 +28,12 @@ import {
   snapshotSelection
 } from './sessionOperationSelection';
 import { resolveReaderExportDestination, trackReaderUsageEvent } from './sessionOperationTelemetry';
-import { createReaderHighlightId, type ReaderSessionState } from './sessionState';
-import type { ReaderSessionDependencies } from './sessionTypes';
+import { createReaderHighlightId } from './sessionState';
+import type { ReaderSessionOperationContext } from './sessionOperationContext';
 export { createDetachedReaderHighlight } from './sessionOperationSelection';
 export { trackReaderUsageEvent } from './sessionOperationTelemetry';
 
-interface ReaderSessionOperationContext {
-  session: object;
-  doc: Document;
-  url: string;
-  clipPrompt?: ClipPromptGateway;
-  state: ReaderSessionState;
-  highlightManager: ReaderHighlightManager;
-  panelCoordinator: ReaderPanelCoordinator;
-  lifecycle: ReaderSessionLifecycle;
-  dependencies: ReaderSessionDependencies;
-  getExportDestinationMetadata?: () => ExportDestinationMetadata | undefined;
-  getExportTargetPreview?: () => { label: string; path: string } | undefined;
-  persistDraftMutation?: () => Promise<void>;
-  persistExportAttempt?: () => Promise<void>;
-  resumeExport?: (action: SessionExportRecoveryAction) => void;
-  disposeDraftPersistence?: () => Promise<void>;
-  clearPersistedDraft?: () => Promise<void>;
-  finalizeTerminalDraft?: (status: SessionDraftTerminalStatus) => Promise<boolean>;
-  runDraftMutation?: <Result>(
-    transaction: SessionMutationTransaction<Result, void>
-  ) => Promise<boolean>;
-}
-
+export type { ReaderSessionOperationContext } from './sessionOperationContext';
 type HighlightWrapperSnapshot = {
   wrapper: HTMLElement;
   parent: ParentNode | null;
@@ -299,6 +271,7 @@ export async function ingestExternalReaderHighlight(
 
 function readerExportSnapshotId(context: ReaderSessionOperationContext): string {
   return sessionExportSnapshotId({
+    ...notebookFields(context.state),
     ...createReaderSessionDraftPayload({
       highlights: context.state.highlights,
       commentDrafts: context.panelCoordinator.snapshotCommentDrafts(),
@@ -335,7 +308,7 @@ export async function finishReaderSession(
     return;
   }
 
-  if (!context.state.highlights.length) {
+  if (!context.state.highlights.length && !context.state.notebook?.trim()) {
     context.panelCoordinator.applyHint('noHighlights', 0);
     return;
   }
@@ -413,6 +386,7 @@ export async function finishReaderSession(
           context.state.highlights,
           context.highlightManager
         );
+        const note = notebookFields(context.state);
         const snapshotId = readerExportSnapshotId(context);
         const pageTitle = context.doc.title || new URL(context.url).hostname;
         const documentClone =
@@ -440,6 +414,10 @@ export async function finishReaderSession(
           highlights,
           ...(documentClone !== undefined && { documentClone })
         });
+        if (note.notebook !== undefined) {
+          const { applyReaderNotebook } = await import('./readerNotebook');
+          await applyReaderNotebook(payload, note);
+        }
         if (exportDestination) {
           payload.meta = {
             ...payload.meta,

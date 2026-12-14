@@ -1,0 +1,60 @@
+/* Reading and video inherit the same geometry and local palette. */
+.resource-modal--session {
+  --session-body-padding-x: var(--space-6-5);
+  --session-body-padding-y: var(--space-5);
+  --session-list-gap: 0;
+  --session-item-column-gap: 8px;
+  --session-content-padding-bottom: 14px;
+  --session-marker-width: 30px;
+  --session-comment-height: 27px;
+  --session-comment-line-height: 28px;
+  --session-comment-font-size: 13px;
+  --session-comment-padding-x: 0;
+  --session-comment-radius: 4px;
+  --session-comment-border-width: 0;
+  --session-comment-border-alpha: 0.28;
+  --session-comment-bg-alpha: 0;
+  --session-active-border-width: 0;
+  --session-active-border-alpha: 0.46;
+  --session-active-ring-alpha: 0.17;
+  --session-header-padding-x: var(--space-6-5);
+  --session-header-padding-y: var(--space-5);
+  --session-header-column-gap: 10px;
+  --session-header-icon-size: 25px;
+  --session-header-title-subtitle-gap: 8px;
+  --session-reader-highlight-gap: 4px;
+  --session-reader-highlight-font-size: 13px;
+  --session-reader-highlight-line-height: 20px;
+  --session-reader-highlight-weight: 610;
+  --session-reader-highlight-content-padding-bottom: 6px;
+  --session-reader-comment-offset: 1px;
+  --session-video-fragment-gap: 1px;
+  --session-video-fragment-font-size: 13px;
+  --session-video-fragment-line-height: 20px;
+  --session-video-fragment-weight: 480;
+  --session-video-fragment-content-padding-bottom: 4px;
+  --session-video-fragment-comment-offset: 1px;
+  --session-video-marker-track-width: 46px;
+  --session-video-timestamp-chip-width: 40px;
+  --session-video-screenshot-dot-offset: -13px;
+  --session-video-timestamp-row-min-height: 28px;
+  --session-video-timestamp-adjacent-gap: 1px;
+  --session-video-marker-chip-height: 20px;
+}
+
+.resource-modal--session .surface-window {
+  --glass-light-opacity: 80%;
+  --glass-dark-opacity: 84%;
+  --text: light-dark(#18192a, #fafaff);
+  --runtime-muted: light-dark(#37384d, #e1e1ee);
+  --runtime-subtle: light-dark(#494b60, #c9cadc);
+  --runtime-line: light-dark(#34324b21, #ffffff26);
+  --accent: light-dark(#523bb9, #c0b4ff);
+  --success: light-dark(#09856d, #6bdfc6);
+  --warning: light-dark(#ce6707, #ffaf59);
+  --radius-xl: var(--runtime-panel-radius);
+  --session-primary-text: light-dark(#fff, #171332);
+  --session-primary-background: light-dark(#6349dc, #c0b4ff);
+  --session-primary-hover: light-dark(#523bb9, #d0c7ff);
+  --session-editor-background: color-mix(in srgb, var(--runtime-panel) 54%, transparent);
+}

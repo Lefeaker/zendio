@@ -711,6 +711,8 @@
   "footerChangelogLink": "Journal des modifications",
   "runtimeReloadRequired": "Zendio a été rechargé. Copiez les notes non enregistrées, puis rechargez cette page.",
   "sessionFinishRetry": "La fermeture a été interrompue. Réessayez avec Terminer ou Annuler.",
+  "sessionClippings": "Extraits",
+  "sessionNotebook": "Carnet",
   "sessionPanelGuideTitle": "Petite astuce",
   "sessionPanelGuideResize": "Faites glisser le bord gauche pour régler la largeur, ou le bord supérieur pour la hauteur.",
   "sessionPanelGuideSettings": "Cliquez sur l’icône en haut à gauche pour ouvrir les paramètres dans un nouvel onglet.",

@@ -177,6 +177,12 @@ export function registerRuntimeMessageListener(
         throw new Error('AI_CHAT_IMAGE_REQUEST_INVALID');
       return toMessagePayload(await dependencies.fetchAIChatImage(message, sender));
     }
+    if (isObjectRecord(message) && message.type === 'ZENDIO_NOTEBOOK_IMAGE') {
+      const { handleNotebookImage } = await import('../services/notebookImageCache');
+      return toMessagePayload(
+        await handleNotebookImage(message, sender, dependencies.sessionDraftStore)
+      );
+    }
     const storedMessage = normalizeSessionDraftStoredValue(message);
     if (isSessionDraftMessageCandidate(storedMessage)) {
       const result = await handleSessionDraftMessage(

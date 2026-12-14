@@ -35,6 +35,7 @@ class FakeEnumerableStorage {
   readonly area: EnumerableStorageAreaService;
   readonly setManyAttempts: StorageValueMap[] = [];
   readonly removeAttempts: string[][] = [];
+  readonly reads: string[][] = [];
   getAllCalls = 0;
   private readonly values: StorageValueMap;
   private readonly failures: FailurePoint[] = [];
@@ -51,6 +52,7 @@ class FakeEnumerableStorage {
         return Promise.resolve();
       },
       getMany: <T>(keys: string[]): Promise<Record<string, T | undefined>> => {
+        this.reads.push(keys);
         this.consumeFailure('getMany');
         const values = Object.fromEntries(keys.map((key) => [key, this.values[key]])) as Record<
           string,
@@ -155,6 +157,34 @@ function storageAdapter(storage: FakeEnumerableStorage, now = BASE_TIME) {
 }
 
 describe('sessionDraftStoreStorage', () => {
+  it('narrows verified exact reads and rechecks all records on index change', async () => {
+    const records = [envelope(), envelope({ draftId: 'peer', updatedAt: BASE_TIME - 1 })];
+    const index = createSessionDraftIndex(
+      records.map((item) => createSessionDraftIndexEntry(keyFor(item), item))
+    );
+    const storage = new FakeEnumerableStorage({
+      [SESSION_DRAFT_INDEX_KEY]: index,
+      ...Object.fromEntries(records.map((item) => [keyFor(item), item]))
+    });
+    const adapter = storageAdapter(storage);
+    const key = keyFor(records[0]);
+    await adapter.load();
+    await storage.area.set(
+      SESSION_DRAFT_INDEX_KEY,
+      Object.fromEntries(Object.entries(index).reverse())
+    );
+    expect(await adapter.load(key)).toMatchObject({
+      ok: true,
+      snapshot: { index, records: [{ key, record: records[0] }] }
+    });
+    expect(storage.reads.map((keys) => keys.length)).toEqual([2, 1]);
+    await storage.area.set(SESSION_DRAFT_INDEX_KEY, {
+      ...index,
+      entries: [...index.entries].reverse()
+    });
+    await adapter.load(key);
+    expect(storage.reads.map((keys) => keys.length)).toEqual([2, 1, 2]);
+  });
   it('salvages valid top-level index members without enumerating or deleting an orphan', async () => {
     const indexed = envelope();
     const indexedKey = keyFor(indexed);

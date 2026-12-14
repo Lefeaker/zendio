@@ -1,16 +1,18 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import {
-  createServiceRegistry,
-  createScopedRegistry,
   registerFallbackRepositories,
   registerMockRepositories,
   registerRepositories,
   repositoryContainer,
   resolveRepository,
-  type RepositoryPlatformServices,
+  type RepositoryPlatformServices
+} from '@shared/di/serviceRegistry';
+import {
+  createServiceRegistry,
+  createScopedRegistry,
   type ServiceRegistry,
   type ScopedServiceRegistry
-} from '@shared/di/serviceRegistry';
+} from '@shared/di/registry';
 import { DI_TOKENS } from '@shared/di/tokens';
 import type {
   IMessagingRepository,

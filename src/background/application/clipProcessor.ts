@@ -8,7 +8,11 @@ import {
   type ClipAttachmentProgress
 } from '../../shared/types/clipResult';
 import { clipAttachmentPlanId, matchesLegacyClipAttachmentPlanId } from './clipAttachmentPlanId';
-import { learningCoursesForExport, recordLearningExport } from '../services/learningProgress';
+import {
+  type LearningExport,
+  learningCoursesForExport,
+  recordLearningExport
+} from '../services/learningProgress';
 import { getOptions } from '../store';
 import { RUNTIME_FALLBACK_MESSAGES } from '../../i18n/catalog/runtimeFallbackMessages';
 import { classifyForClipSave, classifiedNoteWriter } from './clipClassificationMetadata';
@@ -282,39 +286,19 @@ export async function processClipPayload(
       };
     }
 
-    if (routed.destination === 'downloads') {
-      hooks.onProgress?.({
-        value: 74,
-        message: createClipProgressMessage('supportProgressSavingDownloads')
-      });
-      const downloads = getDownloadsService();
-      const downloaded = await downloadPreparedClip({
-        downloads,
-        filePath: routed.filePath,
-        sourceMarkdown: payload.markdown,
-        prepared: routed.prepared,
-        finalizeMarkdown,
-        ...(attachmentProgress ? { attachmentProgress } : {}),
-        completeStage,
-        requestOptions
-      });
+    const recordSuccess = (
+      receipt: LearningExport['receipt'],
+      downloadIds: LearningExport['downloadIds']
+    ) => {
       void runBestEffortEffect(
         () =>
           recordLearningExport({
-            receipt: {
-              operationId,
-              ...(payload.meta?.url ? { sourceUrl: payload.meta.url } : {}),
-              filePath: downloaded.filePath,
-              destination: 'downloads',
-              savedAt: Date.now(),
-              downloadId: downloaded.downloadId
-            },
+            receipt,
             courses: learningCoursesForExport(payload, routed.prepared.attachments.length),
-            downloadIds: downloaded.downloadIds
+            downloadIds
           }),
         'clip.learning'
       );
-
       hooks.onProgress?.({
         value: 94,
         message: createClipProgressMessage('supportProgressRecordingResult')
@@ -331,17 +315,9 @@ export async function processClipPayload(
         'clip.usage'
       );
 
-      const result: ClipProcessingResult = {
-        filePath: downloaded.filePath,
-        restVault: '',
-        destination: 'downloads',
-        storageTarget: 'downloads',
-        classification
-      };
-
       trackClipTelemetryEvent('clip_save_completed', {
         operation_id: operationId,
-        storage_target: 'downloads',
+        storage_target: storageTarget,
         duration_bucket: bucketDurationMs(Date.now() - startedAt),
         attachment_count_bucket: bucketCount(routed.prepared.attachments.length)
       });
@@ -356,6 +332,41 @@ export async function processClipPayload(
           duration_bucket: bucketDurationMs(Date.now() - startedAt)
         });
       }
+    };
+    if (routed.destination === 'downloads') {
+      hooks.onProgress?.({
+        value: 74,
+        message: createClipProgressMessage('supportProgressSavingDownloads')
+      });
+      const downloads = getDownloadsService();
+      const downloaded = await downloadPreparedClip({
+        downloads,
+        filePath: routed.filePath,
+        sourceMarkdown: payload.markdown,
+        prepared: routed.prepared,
+        finalizeMarkdown,
+        ...(attachmentProgress ? { attachmentProgress } : {}),
+        completeStage,
+        requestOptions
+      });
+      recordSuccess(
+        {
+          operationId,
+          ...(payload.meta?.url ? { sourceUrl: payload.meta.url } : {}),
+          filePath: downloaded.filePath,
+          destination: 'downloads',
+          savedAt: Date.now(),
+          downloadId: downloaded.downloadId
+        },
+        downloaded.downloadIds
+      );
+      const result: ClipProcessingResult = {
+        filePath: downloaded.filePath,
+        restVault: '',
+        destination: 'downloads',
+        storageTarget: 'downloads',
+        classification
+      };
 
       return result;
     }
@@ -413,39 +424,17 @@ export async function processClipPayload(
       routed.writeSession.writeMarkdown(routed.filePath, finalizeMarkdown(routed.prepared.markdown))
     );
 
-    void runBestEffortEffect(
-      () =>
-        recordLearningExport({
-          receipt: {
-            operationId,
-            ...(payload.meta?.url ? { sourceUrl: payload.meta.url } : {}),
-            filePath: routed.filePath,
-            destination: 'vault',
-            vaultName: routed.restConfig.vault,
-            savedAt: Date.now()
-          },
-          courses: learningCoursesForExport(payload, routed.prepared.attachments.length),
-          downloadIds: []
-        }),
-      'clip.learning'
+    recordSuccess(
+      {
+        operationId,
+        ...(payload.meta?.url ? { sourceUrl: payload.meta.url } : {}),
+        filePath: routed.filePath,
+        destination: 'vault',
+        vaultName: routed.restConfig.vault,
+        savedAt: Date.now()
+      },
+      []
     );
-
-    hooks.onProgress?.({
-      value: 94,
-      message: createClipProgressMessage('supportProgressRecordingResult')
-    });
-    void runBestEffortEffect(
-      () =>
-        completeStage('record_usage', async () => {
-          try {
-            await recordClipUsage(payload);
-          } catch (usageError) {
-            console.warn('[clipProcessor] Failed to record usage stats:', usageError);
-          }
-        }),
-      'clip.usage'
-    );
-
     const classificationWarning =
       classification.status === 'fallback' && classification.fallbackReason === 'error'
         ? classification.errorDetail
@@ -478,24 +467,6 @@ export async function processClipPayload(
       }),
       ...(classificationWarning !== undefined && { classificationWarning })
     };
-
-    trackClipTelemetryEvent('clip_save_completed', {
-      operation_id: operationId,
-      storage_target: storageTarget,
-      duration_bucket: bucketDurationMs(Date.now() - startedAt),
-      attachment_count_bucket: bucketCount(routed.prepared.attachments.length)
-    });
-    void runBestEffortEffect(
-      () => trackActivationMilestoneIfNeeded('first_clip_saved'),
-      'clip.activation'
-    );
-    if (aiChatTelemetry) {
-      trackClipTelemetryEvent('ai_chat_exported', {
-        platform: aiChatTelemetry.platform,
-        message_count_bucket: aiChatTelemetry.messageCountBucket,
-        duration_bucket: bucketDurationMs(Date.now() - startedAt)
-      });
-    }
 
     return result;
   } catch (error) {

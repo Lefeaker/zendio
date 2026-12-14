@@ -317,9 +317,8 @@ function expectRuntimeStyleParity(
   }
 }
 
-function getRuntimePreviewUrl(surfaceId: string): string {
-  void surfaceId;
-  return pathToFileURL(generatedPreview.build()).toString();
+function getRuntimePreviewUrl(): string {
+  return new URL('runtime.html', pathToFileURL(generatedPreview.build())).href;
 }
 
 test.describe('Stitch runtime surface alignment', () => {
@@ -333,7 +332,7 @@ test.describe('Stitch runtime surface alignment', () => {
 
   for (const surface of PREVIEW_SURFACES) {
     test(`${surface.id} preview schema exposes the Stitch surface contract`, async ({ page }) => {
-      await page.goto(getRuntimePreviewUrl(surface.id));
+      await page.goto(pathToFileURL(generatedPreview.build()).href);
       await page.waitForSelector('.app');
 
       await openPreviewSurface(page, surface.id);
@@ -372,10 +371,56 @@ test.describe('Stitch runtime surface alignment', () => {
   }
 
   for (const surface of PRODUCTION_SURFACES) {
+    if (surface.stitchSurface === 'clipper') continue;
+    test(`${surface.stitchSurface} uses an opaque panel when higher contrast is requested`, async ({
+      page
+    }) => {
+      const root = await openProductionSurface(
+        page,
+        surface.button,
+        surface.status,
+        surface.stitchSurface
+      );
+      const panel = root.locator(`.${surface.windowClass}`);
+      const feedback = surface.stitchSurface === 'task-success';
+      await expect(panel).toHaveCSS('border-radius', feedback ? '16px' : '19px');
+      if (feedback) {
+        const controls = panel.locator('.task-feedback-row :is(button, a)');
+        await expect(controls).toHaveCount(4);
+        for (const control of await controls.all()) {
+          await expect(control).toHaveAccessibleName(/\S/);
+        }
+      } else {
+        await expect(panel.locator('.session-footer-actions .btn.primary')).toHaveCSS(
+          'min-height',
+          '32px'
+        );
+      }
+      const glassSupported = await page.evaluate(
+        () =>
+          CSS.supports('backdrop-filter', 'blur(1px)') &&
+          matchMedia(
+            '(prefers-reduced-transparency: no-preference) and (prefers-contrast: no-preference)'
+          ).matches
+      );
+      if (glassSupported) {
+        await expect(panel).toHaveCSS('backdrop-filter', 'blur(32px) saturate(1.3)');
+        await expect(panel).toHaveCSS(
+          'background-color',
+          feedback ? 'rgba(21, 21, 36, 0.86)' : 'rgba(21, 21, 36, 0.84)'
+        );
+      }
+      await page.emulateMedia({ contrast: 'more' });
+      await expect(panel).toHaveCSS('backdrop-filter', 'none');
+      await expect(panel).toHaveCSS('background-color', 'rgb(13, 15, 25)');
+    });
+  }
+
+  for (const surface of PRODUCTION_SURFACES) {
     test(`${surface.stitchSurface} preview and production share schema surface contracts`, async ({
       page
     }, testInfo) => {
-      await page.goto(getRuntimePreviewUrl(surface.stitchSurface));
+      await page.goto(getRuntimePreviewUrl());
       await page.waitForSelector('.app');
       await openPreviewSurface(page, surface.stitchSurface);
       const previewSurface = page.locator('.resource-modal-overlay').first();
@@ -409,7 +454,7 @@ test.describe('Stitch runtime surface alignment', () => {
     test(`${surface.stitchSurface} production runtime follows the light Stitch theme`, async ({
       page
     }) => {
-      await page.goto(getRuntimePreviewUrl(surface.stitchSurface));
+      await page.goto(getRuntimePreviewUrl());
       await page.waitForSelector('.app');
       await page.evaluate(() => {
         document.documentElement.dataset.previewTheme = 'light';

@@ -1,5 +1,6 @@
 /* @vitest-environment jsdom */
 
+import { VideoScreenshotPreparationCaptureIndex } from '@content/video/videoScreenshotPreparationCaptureIndex';
 import { describe, expect, it, vi } from 'vitest';
 import { scheduleRestoredVideoDraftScreenshotHydration } from '@content/video/videoSessionDraftScreenshotHydration';
 import type { VideoCaptureScreenshot, VideoTimestampCapture } from '@content/video/types';
@@ -141,6 +142,24 @@ describe('videoSessionDraftScreenshotHydration', () => {
       failedCount: 1
     });
     expect(capture.screenshot).toBeUndefined();
+    expect(capture.screenshotRef).toEqual(createScreenshotRef());
+    const index = new VideoScreenshotPreparationCaptureIndex(() => [capture], {
+      getTrackedIds: () => [],
+      hasTracked: () => false,
+      pruneTracked: vi.fn()
+    });
+    expect(index.listPending()).toEqual([]);
+    const retry = vi.fn().mockResolvedValue(createScreenshot(42));
+    scheduleRestoredVideoDraftScreenshotHydration({
+      captures: [capture],
+      screenshotCache: { load: retry, removeMany: vi.fn() },
+      isCurrent: () => true,
+      scheduleSave
+    });
+    await flushAsyncWork();
+    expect(retry).toHaveBeenCalledWith(createScreenshotRef());
+    expect(capture.screenshot?.id).toBe('shot-42');
+    expect(scheduleSave).not.toHaveBeenCalled();
   });
 
   it('clears invalid screenshot refs, keeps screenshot intent, and schedules a draft save', async () => {

@@ -129,6 +129,9 @@ function reconcileOptions(
   }
   return true;
 }
+function setupLinkParent(row: HTMLElement) {
+  return row.querySelector('.session-footer-bar .export-destination-options') ?? row;
+}
 function syncSetupLinkFromPreview(
   row: HTMLElement,
   destination: ExportDestinationSurfacePreview
@@ -148,7 +151,7 @@ function syncSetupLinkFromPreview(
     created.rel = 'noopener noreferrer';
     created.textContent =
       translate?.('schemaRuntimeSurfaceConfigureVaultLabel', fallback) ?? fallback;
-    row.append(created);
+    setupLinkParent(row).append(created);
     return created.textContent.trim().length !== 0;
   }
   link.href = destination.setupUrl;
@@ -159,12 +162,9 @@ function syncSetupLinkFromTemplate(row: HTMLElement, next: HTMLElement): void {
   const nextLink = next.querySelector<HTMLAnchorElement>('.export-destination-setup-link');
   if (!nextLink) currentLink?.remove();
   else if (currentLink) {
-    currentLink.className = nextLink.className;
-    currentLink.href = nextLink.href;
-    currentLink.target = nextLink.target;
-    currentLink.rel = nextLink.rel;
-    currentLink.textContent = nextLink.textContent;
-  } else row.append(nextLink.cloneNode(true));
+    const { className, href, target, rel, textContent } = nextLink;
+    Object.assign(currentLink, { className, href, target, rel, textContent });
+  } else setupLinkParent(row).append(nextLink.cloneNode(true));
 }
 
 export function patchExportDestinationRow(

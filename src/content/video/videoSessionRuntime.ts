@@ -1,3 +1,4 @@
+import { createVideoNotebook } from './videoNotebookModel';
 import { assertSessionDraftRestorePage } from '../sessionDrafts/sessionDraftClientState';
 import { showVideoExportRecovery } from './sessionOperations';
 import { createSessionEndingCoordinator } from '../sessionMutations/sessionEndingCoordinator';
@@ -279,6 +280,10 @@ export class VideoSession {
         fragmentHighlightCoordinator: this.fragmentHighlightCoordinator,
         assertRestorePage,
         panelCallbacks: {
+          notebook: createVideoNotebook(
+            () => this.operationContext,
+            (id) => void this.toggleCaptureScreenshot(id)
+          ),
           onAddCapture: (source) => this.handleAddCapture(source),
           onFinish: () => this.finish(),
           onCancel: () => this.cancel(),

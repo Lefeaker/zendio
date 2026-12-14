@@ -71,8 +71,9 @@ const SESSION_ITEM_EXPORTS = [
   'sessionItemMarker',
   'videoTimestampMarker'
 ];
-const VIDEO_EXPORTS = ['videoAddCaptureItem', 'videoCaptureItem', 'videoFooterBar'];
+const VIDEO_EXPORTS = ['videoAddCaptureItem', 'videoCaptureItem'];
 const EXCLUDED_EXPORTS = [
+  'videoFooterBar',
   'surfaceHeader',
   'runtimeList',
   'runtimeMeta',

@@ -42,6 +42,8 @@ export type SessionDraftJsonPrimitive = string | number | boolean | null;
 export type SessionDraftJsonValue = SessionDraftJsonPrimitive | SessionDraftJsonValue[] | object;
 export type SessionDraftPayload = Record<string, SessionDraftJsonValue>;
 export interface SessionDraftClientPayloadBase {
+  notebook?: string;
+  notebookBase?: string;
   exportAttempt?: SessionExportAttempt;
   commentDrafts?: SessionCommentDraftSnapshot;
   ownerContext?: SessionDraftOwnerContext;

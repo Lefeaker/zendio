@@ -711,6 +711,8 @@
   "footerChangelogLink": "เปลี่ยนบล็อก",
   "runtimeReloadRequired": "Zendio ถูกบรรจุกระสุน คัดลอกบันทึกใด ๆ ที่ยังไม่ได้บันทึก จากนั้นเรียกหน้านี้ใหม่อีกครั้ง",
   "sessionFinishRetry": "โปรดพยายามทําหรือยกเลิก เพื่อปิดวาระการใช้งานนี้ให้เสร็จ",
+  "sessionClippings": "ข้อความที่ตัดมา",
+  "sessionNotebook": "สมุดบันทึก",
   "sessionPanelGuideTitle": "เคล็ดลับด่วน",
   "sessionPanelGuideResize": "ลากขอบซ้ายเพื่อเปลี่ยนความกว้าง หรือขอบบนเพื่อเปลี่ยนความสูง",
   "sessionPanelGuideSettings": "คลิกไอคอนที่ด้านบนซ้ายเพื่อเปิดการตั้งค่าในแท็บใหม่",

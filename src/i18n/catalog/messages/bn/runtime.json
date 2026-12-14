@@ -711,6 +711,8 @@
   "footerChangelogLink": "চেঞ্জলগ",
   "runtimeReloadRequired": "Zendio পুনরায় লোড করা হয়েছে। সংরক্ষিত না হওয়া নোটগুলি অনুলিপি করুন, তারপর এই পৃষ্ঠাটি পুনরায় লোড করুন।",
   "sessionFinishRetry": "এই অধিবেশন শেষ করার জন্য দয়া করে পুনরায় চেষ্টা করুন শেষ করুন বা বাতিল করুন।",
+  "sessionClippings": "উদ্ধৃতি",
+  "sessionNotebook": "নোটবুক",
   "sessionPanelGuideTitle": "দ্রুত টিপ",
   "sessionPanelGuideResize": "প্রস্থ পরিবর্তন করতে বাম প্রান্তটি টেনে আনুন, অথবা উচ্চতা পরিবর্তন করতে উপরের প্রান্তটি টানুন।",
   "sessionPanelGuideSettings": "একটি নতুন ট্যাবে সেটিংস খুলতে উপরের বাম দিকের আইকনে ক্লিক করুন।",

@@ -1,4 +1,5 @@
 export interface ReaderPanelCallbacks {
+  notebook?: import('@content/shared/panels/sessionNotebook').NotebookModel;
   onFinish: () => void | Promise<void>;
   onCancel: () => void;
   onSelectDestination?: (id: string) => void | Promise<void>;
