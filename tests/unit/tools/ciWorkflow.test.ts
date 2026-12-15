@@ -2,6 +2,10 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import {
+  createPreflightTaskGraph,
+  type PreflightTask
+} from '../../../scripts/verify-preflight.mjs';
 import { GITHUB_ACTION_PINS } from '../../../scripts/config/githubActionPins.mjs';
 
 function pinnedUse(action: string, includeComment = false): string {
@@ -49,6 +53,7 @@ interface CiContractModule {
     packageJson?: string;
     playwrightAction?: string;
     qualityCheck?: string;
+    preflightTasks?: readonly PreflightTask[];
   }): { ok: boolean; failures: string[] };
 }
 
@@ -330,6 +335,54 @@ describe('bounded CI workflow contract', () => {
     expect(jobBlock(workflow, 'static-preflight')).not.toMatch(
       /test:e2e:browser:(?:state|architecture)/u
     );
+  });
+
+  it('requires a single unmasked static preflight for catalog drift', async () => {
+    const contract = await loadContract();
+    const workflow = read('.github/workflows/ci.yml');
+    const block = jobBlock(workflow, 'static-preflight');
+    const job = '    name: Static preflight';
+    const step = '      - name: Verify preflight baseline';
+    const command = 'node scripts/verify-preflight.mjs';
+    const duplicate =
+      'node scripts/run-bounded-command.mjs --profile npm-script-standard-v1 -- i18n:catalog:check';
+    const steps = contract.parseCiWorkflowJobs(workflow).jobs.get('static-preflight')?.steps;
+    expect(steps?.filter(({ run }) => run === command)).toHaveLength(1);
+    expect(steps?.filter(({ run }) => run?.includes('i18n:catalog:check'))).toEqual([]);
+
+    for (const mutation of [
+      block.replace(job, job + '\n    if: false'),
+      block.replace(job, job + '\n    continue-on-error: true'),
+      block.replace(step, step + '\n        if: false'),
+      block.replace(step, step + '\n        continue-on-error: true'),
+      block.replace('        run: ' + command, ''),
+      block.replace(command, duplicate),
+      block.replace(step, '      - run: ' + duplicate + '\n' + step)
+    ]) {
+      const result = contract.checkCiWorkflowContract({
+        workflow: workflow.replace(block, mutation)
+      });
+      expect(result.failures.join('\n')).toContain('job:static-preflight');
+    }
+  });
+
+  it('rejects missing, duplicated or redirected preflight catalog checks', async () => {
+    const contract = await loadContract();
+    const { tasks } = createPreflightTaskGraph();
+    const others = tasks.filter((task) => task.id !== 'i18n-catalog-check');
+    for (const preflightTasks of [
+      others,
+      [...tasks, ...tasks.filter((task) => task.id === 'i18n-catalog-check')],
+      tasks.map((task) =>
+        task.id === 'i18n-catalog-check' ? { ...task, profile: 'npm-script-quick-v1' } : task
+      ),
+      tasks.map((task) =>
+        task.id === 'i18n-catalog-check' ? { ...task, args: ['i18n:lint'] } : task
+      )
+    ]) {
+      const result = contract.checkCiWorkflowContract({ preflightTasks });
+      expect(result.failures.join('\n')).toContain('job:static-preflight');
+    }
   });
 
   it('runs the static gates and built chunk contract before the final supply-chain gate', async () => {

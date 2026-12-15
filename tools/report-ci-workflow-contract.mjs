@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { GITHUB_ACTION_PINS } from '../scripts/config/githubActionPins.mjs';
+import { createPreflightTaskGraph } from '../scripts/verify-preflight.mjs';
 import { checkFirefoxAmoReleaseWorkflowContract } from './report-firefox-amo-release-workflow.mjs';
 import { scanGitHubActionsSupplyChain } from './report-github-actions-supply-chain.mjs';
 import { getJobBlock } from './ciWorkflowContract/model.mjs';
@@ -119,7 +120,6 @@ const EXPECTED_RUNS = Object.freeze({
   'static-preflight': [
     'node scripts/run-bounded-command.mjs --profile npm-script-quick-v1 -- audit:ci-workflow:check',
     'node scripts/run-bounded-command.mjs --profile npm-script-standard-v1 -- audit:test-suite-ownership:check',
-    'node scripts/run-bounded-command.mjs --profile npm-script-standard-v1 -- i18n:catalog:check',
     'node scripts/verify-preflight.mjs',
     ...G01_STATIC_PREFLIGHT_SUFFIX.map(({ run }) => run),
     G02_STATIC_PREFLIGHT_SUFFIX.run
@@ -305,6 +305,27 @@ function staticOwnershipStepContract(job) {
   }
 }
 
+function staticCatalogGateContract(job, preflightTasks) {
+  const baseline = job.steps.find((step) => step.run === 'node scripts/verify-preflight.mjs');
+  if (
+    !baseline ||
+    [job, baseline].some((item) => item.if !== undefined || item.continueOnError !== undefined)
+  ) {
+    throw new Error('Static preflight must run without masking catalog failures');
+  }
+  const checks = preflightTasks.filter(
+    (task) => task.id === 'i18n-catalog-check' || task.args.includes('i18n:catalog:check')
+  );
+  if (
+    checks.length !== 1 ||
+    checks[0].id !== 'i18n-catalog-check' ||
+    checks[0].profile !== 'npm-script-standard-v1' ||
+    !same(checks[0].args, ['i18n:catalog:check'])
+  ) {
+    throw new Error('Static preflight must check catalog drift exactly once');
+  }
+}
+
 function staticG01GateContract(job) {
   const preflightIndex = job.steps.findIndex(
     (step) => step.run === 'node scripts/verify-preflight.mjs'
@@ -407,6 +428,7 @@ export function checkCiWorkflowContract({
   nodeAction = readRequired(NODE_ACTION_PATH),
   packageJson = readRequired(PACKAGE_JSON_PATH),
   playwrightAction = readRequired(PLAYWRIGHT_ACTION_PATH),
+  preflightTasks = createPreflightTaskGraph().tasks,
   qualityCheck = readRequired(QUALITY_CHECK_PATH)
 } = {}) {
   const failures = [];
@@ -553,6 +575,7 @@ export function checkCiWorkflowContract({
       }
       if (jobId === 'static-preflight') {
         staticOwnershipStepContract(job);
+        staticCatalogGateContract(job, preflightTasks);
         staticG01GateContract(job);
         staticG02GateContract(job);
       }
