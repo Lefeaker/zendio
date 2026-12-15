@@ -1,15 +1,7 @@
 import { afterEach, beforeEach } from 'vitest';
 import { createTestPlatformHarness } from '../utils/platformTestHarness';
 import { repositoryContainer } from '../../src/shared/di/serviceRegistry';
-import { DI_TOKENS } from '../../src/shared/di/tokens';
-import {
-  MockOptionsRepository,
-  MockMessagingRepository,
-  MockYamlRepository,
-  MockClipRepository,
-  MockVideoRepository,
-  MockReaderRepository
-} from '../utils/repositories';
+import { registerTestRepositories } from './testRepositories';
 
 const harness = createTestPlatformHarness();
 
@@ -92,27 +84,6 @@ function ensureChromeRuntime(): void {
 ensureDomConstructors();
 ensureChromeRuntime();
 
-function registerTestRepositories(): void {
-  repositoryContainer.registerSingleton(
-    DI_TOKENS.IOptionsRepository,
-    () => new MockOptionsRepository()
-  );
-  repositoryContainer.registerSingleton(
-    DI_TOKENS.IMessagingRepository,
-    () => new MockMessagingRepository()
-  );
-  repositoryContainer.registerSingleton(DI_TOKENS.IYamlRepository, () => new MockYamlRepository());
-  repositoryContainer.registerSingleton(DI_TOKENS.IClipRepository, () => new MockClipRepository());
-  repositoryContainer.registerSingleton(
-    DI_TOKENS.IVideoRepository,
-    () => new MockVideoRepository()
-  );
-  repositoryContainer.registerSingleton(
-    DI_TOKENS.IReaderRepository,
-    () => new MockReaderRepository()
-  );
-}
-
 // ===== 关键修复：模块加载时立即配置平台服务 =====
 // 解决模块 import 时 getService() 调用失败的问题
 // 必须在 registerTestRepositories() 之前执行,因为 Repository 初始化可能依赖 platformServices
@@ -130,17 +101,6 @@ beforeEach(() => {
   // 确保所有测试都有可用的 Repository 实例
   repositoryContainer.reset();
   registerTestRepositories();
-});
-
-beforeEach(async () => {
-  const { getFooterMeta, getFooterView, getSettingsView, previewContent } =
-    await import('../../src/options/app/productionStitchAssets');
-  (globalThis as typeof globalThis & Record<string, unknown>).__AIIINOB_TEST_STITCH_ASSETS__ = {
-    previewContent,
-    getFooterMeta,
-    getFooterView,
-    getSettingsView
-  };
 });
 
 afterEach(() => {

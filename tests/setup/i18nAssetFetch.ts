@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { beforeEach } from 'vitest';
+import { isNodeOnlyUnit } from './unitEnvironment';
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const nativeFetch =
@@ -47,12 +48,10 @@ async function defaultI18nAssetFetch(
   return new Response(null, { status: 404 });
 }
 
-export function ensureI18nAssetFetch(): void {
-  globalThis.fetch = defaultI18nAssetFetch;
-}
-
-ensureI18nAssetFetch();
-
-beforeEach(() => {
+if (!isNodeOnlyUnit()) {
+  const ensureI18nAssetFetch = (): void => {
+    globalThis.fetch = defaultI18nAssetFetch;
+  };
   ensureI18nAssetFetch();
-});
+  beforeEach(ensureI18nAssetFetch);
+}

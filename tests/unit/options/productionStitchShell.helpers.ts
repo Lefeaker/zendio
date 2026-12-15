@@ -1,6 +1,6 @@
 /* @vitest-environment jsdom */
 
-import { vi } from 'vitest';
+import { onTestFinished, vi } from 'vitest';
 import { getMessagesForLanguage, type Language, type Messages } from '@i18n';
 import { mergeOptions } from '@shared/config/optionsMerger';
 import type { OptionsController } from '@options/app/optionsController';
@@ -388,6 +388,9 @@ export function setupProductionStitchShellTest(): void {
       getFooterView,
       getSettingsView
     }
+  });
+  onTestFinished(() => {
+    Reflect.deleteProperty(globalThis, '__AIIINOB_TEST_STITCH_ASSETS__');
   });
   Object.values(analyticsMocks).forEach((mock) => mock.mockClear());
   analyticsMocks.getConfig.mockReturnValue({ debugMode: false });
