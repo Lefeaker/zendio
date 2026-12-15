@@ -86,10 +86,13 @@ describe('runtime AI parser build contract', () => {
   });
 
   it.each([
-    'export const load = 1;',
-    'const load = () => import("./runtimePlatformParsers-MISSING.js");',
-    'const load = () => import("./runtimePlatformParsers-ONE.js"); import "./runtimePlatformParsers-ONE.js";'
-  ])('rejects a missing, wrong or static registry boundary', (source) => {
+    ['missing import', 'export const load = 1;'],
+    ['wrong chunk', 'const load = () => import("./runtimePlatformParsers-MISSING.js");'],
+    [
+      'static import',
+      'const load = () => import("./runtimePlatformParsers-ONE.js"); import "./runtimePlatformParsers-ONE.js";'
+    ]
+  ])('rejects a missing, wrong or static registry boundary (%s)', (_label, source) => {
     expect(
       auditRuntimeRegistryBuildOutput(fixture({ 'runtimeRegistry-ONE.js': source }))
     ).not.toEqual([]);

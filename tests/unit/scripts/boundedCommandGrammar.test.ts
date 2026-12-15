@@ -485,10 +485,10 @@ describe('Firefox opt-in save scenario grammar', () => {
   });
 
   it.each([
-    ['--scenario', 'arbitrary'],
-    ['--scenario', 'save-retry-v1', '--scenario', 'save-retry-v1'],
-    ['--scenario']
-  ])('rejects unsupported, duplicate or incomplete scenarios: %j', (...extra) => {
+    ['unsupported', '--scenario', 'arbitrary'],
+    ['duplicate', '--scenario', 'save-retry-v1', '--scenario', 'save-retry-v1'],
+    ['missing value', '--scenario']
+  ])('rejects unsupported, duplicate or incomplete scenarios: %s', (_label, ...extra) => {
     expect(() => parseManagedCommandInvocationArgv([...base, ...extra])).toThrow();
   });
 });

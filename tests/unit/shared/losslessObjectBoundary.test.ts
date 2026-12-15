@@ -114,7 +114,7 @@ describe('lossless plain structured-data boundary', () => {
   });
 
   it.each([new Date(), new Map(), Object.create({ inherited: true })])(
-    'rejects unsupported object prototypes',
+    'rejects unsupported object prototypes (case %#)',
     (value) => {
       expectFailure(snapshotPlainStructuredData(value), 'UNSUPPORTED_PROTOTYPE');
     }
@@ -198,7 +198,7 @@ describe('lossless plain structured-data boundary', () => {
       ),
       'DESCRIPTOR_TRAP'
     ]
-  ] as const)('fails closed when a proxy inspection trap throws', (value, code) => {
+  ] as const)('fails closed when a proxy inspection trap throws ($1)', (value, code) => {
     expectFailure(snapshotPlainStructuredData(value), code);
   });
 

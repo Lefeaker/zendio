@@ -68,11 +68,23 @@ describe('AI image original bytes', () => {
   });
 
   it.each([
-    '<svg xmlns="http://www.w3.org/2000/svg"><rect width="10" height="10" style="fill:red;stroke:black"/></svg>',
-    '<svg><metadata>Created for the image attachment test</metadata><defs><filter id="blur"><feGaussianBlur stdDeviation="2"/><feColorMatrix type="saturate" values="0.5"/><feMerge><feMergeNode in="SourceGraphic"/></feMerge></filter></defs><rect filter="url(#blur)" width="10" height="10"/></svg>',
-    '<svg><defs><linearGradient id="paint"><stop offset="0" stop-color="red"/></linearGradient></defs><path style="fill:url(&quot;#paint&quot;);stroke:rgb(0,0,0);stroke-width:2" d="M0 0h10v10z"/></svg>',
-    '<svg><text x="&#49;" y="&#x32;">&#169; &#x1F7E6; &amp; test</text><use href="&#35;shape"/><path id="shape" d="M0 0h1"/></svg>'
-  ])('preserves supported static SVG bytes and their original hash', async (svg) => {
+    [
+      'inline style',
+      '<svg xmlns="http://www.w3.org/2000/svg"><rect width="10" height="10" style="fill:red;stroke:black"/></svg>'
+    ],
+    [
+      'filter chain',
+      '<svg><metadata>Created for the image attachment test</metadata><defs><filter id="blur"><feGaussianBlur stdDeviation="2"/><feColorMatrix type="saturate" values="0.5"/><feMerge><feMergeNode in="SourceGraphic"/></feMerge></filter></defs><rect filter="url(#blur)" width="10" height="10"/></svg>'
+    ],
+    [
+      'gradient reference',
+      '<svg><defs><linearGradient id="paint"><stop offset="0" stop-color="red"/></linearGradient></defs><path style="fill:url(&quot;#paint&quot;);stroke:rgb(0,0,0);stroke-width:2" d="M0 0h10v10z"/></svg>'
+    ],
+    [
+      'character references',
+      '<svg><text x="&#49;" y="&#x32;">&#169; &#x1F7E6; &amp; test</text><use href="&#35;shape"/><path id="shape" d="M0 0h1"/></svg>'
+    ]
+  ])('preserves supported static SVG bytes and their original hash (%s)', async (_label, svg) => {
     const bytes = new TextEncoder().encode(svg);
     const result = await createAIChatImageAttachment(
       bytes,
@@ -93,34 +105,43 @@ describe('AI image original bytes', () => {
   });
 
   it.each([
-    '<svg><script>alert(1)</script></svg>',
-    '<svg onload="alert(1)"></svg>',
-    '<svg><use href="https://example.com/image.svg#shape"/></svg>',
-    '<!DOCTYPE svg [<!ENTITY x SYSTEM "file:///tmp/x">]><svg>&x;</svg>',
-    '<svg><foreignObject><html/></foreignObject></svg>',
-    '<svg><g></svg>',
-    '<svg style="fill:url(https://example.com/x)"></svg>',
-    '<svg style="fill:u&#114;l(https://example.com/x)"></svg>',
-    '<svg><use href="&#104;ttps://example.com/x#shape"/></svg>',
-    '<svg><filter><feImage href="https://example.com/x"/></filter></svg>',
-    '<svg xmlns:p="http://www.w3.org/1999/xlink"><use p:href="https://example.com/x"/></svg>',
-    '<svg style="fill:red;behavior:url(#shape)"></svg>',
-    '<svg style="fill:expression(alert(1))"></svg>',
-    '<svg style="fill:u/**/rl(https://example.com/x)"></svg>',
-    '<svg style="fill:var(--external)"></svg>',
-    '<svg><text>&#0;</text></svg>',
-    '<svg><text>&#xD800;</text></svg>',
-    '<svg><text>&#x110000;</text></svg>',
-    '<svg><text>&undefined;</text></svg>'
-  ])('rejects active, external, or malformed SVG without executing it', async (svg) => {
-    await expect(
-      createAIChatImageAttachment(
-        new TextEncoder().encode(svg),
-        'image/svg+xml',
-        new AbortController().signal
-      )
-    ).rejects.toMatchObject({ code: 'AI_CHAT_IMAGE_MIME' });
-  });
+    ['script', '<svg><script>alert(1)</script></svg>'],
+    ['load handler', '<svg onload="alert(1)"></svg>'],
+    ['external use', '<svg><use href="https://example.com/image.svg#shape"/></svg>'],
+    ['external entity', '<!DOCTYPE svg [<!ENTITY x SYSTEM "file:///tmp/x">]><svg>&x;</svg>'],
+    ['foreign object', '<svg><foreignObject><html/></foreignObject></svg>'],
+    ['unclosed element', '<svg><g></svg>'],
+    ['external CSS URL', '<svg style="fill:url(https://example.com/x)"></svg>'],
+    ['encoded CSS URL', '<svg style="fill:u&#114;l(https://example.com/x)"></svg>'],
+    ['encoded href', '<svg><use href="&#104;ttps://example.com/x#shape"/></svg>'],
+    [
+      'external filter image',
+      '<svg><filter><feImage href="https://example.com/x"/></filter></svg>'
+    ],
+    [
+      'namespaced href',
+      '<svg xmlns:p="http://www.w3.org/1999/xlink"><use p:href="https://example.com/x"/></svg>'
+    ],
+    ['CSS behavior', '<svg style="fill:red;behavior:url(#shape)"></svg>'],
+    ['CSS expression', '<svg style="fill:expression(alert(1))"></svg>'],
+    ['comment in URL', '<svg style="fill:u/**/rl(https://example.com/x)"></svg>'],
+    ['CSS variable', '<svg style="fill:var(--external)"></svg>'],
+    ['null code point', '<svg><text>&#0;</text></svg>'],
+    ['surrogate', '<svg><text>&#xD800;</text></svg>'],
+    ['out of range', '<svg><text>&#x110000;</text></svg>'],
+    ['unknown entity', '<svg><text>&undefined;</text></svg>']
+  ])(
+    'rejects active, external, or malformed SVG without executing it (%s)',
+    async (_label, svg) => {
+      await expect(
+        createAIChatImageAttachment(
+          new TextEncoder().encode(svg),
+          'image/svg+xml',
+          new AbortController().signal
+        )
+      ).rejects.toMatchObject({ code: 'AI_CHAT_IMAGE_MIME' });
+    }
+  );
 
   it('rejects known oversized responses before reading and cancels their body', async () => {
     const cancel = vi.fn();

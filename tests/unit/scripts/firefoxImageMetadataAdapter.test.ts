@@ -127,9 +127,12 @@ describe('Firefox addons-linter image metadata adapter', () => {
     Buffer.from('<svg viewBox="0 0 nope 10"></svg>'),
     Buffer.alloc(1024 * 1024),
     Buffer.alloc(16 * 1024 * 1024)
-  ])('fails closed for invalid or unsupported metadata without unbounded scanning', (input) => {
-    const startedAt = performance.now();
-    expect(() => imageSize(input)).toThrow();
-    expect(performance.now() - startedAt).toBeLessThan(250);
-  });
+  ])(
+    'fails closed for invalid or unsupported metadata without unbounded scanning (case %#)',
+    (input) => {
+      const startedAt = performance.now();
+      expect(() => imageSize(input)).toThrow();
+      expect(performance.now() - startedAt).toBeLessThan(250);
+    }
+  );
 });
