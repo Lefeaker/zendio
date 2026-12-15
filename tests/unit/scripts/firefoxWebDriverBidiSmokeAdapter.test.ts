@@ -375,7 +375,13 @@ describe('exact-XPI Firefox WebDriver BiDi smoke adapter', () => {
     expect(harness.dependencies.spawnImpl).toHaveBeenCalledWith(
       join(root, 'geckodriver', 'geckodriver'),
       expect.arrayContaining(['--allow-system-access']),
-      expect.objectContaining({ env: createDriverEnvironment(root) })
+      expect.objectContaining({
+        env: {
+          ...createDriverEnvironment(root),
+          MOZ_APP_DATA: join(profileRoot, 'app-data'),
+          MOZ_LOCAL_APP_DATA: join(profileRoot, 'local-app-data')
+        }
+      })
     );
     await expect(lstat(profileRoot)).rejects.toMatchObject({ code: 'ENOENT' });
   });
@@ -604,24 +610,28 @@ describe('shared readonly Firefox BiDi input binding', () => {
     const sessionCall = row.harness.fetchImpl.mock.calls.find(
       ([url, init]) => new URL(url).pathname === '/session' && init?.method === 'POST'
     );
-    expect(JSON.parse(String(sessionCall?.[1]?.body))).toMatchObject({
-      capabilities: {
-        alwaysMatch: {
-          'moz:firefoxOptions': {
-            binary: row.cache.firefoxExecutable,
-            env: {
-              MOZ_APP_DATA: join(row.options.profileRoot, 'app-data'),
-              MOZ_LOCAL_APP_DATA: join(row.options.profileRoot, 'local-app-data')
-            }
-          }
-        }
-      }
-    });
+    expect(sessionCall?.[1]?.body).toContain(JSON.stringify(row.cache.firefoxExecutable));
     expect(row.harness.dependencies.spawnImpl).toHaveBeenCalledWith(
       row.options.geckodriverExecutable,
       expect.any(Array),
-      expect.objectContaining({ env: row.options.driverEnvironment })
+      expect.objectContaining({
+        env: {
+          ...row.options.driverEnvironment,
+          MOZ_APP_DATA: join(row.options.profileRoot, 'app-data'),
+          MOZ_LOCAL_APP_DATA: join(row.options.profileRoot, 'local-app-data')
+        }
+      })
     );
+    await expect(lstat(row.options.profileRoot)).rejects.toMatchObject({ code: 'ENOENT' });
+  });
+
+  it('rejects caller-selected Firefox application data before starting the driver', async () => {
+    const row = await fixture();
+    Object.assign(row.options.driverEnvironment, { MOZ_APP_DATA: row.cache.browsersPath });
+    await expect(runVerifiedFirefoxXpiSmoke(row.options, row.dependencies)).rejects.toThrow(
+      'FIREFOX_SMOKE_DRIVER_ENVIRONMENT'
+    );
+    expect(row.harness.dependencies.spawnImpl).not.toHaveBeenCalled();
     await expect(lstat(row.options.profileRoot)).rejects.toMatchObject({ code: 'ENOENT' });
   });
 

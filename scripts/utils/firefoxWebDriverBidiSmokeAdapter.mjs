@@ -633,7 +633,8 @@ export async function runVerifiedFirefoxXpiSmoke(options, dependencies = {}) {
     ],
     {
       cwd: binding.attemptRoot,
-      env: closedDriverEnvironment,
+      // The pinned desktop geckodriver does not forward moz:firefoxOptions.env.
+      env: { ...closedDriverEnvironment, ...createFirefoxAppData(profileRoot) },
       detached: process.platform !== 'win32',
       shell: false,
       windowsHide: true,
@@ -664,7 +665,6 @@ export async function runVerifiedFirefoxXpiSmoke(options, dependencies = {}) {
                 webSocketUrl: true,
                 'moz:firefoxOptions': {
                   binary: firefoxExecutable,
-                  env: createFirefoxAppData(profileRoot),
                   args: ['-headless']
                 }
               }
