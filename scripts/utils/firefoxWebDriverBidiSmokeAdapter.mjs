@@ -1,3 +1,4 @@
+import { createFirefoxAppData } from './firefoxAppData.mjs';
 import { runFirefoxSaveRetryScenario } from './firefoxWebDriverBidiSaveScenario.mjs';
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:net';
@@ -663,6 +664,7 @@ export async function runVerifiedFirefoxXpiSmoke(options, dependencies = {}) {
                 webSocketUrl: true,
                 'moz:firefoxOptions': {
                   binary: firefoxExecutable,
+                  env: createFirefoxAppData(profileRoot),
                   args: ['-headless']
                 }
               }

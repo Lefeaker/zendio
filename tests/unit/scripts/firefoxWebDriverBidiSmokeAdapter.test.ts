@@ -604,7 +604,19 @@ describe('shared readonly Firefox BiDi input binding', () => {
     const sessionCall = row.harness.fetchImpl.mock.calls.find(
       ([url, init]) => new URL(url).pathname === '/session' && init?.method === 'POST'
     );
-    expect(sessionCall?.[1]?.body).toContain(JSON.stringify(row.cache.firefoxExecutable));
+    expect(JSON.parse(String(sessionCall?.[1]?.body))).toMatchObject({
+      capabilities: {
+        alwaysMatch: {
+          'moz:firefoxOptions': {
+            binary: row.cache.firefoxExecutable,
+            env: {
+              MOZ_APP_DATA: join(row.options.profileRoot, 'app-data'),
+              MOZ_LOCAL_APP_DATA: join(row.options.profileRoot, 'local-app-data')
+            }
+          }
+        }
+      }
+    });
     expect(row.harness.dependencies.spawnImpl).toHaveBeenCalledWith(
       row.options.geckodriverExecutable,
       expect.any(Array),

@@ -1,9 +1,10 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { firefox } from '@playwright/test';
+import { createFirefoxAppData } from './utils/firefoxAppData.mjs';
 
 const repoRoot = process.cwd();
 const playwrightCli = fileURLToPath(new URL('../node_modules/playwright/cli.js', import.meta.url));
@@ -12,7 +13,7 @@ function fail(code, detail = '') {
   throw new Error(detail ? `${code}:${detail}` : code);
 }
 
-function browserTestEnvironment(environment) {
+function browserTestEnvironment(environment, root) {
   const temporary = environment.TMPDIR ?? tmpdir();
   return Object.freeze({
     HOME: environment.HOME ?? dirname(process.execPath),
@@ -27,6 +28,7 @@ function browserTestEnvironment(environment) {
     ...(typeof environment.PLAYWRIGHT_BROWSERS_PATH === 'string'
       ? { PLAYWRIGHT_BROWSERS_PATH: environment.PLAYWRIGHT_BROWSERS_PATH }
       : {}),
+    ...createFirefoxAppData(root),
     PLAYWRIGHT_INCLUDE_FIREFOX: '1'
   });
 }
@@ -40,22 +42,32 @@ export function runFirefoxBrowserTests(dependencies = {}) {
     fail('FIREFOX_BROWSER_NOT_INSTALLED', firefoxExecutable);
   }
   if (!existsImpl(cliPath)) fail('PLAYWRIGHT_CLI_NOT_INSTALLED', cliPath);
-  const result = spawnSyncImpl(
-    process.execPath,
-    [cliPath, 'test', 'tests/visual/yaml-config.interaction.spec.ts', '--project=firefox-desktop'],
-    {
-      cwd: repoRoot,
-      stdio: 'inherit',
-      env: browserTestEnvironment(process.env),
-      shell: false,
-      windowsHide: true
-    }
-  );
-  if (result.error || result.status !== 0 || result.signal) {
-    fail(
-      'FIREFOX_BROWSER_TEST_FAILED',
-      result.error?.message ?? result.signal ?? String(result.status)
+  const root = mkdtempSync(join(tmpdir(), 'zendio-firefox-'));
+  try {
+    const result = spawnSyncImpl(
+      process.execPath,
+      [
+        cliPath,
+        'test',
+        'tests/visual/yaml-config.interaction.spec.ts',
+        '--project=firefox-desktop'
+      ],
+      {
+        cwd: repoRoot,
+        stdio: 'inherit',
+        env: browserTestEnvironment(process.env, root),
+        shell: false,
+        windowsHide: true
+      }
     );
+    if (result.error || result.status !== 0 || result.signal) {
+      fail(
+        'FIREFOX_BROWSER_TEST_FAILED',
+        result.error?.message ?? result.signal ?? String(result.status)
+      );
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
   }
 }
 
