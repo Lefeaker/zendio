@@ -2,7 +2,7 @@ import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { useProductionGraph } from '../../utils/productionGraphFixture';
 
 interface AuditFinding {
@@ -227,13 +227,17 @@ describe('audit-i18n-hardcoded-user-copy', () => {
 
   describe('production graph', () => {
     const graphPath = useProductionGraph(repoRoot);
-    it('produces explainable current-tree output', async () => {
+    let result: AuditResult;
+
+    beforeAll(async () => {
       const { scanI18nHardcodedUserCopy } = await loadAuditModule();
-      const result = await scanI18nHardcodedUserCopy({
+      result = await scanI18nHardcodedUserCopy({
         root: repoRoot,
         productionGraphPath: graphPath()
       });
+    });
 
+    it('produces explainable current-tree output', () => {
       expect(result.usedProductionBuildGraph).toBe(true);
       expect(result.findings.length).toBeGreaterThan(0);
       expect(result.staleAllowlistEntries).toEqual([]);
@@ -252,13 +256,7 @@ describe('audit-i18n-hardcoded-user-copy', () => {
       ).toBe(true);
     });
 
-    it('has no unexpected legacy-user-message-fallback findings in the current tree', async () => {
-      const { scanI18nHardcodedUserCopy } = await loadAuditModule();
-      const result = await scanI18nHardcodedUserCopy({
-        root: repoRoot,
-        productionGraphPath: graphPath()
-      });
-
+    it('has no unexpected legacy-user-message-fallback findings in the current tree', () => {
       expect(
         result.unexpectedFindings.filter(
           (finding) => finding.category === 'legacy-user-message-fallback'
@@ -266,12 +264,7 @@ describe('audit-i18n-hardcoded-user-copy', () => {
       ).toEqual([]);
     });
 
-    it('has no unexpected P21 parser/support-link findings in the current tree', async () => {
-      const { scanI18nHardcodedUserCopy } = await loadAuditModule();
-      const result = await scanI18nHardcodedUserCopy({
-        root: repoRoot,
-        productionGraphPath: graphPath()
-      });
+    it('has no unexpected P21 parser/support-link findings in the current tree', () => {
       const ownedPaths = new Set([
         'src/ui/stitch-surfaces/surfaces/task-success.ts',
         'src/third_party/ai-chat-exporter/platforms/chatgpt.ts',
