@@ -2,7 +2,7 @@
 
 从用户操作与预期结果选择测试。表中列的是检索起点，同一任务可跨行。先读当前 [package.json](../package.json) 的实际展开、[profile 白名单](../scripts/config/commandBoundaryProfiles.mjs) 和[对应 CI](../.github/workflows/ci.yml)。跨仓组合使用实际公共输入的运行时和脚本。
 
-修改测试前先读[测试变更规则](./TESTING-RULES.md)。分层和证据要求见[测试策略](./TESTING-STRATEGY.md)。[重构计划](./TESTING-MIGRATION.md)中的候选方案在实施前不改变本页命令。
+修改测试前先读[测试变更规则](./TESTING-RULES.md)。分层和证据要求见[测试策略](./TESTING-STRATEGY.md)。
 
 ## 按行为选择检查
 

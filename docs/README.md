@@ -5,7 +5,7 @@
 ## 当前真值入口
 
 - 工程命令、类型与门禁：[`engineering-entrypoints.md`](./engineering-entrypoints.md)
-- 测试体系 · [目标架构](./TESTING-STRATEGY.md) · [重构计划](./TESTING-MIGRATION.md) · [测试变更规则](./TESTING-RULES.md)
+- 测试体系 · [目标架构](./TESTING-STRATEGY.md) · [测试变更规则](./TESTING-RULES.md)
 - 文档状态与维护：[`document-status-governance.md`](./document-status-governance.md)
 - [`i18n-production-copy-governance.md`](./i18n-production-copy-governance.md)
 - [`ga4-telemetry-reference.md`](./ga4-telemetry-reference.md)
@@ -48,7 +48,8 @@
 
 ## 归档与参考
 
-- 历史状态、旧迁移方案、旧验收记录都在 `archive/status-*` 或旧日期文档里
+- [测试体系重构计划和本地验收记录](./TESTING-MIGRATION.md)保留 2026-12-15 的基线、取舍和未验证边界
+- 其他历史状态、旧迁移方案、旧验收记录主要在 `archive/status-*` 或旧日期文档里
 - `archive/legacy-options-assets/` 与 `reference-fixtures/legacy-options/` 仅作参考
 - archive 与 legacy 默认不作为生产代码或正式入口真值
 - [`project-stabilization-plan-2026-04-13.md`](./project-stabilization-plan-2026-04-13.md) 与 [`current-delivery-batches-2026-04-13.md`](./current-delivery-batches-2026-04-13.md) 是 dated execution / batch 记录
