@@ -24,5 +24,12 @@ export default defineConfig({
   timeout: 60000,
   retries: 0,
   workers: 1,
-  reporter: [['list'], ['./installedRecoveryReporter.ts']]
+  // Keep metrics last so a rejected recovery matrix is reported as failed.
+  reporter: process.env.CI
+    ? [
+        ['list'],
+        ['./installedRecoveryReporter.ts'],
+        ['../../utils/playwrightMetrics.ts', { suite: 'installed-recovery' }]
+      ]
+    : [['list'], ['./installedRecoveryReporter.ts']]
 });

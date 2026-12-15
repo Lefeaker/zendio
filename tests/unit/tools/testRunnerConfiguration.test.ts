@@ -64,3 +64,37 @@ it('partitions only CI visual runs and leaves the complete local and Firefox rou
     ]
   });
 });
+
+it('appends run metrics to the existing CI reporters only', async () => {
+  vi.stubEnv('CI', 'true');
+  vi.stubEnv('GITHUB_ACTIONS', 'true');
+  vi.resetModules();
+  const unit = await import('../../../vitest.unit.config');
+  const integration = await import('../../../vitest.e2e.config');
+  for (const config of [unit.default, integration.default]) {
+    expect(config.test?.reporters).toEqual([
+      'default',
+      'github-actions',
+      ['./tests/utils/vitestMetrics.ts', { suite: config.test?.name }]
+    ]);
+  }
+  const { default: visual } = await import('../../../playwright.visual-ci.config');
+  const { default: reader } = await import('../../../playwright.reader.config');
+  expect(visual.reporter).toEqual([
+    ['list'],
+    ['github'],
+    ['html', expect.objectContaining({ open: 'never' })],
+    ['./tests/utils/playwrightMetrics.ts', { suite: 'visual' }]
+  ]);
+  expect(reader.reporter).toEqual([
+    ['list'],
+    ['github'],
+    ['./tests/utils/playwrightMetrics.ts', { suite: 'interaction' }]
+  ]);
+  vi.stubEnv('CI', undefined);
+  vi.resetModules();
+  expect((await import('../../../vitest.unit.config')).default.test?.reporters).toBeUndefined();
+  expect((await import('../../../vitest.e2e.config')).default.test?.reporters).toBeUndefined();
+  expect((await import('../../../playwright.config')).default.reporter).toBe('list');
+  expect((await import('../../../playwright.reader.config')).default.reporter).toBe('list');
+});

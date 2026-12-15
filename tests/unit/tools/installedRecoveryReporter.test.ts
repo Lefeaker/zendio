@@ -51,7 +51,11 @@ describe('Chrome installed recovery', () => {
       expect(config.forbidOnly).toBe(true);
       expect(config.retries).toBe(0);
       expect(config.webServer).toBeUndefined();
-      expect(config.reporter).toContainEqual(['./installedRecoveryReporter.ts']);
+      expect(config.reporter).toEqual([
+        ['list'],
+        ['./installedRecoveryReporter.ts'],
+        ['../../utils/playwrightMetrics.ts', { suite: 'installed-recovery' }]
+      ]);
       if (!(config.grep instanceof RegExp)) throw new Error('Missing recovery tag selector');
       for (const test of cases) expect(`Renamed ${test.tags[0]}`).toMatch(config.grep);
       expect('installed notebook without a tag').not.toMatch(config.grep);
