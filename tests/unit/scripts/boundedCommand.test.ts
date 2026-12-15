@@ -2223,31 +2223,38 @@ describe('bounded command ownership', () => {
     ).toThrow('RELEASE_PATH_OUTSIDE_ATTEMPT');
   });
 
-  it.each(['run', 'run-script'])(
-    'verifies npm %s lifecycle before handing environment to quality',
-    async (command) => {
-      const { buildQualityCommandEnvironment } =
-        await import('../../../scripts/utils/buildQualityCommandEnvironment.mjs');
-      const environment = verifiedNpmLifecycleEnvironment({
+  describe.each(['run', 'run-script'])('npm %s lifecycle for quality', (command) => {
+    const environment = () =>
+      verifiedNpmLifecycleEnvironment({
         event: 'build:firefox',
         extra: { npm_command: command }
       });
-      const result = buildQualityCommandEnvironment(environment);
-      expect(result.NPM_CONFIG_USERCONFIG).toBe(environment.NPM_CONFIG_USERCONFIG);
-      expect(result.NPM_CONFIG_GLOBALCONFIG).toBe(environment.NPM_CONFIG_GLOBALCONFIG);
+
+    it('hands the verified environment to quality', async () => {
+      const { buildQualityCommandEnvironment } =
+        await import('../../../scripts/utils/buildQualityCommandEnvironment.mjs');
+      const input = environment();
+      const result = buildQualityCommandEnvironment(input);
+      expect(result.NPM_CONFIG_USERCONFIG).toBe(input.NPM_CONFIG_USERCONFIG);
+      expect(result.NPM_CONFIG_GLOBALCONFIG).toBe(input.NPM_CONFIG_GLOBALCONFIG);
       expect(result).not.toHaveProperty('npm_config_cache');
-      for (const override of [
-        { npm_config_registry: 'https://injected.invalid/' },
-        { npm_config_allow_scripts: '*' },
-        { npm_config_prefix: '/tmp/injected' },
-        { npm_lifecycle_script: 'node injected.mjs' },
-        { npm_command: 'install' },
-        { npm_config_noproxy: '*' },
-        { HTTPS_PROXY: 'http://injected.invalid' }
-      ])
-        expect(() => buildQualityCommandEnvironment({ ...environment, ...override })).toThrow();
-    }
-  );
+    });
+
+    it.each([
+      ['npm_config_registry', 'https://injected.invalid/'],
+      ['npm_config_allow_scripts', '*'],
+      ['npm_config_prefix', '/tmp/injected'],
+      ['npm_lifecycle_script', 'node injected.mjs'],
+      ['npm_command', 'install'],
+      ['npm_config_noproxy', '*'],
+      ['HTTPS_PROXY', 'http://injected.invalid']
+    ] as const)('rejects a %s override', async (key, value) => {
+      const { buildQualityCommandEnvironment } =
+        await import('../../../scripts/utils/buildQualityCommandEnvironment.mjs');
+      const input = { ...environment(), [key]: value };
+      expect(() => buildQualityCommandEnvironment(input)).toThrow();
+    });
+  });
 
   it('admits fixed noncredentialed Firefox builds without release context and rejects caller overrides', () => {
     const environment = cleanEnvironment();
