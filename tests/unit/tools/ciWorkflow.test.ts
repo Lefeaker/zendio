@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import packageJson from '../../../package.json';
 import {
   createPreflightTaskGraph,
   type PreflightTask
@@ -140,8 +141,12 @@ describe('bounded CI workflow contract', () => {
         expect.stringContaining('job:visual:')
       );
     }
-    for (const script of ['test:e2e:browser', 'test:e2e:browser:smoke']) {
-      const pkg = JSON.parse(read('package.json')) as { scripts: Record<string, string> };
+    const scripts: Array<keyof typeof packageJson.scripts> = [
+      'test:e2e:browser',
+      'test:e2e:browser:smoke'
+    ];
+    for (const script of scripts) {
+      const pkg = structuredClone(packageJson);
       pkg.scripts[script] += ' --grep=partial';
       expect(contract.checkCiWorkflowContract({ packageJson: JSON.stringify(pkg) }).ok).toBe(false);
     }
@@ -150,13 +155,13 @@ describe('bounded CI workflow contract', () => {
   it('rejects execution overrides on required jobs and steps using decoded YAML keys', async () => {
     const contract = await loadContract();
     const workflow = read('.github/workflows/ci.yml');
-    const targets = [
+    const targets: Array<[string, string]> = [
       ['static-preflight', 'Verify preflight baseline'],
       ['visual', 'Run visual regression tests'],
       ['browser-yaml', 'Run browser YAML tests'],
       ['browser-smoke', 'Run browser smoke tests']
-    ] as const;
-    for (const [scope, field, diagnostic] of [
+    ];
+    const overrides: Array<['step' | 'job', string, string]> = [
       ['step', 'if : false', 'cannot set if'],
       ['step', 'continue-on-error : true', 'continue-on-error'],
       ['step', '"sh\\u0065ll" : true {0}', 'shell'],
@@ -166,7 +171,8 @@ describe('bounded CI workflow contract', () => {
       ['job', '"continue-on-error" : true', 'continue-on-error'],
       ['job', 'defaults: { run: { shell: "true {0}" } }', 'defaults'],
       ['job', "'defaults' :\n      run:\n        working-directory: elsewhere", 'defaults']
-    ] as const) {
+    ];
+    for (const [scope, field, diagnostic] of overrides) {
       let mutated = workflow;
       for (const [id, step] of targets) {
         const marker = scope === 'job' ? `  ${id}:\n` : `      - name: ${step}\n`;
