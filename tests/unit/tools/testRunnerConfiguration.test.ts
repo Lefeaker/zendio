@@ -24,10 +24,43 @@ it('rejects focused browser tests in CI, including the bundled and standalone ru
   vi.stubEnv('CI', 'true');
   const configs = await Promise.all([
     import('../../../playwright.config'),
+    import('../../../playwright.visual-ci.config'),
     import('../../../playwright.reader.config'),
     import('../../../playwright.bundled-chromium.config'),
     import('../../../playwright.chromium-desktop.config'),
     import('../../e2e/performance/playwright.config')
   ]);
   for (const config of configs) expect(config.default.forbidOnly).toBe(true);
+});
+
+it('partitions only CI visual runs and leaves the complete local and Firefox routes intact', async () => {
+  vi.stubEnv('CI', 'true');
+  vi.stubEnv('PLAYWRIGHT_INCLUDE_FIREFOX', '1');
+  vi.resetModules();
+  const { default: full } = await import('../../../playwright.config');
+  const { default: matrix } = await import('../../../playwright.visual-ci.config');
+  const yaml = '**/tests/visual/yaml-config.interaction.spec.ts';
+  const smoke = '**/tests/visual/migration-harness.spec.ts';
+  const installed = [
+    '**/ai.configuration.spec.ts',
+    '**/desktop-vault.spec.ts',
+    '**/learning.onboarding.spec.ts'
+  ];
+  expect(full.testIgnore).toBeUndefined();
+  expect(full.projects?.map(({ name, testIgnore }) => [name, testIgnore])).toEqual([
+    ['chromium-desktop', undefined],
+    ['chromium-tablet', installed],
+    ['chromium-mobile', installed],
+    ['firefox-desktop', undefined]
+  ]);
+  const [desktop, tablet, mobile, firefox] = full.projects ?? [];
+  expect(matrix).toEqual({
+    ...full,
+    projects: [
+      { ...desktop, testIgnore: [yaml, smoke] },
+      { ...tablet, testIgnore: [...installed, yaml] },
+      { ...mobile, testIgnore: [...installed, yaml] },
+      firefox
+    ]
+  });
 });

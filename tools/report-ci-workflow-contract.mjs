@@ -1,10 +1,11 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parse } from 'yaml';
 import { GITHUB_ACTION_PINS } from '../scripts/config/githubActionPins.mjs';
 import { checkFirefoxAmoReleaseWorkflowContract } from './report-firefox-amo-release-workflow.mjs';
 import { scanGitHubActionsSupplyChain } from './report-github-actions-supply-chain.mjs';
-import { getJobBlock } from './ciWorkflowContract/model.mjs';
+import { assertEqual, getJobBlock } from './ciWorkflowContract/model.mjs';
 import { parseCiWorkflowJobs } from './ciWorkflowContract/yamlSubset.mjs';
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
@@ -150,7 +151,7 @@ const EXPECTED_RUNS = Object.freeze({
     'node scripts/run-bounded-command.mjs --profile coverage-summary-v1'
   ],
   visual: [
-    'node scripts/run-bounded-command.mjs --profile playwright-v1 -- test --config=playwright.config.ts --project=${{ matrix.project }}'
+    'node scripts/run-bounded-command.mjs --profile playwright-v1 -- test --config=playwright.visual-ci.config.ts --project=${{ matrix.project }}'
   ],
   'e2e-vitest': [
     'node scripts/run-bounded-command.mjs --profile vitest-v1 -- run --config vitest.e2e.config.ts'
@@ -246,6 +247,43 @@ function g00BrowserJobContract(job, block, contract) {
   }
   if (/\b(?:needs|matrix|continue-on-error):|GITHUB_ENV|\bnpx\b|\bnpm exec\b/imu.test(block)) {
     throw new Error('browser job exposes masking, aggregation, or raw executable routes');
+  }
+}
+
+function visualCoverageContract(job, block) {
+  const isVisual = job.id === 'visual';
+  const isSmoke = job.id === 'browser-smoke';
+  const required = [job, ...job.steps.slice(0, -1)];
+  if (
+    job.needs !== undefined ||
+    required.some((step) => step.if !== undefined || step.continueOnError !== undefined)
+  ) {
+    throw new Error('Chromium visual, YAML and smoke coverage must run independently and unmasked');
+  }
+  if (isVisual) {
+    assertEqual(
+      parse(block).visual.strategy,
+      {
+        'fail-fast': false,
+        matrix: { project: ['chromium-desktop', 'chromium-tablet', 'chromium-mobile'] }
+      },
+      'visual device matrix'
+    );
+  } else if (job.fields.includes('strategy')) {
+    throw new Error('dedicated browser jobs must run once');
+  }
+  const upload = job.steps.at(-1);
+  const artifactName = isVisual ? 'visual-reports-${{ matrix.project }}' : `${job.id}-reports`;
+  const paths = upload?.with?.path?.split('\n') ?? [];
+  if (
+    upload?.uses !== UPLOAD_ARTIFACT_USE_WITH_COMMENT ||
+    upload.if !== 'failure()' ||
+    upload.with?.name !== artifactName ||
+    !paths.includes('tests/visual/__output__/') ||
+    !paths.includes('build/reports/') ||
+    (isSmoke && !paths.includes('test-results/installed-recovery/'))
+  ) {
+    throw new Error('Chromium visual, YAML or smoke failure evidence changed');
   }
 }
 
@@ -479,6 +517,15 @@ export function checkCiWorkflowContract({
     if (parsedPackage.scripts?.quality !== 'node scripts/quality-check.mjs') {
       throw new Error('quality route changed');
     }
+    const browserRunner = 'npm run verify:runtime && node scripts/run-playwright.mjs test';
+    if (
+      parsedPackage.scripts['test:e2e:browser'] !==
+        `${browserRunner} tests/visual/yaml-config.interaction.spec.ts` ||
+      parsedPackage.scripts['test:e2e:browser:smoke'] !==
+        `${browserRunner} tests/visual/migration-harness.spec.ts --project=chromium-desktop`
+    ) {
+      throw new Error('dedicated Chromium YAML or migration coverage changed');
+    }
     if (!qualityCheck.includes("policyId: 'quality-v1'"))
       throw new Error('quality policy is missing');
     if (
@@ -546,10 +593,8 @@ export function checkCiWorkflowContract({
       const g00Contract = G00_BROWSER_JOB_CONTRACTS[jobId];
       if (g00Contract) g00BrowserJobContract(job, block, g00Contract);
       if (jobId === 'browser-firefox') firefoxAcceptanceJobContract(job, block);
-      if (jobId === 'browser-smoke') {
-        const required = [job, ...job.steps.filter((step) => step.run)];
-        if (required.some((step) => step.if !== undefined || step.continueOnError !== undefined))
-          throw new Error('Browser smoke and installed recovery must run without masking failures');
+      if (['visual', 'browser-yaml', 'browser-smoke'].includes(jobId)) {
+        visualCoverageContract(job, block);
       }
       if (jobId === 'static-preflight') {
         staticOwnershipStepContract(job);
@@ -571,7 +616,6 @@ export function checkCiWorkflowContract({
     }
     if (!workflow.includes('needs: [static-preflight]'))
       throw new Error('package dependency changed');
-    if (!workflow.includes('fail-fast: false')) throw new Error('visual matrix policy changed');
   });
 
   check('firefox-release-contract', () => {

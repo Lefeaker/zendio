@@ -105,6 +105,43 @@ describe('bounded CI workflow contract', () => {
     expect(contract.checkCiWorkflowContract({ workflow: shadowed }).ok).toBe(false);
   });
 
+  it('requires independent visual, YAML and smoke jobs to cover all Chromium projects', async () => {
+    const contract = await loadContract();
+    const workflow = read('.github/workflows/ci.yml');
+    const ids = ['visual', 'browser-yaml', 'browser-smoke'];
+    for (const edit of [
+      (block: string) => block.replace(/^ {8}run: node .*$/mu, ''),
+      (block: string) => block.replace(/^ {8}run: node .*$/mu, '$& --grep=partial'),
+      (block: string) => block.replace('        run: node', '        if: false\n        run: node'),
+      (block: string) =>
+        block.replace('        run: node', '        continue-on-error: true\n        run: node'),
+      (block: string) => block.replace('    runs-on:', '    if: false\n    runs-on:'),
+      (block: string) => block.replace('tests/visual/__output__/', 'wrong-output/')
+    ]) {
+      let mutated = workflow;
+      for (const id of ids) {
+        const block = jobBlock(workflow, id);
+        mutated = mutated.replace(block, () => edit(block));
+      }
+      const { failures } = contract.checkCiWorkflowContract({ workflow: mutated });
+      for (const id of ids) expect(failures).toContainEqual(expect.stringContaining(`job:${id}:`));
+    }
+    for (const mutation of [
+      workflow.replace('          - chromium-mobile', ''),
+      workflow.replace('          - chromium-tablet', '          - chromium-desktop'),
+      workflow.replace('playwright.visual-ci.config.ts', 'playwright.config.ts')
+    ]) {
+      expect(contract.checkCiWorkflowContract({ workflow: mutation }).failures).toContainEqual(
+        expect.stringContaining('job:visual:')
+      );
+    }
+    for (const script of ['test:e2e:browser', 'test:e2e:browser:smoke']) {
+      const pkg = JSON.parse(read('package.json')) as { scripts: Record<string, string> };
+      pkg.scripts[script] += ' --grep=partial';
+      expect(contract.checkCiWorkflowContract({ packageJson: JSON.stringify(pkg) }).ok).toBe(false);
+    }
+  });
+
   it('requires a fresh production build and unmasked installed recovery after development smoke', async () => {
     const contract = await loadContract();
     const workflow = read('.github/workflows/ci.yml');
