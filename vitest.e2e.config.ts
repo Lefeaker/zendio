@@ -6,6 +6,7 @@ export default defineConfig({
     alias: createVitestAliases()
   },
   test: {
+    name: 'e2e',
     globals: true,
     environment: 'node',
     include: ['tests/e2e/**/*.test.ts'],

@@ -1,7 +1,19 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { defineConfig } from '@playwright/test';
 
-// Consume the installed production bundle without invoking the development web server.
+// This suite must exercise the Chrome bundle used by the installed extension fixtures.
+const dist = resolve('build/dist');
+const manifest: chrome.runtime.ManifestV3 = JSON.parse(readFileSync(resolve(dist, 'manifest.json'), 'utf8'));
+if (
+  !manifest.background?.service_worker ||
+  existsSync(resolve(dist, 'content-orchestrator-harness.html'))
+) {
+  throw new Error('Installed recovery requires a Chrome production build (build:fast).');
+}
+
 export default defineConfig({
+  forbidOnly: Boolean(process.env.CI),
   testDir: '..',
   testMatch: [
     '**/sessionLifecycleRecovery.browser.test.ts',

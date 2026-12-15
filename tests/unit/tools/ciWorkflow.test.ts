@@ -105,6 +105,28 @@ describe('bounded CI workflow contract', () => {
     expect(contract.checkCiWorkflowContract({ workflow: shadowed }).ok).toBe(false);
   });
 
+  it('requires a fresh production build and unmasked installed recovery after development smoke', async () => {
+    const contract = await loadContract();
+    const workflow = read('.github/workflows/ci.yml');
+    const block = jobBlock(workflow, 'browser-smoke');
+    const recovery = '      - name: Verify installed Chrome recovery and attachment output';
+    const build = '      - name: Build Chrome production bundle for recovery';
+    expect(block.indexOf(build)).toBeGreaterThan(block.indexOf('test:e2e:browser:smoke'));
+    expect(block.indexOf(recovery)).toBeGreaterThan(block.indexOf(build));
+    expect(block).toContain('test-results/installed-recovery/');
+    for (const mutation of [
+      block.replace('build:fast', 'build:dev'),
+      block.replace('installedRecovery.config.ts', 'playwright.config.ts'),
+      block.replace(build, build + '\n        if: false'),
+      block.replace(recovery, recovery + '\n        continue-on-error: true'),
+      block.replace(recovery, recovery + '\n        if: false')
+    ]) {
+      expect(
+        contract.checkCiWorkflowContract({ workflow: workflow.replace(block, mutation) }).ok
+      ).toBe(false);
+    }
+  });
+
   it('locks the sixteen jobs, Ubuntu image, and timeout taxonomy', async () => {
     const contract = await loadContract();
     const parsed = contract.parseCiWorkflowJobs(read('.github/workflows/ci.yml'));

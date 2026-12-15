@@ -10,6 +10,10 @@ a shell command chain or a caller-selected timeout/concurrency value.
 
 ### Vitest flow tests
 
+The default `vitest-v1 -- run` route loads both named projects. Each uses its
+own setup files and collection rules. Select the integration project alone with
+the following command.
+
 ```bash
 node scripts/run-bounded-command.mjs --profile vitest-v1 -- run --config vitest.e2e.config.ts
 ```
@@ -41,6 +45,15 @@ HTML-report directories:
 node scripts/run-browser-test-shards.mjs e2e
 ```
 
+The required Browser smoke flow follows the migration harness with a fresh
+Chrome production build and the installed recovery suite. For local verification
+run these in order, with no intervening development build.
+
+```bash
+node scripts/run-bounded-command.mjs --profile npm-script-build-v1 -- build:fast
+node scripts/run-bounded-command.mjs --profile playwright-v1 -- test --config=tests/e2e/performance/installedRecovery.config.ts
+```
+
 ### Visual regression suite
 
 ```bash
@@ -51,12 +64,20 @@ The visual registry is fixed to `chromium-desktop`, `chromium-tablet` and
 `chromium-mobile`. A caller cannot select an executable, browser channel,
 environment, cwd, output path, shell, TTY or concurrency.
 
+The AI configuration, desktop Vault and onboarding specs launch their own
+persistent contexts with explicit viewport changes. They run once on desktop.
+Device-driven layout and interaction checks run across the matrix. The desktop
+project also compares light and dark control screenshots against the checked-in
+[baselines](../tests/visual/__snapshots__/). See the [engineering commands](engineering-entrypoints.md#视觉回归)
+for isolated comparisons and reviewed updates. CI rejects focused Playwright
+tests. Check the GitHub annotations for failures that passed on retry.
+
 ### Local bundled Chromium acceptance
 
 `playwright.bundled-chromium.config.ts` is the local-only acceptance config for
 the lock-matched Playwright Chromium cache. The canonical `bundled` coordinator
-splits its exact nine-file collection into five browser E2E files and four
-visual files. Both leaves use the repository-local Playwright CLI with no
+splits the configured collection into browser E2E and visual files. Both leaves
+use the repository-local Playwright CLI with no
 system-browser fallback, fixed ports (`43103` / `43104`), one fixed coordinator-built
 dist and isolated output/report directories. The coordinator acquires the
 existing Playwright build lease, creates that dist from a fresh `build:dev`,
@@ -86,9 +107,9 @@ bundled browser without a channel override.
 
 Representative files:
 
-- `tests/e2e/optionsFragmentAutoSave.test.ts`
-- `tests/e2e/optionsTemplatesAutoSave.test.ts`
-- `tests/e2e/optionsVaultRouterAutoSave.test.ts`
+- `tests/e2e/optionsCrossContextMutation.browser.test.ts`
+- `tests/e2e/optionsConnectionRecovery.browser.test.ts`
+- `tests/e2e/optionsIncrementalRender.browser.test.ts`
 - `tests/e2e/optionsLanguageSwitch.test.ts`
 - `tests/e2e/optionsNavigationLazyLoad.test.ts`
 - `tests/e2e/yamlOverridesFlow.test.ts`

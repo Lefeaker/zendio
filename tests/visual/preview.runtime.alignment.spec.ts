@@ -349,6 +349,51 @@ test.describe('Stitch runtime surface alignment', () => {
     });
   }
 
+  // Compare the actual controls without depending on host fonts or translucent backdrops.
+  for (const surface of PRODUCTION_SURFACES) {
+    for (const theme of ['dark', 'light']) {
+      test(`${surface.stitchSurface} ${theme} visual baseline`, async ({ page }, info) => {
+        test.skip(info.project.name !== 'chromium-desktop', 'Shared desktop control baselines');
+        await page.emulateMedia({ contrast: 'more', reducedMotion: 'reduce' });
+        const root = await openProductionSurface(
+          page,
+          surface.button,
+          surface.status,
+          surface.stitchSurface,
+          '?interfaceTheme=' + theme
+        );
+        await expect(root).toHaveAttribute('data-preview-theme', theme);
+        const compare = async (selector: string, name: string) => {
+          const target = root.locator(selector);
+          await expect(target).toBeVisible();
+          await target.locator('img').evaluateAll(async (items) => {
+            for (const img of items) {
+              if (!(img instanceof HTMLImageElement)) throw new Error('Expected an image');
+              await img.decode();
+            }
+          });
+          await expect(target).toHaveScreenshot(`${surface.stitchSurface}-${theme}-${name}.png`, {
+            animations: 'disabled',
+            maxDiffPixels: 3,
+            maxDiffPixelRatio: 0.003
+          });
+        };
+        if (surface.stitchSurface === 'task-success') {
+          await compare('.task-feedback-row .surface-action-row', 'rating');
+          await compare('.task-support-strip', 'support');
+        } else {
+          await compare('.surface-window-icon', 'settings');
+          if (surface.stitchSurface === 'clipper') {
+            await root.locator('.clipper-comment-textarea').fill(' ');
+            await compare('.clipper-comment-textarea', 'comment');
+          } else {
+            await compare('.session-notebook-toggle', 'notebook');
+          }
+        }
+      });
+    }
+  }
+
   for (const surface of PRODUCTION_SURFACES) {
     test(`${surface.stitchSurface} production runtime mounts the Stitch contract`, async ({
       page

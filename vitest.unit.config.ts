@@ -6,6 +6,7 @@ export default defineConfig({
     alias: createVitestAliases({ includeLegacySrcPattern: true })
   },
   test: {
+    name: 'unit',
     globals: true,
     environment: 'node',
     include: ['tests/unit/**/*.test.ts'],

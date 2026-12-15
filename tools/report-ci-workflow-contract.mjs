@@ -162,7 +162,9 @@ const EXPECTED_RUNS = Object.freeze({
     'node scripts/run-bounded-command.mjs --profile npm-script-browser-v1 -- test:e2e:browser:reader-panel'
   ],
   'browser-smoke': [
-    'node scripts/run-bounded-command.mjs --profile npm-script-browser-v1 -- test:e2e:browser:smoke'
+    'node scripts/run-bounded-command.mjs --profile npm-script-browser-v1 -- test:e2e:browser:smoke',
+    'node scripts/run-bounded-command.mjs --profile npm-script-build-v1 -- build:fast',
+    'node scripts/run-bounded-command.mjs --profile playwright-v1 -- test --config=tests/e2e/performance/installedRecovery.config.ts'
   ],
   'browser-video': [
     'node scripts/run-bounded-command.mjs --profile npm-script-browser-v1 -- test:e2e:browser:video'
@@ -544,6 +546,11 @@ export function checkCiWorkflowContract({
       const g00Contract = G00_BROWSER_JOB_CONTRACTS[jobId];
       if (g00Contract) g00BrowserJobContract(job, block, g00Contract);
       if (jobId === 'browser-firefox') firefoxAcceptanceJobContract(job, block);
+      if (jobId === 'browser-smoke') {
+        const required = [job, ...job.steps.filter((step) => step.run)];
+        if (required.some((step) => step.if !== undefined || step.continueOnError !== undefined))
+          throw new Error('Browser smoke and installed recovery must run without masking failures');
+      }
       if (jobId === 'static-preflight') {
         staticOwnershipStepContract(job);
         staticG01GateContract(job);

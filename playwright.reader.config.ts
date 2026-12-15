@@ -13,13 +13,14 @@ const playwrightOutputDir = process.env.PLAYWRIGHT_OUTPUT_DIR
   : path.join(__dirname, 'test-results');
 
 export default defineConfig({
+  forbidOnly: Boolean(process.env.CI),
   testDir: path.join(__dirname, 'tests/e2e'),
   outputDir: playwrightOutputDir,
   timeout: 60000,
   retries: process.env.CI ? 1 : 0,
   workers: 1,
   fullyParallel: false,
-  reporter: 'list',
+  reporter: process.env.CI ? [['list'], ['github']] : 'list',
   webServer: {
     command: `PLAYWRIGHT_WEB_SERVER_PORT=${playwrightReaderPort} node scripts/start-playwright-web-server.mjs`,
     url: `${playwrightReaderBaseUrl}/options/index.html`,

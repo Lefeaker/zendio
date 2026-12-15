@@ -5,7 +5,7 @@ const projectRoot = dirname(fileURLToPath(new URL(import.meta.url)));
 const srcDir = resolvePath(projectRoot, 'src');
 
 export function createVitestAliases(options: { includeLegacySrcPattern?: boolean } = {}) {
-  const aliases = [
+  const aliases: Array<{ find: string | RegExp; replacement: string }> = [
     {
       find: '@shared',
       replacement: resolvePath(srcDir, 'shared')
