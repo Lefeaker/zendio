@@ -1294,6 +1294,8 @@ for (const surface of PERSISTED_COLLAPSE_SURFACES) {
             await openVideoPanelFromControlBar(page, `Counter note ${count}`, {
               captureScreenshotEnabled: false
             });
+            // A queued capture can collapse the panel after Enter returns.
+            await expect(root.locator('[data-role="capture-item"]')).toHaveCount(count);
             await expandVideoPanel(page);
           }
           await expect(counter).toBeVisible();
