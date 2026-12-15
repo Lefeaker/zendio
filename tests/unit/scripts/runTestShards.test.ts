@@ -9,10 +9,23 @@ import {
 import { startBoundedCommand } from '../../../scripts/utils/boundedCommand.mjs';
 import type { BoundedCommandResult } from '../../../scripts/utils/boundedCommand.mjs';
 
+function graphFor(platform: NodeJS.Platform, suite: 'unit' | 'e2e') {
+  const descriptor = Object.getOwnPropertyDescriptor(process, 'platform');
+  if (!descriptor) throw new Error('Missing platform descriptor');
+  Object.defineProperty(process, 'platform', { ...descriptor, value: platform });
+  try {
+    return createTestShardTaskGraph(suite);
+  } finally {
+    Object.defineProperty(process, 'platform', descriptor);
+  }
+}
+
 describe('Vitest shard command graph', () => {
-  it('maps every unit and E2E shard to one locked direct Vitest leaf', () => {
+  it.each<NodeJS.Platform>(['darwin', 'linux'])('locks Vitest shards on %s', (platform) => {
     const verifySuite = (suite: 'unit' | 'e2e', shardIds: string[], config: string) => {
-      const graph = createTestShardTaskGraph(suite);
+      const graph = graphFor(platform, suite);
+      const prefix = ['run', '--config', config, '--no-cache'];
+      if (suite === 'unit' && platform === 'darwin') prefix.push('--pool=forks');
 
       expect(graph.policyId).toBe('vitest-shards-v1');
       expect(graph.tasks[0]).toEqual({
@@ -34,10 +47,12 @@ describe('Vitest shard command graph', () => {
           profile: 'vitest-v1',
           dependsOn: ['verify-runtime']
         });
-        expect(task.args.slice(0, 4)).toEqual(['run', '--config', config, '--no-cache']);
+        expect(task.args.slice(0, prefix.length)).toEqual(prefix);
         expect(validateProfileArguments(task.profile, task.args)).toEqual(task.args);
-        expect(task.args.length, `${suite}:${shardId}`).toBeGreaterThan(4);
-        expect(task.args.slice(4)).toEqual([...task.args.slice(4)].sort());
+        const files = task.args.slice(prefix.length);
+        expect(files.length, `${suite}:${shardId}`).toBeGreaterThan(0);
+        expect(files).toEqual([...files].sort());
+        for (const file of files) expect(file).toMatch(/^tests\//u);
       }
     };
 
@@ -59,7 +74,8 @@ describe('Vitest shard command graph', () => {
 
   it('partitions each named unit group exactly once across scheduled batches', () => {
     const batches = createTestShardTaskGraph('unit').tasks.slice(1);
-    const scheduledFiles = batches.flatMap((task) => task.args.slice(4));
+    const filesOf = (task: TestShardTask) => task.args.filter((arg) => arg.startsWith('tests/'));
+    const scheduledFiles = batches.flatMap(filesOf);
     expect(scheduledFiles.sort()).toEqual(
       globSync('tests/unit/**/*.test.ts')
         .map((file) => file.replaceAll('\\', '/'))
@@ -73,7 +89,7 @@ describe('Vitest shard command graph', () => {
       const expected = selected[0]?.args.slice(3);
       const scheduled = batches
         .filter((task) => task.id === `shard:${id}` || task.id.startsWith(`shard:${id}-`))
-        .flatMap((task) => task.args.slice(4));
+        .flatMap(filesOf);
       expect(scheduled.sort()).toEqual(expected);
     }
   });

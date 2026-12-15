@@ -35,6 +35,10 @@ export function createTestShardTaskGraph(suite, shardId) {
   const batches = suite === 'unit' && !shardId ? scheduleUnitTestShards(groups) : groups;
   // Concurrent leaves must not overwrite the same Vitest results.json.
   const flags = batches.length > 1 ? ['--no-cache'] : [];
+  // Parallel unit runs on macOS hit a Node 24 WorkerThread SIGSEGV during V8 marking.
+  if (suite === 'unit' && batches.length > 1 && process.platform === 'darwin') {
+    flags.push('--pool=forks');
+  }
   for (const { id, files } of batches) {
     tasks.push({
       id: `shard:${id}`,
