@@ -141,7 +141,7 @@ node scripts/run-bounded-command.mjs --profile npm-script-build-v1 -- build:fire
 
 `test:e2e:browser:state` 的截图缓存回归还包含 `videoScreenshotCacheOperations.browser.test.ts`：通过真实后台消息保存并回读原生 JPEG，记录 IndexedDB 查询次数与原始耗时样本。仅断言普通保存不扫描无关 Blob 行及使用一次开库，不设置耗时阈值；已有旧库升级/重启恢复用例继续保留。
 
-`test:e2e:browser:state` 同时覆盖 `attachmentOutputIntegrity.browser.test.ts`、`downloadsOperationDeadline.browser.test.ts` 与 `optionsConnectionRecovery.browser.test.ts`。它们分别检查已安装扩展的真实附件文件及链接、整批下载时限与晚到 ID、设置页连接测试的认证判断和超时恢复。Downloads 用例复用 `exportTitleSinks` 的独立 profile 和原生下载目录配置；不能用 CDP 下载路径设置代替原生 `chrome.downloads` 的目录配置。故障时钟或回调注入在测试及证据中明确标注。
+`test:e2e:browser:state` 同时覆盖 `attachmentOutputIntegrity.browser.test.ts`、`downloadsOperationDeadline.browser.test.ts` 与 `optionsConnectionRecovery.browser.test.ts`。它们分别检查已安装扩展的真实附件文件及链接、整批下载时限与晚到 ID、设置页连接测试的认证判断和超时恢复。Downloads 用例通过[扩展夹具](../tests/e2e/utils/extensionFixture.ts)获取独立 profile，由[上下文启动器](../tests/e2e/utils/extensionContext.ts)写入原生下载目录配置。不能用 CDP 下载路径设置代替原生 `chrome.downloads` 的目录配置。故障时钟或回调注入在测试及证据中明确标注。
 
 - `node scripts/run-bounded-command.mjs --profile playwright-v1 -- test tests/e2e/<file> --project=chromium-desktop` retains the verified Playwright runner behavior and selects `playwright.reader.config.ts` when no explicit `--config` is supplied.
 - `playwright.reader.config.ts` starts the local Playwright web server, runs `build:dev`, and launches the lock-matched bundled Chromium without a system-browser channel or executable override, so reader/video browser E2E tests do not depend on a pre-existing `build/dist` or system Chrome.
