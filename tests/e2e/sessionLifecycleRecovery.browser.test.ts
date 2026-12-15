@@ -1678,7 +1678,13 @@ for (const destination of ['downloads', 'local', 'rest'] as const) {
         const bytes = [255, 216, 255, 217];
         await expect.poll(inspect).toEqual(bytes);
         const [draft] = await recoveryDrafts(extensionPage, url);
-        expect(JSON.stringify(draft?.record.payload)).toContain('"outcome":"unknown"');
+        if (!draft?.record.lease) throw new Error('Missing interrupted draft lease');
+        const attempt =
+          'exportAttempt' in draft.record.payload
+            ? readSessionExportAttempt(draft.record.payload.exportAttempt)
+            : undefined;
+        expect(attempt?.outcome).toBe('unknown');
+        expect(await worker.evaluate(() => 'interruptedWorker' in globalThis)).toBe(true);
         // This persistent test profile owns its only extension worker.
         const cdp = await context.newCDPSession(extensionPage);
         await cdp.send('ServiceWorker.enable');
@@ -1686,18 +1692,30 @@ for (const destination of ['downloads', 'local', 'rest'] as const) {
         await cdp.detach();
         await page.reload();
         await injectContentRuntime(extensionPage, tabId);
-        await expect(page.locator('[data-session-export-notice="video"]')).toContainText(
-          'unknown',
-          { timeout: 15000 }
-        );
-        await expandVideoPanel(page);
+        // Reload drives recovery. Chromium can reuse the worker target while its
+        // script restarts, so check the new execution context before timing the notice.
         const resumed = context
           .serviceWorkers()
           .find((candidate) => candidate.url() === worker.url());
         if (!resumed) throw new Error('Worker did not restart');
         expect(await resumed.evaluate(() => 'interruptedWorker' in globalThis)).toBe(false);
+        await expect(page.locator('[data-session-export-notice="video"]')).toContainText(
+          'unknown',
+          { timeout: 15000 }
+        );
+        await expandVideoPanel(page);
+        const [claimed] = await recoveryDrafts(extensionPage, url);
+        expect(claimed).toMatchObject({
+          key: draft.key,
+          record: {
+            status: 'active',
+            payload: { exportAttempt: { operationId: attempt?.operationId, outcome: 'unknown' } }
+          }
+        });
+        expect(claimed?.record.lease?.leaseId).toBeTruthy();
+        expect(claimed?.record.lease?.leaseId).not.toBe(draft.record.lease.leaseId);
         await page.locator('[data-action-id="video:finish"]').click();
-        expect((await recoveryDrafts(extensionPage, url))[0]?.key).toBe(draft?.key);
+        expect((await recoveryDrafts(extensionPage, url))[0]?.key).toBe(draft.key);
         expect(await inspect()).toEqual(bytes);
         if (destination === 'rest') expect(sink.writeAttempts).toBe(1);
         if (destination !== 'downloads')

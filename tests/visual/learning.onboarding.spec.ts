@@ -208,25 +208,16 @@ test('bundled practice uses the real Shift selection dialog and reader', async (
   });
   try {
     const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'));
-    const extensionId = worker.url().split('/')[2];
-    await expect
-      .poll(
-        () =>
-          context
-            .pages()
-            .filter(
-              (page) =>
-                page.url() === 'chrome-extension://' + extensionId + '/onboarding/index.html'
-            ).length
-      )
-      .toBe(1);
-    const installedGuide = context
-      .pages()
-      .find(
-        (page) => page.url() === 'chrome-extension://' + extensionId + '/onboarding/index.html'
-      );
+    // Chromium announces the worker target before the script registers onInstalled.
+    // Start the page assertion once the real extension runtime is available.
+    const extensionId = await worker.evaluate(() => chrome.runtime.id);
+    const guideUrl = 'chrome-extension://' + extensionId + '/onboarding/index.html';
+    const installedGuides = () => context.pages().filter((page) => page.url() === guideUrl);
+    await expect.poll(() => installedGuides().length).toBe(1);
+    const [installedGuide] = installedGuides();
     if (!installedGuide) throw new Error('New installation did not open the tutorial');
     await expect(installedGuide.locator('#learningStartPractice')).toBeVisible();
+    expect(installedGuides()).toHaveLength(1);
     const settings = await context.newPage();
     await settings.goto('chrome-extension://' + extensionId + '/options/index.html');
     await expect(settings.locator('.app')).toBeVisible();
