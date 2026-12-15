@@ -465,5 +465,8 @@
   "schemaResourceChangelogV035Bullet4": "Jasnejše shranjevanje sporočil o napredku in napakah. Manjkajoča zahtevana vsebina ali slike ustavi shranjevanje z izrecno napako.",
   "schemaResourceChangelogV035Bullet5": "Varnejše nadaljevanje in rezultati preverjanja za Reader in Video shrani. Upravičeni Video shrani lahko nadaljuje po ponovnem odpiranju z originalnimi posnetki zaslona, časa in potrjenih prilog.",
   "schemaResourceChangelogV040Summary": "Urejajte zapiske ob branju in gledanju videoposnetkov v Markdownu.",
-  "schemaResourceChangelogV040Bullet1": "Pred izvozom prilepite slike in popravite opombe."
+  "schemaResourceChangelogV040Bullet1": "Pred izvozom prilepite slike in popravite opombe.",
+  "schemaResourceChangelogV040Panels": "V podoknih za branje in video preklapljajte med seznamom in zvezkom. Ročno vnesene številke sprotnih opomb se ohranijo.",
+  "schemaResourceChangelogV040Recovery": "Pripombe in posnetki zaslona v osnutkih se zanesljiveje obnovijo. Zapiski iz iste sekunde videa se shranijo ločeno.",
+  "schemaResourceChangelogV040Browsers": "Dodana je podpora za namizne različice brskalnikov Brave, Opera, Vivaldi in Comet."
 }

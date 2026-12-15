@@ -34,7 +34,7 @@ const REQUIRED_EQUAL_COMPARISONS = new Set([
   'production source options/index.html vs latest built options/index.html'
 ]);
 const STANDALONE = 'current generated standalone preview';
-const STANDALONE_SHA256 = 'ca08a9c030ea3571e2a9b4f7a2b5890f0e5417b85347ddd113f0fa08cb18153c';
+const STANDALONE_SHA256 = 'febe6aa4fdfbf14c60bc03ba3eccdb827393fa2d1d2021601917f734026b4eda';
 const ALLOWED_PREVIEW_DRIFT = new Map([
   [
     'original reference index.html vs current generated preview index.html',
@@ -125,7 +125,7 @@ const ALLOWED_PREVIEW_DRIFT = new Map([
       ].join(' '),
       leftSha256: '9020ccbd91acd691eccd3fdf568b9a90efbddf0a35d79f36ef1caba702fa0c07',
       // 0.4.0 adds language metadata, guide links, session controls and the release entry.
-      rightSha256: 'd37f910fb42aa8f0795a4c55a9412b91d895c1e6003476abb3c30381a33e58ae'
+      rightSha256: 'c5b9fa2e32f68dd30af8bc57aeba3618f67e8bbcb47d22f014fba8e6c6bb049f'
     }
   ]
 ]);

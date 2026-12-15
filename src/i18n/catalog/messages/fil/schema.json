@@ -465,5 +465,8 @@
   "schemaResourceChangelogV035Bullet4": "Mas malinaw i-save ang progreso at mga mensahe ng pagkabigo. Nawawalang kinakailangang nilalaman o mga imahe huminto ang i-save sa isang malinaw na error.",
   "schemaResourceChangelogV035Bullet5": "Mas ligtas na pagpapatuloy at resulta checks para sa Reader at Video i-save. Maaaring muling simulan ang mga naka-save na video pagkatapos na muling buksan na may orihinal na mga screenshot, oras at nakumpirma na mga attachment.",
   "schemaResourceChangelogV040Summary": "I-edit sa Markdown ang mga tala sa pagbabasa at video.",
-  "schemaResourceChangelogV040Bullet1": "Mag-paste ng mga larawan at baguhin ang mga komento bago mag-export."
+  "schemaResourceChangelogV040Bullet1": "Mag-paste ng mga larawan at baguhin ang mga komento bago mag-export.",
+  "schemaResourceChangelogV040Panels": "Lumipat sa listahan o notebook sa mga panel ng pagbabasa at video nang hindi nagbabago ang mga numero ng footnote na inilagay mo.",
+  "schemaResourceChangelogV040Recovery": "Mas maaasahan ang pagbabalik ng mga anotasyon at screenshot sa draft. Hiwalay na sine-save ang mga tala sa parehong segundo ng video.",
+  "schemaResourceChangelogV040Browsers": "Suportado na ang Brave, Opera, Vivaldi at Comet sa desktop."
 }

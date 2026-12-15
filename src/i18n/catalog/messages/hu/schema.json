@@ -465,5 +465,8 @@
   "schemaResourceChangelogV035Bullet4": "Tisztábban mentse haladás és a hiba üzenetek. Hiányzó tartalom vagy képek leállítják a mentést egy kifejezett hibával.",
   "schemaResourceChangelogV035Bullet5": "Biztonságosabb folytatás és eredmények ellenőrzése Reader és Video megtakarítások. A Támogatható Videó mentések az eredeti screenshotok, idő és megerősített csatolmányok újraindítása után folytathatók.",
   "schemaResourceChangelogV040Summary": "Szerkessze olvasási és videójegyzeteit Markdownban.",
-  "schemaResourceChangelogV040Bullet1": "Exportálás előtt illesszen be képeket és javítsa a megjegyzéseket."
+  "schemaResourceChangelogV040Bullet1": "Exportálás előtt illesszen be képeket és javítsa a megjegyzéseket.",
+  "schemaResourceChangelogV040Panels": "Az olvasási és videópaneleken a lista és a jegyzetfüzet közötti váltáskor megmarad a kézzel megadott lábjegyzetszámozás.",
+  "schemaResourceChangelogV040Recovery": "A piszkozatokban megbízhatóbban állnak helyre a megjegyzések és a képernyőképek. A videó azonos másodpercéhez írt jegyzetek külön maradnak.",
+  "schemaResourceChangelogV040Browsers": "A Brave, Opera, Vivaldi és Comet asztali verziója is támogatott."
 }

@@ -465,5 +465,8 @@
   "schemaResourceChangelogV035Bullet4": "Czystsze zapisywanie wiadomości o postępie i awarii. Brak wymaganej zawartości lub obrazów zatrzymuje zapis z wyraźnym błędem.",
   "schemaResourceChangelogV035Bullet5": "Bezpieczniejsza kontynuacja i kontrola wyników dla Reader i Video oszczędza. Kwalifikowalne się do zapisu wideo może wznowić po ponownym otwarciu z oryginalnych zrzutów ekranu, czasu i potwierdzone załączniki.",
   "schemaResourceChangelogV040Summary": "Edytuj notatki z lektury i filmów w formacie Markdown.",
-  "schemaResourceChangelogV040Bullet1": "Przed eksportem wklej obrazy i popraw adnotacje."
+  "schemaResourceChangelogV040Bullet1": "Przed eksportem wklej obrazy i popraw adnotacje.",
+  "schemaResourceChangelogV040Panels": "Przełączaj się między listą a notatnikiem w panelach czytania i wideo. Ręcznie nadane numery przypisów pozostają bez zmian.",
+  "schemaResourceChangelogV040Recovery": "Szkice lepiej odtwarzają adnotacje i zrzuty ekranu. Notatki wideo z tej samej sekundy są zapisywane oddzielnie.",
+  "schemaResourceChangelogV040Browsers": "Dodano obsługę komputerowych wersji Brave, Opera, Vivaldi i Comet."
 }

@@ -465,5 +465,8 @@
   "schemaResourceChangelogV035Bullet4": "Progresso e falhas de salvamento mais claros. Se faltarem conteúdo ou imagens necessários, o salvamento para com um erro explícito.",
   "schemaResourceChangelogV035Bullet5": "Continuação e verificação de resultados mais seguras nos modos de leitura e vídeo. Os salvamentos de vídeo elegíveis podem ser retomados após reabrir, com capturas, horário e anexos confirmados originais.",
   "schemaResourceChangelogV040Summary": "Edite as notas de leitura e de vídeo em Markdown.",
-  "schemaResourceChangelogV040Bullet1": "Cole imagens e reveja as anotações antes de exportar."
+  "schemaResourceChangelogV040Bullet1": "Cole imagens e reveja as anotações antes de exportar.",
+  "schemaResourceChangelogV040Panels": "Alterne entre a lista e o caderno nos painéis de leitura e vídeo sem alterar a numeração manual das notas de rodapé.",
+  "schemaResourceChangelogV040Recovery": "Os rascunhos recuperam melhor as anotações e as capturas de ecrã. As notas de vídeo do mesmo segundo ficam separadas.",
+  "schemaResourceChangelogV040Browsers": "Suporte para Brave, Opera, Vivaldi e Comet no computador."
 }

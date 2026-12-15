@@ -22,7 +22,12 @@ const CHANGELOG_ENTRY_DEFINITIONS: readonly ChangelogEntryDefinition[] = [
     version: 'v0.4.0',
     date: '2026-12-14',
     summaryKey: 'schemaResourceChangelogV040Summary',
-    bulletKeys: ['schemaResourceChangelogV040Bullet1']
+    bulletKeys: [
+      'schemaResourceChangelogV040Bullet1',
+      'schemaResourceChangelogV040Panels',
+      'schemaResourceChangelogV040Recovery',
+      'schemaResourceChangelogV040Browsers'
+    ]
   },
   {
     version: 'v0.3.5',

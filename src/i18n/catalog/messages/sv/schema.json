@@ -465,5 +465,8 @@
   "schemaResourceChangelogV035Bullet4": "Tydligare spara framsteg och felmeddelanden. Missing krävs innehåll eller bilder stoppar spara med ett explicit fel.",
   "schemaResourceChangelogV035Bullet5": "Säker fortsättning och resultatkontroller för Reader och Video sparar. Berättigade video sparar kan återupptas efter att ha öppnat med ursprungliga skärmdumpar, tid och bekräftade bilagor.",
   "schemaResourceChangelogV040Summary": "Redigera läs- och videoanteckningar i Markdown.",
-  "schemaResourceChangelogV040Bullet1": "Klistra in bilder och ändra kommentarer före export."
+  "schemaResourceChangelogV040Bullet1": "Klistra in bilder och ändra kommentarer före export.",
+  "schemaResourceChangelogV040Panels": "Växla mellan listan och anteckningsboken i läs- och videopanelerna utan att ändra dina egna fotnotsnummer.",
+  "schemaResourceChangelogV040Recovery": "Kommentarer och skärmbilder i utkast återställs säkrare. Videoanteckningar från samma sekund sparas separat.",
+  "schemaResourceChangelogV040Browsers": "Nu stöds Brave, Opera, Vivaldi och Comet på datorer."
 }

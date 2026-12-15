@@ -465,5 +465,8 @@
   "schemaResourceChangelogV035Bullet4": "קליר להציל הודעות התקדמות וכישלון. תוכן או תמונות חסרים מונעים את החיסכון בשגיאה מפורשת.",
   "schemaResourceChangelogV035Bullet5": "המשך בטוח יותר ותוצאות בדיקות עבור קורא ווידאו לחסוך. חסימת וידאו יכולה לחדש לאחר חידוש עם צילומי מסך מקוריים, זמן ואיש קבצים מצורפים.",
   "schemaResourceChangelogV040Summary": "ערכו הערות קריאה ווידאו ב־Markdown.",
-  "schemaResourceChangelogV040Bullet1": "הדביקו תמונות וערכו הערות לפני הייצוא."
+  "schemaResourceChangelogV040Bullet1": "הדביקו תמונות וערכו הערות לפני הייצוא.",
+  "schemaResourceChangelogV040Panels": "אפשר לעבור בין הרשימה למחברת בחלוניות הקריאה והווידאו בלי לשנות את מספרי הערות השוליים שהוזנו ידנית.",
+  "schemaResourceChangelogV040Recovery": "שחזור ההערות וצילומי המסך בטיוטות אמין יותר. הערות וידאו מאותה שנייה נשמרות בנפרד.",
+  "schemaResourceChangelogV040Browsers": "נוספה תמיכה בגרסאות המחשב של Brave, Opera, Vivaldi ו־Comet."
 }

@@ -465,5 +465,8 @@
   "schemaResourceChangelogV035Bullet4": "በግል ማስታወሻ (save) እድገትን (progress) እና የመቅረብ መልሶችን ይጠቁሙ። የተጠበቁ ስራዎች ወይም ምስሎች ከመጣባት ጋር ማስታወሻውን (save) በግል ስህተት (explicit error) ይቆርጣል።",
   "schemaResourceChangelogV035Bullet5": "በተጨባጭ ማስፋፊያ እና ውጤት ማረጋገጫ ለReader እና Video saves። ተመረጡ የVideo saves ከድጋሚ መክፈት በኋላ ከመነሻ ስክሪንሾቶች፣ ጊዜ እና የተረጋገጡ አባሪዎች ጥሩ ውጤት ሊያመለክቱ ይችላሉ።",
   "schemaResourceChangelogV040Summary": "የንባብና የቪዲዮ ማስታወሻዎችን በMarkdown ያርትዑ።",
-  "schemaResourceChangelogV040Bullet1": "ወደ ፋይል ከመላክዎ በፊት ምስሎችን ይለጥፉ እና ማብራሪያዎችን ያሻሽሉ።"
+  "schemaResourceChangelogV040Bullet1": "ወደ ፋይል ከመላክዎ በፊት ምስሎችን ይለጥፉ እና ማብራሪያዎችን ያሻሽሉ።",
+  "schemaResourceChangelogV040Panels": "በንባብና በቪዲዮ ፓነሎች ውስጥ በዝርዝሩና በማስታወሻ ደብተሩ መካከል ሲቀይሩ ያስገቧቸው የግርጌ ማስታወሻ ቁጥሮች አይቀየሩም።",
+  "schemaResourceChangelogV040Recovery": "በረቂቆች ውስጥ ያሉ አስተያየቶችና የማያ ገጽ ቅጂዎች በተሻለ ሁኔታ ይመለሳሉ። በአንድ ሰከንድ የተጻፉ የቪዲዮ ማስታወሻዎች ለየብቻ ይቀመጣሉ።",
+  "schemaResourceChangelogV040Browsers": "በኮምፒውተር ላይ Brave፣ Opera፣ Vivaldi እና Comet አሁን ይደገፋሉ።"
 }

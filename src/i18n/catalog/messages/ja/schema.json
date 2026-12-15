@@ -465,5 +465,8 @@
   "schemaResourceChangelogV035Bullet4": "保存の進行状況と失敗理由をより正確に表示。必要な本文や画像が欠けている場合は、明確なエラーで保存を停止します。",
   "schemaResourceChangelogV035Bullet5": "読書・動画の保存で、続行操作と結果確認をより確実にしました。条件を満たす動画の保存は、開き直しても元のスクリーンショット・時刻・確認済み添付を使って続行できます。",
   "schemaResourceChangelogV040Summary": "読書や動画のノートを Markdown で編集できます。",
-  "schemaResourceChangelogV040Bullet1": "書き出す前に画像を貼り付けたり、注釈を修正したりできます。"
+  "schemaResourceChangelogV040Bullet1": "書き出す前に画像を貼り付けたり、注釈を修正したりできます。",
+  "schemaResourceChangelogV040Panels": "読書・動画パネルで抜粋一覧とノートを切り替えても、手入力した脚注番号は変わりません。",
+  "schemaResourceChangelogV040Recovery": "下書きの注釈とスクリーンショットをより確実に復元します。同じ秒に作成した動画メモも個別に保存できます。",
+  "schemaResourceChangelogV040Browsers": "デスクトップ版の Brave、Opera、Vivaldi、Comet に対応しました。"
 }

@@ -465,5 +465,8 @@
   "schemaResourceChangelogV035Bullet4": "Klarere sparer fremgang og feil meldinger. Manglende nødvendig innhold eller bilder stopper sparingen med en eksplisitt feil.",
   "schemaResourceChangelogV035Bullet5": "Sikker fortsettelse og resultat sjekker for Reader og Video sparer. Eligible Video Saves kan gjenopprette etter gjenåpning med opprinnelige skjermbilder, tid og bekreftede vedlegg.",
   "schemaResourceChangelogV040Summary": "Rediger lese- og videonotater i Markdown.",
-  "schemaResourceChangelogV040Bullet1": "Lim inn bilder og rediger kommentarer før eksport."
+  "schemaResourceChangelogV040Bullet1": "Lim inn bilder og rediger kommentarer før eksport.",
+  "schemaResourceChangelogV040Panels": "Bytt mellom liste og notatbok i lese- og videopanelene uten at fotnotenumrene du har skrevet inn, endres.",
+  "schemaResourceChangelogV040Recovery": "Merknader og skjermbilder gjenopprettes mer pålitelig i utkast. Videonotater fra samme sekund lagres hver for seg.",
+  "schemaResourceChangelogV040Browsers": "Brave, Opera, Vivaldi og Comet støttes nå på datamaskiner."
 }
