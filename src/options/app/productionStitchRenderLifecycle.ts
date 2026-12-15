@@ -1,10 +1,10 @@
+import { bindResourceDialog } from './resourceDialog';
 import {
   buildAppShell,
   buildPanelStack,
   buildScrollSection,
   buildSidebar
 } from '@options/stitch/render/shellBuilders';
-import { renderPreviewView, type RendererContext } from '@options/stitch/render/renderStitchView';
 import { clear, el } from '@ui/stitch-runtime';
 import type { SectionInvalidationRequest } from '@ui/stitch-runtime/render/sectionInvalidation';
 import { previewUi } from '@options/stitch/ui/components';
@@ -80,17 +80,6 @@ export function createProductionStitchRenderLifecycle(
     isActive: () => !disposed,
     mountRoot
   });
-  function createRenderContext(): RendererContext {
-    return {
-      ...options.createSchemaContext(),
-      el,
-      ui: previewUi,
-      dispatch: (actionId, args, value, event) => options.dispatch(actionId, args, value, event),
-      resolveAssetUrl: (path) => options.resolveAssetUrl(path),
-      mountWidget: (widgetType, host) => options.widgetHost.mountWidget(widgetType, host)
-    };
-  }
-
   function renderSidebar(): HTMLElement {
     const context = options.createSchemaContext();
     const state = getState();
@@ -159,6 +148,7 @@ export function createProductionStitchRenderLifecycle(
   const render = (scopes: SectionInvalidationRequest): void => {
     invalidation.render(scopes);
   };
+  let resourceOpener: HTMLElement | null = null;
   function openResource(resourceId: string): void {
     if (RUNTIME_SURFACE_RESOURCE_IDS.has(resourceId)) return;
     const meta = getFooterMeta(resourceId);
@@ -172,10 +162,10 @@ export function createProductionStitchRenderLifecycle(
       mobileNavigation.completePageResourceActivation();
       return;
     }
-    options.setState({
-      ...getState(),
-      activeResource: resourceId
-    });
+    if (!getState().activeResource && document.activeElement instanceof HTMLElement) {
+      resourceOpener = document.activeElement;
+    }
+    options.setState({ ...getState(), activeResource: resourceId });
     renderActiveResourceModal();
     mobileNavigation.completeModalResourceActivation();
   }
@@ -186,14 +176,23 @@ export function createProductionStitchRenderLifecycle(
     const state = getState();
     syncActiveLinks();
     if (!state.activeResource) {
-      if (hadModal) mobileNavigation.restoreAfterModalClose();
+      if (hadModal) {
+        if (resourceOpener?.isConnected) resourceOpener.focus({ preventScroll: true });
+        mobileNavigation.restoreAfterModalClose();
+      }
+      resourceOpener = null;
       return;
     }
     const view = getFooterView(state.activeResource, options.createSchemaContext());
-    const modal = view ? renderPreviewView(view, createRenderContext()) : null;
+    const modal = view ? options.schemaRenderer.renderView(view as never) : null;
     const host = mountRoot.querySelector<HTMLElement>('[data-modal-host="true"]');
     if (modal && !host) return render('all-invariant-recovery');
-    if (modal) host?.append(modal);
+    if (modal) {
+      host?.append(modal);
+      bindResourceDialog(modal, options.createSchemaContext(), () =>
+        options.dispatch('resource:close')
+      );
+    }
   }
 
   function scrollToPanel(panelId: string): void {

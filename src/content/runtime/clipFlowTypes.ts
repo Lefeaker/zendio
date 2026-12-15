@@ -20,6 +20,7 @@ export type ClipFlowResult = {
 export interface SelectionPromptLifecycleHandlers {
   onPromptOpened?(): void;
   onPromptSubmitted?(): void;
+  onRetryAvailable?(reopen: () => Promise<ClipFlowResult | null>): void;
   onPromptCancelled?(): void;
 }
 

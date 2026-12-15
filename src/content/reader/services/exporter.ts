@@ -67,25 +67,14 @@ export class ReaderSessionExporter {
   async buildMarkdown(options: BuildMarkdownOptions): Promise<ReaderMarkdownPayload> {
     const builders = await this.getMarkdownBuilders();
 
-    if (options.mode === 'full') {
-      if (!options.documentClone) {
+    const { mode, documentClone, ...params } = options;
+    if (mode === 'full') {
+      if (!documentClone) {
         throw new Error('[ReaderSessionExporter] documentClone is required for full export mode.');
       }
-      return builders.buildFullMarkdown({
-        ...(options.exportIdentity ? { exportIdentity: options.exportIdentity } : {}),
-        pageTitle: options.pageTitle,
-        pageUrl: options.pageUrl,
-        highlights: options.highlights,
-        documentClone: options.documentClone
-      });
+      return builders.buildFullMarkdown({ ...params, documentClone });
     }
-
-    return builders.buildHighlightsMarkdown({
-      ...(options.exportIdentity ? { exportIdentity: options.exportIdentity } : {}),
-      pageTitle: options.pageTitle,
-      pageUrl: options.pageUrl,
-      highlights: options.highlights
-    });
+    return builders.buildHighlightsMarkdown(params);
   }
 
   private getMarkdownBuilders(): Promise<ReaderMarkdownBuilders> {

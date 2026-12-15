@@ -4,6 +4,7 @@ import { assertSessionDraftRestorePage } from '../sessionDrafts/sessionDraftClie
 import { createSessionEndingCoordinator } from '../sessionMutations/sessionEndingCoordinator';
 import { setSessionPanelRecovery } from '../shared/panels/sessionPanelRecovery';
 import type { ClipPromptGateway } from '../clipper/application/clipPromptGateway';
+import { generateClipperTitle } from '../clipper/utils/datetime';
 import { DEFAULT_FRAGMENT_CONFIG } from '../clipper/services/fragmentConfig';
 import { handleReaderKeydown, isNodeInsideReaderUi } from './sessionDom';
 import { ReaderSessionState, resolveReadingConfig } from './sessionState';
@@ -78,6 +79,7 @@ export class ReaderSession {
       dependencies: this.dependencies,
       getExportDestinationMetadata: () => this.destinationState.metadata,
       getExportTargetPreview: () => this.destinationState.currentPreview,
+      refreshDestinationPreview: () => this.refreshDestinationPreview(),
       persistDraftMutation: () => this.persistDraftMutation(),
       persistExportAttempt: async () => {
         if (!this.draftController) throw new Error('SESSION_DRAFT_UNAVAILABLE');
@@ -527,13 +529,14 @@ export class ReaderSession {
   private createDestinationPayload(): ClipPayload {
     const parsedUrl = this.parseCurrentUrl();
     const title = this.doc.title || parsedUrl?.hostname || 'Untitled';
+    const identity = this.state.exportIdentity;
     const domain = parsedUrl?.hostname ?? '';
     const markdown = this.state.highlights
       .map((highlight) => this.highlightManager.reconstructText(highlight))
       .join('\n\n');
     return {
       markdown: markdown || title,
-      title,
+      title: generateClipperTitle(title, new Date(identity.exportStartedAt), identity.operationId),
       type: 'clipper',
       meta: {
         url: this.url,

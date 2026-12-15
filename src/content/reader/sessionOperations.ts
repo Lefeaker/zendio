@@ -15,6 +15,7 @@ import {
 } from '../shared/panels/sessionPanelRecovery';
 import { createReaderSessionDraftPayload } from './sessionDraftPayload';
 import { bucketCount } from '@shared/analytics/featureTimer';
+import { createClipperExportIdentity } from '../clipper/utils/datetime';
 import { generateTextFragmentUrl } from '../clipper/utils/textFragment';
 import { clearReaderSession } from '../runtime/contentSessionRegistry';
 import { clearHighlightThemeState } from '../shared/highlightThemeState';
@@ -370,6 +371,7 @@ export async function finishReaderSession(
       let payload = context.state.frozenExportPayload;
       if (recoveryAction !== 'continue') {
         applyReadingConfig(await loadReadingConfig());
+        await context.refreshDestinationPreview?.();
         exportDestination = context.getExportDestinationMetadata?.();
         const targetPreview = context.getExportTargetPreview?.();
         const exportTarget = targetPreview
@@ -411,8 +413,10 @@ export async function finishReaderSession(
             fallback: 'Generating reader note'
           }
         });
-        attempt = createSessionExportAttempt(snapshotId, exportTarget);
+        const identity = context.state.exportIdentity;
+        attempt = createSessionExportAttempt(snapshotId, exportTarget, identity.operationId);
         const params = {
+          titleTimestamp: identity.exportStartedAt,
           exportIdentity: { operationId: attempt.operationId, exportStartedAt: attempt.startedAt },
           mode: context.state.readingConfig.exportMode,
           pageTitle,
@@ -457,6 +461,9 @@ export async function finishReaderSession(
       if (!attempt || !payload) throw new Error('CLIP_EXPORT_SNAPSHOT_UNAVAILABLE');
       context.state.exportAttempt = prepareSessionExportDispatch(attempt);
       await context.persistExportAttempt?.();
+      // A later fresh export must never reuse a dispatched operation, even if
+      // the acknowledgement is lost. Continuation still uses the frozen attempt.
+      context.state.exportIdentity = createClipperExportIdentity();
       writeRequested = true;
       await context.dependencies.dispatchClipResult(
         recoveryAction === 'continue' && attempt.attachmentProgress
@@ -470,6 +477,7 @@ export async function finishReaderSession(
         context.state.exportAttempt = undefined;
         context.state.frozenExportPayload = undefined;
         await context.persistExportAttempt?.();
+        await context.refreshDestinationPreview?.();
         showSessionExportNotice(context.doc, 'reader', 'saveRecoveryChanged');
         context.state.exporting = false;
         return;
@@ -526,6 +534,8 @@ export async function finishReaderSession(
       context.state.frozenExportPayload = undefined;
       await context.persistExportAttempt?.().catch(() => undefined);
     }
+    if (writeRequested && !context.state.exportDispatched)
+      await context.refreshDestinationPreview?.();
     if (!context.state.exportDispatched)
       showSessionExportNotice(
         context.doc,

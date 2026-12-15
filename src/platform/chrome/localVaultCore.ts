@@ -4,6 +4,7 @@ import type {
 } from '../interfaces/fileSystemAccess';
 import {
   LocalVaultWritePreparationError,
+  type WriteLocalVaultFileOptions,
   type MatchLocalVaultFileOptions
 } from '../interfaces/fileSystemAccess';
 import {
@@ -31,27 +32,14 @@ import {
   type OpenIndexedDbOptions
 } from '../../shared/storage/indexedDbTypes';
 
-export type PermissionMode = { mode: 'readwrite' };
-export type FileSystemPermissionState = 'granted' | 'prompt' | 'denied';
-export interface FileSystemWritableFileStreamLike {
-  write(data: string | Blob | ArrayBuffer | Uint8Array): Promise<void>;
-  close(): Promise<void>;
-  abort?(): Promise<void>;
-}
-export interface FileSystemFileHandleLike {
-  createWritable(): Promise<FileSystemWritableFileStreamLike>;
-  getFile?(): Promise<Blob>;
-}
-export interface FileSystemDirectoryHandleLike {
-  name: string;
-  queryPermission?(descriptor?: PermissionMode): Promise<FileSystemPermissionState>;
-  requestPermission?(descriptor?: PermissionMode): Promise<FileSystemPermissionState>;
-  getDirectoryHandle(
-    name: string,
-    options?: { create?: boolean }
-  ): Promise<FileSystemDirectoryHandleLike>;
-  getFileHandle(name: string, options?: { create?: boolean }): Promise<FileSystemFileHandleLike>;
-}
+import {
+  allocateNote,
+  type FileSystemDirectoryHandleLike,
+  type FileSystemWritableFileStreamLike,
+  type PermissionMode
+} from './localVaultFile';
+export type * from './localVaultFile';
+
 export interface StoredDirectoryHandle {
   id: string;
   name: string;
@@ -227,8 +215,8 @@ export async function writeIntoDirectory(
   filePath: string,
   content: string | Blob | ArrayBuffer | Uint8Array,
   policy: LocalVaultWritePathPolicy = {},
-  options: RequestDeadlineOptions = {}
-): Promise<void> {
+  options: RequestDeadlineOptions & { uniquify?: boolean } = {}
+): Promise<string | void> {
   return withRequestDeadline(REST_WRITE_TIMEOUT_MS, options, async (request) => {
     let writable: FileSystemWritableFileStreamLike | undefined;
     let writeStarted = false;
@@ -251,7 +239,11 @@ export async function writeIntoDirectory(
         directory = await directory.getDirectoryHandle(part, { create: true });
       }
       request.check();
-      const fileHandle = await directory.getFileHandle(fileName, { create: true });
+      const allocated = options.uniquify
+        ? await allocateNote(directory, fileName, request)
+        : undefined;
+      const fileHandle =
+        allocated?.handle ?? (await directory.getFileHandle(fileName, { create: true }));
       request.check();
       writable = await fileHandle.createWritable();
       request.check();
@@ -261,6 +253,7 @@ export async function writeIntoDirectory(
       await writable.close();
       closed = true;
       request.check();
+      if (allocated && allocated.name !== fileName) return [...parts, allocated.name].join('/');
     } catch (error) {
       abort();
       request.check();
@@ -276,12 +269,8 @@ export async function writeIntoDirectory(
 }
 
 export async function writeLocalVaultFile(
-  options: RequestDeadlineOptions & {
-    folderId: string;
-    filePath: string;
-    content: string | Blob | ArrayBuffer | Uint8Array;
-  }
-): Promise<void> {
+  options: WriteLocalVaultFileOptions
+): Promise<string | void> {
   const deadlineAt = options.deadlineAt ?? Date.now() + REST_WRITE_TIMEOUT_MS;
   return withRequestDeadline(REST_WRITE_TIMEOUT_MS, { ...options, deadlineAt }, async (request) => {
     let entry: StoredDirectoryHandle | null;
@@ -301,12 +290,16 @@ export async function writeLocalVaultFile(
         error instanceof Error ? error : new Error(String(error))
       );
     }
-    await writeIntoDirectory(
+    return writeIntoDirectory(
       entry.handle,
       options.filePath,
       options.content,
       {},
-      { signal: request.signal, deadlineAt }
+      {
+        signal: request.signal,
+        deadlineAt,
+        uniquify: options.contentType?.split(';')[0] === 'text/markdown'
+      }
     );
   });
 }

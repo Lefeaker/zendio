@@ -42,6 +42,8 @@ export interface ReaderHighlightInput {
 
 export interface ReaderMarkdownParams {
   exportIdentity?: ClipperExportIdentity;
+  /** Keep the previewed filename stable without backdating the export or its YAML. */
+  titleTimestamp?: number;
   pageTitle: string;
   pageUrl: string;
   highlights: ReaderHighlightInput[];
@@ -78,7 +80,11 @@ export function buildReaderDocument(
   const identity = params.exportIdentity ?? createClipperExportIdentity();
   const now = new Date(identity.exportStartedAt);
   const clippedAt = formatDateTime(now);
-  const clipTitle = generateClipperTitle(pageTitle, now, identity.operationId);
+  const clipTitle = generateClipperTitle(
+    pageTitle,
+    new Date(params.titleTimestamp ?? identity.exportStartedAt),
+    identity.operationId
+  );
 
   const domain = deriveDomain(pageUrl);
   const normalizedDomain = domain === 'unknown' ? undefined : domain;

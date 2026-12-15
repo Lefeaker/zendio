@@ -45,6 +45,7 @@ describe('ReaderSession export', () => {
 
   it('finish exports markdown and cleans up the session', async () => {
     vi.useFakeTimers();
+    document.title = 'Preview';
     const context = createSessionContext();
     await context.session.initialize();
 
@@ -71,8 +72,14 @@ describe('ReaderSession export', () => {
       throw new Error('panel callbacks missing');
     }
 
+    const preview = context.view.updateDestination.mock.calls.at(-1)?.[0];
+    vi.advanceTimersByTime(2100);
     await callbacks.onFinish();
     expect(context.dispatchClipResult).toHaveBeenCalledTimes(1);
+    const title = context.dispatchClipResult.mock.calls[0]?.[0].title;
+    expect(title).toBeTruthy();
+    const slug = title?.toLowerCase().replace(/:/g, '_').replace(/ /g, '-');
+    expect(preview).toHaveProperty('path', expect.stringContaining('/' + slug + '.md'));
     await flushDraftPersistence();
     expect(context.showSupportProgress).toHaveBeenCalledWith({
       value: 10,

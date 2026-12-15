@@ -24,6 +24,9 @@ Open Storage and check the first vault row. If **Choose Local Folder** is availa
 
 ## What’s new in v0.4.0
 
+- A local folder keeps existing notes. If the requested name is taken, Zendio saves a numbered copy such as `Notes (1).md`, even for the same URL. REST writes still use the configured path.
+- If a selection save fails, review your comment in the reopened dialog. Check the destination before retrying an uncertain save. This temporary comment is lost on page reload.
+- Use Alt+V on a supported video page outside text fields. Press Escape to close a settings resource dialog.
 - Switch between clippings and the Markdown notebook in Reader and Video. Edit the text, paste images, and review annotations before export. Handwritten footnotes keep their numbers.
 - When you reopen a draft, timestamps and screenshots stay with their video. If a draft exceeds 512 KiB, copy the text and save images separately before closing the page.
 - The interface now supports 57 language choices, including right-to-left layouts. On desktop Chromium browsers, check Storage to see which vault connections are available.

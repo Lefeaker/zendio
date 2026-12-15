@@ -144,7 +144,19 @@ export function createProductionStitchShellMutableState({
       if (!prior || prior.id !== current?.id || prior.localFolderId !== current.localFolderId) {
         state.activeLocalFolderVaultIndex = null;
       }
-      domainMappingRows = resolveDefaultDomainMappingRows(draft);
+      // Sync storage may sort object keys without invalidating the mounted table.
+      // Keep both its row-index bindings and subsequent renders in the same order.
+      const incoming = new Map(resolveDefaultDomainMappingRows(draft));
+      const ordered: Array<[string, string]> = [];
+      for (const [key] of domainMappingRows) {
+        const value = incoming.get(key);
+        if (value !== undefined) {
+          ordered.push([key, value]);
+          incoming.delete(key);
+        }
+      }
+      domainMappingRows = [...ordered, ...incoming];
+      draft.domainMappings = Object.fromEntries(domainMappingRows);
       refreshAppData();
       state = applyOptionsToState(state, draft, appData);
       state.interfaceThemePreference = resolveThemePreference(draft);

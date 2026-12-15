@@ -1,5 +1,5 @@
 import type { VideoTimestampCapture } from '@content/video/types';
-import { getContentI18nResource } from '@content/i18n/context';
+import { createContentI18nTranslator, getContentI18nResource } from '@content/i18n/context';
 import { RUNTIME_SURFACE_FALLBACK_MESSAGES as messages } from '@i18n/catalog/runtimeSurfaceFallbackMessages';
 
 export interface NotebookVideoCaptures {
@@ -25,7 +25,8 @@ export function createFrame(
   const labelKey = source
     ? 'schemaRuntimeVideoRemoveScreenshotLabel'
     : 'schemaRuntimeVideoCaptureScreenshotLabel';
-  const label = getContentI18nResource()?.get(labelKey) ?? messages[labelKey];
+  const translate = createContentI18nTranslator(getContentI18nResource());
+  const label = translate?.(labelKey, messages[labelKey]) ?? messages[labelKey];
   const dot = doc.createElement('button');
   dot.className = 'session-notebook-dot';
   dot.type = 'button';

@@ -99,7 +99,7 @@ export function highlightMarkdownBlock(markdown: string): string {
 }
 
 export function normalizeListBullets(markdown: string): string {
-  return markdown.replace(/^(\s*)\*/gm, '$1-');
+  return markdown.replace(/^([ \t]*)\*(?=[ \t])/gm, '$1-');
 }
 
 export function dedupeListLines(markdown: string): string {

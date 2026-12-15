@@ -5,7 +5,8 @@ import {
 import { getContentI18nResource, getContentMessages } from '../../i18n/context';
 import type { SelectionPromptLifecycleHandlers } from '../../runtime/clipFlowTypes';
 import type { ReaderBootstrapHighlight } from '../../reader/types';
-import type { ClipPromptGateway } from '../application/clipPromptGateway';
+import type { ClipPromptGateway, ClipPromptResponse } from '../application/clipPromptGateway';
+import { captureSelection, sameSelection } from '../shared/contextDom';
 import { loadFragmentConfig } from './fragmentConfig';
 import { detectVideoIdentity } from '../../video/utils';
 import { isValidVideoPlayPage } from '../../video/videoPromptObserver';
@@ -71,39 +72,37 @@ export interface SelectionController {
   ): Promise<void>;
 }
 
-function captureSelection(selection: Selection): {
-  selectedText: string;
-  selectedHtml: string;
-  savedRange: Range;
-} {
-  if (!selection.rangeCount) {
-    throw new Error('No text selected');
-  }
-  const selectedText = selection.toString().trim();
-  if (!selectedText) {
-    throw new Error('Selected text is empty');
-  }
-  const range = selection.getRangeAt(0);
-  const savedRange = range.cloneRange();
-  const container = document.createElement('div');
-  container.appendChild(range.cloneContents());
-  return { selectedText, selectedHtml: container.innerHTML, savedRange };
-}
-
 export function createSelectionController(deps: SelectionClipDependencies): SelectionController {
+  let promptSequence = 0;
+  // One failed comment per tab, never serialized or shared across pages.
+  let failed: { url: string; range: Range; text: string; response: ClipPromptResponse } | undefined;
   async function handleSelectionClip(
     doc: Document,
     url: string,
     selection: Selection,
     promptLifecycle?: SelectionPromptLifecycleHandlers
   ): Promise<SelectionClipResult | null> {
-    const { selectedText, selectedHtml, savedRange } = captureSelection(selection);
+    return promptForSelection(doc, url, selection, captureSelection(selection), promptLifecycle);
+  }
+
+  async function promptForSelection(
+    doc: Document,
+    url: string,
+    selection: Selection,
+    captured: ReturnType<typeof captureSelection>,
+    promptLifecycle?: SelectionPromptLifecycleHandlers
+  ): Promise<SelectionClipResult | null> {
+    const sequence = ++promptSequence;
+    const { selectedText, selectedHtml, savedRange } = captured;
+    const previous =
+      failed?.url === url && failed.text === selectedText && sameSelection(failed.range, savedRange)
+        ? failed.response
+        : undefined;
 
     const existingSession = getReaderSession<ReaderSessionAdapter>();
     const readerPanel = doc.getElementById('aiob-reader-panel');
     const hasReaderSession = Boolean(existingSession || readerPanel || isReaderSessionActive(doc));
 
-    // 检查是否在视频页面且视频模式未激活
     const identity = detectVideoIdentity(url);
     const isVideoPage = isValidVideoPlayPage(url, identity);
     const hasVideoSession = isVideoSessionActive(doc);
@@ -111,6 +110,8 @@ export function createSelectionController(deps: SelectionClipDependencies): Sele
 
     const promptResult = await deps.prompt.requestSelectionAction({
       selectedText,
+      ...(previous ? { initialComment: previous.comment } : {}),
+      ...(previous?.destination ? { initialDestination: previous.destination } : {}),
       allowReaderMode: !shouldShowVideoMode, // 在视频页面时不显示阅读模式选项
       readerModeBehavior: hasReaderSession ? 'append' : 'start',
       allowVideoMode: shouldShowVideoMode // 新增：允许视频模式选项
@@ -122,8 +123,8 @@ export function createSelectionController(deps: SelectionClipDependencies): Sele
       selection.removeAllRanges();
       return null;
     }
+    if (previous && failed?.response === previous) failed = undefined;
     if (action === 'video') {
-      // 启动视频模式并捕获选择的内容
       const destinationBootstrap = resolveVideoDestinationBootstrap(
         promptResult.destination,
         promptResult.destinationSelectionIsExplicit
@@ -160,6 +161,14 @@ export function createSelectionController(deps: SelectionClipDependencies): Sele
       selection.removeAllRanges();
       return null;
     }
+
+    // Keep the captured range, text and destination local to this attempt.
+    // A late failure must not displace a newer prompt or follow SPA navigation.
+    promptLifecycle?.onRetryAvailable?.(async () => {
+      if (sequence !== promptSequence || doc.location?.href !== url) return null;
+      failed = { url, range: savedRange, text: selectedText, response: promptResult };
+      return promptForSelection(doc, url, selection, captured, promptLifecycle);
+    });
 
     const fragmentConfig = await loadFragmentConfig(deps.optionsRepository);
     const commentHeading =

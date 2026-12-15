@@ -24,7 +24,7 @@ import { restoreContentDialogFocus } from '@ui/hosts/content/contentDialogFocus'
 import { ContentExportDestinationState } from '@content/shared/exportDestinationState';
 import { createClipperExportIdentity, type ClipperExportIdentity } from '../utils/datetime';
 import { reconcileLiveExportDestinationRow } from '@content/shared/exportDestinationState';
-import { DialogSessionState } from './dialogSessionState';
+import { DialogSessionState, type DialogSessionOptions } from './dialogSessionState';
 import {
   DOUBLE_ENTER_TIMEOUT,
   detectReaderMode,
@@ -33,7 +33,6 @@ import {
   normalizeDialogComment
 } from './dialogShortcuts';
 import { DragController } from '../shared/dragController';
-import type { ReaderModeBehavior } from './dialogTypes';
 import type { PopupCoordinator } from '../../runtime/popupCoordinator';
 import {
   cancelHostMount,
@@ -69,11 +68,8 @@ import {
 } from './clipperDialogShortcutPresentation';
 export type ClipperDialogAction = 'clip' | 'cancel' | 'reader' | 'video';
 export type ClipperDialogResult = ClipPromptResponse;
-export interface ClipperDialogOptions {
-  allowReaderMode?: boolean;
-  readerModeBehavior?: ReaderModeBehavior;
-  allowVideoMode?: boolean;
-  initialComment?: string;
+export interface ClipperDialogOptions extends DialogSessionOptions {
+  initialDestination?: import('@shared/exportDestination').ExportDestinationMetadata;
   dialogRegistry?: PopupCoordinator;
   storageService?: StorageService;
   errorHandler?: ErrorHandler;
@@ -158,6 +154,8 @@ export class ClipperDialog {
       () => this.createDestinationPayload(),
       this.runtimeService.getURL(DEFAULT_SETUP_URL)
     );
+    if (options?.initialDestination)
+      this.destinationState.applyMetadata(options.initialDestination);
     await loadShortcutUsageCount(this.sessionState, this.storageService, this.errorHandler);
     await initializeDialogFragmentConfig({
       clipRepo: this.clipRepo,

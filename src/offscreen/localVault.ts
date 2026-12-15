@@ -64,7 +64,8 @@ runtime?.onMessage.addListener((rawMessage: unknown, sender, sendResponse) => {
     try {
       entry?.controller.signal.throwIfAborted();
       if (control && Date.now() >= control.deadlineAt) throw new RequestInterruptedError(true);
-      await writeLocalVaultFile({
+      const filePath = await writeLocalVaultFile({
+        contentType: message.contentType,
         folderId: message.folderId,
         filePath: message.filePath,
         content: deserializeLocalVaultContent(message.content),
@@ -72,7 +73,7 @@ runtime?.onMessage.addListener((rawMessage: unknown, sender, sendResponse) => {
           ? { deadlineAt: control.deadlineAt, signal: entry.controller.signal }
           : {})
       });
-      sendResponse({ ok: true });
+      sendResponse({ ok: true, ...(filePath ? { filePath } : {}) });
     } catch (error) {
       sendResponse({
         ok: false,

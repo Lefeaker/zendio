@@ -226,22 +226,16 @@ export class VideoSessionDraftController implements VideoSessionDraftRuntimePort
   }
   async scheduleSave(): Promise<void> {
     if (this.terminalState.targets !== null) throw new Error('SESSION_DRAFT_TERMINAL_PENDING');
-    if (!this.buildDraftEnvelope()) {
-      await this.flushEmptyDraft();
-      return;
-    }
+    const envelope = this.buildDraftEnvelope();
+    if (!envelope) return this.flushEmptyDraft();
     if (this.legacyMigration) {
-      const envelope = this.buildDraftEnvelope();
-      if (!envelope) return;
       await this.persistLegacyMigration(envelope);
     } else {
       await this.draftPersister.scheduleSave();
     }
-    try {
-      await this.clearSupersededDurableSources();
-    } catch (error) {
-      this.logSupersededDurableCleanupError(error);
-    }
+    await this.clearSupersededDurableSources().catch((error) =>
+      this.logSupersededDurableCleanupError(error)
+    );
   }
 
   async flushNow(
@@ -292,7 +286,7 @@ export class VideoSessionDraftController implements VideoSessionDraftRuntimePort
     if (this.restoredDraftKey) {
       keys.add(this.restoredDraftKey);
     }
-    await Promise.all(Array.from(keys).map((key) => this.draftRepository.remove({ key })));
+    await Promise.all(Array.from(keys, (key) => this.removeOnce(key)));
     this.leaseLifecycle.clear();
     this.restoredDraftKey = null;
     this.legacyMigration = null;
@@ -350,12 +344,7 @@ export class VideoSessionDraftController implements VideoSessionDraftRuntimePort
   }
 
   private buildDraftEnvelope(
-    options: {
-      status?: SessionDraftStatus;
-      draftId?: string;
-      pageUrl?: string;
-      allowEmpty?: boolean;
-    } = {}
+    options: import('./videoSessionDraftTerminal').BuildVideoSessionDraftEnvelopeOptions = {}
   ): VideoSessionDraftEnvelope | null {
     return buildVideoDraftEnvelopeFromRuntime(
       this.options,
@@ -372,10 +361,19 @@ export class VideoSessionDraftController implements VideoSessionDraftRuntimePort
       this.activeDraftPageUrl,
       this.draftId
     );
-    if (this.restoredDraftKey && this.restoredDraftKey !== currentDraftKey) {
-      await this.draftRepository.remove({ key: this.restoredDraftKey });
-      this.restoredDraftKey = null;
-    }
+    const key = this.restoredDraftKey;
+    if (!key || key === currentDraftKey) return;
+    await this.removeOnce(key);
+    if (key === this.restoredDraftKey) this.restoredDraftKey = null;
+  }
+
+  private readonly removals = new Map<string, Promise<void>>();
+  private removeOnce(key: string): Promise<void> {
+    const pending = this.removals.get(key);
+    if (pending) return pending;
+    const removal = this.draftRepository.remove({ key }).finally(() => this.removals.delete(key));
+    this.removals.set(key, removal);
+    return removal;
   }
 
   private async persistDraftNow(): Promise<void> {

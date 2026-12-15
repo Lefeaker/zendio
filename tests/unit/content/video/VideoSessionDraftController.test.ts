@@ -1197,6 +1197,27 @@ describe('VideoSessionDraftController', () => {
     expect(trackDraftRestoreEvent).toHaveBeenCalledTimes(1);
   });
 
+  it('retires the restored key once when queued saves settle together', async () => {
+    const { controller, storage, repository } = createHarness();
+    const { storageKey } = await seedRestorableDraft(storage, { commentDrafts: {} });
+    await controller.restoreDraftState();
+    const saves = [
+      controller.scheduleSave(),
+      controller.scheduleSave(),
+      controller.flushNow('active')
+    ];
+    await vi.advanceTimersByTimeAsync(200);
+    await Promise.all(saves);
+    expect(warnSpy).not.toHaveBeenCalledWith(
+      '[VideoSession] Failed to clear superseded durable draft sources:',
+      expect.any(Error)
+    );
+    expect(
+      storage.remove.mock.calls.filter(([value]) => matchesRemovalKey(value, storageKey))
+    ).toHaveLength(1);
+    expect(await repository.listCandidates('video', document.location.href)).toHaveLength(1);
+  });
+
   it('finalizes and removes the current exact key after superseded recovery cleanup', async () => {
     const harness = createHarness();
     const { storage, controller, repository, state, setDomDrafts } = harness;

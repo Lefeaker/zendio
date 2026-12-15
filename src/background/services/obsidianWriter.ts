@@ -42,7 +42,7 @@ export interface VaultWriteTargetInfo {
 
 export interface VaultWriteSession {
   target: VaultWriteTargetInfo;
-  writeMarkdown(filePath: string, markdown: string): Promise<void>;
+  writeMarkdown(filePath: string, markdown: string): Promise<string | void>;
   writeAttachment(filePath: string, content: BodyInit | Blob, mimeType: string): Promise<void>;
   matchesAttachment(filePath: string, expected: Blob): Promise<boolean>;
 }
@@ -176,11 +176,10 @@ function createLocalWriteSession(
   options: RequestDeadlineOptions,
   target: VaultWriteTargetInfo
 ): VaultWriteSession {
-  const folderId = rest.localFolderId;
-  if (folderId === undefined || folderId.length === 0) {
+  const folderId = rest.localFolderId ?? '';
+  if (!folderId) {
     throw new Error('Cannot create a local write session without a local folder id.');
   }
-  const localFolderId = folderId;
   const normalizePath = (filePath: string) =>
     normalizeLocalFolderWritePath(filePath, { selectedVaultName: rest.vault }).path;
 
@@ -188,12 +187,12 @@ function createLocalWriteSession(
     filePath: string,
     content: BodyInit,
     contentType: string
-  ): Promise<void> {
+  ): Promise<string | void> {
     const startedAt = Date.now();
     try {
-      await withRequestDeadline(REST_WRITE_TIMEOUT_MS, options, async (request) => {
-        await platform.fileSystemAccess.writeFile({
-          folderId: localFolderId,
+      const path = await withRequestDeadline(REST_WRITE_TIMEOUT_MS, options, async (request) => {
+        const renamed = await platform.fileSystemAccess.writeFile({
+          folderId,
           filePath: normalizePath(filePath),
           content: normalizeLocalContent(content),
           contentType,
@@ -201,8 +200,10 @@ function createLocalWriteSession(
           deadlineAt: options.deadlineAt ?? startedAt + REST_WRITE_TIMEOUT_MS
         });
         request.check();
+        return renamed;
       });
       trackVaultWriteCompleted(target, startedAt);
+      return path;
     } catch (error) {
       trackVaultWriteFailed(target, 'write');
       if (error instanceof RequestInterruptedError) throw error;
@@ -215,16 +216,16 @@ function createLocalWriteSession(
     matchesAttachment(filePath, expected) {
       return platform.fileSystemAccess.matchesFile({
         ...options,
-        folderId: localFolderId,
+        folderId,
         filePath: normalizePath(filePath),
         expected
       });
     },
-    writeMarkdown(filePath: string, markdown: string): Promise<void> {
+    writeMarkdown(filePath, markdown) {
       return writeLocalFile(filePath, markdown, 'text/markdown; charset=utf-8');
     },
-    writeAttachment(filePath: string, content: BodyInit | Blob, mimeType: string): Promise<void> {
-      return writeLocalFile(filePath, content, mimeType);
+    async writeAttachment(filePath, content, mimeType) {
+      await writeLocalFile(filePath, content, mimeType);
     }
   };
 }
@@ -245,7 +246,7 @@ function createRestWriteSession(
         options
       );
     },
-    writeMarkdown(filePath: string, markdown: string): Promise<void> {
+    writeMarkdown(filePath, markdown) {
       return writeVaultFile(
         restClient,
         connection,
@@ -256,7 +257,7 @@ function createRestWriteSession(
         options
       );
     },
-    writeAttachment(filePath: string, content: BodyInit | Blob, mimeType: string): Promise<void> {
+    writeAttachment(filePath, content, mimeType) {
       return writeVaultFile(restClient, connection, target, filePath, content, mimeType, options);
     }
   };

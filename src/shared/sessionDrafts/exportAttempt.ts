@@ -29,11 +29,12 @@ export function sessionExportSnapshotId(snapshot: object): string {
 
 export function createSessionExportAttempt(
   snapshotId: string,
-  target?: { label: string; path: string }
+  target?: { label: string; path: string },
+  operationId = createAnalyticsOperationId()
 ): SessionExportAttempt {
   return {
     ...(target ? { targetLabel: target.label, requestedPath: target.path } : {}),
-    operationId: createAnalyticsOperationId(),
+    operationId,
     snapshotId,
     outcome: 'unknown',
     startedAt: Date.now()

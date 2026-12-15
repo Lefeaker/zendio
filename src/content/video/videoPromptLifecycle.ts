@@ -37,6 +37,7 @@ import {
   VIDEO_PROMPT_DEFAULT_SHORTCUT
 } from './videoPromptState';
 import {
+  matchesPromptShortcut,
   resolveControlBarPreferences,
   resolvePromptLabel,
   resolvePromptShortcut,
@@ -325,8 +326,26 @@ function setupVideoConfigListenerForTests(): () => void {
   };
 }
 
+function handlePromptShortcut(event: KeyboardEvent): void {
+  if (
+    !promptSettingsReady ||
+    !promptLocaleReady ||
+    !promptEnabled ||
+    promptSuppressed ||
+    sessionStarting ||
+    !matchesPromptShortcut(event, promptShortcut) ||
+    isVideoSessionActive(document)
+  )
+    return;
+  const url = window.location.href;
+  if (!isValidVideoPlayPage(url, detectVideoIdentity(url)) || !hasPlayableVideo()) return;
+  event.preventDefault();
+  void startVideoSession();
+}
+
 async function startPromptWatchers(): Promise<void> {
   if (stopSettingsWatcher) return;
+  document.addEventListener('keydown', handlePromptShortcut);
   const generation = ++watcherGeneration;
   setupVideoConfigListener(() => {
     promptSettingsReady = true;
@@ -378,6 +397,7 @@ function ensureLifecycleListeners(): void {
 }
 
 function teardownPromptWatchers(): void {
+  document.removeEventListener('keydown', handlePromptShortcut);
   watcherGeneration += 1;
   promptSettingsReady = false;
   promptLocaleReady = false;
