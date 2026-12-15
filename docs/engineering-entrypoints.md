@@ -2,6 +2,8 @@
 
 从用户操作与预期结果选择测试。表中列的是检索起点，同一任务可跨行。先读当前 [package.json](../package.json) 的实际展开、[profile 白名单](../scripts/config/commandBoundaryProfiles.mjs) 和[对应 CI](../.github/workflows/ci.yml)。跨仓组合使用实际公共输入的运行时和脚本。
 
+修改测试前先读[测试变更规则](./TESTING-RULES.md)。分层和证据要求见[测试策略](./TESTING-STRATEGY.md)。
+
 ## 按行为选择检查
 
 | 要证明的结果                         | 执行入口或观察点                                                                                                                                                   |
@@ -33,17 +35,81 @@ node scripts/run-bounded-command.mjs --profile npm-script-browser-v1 -- test:e2e
 node scripts/run-bounded-command.mjs --profile playwright-v1 -- test tests/e2e/optionsCrossContextMutation.browser.test.ts --project=chromium-desktop
 ```
 
+默认入口 `node scripts/run-bounded-command.mjs --profile vitest-v1 -- run` 同时运行 unit 和 e2e 两个具名项目，分别复用 CI 的初始化、别名和收集规则。可以在 `run` 后同时指定两类文件。覆盖率使用上面的单元测试命令并追加 `--coverage`。Playwright 单独执行。`test:ci` 仅涵盖部分任务，完整范围以 [CI 工作流](../.github/workflows/ci.yml) 为准。CI 拒绝 `test.only` 和 `test.describe.only`。视觉和浏览器交互任务保留一次重试，GitHub 注解与日志会标出重试后通过的用例。
+
+[环境分流](../tests/setup/unitEnvironment.ts)让工程脚本、工具及指定的纯规则文件直接使用 Node，不预装模拟平台、仓库和国际化 fetch。其他单元测试保留产品初始化。挂载 Options 主界面时在每次测试的准备阶段调用 [setupProductionStitchShellTest](../tests/unit/options/productionStitchShell.helpers.ts)，由它安装并清理页面资产。在多个目录间移动文件时复核环境和分片归属。改变运行时政策时，既要验证规则表，也要单独运行真实准入用例。
+
+全量单元分片用 `node scripts/run-test-shards.mjs unit`，具名分组仍可单跑，例如 `node scripts/run-test-shards.mjs unit content`。完整运行先按业务归属收集文件，再拆成七个调度批次。脚本与其他工具分开，排序后的内容与组件测试交替进入两个批次。内部批次名不能作为命令参数。单元与集成的多批次运行关闭 Vitest 结果缓存，避免并发写入同一路径。显式单组、默认运行和单元覆盖率沿用原缓存行为。
+
+macOS 的全量单元分片用 Vitest 的 `forks` 进程池隔离执行。旧调度和新调度都曾在 Node 24 的工作线程中触发 V8 标记阶段崩溃。每批同一时间只运行一个测试工作进程，同时最多三批，失败时由原协调器取消其余批次。具名单组、默认全量、覆盖率、集成和其他平台的进程池设置保持不变。
+
 质量与预检分别执行 `node scripts/quality-check.mjs`、`node scripts/verify-preflight.mjs`。Options / Stitch 的专项检查用 `node scripts/run-bounded-command.mjs --profile stitch-secondary-v1`。分片使用已有 runner。先处理首个失败，区分取消、未启动和断言失败。
+
+预检先确认运行时，再运行应用、测试和严格模式三项类型检查，最多两项并行。三项都通过后，才按原顺序执行元数据、文案、lint、构建和审计。任何类型检查失败都会阻止下游启动。独立执行构建图测试时，在测试私有目录内验证默认报告未被改写以及指定输出正确生成，不需要备份或还原当前构建报告。
+
+CI 的 Static style and locale audits 通过 `lint:type-any:ratchet` 核对类型债务预算。Static release surface 在自己的检出里先生成生产构建图，再执行 `audit:non-production-source:check`。更改 CI 时用 `audit:ci-workflow:check` 核对所有必跑步骤和复合安装操作。架构报告、PR 评论与制品上传各自保留原有执行条件。
+
+CI 的 Static preflight 在预检内部通过 `i18n:catalog:check` 核对生成资产。前五项成功后才运行这一步，失败时检查预检输出中的 `i18n-catalog-check`。单独诊断可用 `node scripts/run-bounded-command.mjs --profile npm-script-standard-v1 -- i18n:catalog:check`。Quality 独立运行时保留目录核对。开发和生产构建的产物审计不能互相替代。
 
 预览冻结检查由 `scripts/preview-freeze-check.mjs` 核对本次生成的 HTML、CSS、JavaScript 和独立预览页面的 SHA-256，并逐字比较 Options 源入口与构建入口。全新检出可直接执行。工作区有 `future/options-component-preview 2` 时还会核对原始参考文件，缺失或改动均会失败。报告写入当前仓库的 `.tmp/preview-freeze-current/report.json`。更新摘要前先审阅产物差异并独立复建，保留原始参考摘要。
 
 本地开发构建用 `node scripts/run-bounded-command.mjs --profile npm-script-build-v1 -- build:dev`。watch 只监听构建。按目标用自动化或已加载该产物的实际页面观察交互。先完成质量检查，再用同一构建 profile 的 `build:fast` 生成 Chrome 生产输出，`package:ci` 打包已有输出。不同任务避免同时覆盖同一 dist。
 
-完成 Chrome 生产构建后，可用下列命令直接验证当前产物。测试读取实际下载、浏览器本地目录和测试 REST 服务接收的字节，暂停首个附件的确认并终止后台，重启后检查草稿和文件。该配置不启动开发构建服务。架构报告的命令结果单列于 CI 的 Static reporting audits 摘要，报告仍为非阻塞检查。
+CI 的 Browser smoke flow 先跑迁移冒烟，再用 `build:fast` 重建 Chrome 生产包并执行以下恢复测试，任一步失败都会阻断该任务。单独执行本地 `test:e2e:browser:smoke` 只验证迁移。恢复测试要求已有 Chrome 生产包，发现开发用的 content orchestrator 页面会拒绝执行。测试读取实际下载、浏览器本地目录和测试 REST 服务接收的字节，暂停首个附件的确认并终止后台，重启后检查草稿和文件。该配置不启动开发构建服务。架构报告的命令结果单列于 CI 的 Static reporting audits 摘要，报告仍为非阻塞检查。
 
 ```bash
 node scripts/run-bounded-command.mjs --profile playwright-v1 -- test --config=tests/e2e/performance/installedRecovery.config.ts
 ```
+
+### 视觉回归
+
+[生产恢复配置](../tests/e2e/performance/installedRecovery.config.ts)按稳定标签收集。加 `--list` 可检查清单。正式运行还会核对每条结果，缺失、重复、意外增加或跳过都会使任务失败。若看到 `Installed recovery contract failed`，按诊断中的文件和标签检查相应注册与[场景清单](../tests/e2e/performance/installedRecoveryReporter.ts)，不要覆盖配置中的报告器。
+
+[CI 视觉配置](../playwright.visual-ci.config.ts)只用于 GitHub Actions 的三个 visual 任务。独立的 YAML 任务已覆盖三个设备，Browser smoke flow 已覆盖桌面迁移。CI 视觉矩阵继续运行平板与手机迁移。复现某个 CI 任务时用下列命令，将项目名按需替换为 `chromium-tablet` 或 `chromium-mobile`。单独执行这条命令不会补跑专用任务。
+
+```bash
+node scripts/run-bounded-command.mjs --profile playwright-v1 -- test --config=playwright.visual-ci.config.ts --project=chromium-desktop
+```
+
+本地 `node scripts/run-browser-test-shards.mjs visual` 继续使用[完整视觉配置](../playwright.config.ts)，包含 YAML 和迁移。AI 配置、桌面 Vault 和引导用例自行启动持久化浏览器，在 Chromium 桌面项目执行一次。使用 Playwright 设备上下文的布局测试仍跑桌面、平板、手机。桌面项目还在高对比度下比对剪藏、Reader、Video 和任务反馈的深浅色控件，避免宿主字体与背后页面影响像素。跨语言内容、遮挡和窗口几何继续由交互与布局断言检查。
+
+```bash
+node scripts/run-bounded-command.mjs --profile playwright-v1 -- test tests/visual/preview.runtime.alignment.spec.ts --project=chromium-desktop --grep=baseline
+```
+
+基准图在 [`tests/visual/__snapshots__`](../tests/visual/__snapshots__/)。失败时先看 `tests/visual/__output__` 下的 expected、actual、diff。确认设计调整后才在本地给上面的命令追加 `--update-snapshots`，逐张审查变更并在不带更新参数时复测。CI 禁止自动补图。
+
+## 读 CI 测试结果
+
+在原任务日志中查找 `zendio-test-run`。每行前缀之后是 JSON，按 `run` 关联同一次测试进程。CI 的单元覆盖率、Vitest 集成与 Playwright 项目保留原报告，并补充以下信息。
+
+| 记录    | 如何解读                                                                                                                                                                                                              |
+| ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `start` | 初始状态为 `incomplete`。若日志中没有对应的 `end`，先排查任务终止、进程崩溃和日志缺失                                                                                                                                 |
+| `case`  | 记录失败、跳过、重试等异常路径。用例 ID 是摘要，重命名或移动文件后可能变化。排查具体错误时仍看同组的原生报告                                                                                                          |
+| `end`   | 结合退出码与运行器状态检查结果。`passed`、`failed`、`skipped`、`interrupted`、`notStarted` 按终态计数。`firstFailed`、`retries`、`recovered` 分别是首次失败的用例数、额外尝试次数、重试恢复的用例数，不能再加到总数里 |
+
+比较相同任务、套件与设备时，同时看首次失败和最终失败。`durationMs` 从报告器建立计至运行器退出，`runnerMaxRssKiB` 只计运行器自身的进程峰值。任务排队、安装、构建、其他进程和整机资源应另行核对。运行器启动前的失败、整个作业取消以及独立的 Firefox XPI 冒烟仍需查看 CI 状态和专用结果文件。
+
+### 查看测试关注项
+
+本地默认 Vitest、独立单元与集成、分片、Playwright 视觉和交互、Chrome 安装恢复都在当前检出目录的 `tmp/quality/test-watch.jsonl` 追加记录。每行一个 JSON，文件不进 Git。使用 CI 模式时查原作业日志，测试事件前缀为 `zendio-test-run`，lint 记录前缀为 `zendio-watch`。两种环境都可搜索 `"watch":`。本地查看最近的失败、重试恢复和 lint 增长可执行
+
+```bash
+rg '"firstFailed":true|"status":"failed"|"aboveReference":true' tmp/quality/test-watch.jsonl | tail -30
+```
+
+| 固定标记                                          | 观察范围                                                                                                                                                                                                                          |
+| ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `session-counter`、`usage-init`                   | Reader 与 Video 的中英文计数器、Options 初始使用统计                                                                                                                                                                              |
+| `notebook-download`、`video-draft`                | 笔记手工引用与围栏示例的原生下载、截图写入与草稿保存顺序                                                                                                                                                                          |
+| `release-uuid`、`workflow-mutations`、`copy-scan` | Firefox 发布证据、CI 工作流变体、生产文案扫描                                                                                                                                                                                     |
+| `yaml-url`                                        | 预览库的无效地址及无端口地址回退                                                                                                                                                                                                  |
+| `lint-warnings`                                   | `lint:warnings-guard` 在本地 Quality 或 CI 中记录总量、规则超预算数和不安全赋值数。133 条为 2026-12-15 的实测参考值，`aboveReference` 只提示增长。是否阻断仍由[原有预算](../tools/baselines/lint-warnings.json)和 ESLint 错误决定 |
+
+普通通过的测试只累计到 `end.watchSamples`。它记录各标记的收集数量，含跳过和未启动项。异常 `case` 记录带有对应的 `watch`。先按 `run` 和 `id` 关联同次运行与具体用例，再看 `firstFailed` 和 `recovered`。未标记的异常仍有摘要 ID。标记表示观察场景，不判定失败原因。
+
+`time` 是写出记录的 UTC 时间。`observedAt` 是报告器第一次接到该用例失败信号的时间，Playwright 按尝试采样，Vitest 在收到用例结果时采样。非 Windows 系统同时记录当时的一分钟平均负载 `load1m`。机器负载不能单独证明超时原因。用例记录在测试组结束时写出，强杀可能只留下 `start`。覆盖默认 reporter、Playwright 列举模式及独立性能测量不保证产生记录。不同工作树、临时副本与 CI 的记录各自保存，清理本地临时目录会移除历史。
 
 ## 推荐运行环境
 
@@ -95,7 +161,7 @@ node scripts/run-bounded-command.mjs --profile npm-script-build-v1 -- build:fire
 
 `test:e2e:browser:state` 的截图缓存回归还包含 `videoScreenshotCacheOperations.browser.test.ts`：通过真实后台消息保存并回读原生 JPEG，记录 IndexedDB 查询次数与原始耗时样本。仅断言普通保存不扫描无关 Blob 行及使用一次开库，不设置耗时阈值；已有旧库升级/重启恢复用例继续保留。
 
-`test:e2e:browser:state` 同时覆盖 `attachmentOutputIntegrity.browser.test.ts`、`downloadsOperationDeadline.browser.test.ts` 与 `optionsConnectionRecovery.browser.test.ts`。它们分别检查已安装扩展的真实附件文件及链接、整批下载时限与晚到 ID、设置页连接测试的认证判断和超时恢复。Downloads 用例复用 `exportTitleSinks` 的独立 profile 和原生下载目录配置；不能用 CDP 下载路径设置代替原生 `chrome.downloads` 的目录配置。故障时钟或回调注入在测试及证据中明确标注。
+`test:e2e:browser:state` 同时覆盖 `attachmentOutputIntegrity.browser.test.ts`、`downloadsOperationDeadline.browser.test.ts` 与 `optionsConnectionRecovery.browser.test.ts`。它们分别检查已安装扩展的真实附件文件及链接、整批下载时限与晚到 ID、设置页连接测试的认证判断和超时恢复。Downloads 用例通过[扩展夹具](../tests/e2e/utils/extensionFixture.ts)获取独立 profile，由[上下文启动器](../tests/e2e/utils/extensionContext.ts)写入原生下载目录配置。不能用 CDP 下载路径设置代替原生 `chrome.downloads` 的目录配置。故障时钟或回调注入在测试及证据中明确标注。
 
 - `node scripts/run-bounded-command.mjs --profile playwright-v1 -- test tests/e2e/<file> --project=chromium-desktop` retains the verified Playwright runner behavior and selects `playwright.reader.config.ts` when no explicit `--config` is supplied.
 - `playwright.reader.config.ts` starts the local Playwright web server, runs `build:dev`, and launches the lock-matched bundled Chromium without a system-browser channel or executable override, so reader/video browser E2E tests do not depend on a pre-existing `build/dist` or system Chrome.

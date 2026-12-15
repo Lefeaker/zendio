@@ -92,12 +92,6 @@ jobs:
           NPM_CONFIG_GLOBALCONFIG: ${{ steps.node.outputs.npm-globalconfig }}
         run: node scripts/run-bounded-command.mjs --profile npm-script-standard-v1 -- audit:test-suite-ownership:check
 
-      - name: Verify generated i18n catalog artifacts are up to date
-        env:
-          NPM_CONFIG_USERCONFIG: ${{ steps.node.outputs.npm-userconfig }}
-          NPM_CONFIG_GLOBALCONFIG: ${{ steps.node.outputs.npm-globalconfig }}
-        run: node scripts/run-bounded-command.mjs --profile npm-script-standard-v1 -- i18n:catalog:check
-
       - name: Verify preflight baseline
         env:
           NPM_CONFIG_USERCONFIG: ${{ steps.node.outputs.npm-userconfig }}
@@ -221,6 +215,18 @@ jobs:
           NPM_CONFIG_USERCONFIG: ${{ steps.node.outputs.npm-userconfig }}
           NPM_CONFIG_GLOBALCONFIG: ${{ steps.node.outputs.npm-globalconfig }}
         run: node scripts/run-bounded-command.mjs --profile npm-script-standard-v1 -- audit:release-surface:report
+
+      - name: Generate production build graph
+        env:
+          NPM_CONFIG_USERCONFIG: ${{ steps.node.outputs.npm-userconfig }}
+          NPM_CONFIG_GLOBALCONFIG: ${{ steps.node.outputs.npm-globalconfig }}
+        run: node scripts/run-bounded-command.mjs --profile npm-script-standard-v1 -- audit:build-graph:report
+
+      - name: Verify non-production source ownership
+        env:
+          NPM_CONFIG_USERCONFIG: ${{ steps.node.outputs.npm-userconfig }}
+          NPM_CONFIG_GLOBALCONFIG: ${{ steps.node.outputs.npm-globalconfig }}
+        run: node scripts/run-bounded-command.mjs --profile npm-script-standard-v1 -- audit:non-production-source:check
 
   static-generated-artifacts:
     name: Static generated artifacts
@@ -391,6 +397,12 @@ jobs:
           NPM_CONFIG_USERCONFIG: ${{ steps.node.outputs.npm-userconfig }}
           NPM_CONFIG_GLOBALCONFIG: ${{ steps.node.outputs.npm-globalconfig }}
         run: node scripts/run-bounded-command.mjs --profile npm-script-standard-v1 -- lint:warnings-guard
+
+      - name: Enforce TypeScript type debt budgets
+        env:
+          NPM_CONFIG_USERCONFIG: ${{ steps.node.outputs.npm-userconfig }}
+          NPM_CONFIG_GLOBALCONFIG: ${{ steps.node.outputs.npm-globalconfig }}
+        run: node scripts/run-bounded-command.mjs --profile npm-script-quick-v1 -- lint:type-any:ratchet
 
   static-reporting-audits:
     name: Static reporting audits
@@ -687,7 +699,7 @@ jobs:
           NPM_CONFIG_USERCONFIG: ${{ steps.playwright.outputs.npm-userconfig }}
           NPM_CONFIG_GLOBALCONFIG: ${{ steps.playwright.outputs.npm-globalconfig }}
           PLAYWRIGHT_BROWSERS_PATH: ${{ steps.playwright.outputs.playwright-browsers-path }}
-        run: node scripts/run-bounded-command.mjs --profile playwright-v1 -- test --config=playwright.config.ts --project=${{ matrix.project }}
+        run: node scripts/run-bounded-command.mjs --profile playwright-v1 -- test --config=playwright.visual-ci.config.ts --project=${{ matrix.project }}
 
       - name: Upload visual reports
         if: failure()
@@ -1004,12 +1016,26 @@ jobs:
           PLAYWRIGHT_BROWSERS_PATH: ${{ steps.playwright.outputs.playwright-browsers-path }}
         run: node scripts/run-bounded-command.mjs --profile npm-script-browser-v1 -- test:e2e:browser:smoke
 
+      - name: Build Chrome production bundle for recovery
+        env:
+          NPM_CONFIG_USERCONFIG: ${{ steps.playwright.outputs.npm-userconfig }}
+          NPM_CONFIG_GLOBALCONFIG: ${{ steps.playwright.outputs.npm-globalconfig }}
+        run: node scripts/run-bounded-command.mjs --profile npm-script-build-v1 -- build:fast
+
+      - name: Verify installed Chrome recovery and attachment output
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: ${{ steps.playwright.outputs.playwright-browsers-path }}
+          NPM_CONFIG_USERCONFIG: ${{ steps.playwright.outputs.npm-userconfig }}
+          NPM_CONFIG_GLOBALCONFIG: ${{ steps.playwright.outputs.npm-globalconfig }}
+        run: node scripts/run-bounded-command.mjs --profile playwright-v1 -- test --config=tests/e2e/performance/installedRecovery.config.ts
+
       - name: Upload browser smoke reports
         if: failure()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
           name: browser-smoke-reports
           path: |
+            test-results/installed-recovery/
             build/reports/
             tests/visual/__output__/
             build/reports/playwright/

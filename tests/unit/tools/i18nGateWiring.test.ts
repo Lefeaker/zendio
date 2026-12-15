@@ -119,15 +119,4 @@ describe('i18n gate wiring', () => {
     expect(catalogCheckIndex).toBeGreaterThan(-1);
     expect(englishCheckIndex).toBeGreaterThan(catalogCheckIndex);
   });
-
-  it('runs catalog drift checks from CI before verify:preflight', () => {
-    const workflow = readFileSync(resolve('.github/workflows/ci.yml'), 'utf8');
-    const catalogCheckIndex = workflow.indexOf(
-      'node scripts/run-bounded-command.mjs --profile npm-script-standard-v1 -- i18n:catalog:check'
-    );
-    const preflightIndex = workflow.indexOf('node scripts/verify-preflight.mjs');
-
-    expect(catalogCheckIndex).toBeGreaterThan(-1);
-    expect(preflightIndex).toBeGreaterThan(catalogCheckIndex);
-  });
 });

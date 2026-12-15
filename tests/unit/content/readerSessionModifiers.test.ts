@@ -1,7 +1,7 @@
 /* @vitest-environment jsdom */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { testPlatformHarness } from '../../setup/globalSetup';
+import { testPlatformHarness } from '../../setup/productSetup';
 import type { TestPlatformHarness } from '../../utils/platformTestHarness';
 import { DEFAULT_FRAGMENT_CONFIG } from '@content/clipper/services/fragmentConfig';
 import { ReaderPanelCoordinator } from '@content/reader/panelCoordinator';

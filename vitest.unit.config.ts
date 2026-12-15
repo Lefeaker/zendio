@@ -1,11 +1,13 @@
 import { defineConfig } from 'vitest/config';
-import { createVitestAliases } from './vitest.shared';
+import { testReporters, createVitestAliases } from './vitest.shared';
 
 export default defineConfig({
   resolve: {
     alias: createVitestAliases({ includeLegacySrcPattern: true })
   },
   test: {
+    name: 'unit',
+    ...testReporters('unit'),
     globals: true,
     environment: 'node',
     include: ['tests/unit/**/*.test.ts'],

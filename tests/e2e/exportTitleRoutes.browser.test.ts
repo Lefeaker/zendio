@@ -1,19 +1,18 @@
 import type { ClipResultResponse, VaultRouterConfig } from '../../src/shared/types';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
-import { test, configureSink, patchSinkOptions, type Destination } from './utils/exportTitleSinks';
+import { testWithDownloads as test } from './utils/extensionFixture';
+import { configureSink, patchSinkOptions, type Destination } from './utils/exportTitleSinks';
 import { expect } from '@playwright/test';
+import { openFixtureWithRuntime, injectContentRuntime } from './utils/contentRuntime';
+import { createOptionsFixture, type StoredOptionsFixture } from './utils/extensionOptions';
 import {
-  openFixtureWithRuntime,
-  createOptionsFixture,
   bilibiliFixtureHtml,
   youtubeFixtureHtml,
   installPlaybackFixture,
-  injectContentRuntime,
   startVideoMode,
   expandVideoPanel,
-  submitControlBarNote,
-  type StoredOptionsFixture
+  submitControlBarNote
 } from './utils/videoListenerScopeHarness';
 
 const platforms: Array<'bilibili' | 'youtube'> = ['bilibili', 'youtube'];

@@ -1,6 +1,4 @@
 import { chromium, expect, test, type BrowserContext, type Page } from '@playwright/test';
-import { mkdtemp } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 const extensionPath = path.resolve(process.env.PLAYWRIGHT_DIST_DIR ?? 'build/dist');
@@ -119,10 +117,9 @@ async function collectShadowSurfaceStyles(page: Page, css: string, theme: 'dark'
 }
 
 test('idle content loads zero packs and the first feature requests one exact flattened pack', async () => {
-  const userDataDir = await mkdtemp(path.join(tmpdir(), 'zendio-u03-content-css-'));
   let context: BrowserContext | null = null;
   try {
-    context = await chromium.launchPersistentContext(userDataDir, {
+    context = await chromium.launchPersistentContext('', {
       headless: false,
       args: [
         '--headless=new',

@@ -1,12 +1,12 @@
-import { chromium, expect, type BrowserContext, type Page, type TestInfo } from '@playwright/test';
+import { chromium, expect, type Page, type TestInfo } from '@playwright/test';
 import { createHash } from 'node:crypto';
-import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { readFile, readdir, writeFile } from 'node:fs/promises';
 import { arch, cpus, platform, release, totalmem } from 'node:os';
 import path from 'node:path';
-import { EXTENSION_PATH, createOptionsFixture } from '../utils/videoListenerScopeHarness';
+import { fileURLToPath } from 'node:url';
+import { EXTENSION_PATH, launchExtensionContext } from '../utils/extensionContext';
+import { createOptionsFixture } from '../utils/extensionOptions';
 import type { ReaderSessionDraftEnvelope } from '../../../src/shared/sessionDrafts/types';
-
-export { EXTENSION_PATH };
 
 declare global {
   // eslint-disable-next-line no-var -- The control page owns this optional observation state.
@@ -55,7 +55,7 @@ export async function artifactIdentity() {
 
 export async function saveEvidence(testInfo: TestInfo, data: object): Promise<void> {
   const file = testInfo.outputPath('workload-samples.json');
-  const repo = path.resolve(EXTENSION_PATH, '../..');
+  const repo = fileURLToPath(new URL('../../../', import.meta.url));
   const inputPaths = [
     'package-lock.json',
     path.relative(repo, testInfo.file),
@@ -63,6 +63,10 @@ export async function saveEvidence(testInfo: TestInfo, data: object): Promise<vo
     'tests/e2e/performance/videoWorkload.ts',
     'tests/e2e/performance/playwright.config.ts',
     'tests/e2e/utils/exportTitleSinks.ts',
+    'tests/e2e/utils/contentRuntime.ts',
+    'tests/e2e/utils/extensionContext.ts',
+    'tests/e2e/utils/extensionOptions.ts',
+    'tests/e2e/utils/readerArticle.ts',
     'tests/e2e/utils/videoListenerScopeHarness.ts',
     'tests/e2e/utils/videoScreenshotCacheIndexedDb.ts',
     'tests/e2e/fixtures/bilibili-comments-shadow.ts',
@@ -106,98 +110,58 @@ export async function saveEvidence(testInfo: TestInfo, data: object): Promise<vo
 }
 
 export async function launchWorkloadBrowser(testInfo: TestInfo, name: string) {
-  const profile = testInfo.outputPath(`profile-${name}`);
   const downloads = testInfo.outputPath(`downloads-${name}`);
-  await mkdir(path.join(profile, 'Default'), { recursive: true });
-  await mkdir(downloads, { recursive: true });
-  await writeFile(
-    path.join(profile, 'Default', 'Preferences'),
-    JSON.stringify({
-      download: { default_directory: downloads, prompt_for_download: false }
-    })
-  );
-  const started = performance.now();
-  const context = await chromium.launchPersistentContext(profile, {
-    headless: true,
-    channel: 'chromium',
+  const session = await launchExtensionContext(downloads, {
     acceptDownloads: false,
-    viewport: { width: 1440, height: 900 },
-    args: [`--disable-extensions-except=${EXTENSION_PATH}`, `--load-extension=${EXTENSION_PATH}`]
+    viewport: { width: 1440, height: 900 }
   });
-  const background = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'));
-  const browserAndWorkerReadyMs = performance.now() - started;
-  const extensionId = background.url().split('/')[2];
-  if (!extensionId) throw new Error('Missing installed extension identity');
-  const extensionPage = await context.newPage();
-  await extensionPage.goto(`chrome-extension://${extensionId}/options/index.html`);
-  await extensionPage.evaluate(
-    async (options) => {
-      await chrome.storage.sync.set({ options });
-    },
-    createOptionsFixture({ selectionTriggerMode: 'direct' }, { exportMode: 'full' })
-  );
-  return {
-    context,
-    extensionPage,
-    downloads,
-    extensionId,
-    browserAndWorkerReadyMs,
-    async close() {
-      try {
-        const removed = await extensionPage.evaluate(() => {
-          const state = globalThis;
-          if (!state.__workloadStopDownloads) return 0;
-          state.__workloadStopDownloads();
-          delete state.__workloadStopDownloads;
-          return 2;
-        });
-        if (removed)
-          await testInfo.attach('download-observer-cleanup.json', {
-            body: JSON.stringify({
-              removedEventListeners: removed,
-              scope:
-                'isolated extension control page; explicitly removed before context/profile teardown'
-            }),
-            contentType: 'application/json'
+  const { context, started } = session;
+  try {
+    const background = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'));
+    const browserAndWorkerReadyMs = performance.now() - started;
+    const extensionId = background.url().split('/')[2];
+    if (!extensionId) throw new Error('Missing installed extension identity');
+    const extensionPage = await context.newPage();
+    await extensionPage.goto(`chrome-extension://${extensionId}/options/index.html`);
+    await extensionPage.evaluate(
+      async (options) => {
+        await chrome.storage.sync.set({ options });
+      },
+      createOptionsFixture({ selectionTriggerMode: 'direct' }, { exportMode: 'full' })
+    );
+    return {
+      context,
+      extensionPage,
+      downloads,
+      extensionId,
+      browserAndWorkerReadyMs,
+      async close() {
+        try {
+          const removed = await extensionPage.evaluate(() => {
+            const state = globalThis;
+            if (!state.__workloadStopDownloads) return 0;
+            state.__workloadStopDownloads();
+            delete state.__workloadStopDownloads;
+            return 2;
           });
-      } finally {
-        await context.close();
-        await rm(profile, { recursive: true, force: true });
+          if (removed)
+            await testInfo.attach('download-observer-cleanup.json', {
+              body: JSON.stringify({
+                removedEventListeners: removed,
+                scope:
+                  'isolated extension control page; explicitly removed before context/profile teardown'
+              }),
+              contentType: 'application/json'
+            });
+        } finally {
+          await session.close();
+        }
       }
-    }
-  };
-}
-
-export async function foreground(page: Page) {
-  await page.bringToFront();
-  const state = await page.evaluate(() => ({
-    visibility: document.visibilityState,
-    focused: document.hasFocus()
-  }));
-  expect(state).toEqual({ visibility: 'visible', focused: true });
-  return state;
-}
-
-export async function openControlledPage(context: BrowserContext, url: string, html: string) {
-  await context.route(url, (route) =>
-    route.fulfill({ contentType: 'text/html; charset=utf-8', body: html })
-  );
-  const page = await context.newPage();
-  await page.goto(url, { waitUntil: 'domcontentloaded' });
-  await expect(page.locator('html')).toHaveAttribute('data-aiob-content-runtime', 'true');
-  await foreground(page);
-  return page;
-}
-
-export function longArticle(title: string, paragraphs = 400) {
-  return `<!doctype html><html><head><title>${title}</title><style>
-    body { margin: 24px; width: 740px; font: 16px/1.5 sans-serif; }
-    .selection { display: inline-block; white-space: nowrap; }
-    </style></head><body><article><h1>${title}</h1>${Array.from(
-      { length: paragraphs },
-      (_, index) =>
-        `<p><span class="selection" id="selection-${index}">Evidence paragraph ${index} measured content.</span><br>${'Long article source evidence with a stable reproducible workload. '.repeat(5)}</p>`
-    ).join('')}</article></body></html>`;
+    };
+  } catch (error) {
+    await session.close();
+    throw error;
+  }
 }
 
 export async function dragParagraph(page: Page, index: number) {

@@ -195,7 +195,7 @@ export const COMMAND_LIMITS = deepFreeze({
 
 export const TASK_GRAPH_POLICIES = deepFreeze({
   'quality-v1': { concurrency: 3, fullMs: 930_000, terminalReserveMs: 10_000 },
-  'preflight-v1': { concurrency: 1, fullMs: 640_000, terminalReserveMs: 10_000 },
+  'preflight-v1': { concurrency: 2, fullMs: 640_000, terminalReserveMs: 10_000 },
   'vitest-shards-v1': { concurrency: 3, fullMs: 1_510_000, terminalReserveMs: 10_000 },
   'browser-shards-v1': { concurrency: 2, fullMs: 2_750_000, terminalReserveMs: 50_000 }
 });

@@ -5,7 +5,7 @@ const projectRoot = dirname(fileURLToPath(new URL(import.meta.url)));
 const srcDir = resolvePath(projectRoot, 'src');
 
 export function createVitestAliases(options: { includeLegacySrcPattern?: boolean } = {}) {
-  const aliases = [
+  const aliases: Array<{ find: string | RegExp; replacement: string }> = [
     {
       find: '@shared',
       replacement: resolvePath(srcDir, 'shared')
@@ -44,4 +44,11 @@ export function createVitestAliases(options: { includeLegacySrcPattern?: boolean
   }
 
   return aliases;
+}
+
+// Configuring a custom reporter replaces both of Vitest's automatic CI reporters.
+export function testReporters(suite: 'unit' | 'e2e' | 'combined') {
+  const metrics: [string, { suite: string }] = ['./tests/utils/vitestMetrics.ts', { suite }];
+  const github = process.env.CI && process.env.GITHUB_ACTIONS === 'true' ? ['github-actions'] : [];
+  return { reporters: ['default', ...github, metrics] };
 }

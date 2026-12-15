@@ -235,7 +235,7 @@ describe('configTransfer service', () => {
         }
       }
     }
-  ])('rejects unknown root and nested keys all-or-nothing', (candidate) => {
+  ])('rejects unknown root and nested keys all-or-nothing (case %#)', (candidate) => {
     expect(() => parseConfigInput(JSON.stringify(candidate))).toThrowError(
       expect.objectContaining({ code: 'PARSE_FAILED' })
     );

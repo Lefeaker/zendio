@@ -9,7 +9,8 @@ import {
 import {
   createE2eTestShards,
   createUnitTestShards,
-  expandShardPatterns
+  expandShardPatterns,
+  scheduleUnitTestShards
 } from './utils/testShards.mjs';
 
 export function createTestShardTaskGraph(suite, shardId) {
@@ -26,15 +27,24 @@ export function createTestShardTaskGraph(suite, shardId) {
       dependsOn: []
     }
   ];
-  for (const shard of selected) {
-    const files = expandShardPatterns(shard.patterns);
-    if (files.length === 0)
-      throw new Error(`${suite} shard ${shard.id} did not match any test files`);
+  const groups = selected.map(({ id, patterns }) => {
+    const files = expandShardPatterns(patterns);
+    if (files.length === 0) throw new Error(`${suite} shard ${id} did not match any test files`);
+    return { id, files };
+  });
+  const batches = suite === 'unit' && !shardId ? scheduleUnitTestShards(groups) : groups;
+  // Concurrent leaves must not overwrite the same Vitest results.json.
+  const flags = batches.length > 1 ? ['--no-cache'] : [];
+  // Parallel unit runs on macOS hit a Node 24 WorkerThread SIGSEGV during V8 marking.
+  if (suite === 'unit' && batches.length > 1 && process.platform === 'darwin') {
+    flags.push('--pool=forks');
+  }
+  for (const { id, files } of batches) {
     tasks.push({
-      id: `shard:${shard.id}`,
-      name: `${suite} shard ${shard.id}`,
+      id: `shard:${id}`,
+      name: `${suite} shard ${id}`,
       profile: 'vitest-v1',
-      args: ['run', '--config', config, ...files],
+      args: ['run', '--config', config, ...flags, ...files],
       dependsOn: ['verify-runtime']
     });
   }

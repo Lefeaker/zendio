@@ -7,19 +7,18 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import {
-  testWithExtension as test,
-  createOptionsFixture,
-  seedOptions,
   injectContentRuntime,
   openFixtureWithRuntime,
+  selectFixtureText,
+  findCurrentTabId
+} from './utils/contentRuntime';
+import { installedTest, testWithExtension as test } from './utils/extensionFixture';
+import { createOptionsFixture, seedOptions } from './utils/extensionOptions';
+import {
   openVideoPanelFromControlBar,
   expandVideoPanel,
-  selectFixtureText,
-  findCurrentTabId,
   youtubeFixtureHtml,
-  YOUTUBE_URL
-} from './utils/videoListenerScopeHarness';
-import {
+  YOUTUBE_URL,
   installVideoScreenshotProbe,
   readVideoScreenshotProbe,
   readVideoStorageSummary,
@@ -1584,22 +1583,10 @@ test('reader notebook replaces the full article body in place and preserves gene
   expect(saved.match(/never highlighted/gu)).toHaveLength(1);
 });
 
-// Use the installed Options page so this interruption suite also runs on production builds.
-const installedTest = test.extend({
-  extensionPage: async ({ context }, use) => {
-    const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'));
-    const page = await context.newPage();
-    await page.goto(new URL('/options/index.html', worker.url()).href);
-    try {
-      await use(page);
-    } finally {
-      await page.close();
-    }
-  }
-});
 for (const destination of ['downloads', 'local', 'rest'] as const) {
   installedTest(
     'worker interruption after durable attachment before acknowledgement in ' + destination,
+    { tag: `@recovery/interruption/${destination}` },
     async ({ context, extensionPage }, testInfo) => {
       let configured: Awaited<ReturnType<typeof configureSink>> | undefined;
       try {
@@ -1678,7 +1665,13 @@ for (const destination of ['downloads', 'local', 'rest'] as const) {
         const bytes = [255, 216, 255, 217];
         await expect.poll(inspect).toEqual(bytes);
         const [draft] = await recoveryDrafts(extensionPage, url);
-        expect(JSON.stringify(draft?.record.payload)).toContain('"outcome":"unknown"');
+        if (!draft?.record.lease) throw new Error('Missing interrupted draft lease');
+        const attempt =
+          'exportAttempt' in draft.record.payload
+            ? readSessionExportAttempt(draft.record.payload.exportAttempt)
+            : undefined;
+        expect(attempt?.outcome).toBe('unknown');
+        expect(await worker.evaluate(() => 'interruptedWorker' in globalThis)).toBe(true);
         // This persistent test profile owns its only extension worker.
         const cdp = await context.newCDPSession(extensionPage);
         await cdp.send('ServiceWorker.enable');
@@ -1686,18 +1679,30 @@ for (const destination of ['downloads', 'local', 'rest'] as const) {
         await cdp.detach();
         await page.reload();
         await injectContentRuntime(extensionPage, tabId);
-        await expect(page.locator('[data-session-export-notice="video"]')).toContainText(
-          'unknown',
-          { timeout: 15000 }
-        );
-        await expandVideoPanel(page);
+        // Reload drives recovery. Chromium can reuse the worker target while its
+        // script restarts, so check the new execution context before timing the notice.
         const resumed = context
           .serviceWorkers()
           .find((candidate) => candidate.url() === worker.url());
         if (!resumed) throw new Error('Worker did not restart');
         expect(await resumed.evaluate(() => 'interruptedWorker' in globalThis)).toBe(false);
+        await expect(page.locator('[data-session-export-notice="video"]')).toContainText(
+          'unknown',
+          { timeout: 15000 }
+        );
+        await expandVideoPanel(page);
+        const [claimed] = await recoveryDrafts(extensionPage, url);
+        expect(claimed).toMatchObject({
+          key: draft.key,
+          record: {
+            status: 'active',
+            payload: { exportAttempt: { operationId: attempt?.operationId, outcome: 'unknown' } }
+          }
+        });
+        expect(claimed?.record.lease?.leaseId).toBeTruthy();
+        expect(claimed?.record.lease?.leaseId).not.toBe(draft.record.lease.leaseId);
         await page.locator('[data-action-id="video:finish"]').click();
-        expect((await recoveryDrafts(extensionPage, url))[0]?.key).toBe(draft?.key);
+        expect((await recoveryDrafts(extensionPage, url))[0]?.key).toBe(draft.key);
         expect(await inspect()).toEqual(bytes);
         if (destination === 'rest') expect(sink.writeAttempts).toBe(1);
         if (destination !== 'downloads')
@@ -2509,6 +2514,7 @@ async function addSecondAnnotation(
 
 installedTest(
   'installed notebook typing, caret placement, undo and reopen preserve the complete Markdown',
+  { tag: '@recovery/notebook/undo-reopen' },
   async ({ context, extensionPage }) => {
     const { editor, page, tabId, toggle, finish, current } = await openEditedArticle(
       context,
@@ -2554,6 +2560,7 @@ installedTest(
 
 installedTest(
   'installed notebook keeps manual citations separate through list edits and reload',
+  { tag: '@recovery/notebook/manual-citations' },
   async ({ context, extensionPage }) => {
     const { page, tabId, editor, toggle, input, finish, current } = await openEditedArticle(
       context,
@@ -2592,6 +2599,7 @@ installedTest(
 
 installedTest(
   'installed notebook reserves authored numbers when a new selection is added',
+  { tag: '@recovery/notebook/authored-numbers' },
   async ({ context, extensionPage }) => {
     const { editor, toggle, panel, page, tabId, current, finish } = await openEditedArticle(
       context,
@@ -2618,6 +2626,7 @@ installedTest(
 
 installedTest(
   'installed notebook keeps a locally edited mark linked to its annotation',
+  { tag: '@recovery/notebook/linked-mark' },
   async ({ context, extensionPage }) => {
     const { page, input, toggle, editor, finish } = await openEditedArticle(
       context,
@@ -2647,6 +2656,7 @@ installedTest(
 
 installedTest(
   'installed notebook leaves fenced image and annotation examples literal',
+  { tag: '@recovery/notebook/fenced-examples' },
   async ({ context, extensionPage }) => {
     const { editor, toggle, input, finish } = await openEditedArticle(
       context,
@@ -2671,6 +2681,7 @@ installedTest(
 
 installedTest(
   'installed notebook blocks edits while waiting for a delayed list submission',
+  { tag: '@recovery/notebook/pending-list' },
   async ({ context, extensionPage }) => {
     const { editor, page, input, toggle, tabId } = await openEditedArticle(
       context,
@@ -2697,6 +2708,7 @@ installedTest(
 
 installedTest(
   'installed notebook clears and replaces the last clipping while a save reply is pending',
+  { tag: '@recovery/notebook/pending-save' },
   async ({ context, extensionPage }) => {
     const { editor, toggle, panel, page, current, tabId, finish } = await openEditedArticle(
       context,
@@ -2725,6 +2737,7 @@ installedTest(
 
 installedTest(
   'installed notebook late timestamp acknowledgement leaves the user-selected editor focused',
+  { tag: '@recovery/notebook/timestamp-focus' },
   async ({ context, extensionPage }) => {
     const { page, panel, tabId, toggle, input, current } = await openEditableTimestamp(
       context,
@@ -2762,6 +2775,7 @@ installedTest(
 
 installedTest(
   'installed notebook serializes replacement text behind a delayed deletion acknowledgement',
+  { tag: '@recovery/notebook/pending-deletion' },
   async ({ context, extensionPage }) => {
     const { editor, toggle, panel, page, current, tabId, finish } = await openEditedArticle(
       context,

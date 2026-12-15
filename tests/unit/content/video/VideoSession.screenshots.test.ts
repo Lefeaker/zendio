@@ -35,6 +35,7 @@ import {
   createView,
   expectNoForbiddenAnalyticsKeys,
   flushMutationWork,
+  getSessionDraftMessageFixture,
   getTrackUsageEventMock,
   getVideoSessionHarnessMocks,
   listVideoDraftCandidates,
@@ -1673,7 +1674,9 @@ describe('VideoSession screenshots', () => {
     sessionApi.cleanup();
   });
 
-  it('writes through prepared screenshots asynchronously, assigns screenshot refs after save, and schedules draft persistence', async () => {
+  const writeThroughTitle =
+    'writes through prepared screenshots asynchronously, assigns screenshot refs after save, and schedules draft persistence';
+  it(writeThroughTitle, { meta: { watch: 'video-draft' } }, async () => {
     const deps = createDependencies();
     const repository = createSessionDraftRepository(deps.storage.local);
     const trackUsageEvent = getTrackUsageEventMock(deps);
@@ -1804,6 +1807,7 @@ describe('VideoSession screenshots', () => {
       expiresAt: 2_000_000_000_300 + 60_000
     };
 
+    vi.useFakeTimers();
     try {
       await session.start();
       await waitForMockCalls(drawImage);
@@ -1828,17 +1832,31 @@ describe('VideoSession screenshots', () => {
       expect(pauseSpy).not.toHaveBeenCalled();
       expect(playSpy).not.toHaveBeenCalled();
 
+      const drafts = getSessionDraftMessageFixture(deps);
+      const previousRequests = drafts.observed.length;
+      const draftSave = drafts.deferNext('save');
+      const tracked = createDeferred<void>();
+      trackUsageEvent.mockImplementationOnce(() => {
+        tracked.resolve();
+        return Promise.resolve();
+      });
       saveDeferred.resolve({
         status: 'saved',
         ref: savedRef
       });
-      await flushMutationWork();
-      expect(trackUsageEvent).not.toHaveBeenCalled();
-      await new Promise<void>((resolve) => {
-        globalThis.setTimeout(resolve, 200);
-      });
-      await flushMutationWork();
+      try {
+        // Cross the 150 ms draft debounce while the actual save is still blocked.
+        await vi.advanceTimersByTimeAsync(200);
+        expect(drafts.observed.slice(previousRequests)).toContainEqual(
+          expect.objectContaining({ operation: 'save' })
+        );
+        expect(restoredTimestamp.screenshotRef).toEqual(savedRef);
+        expect(trackUsageEvent).not.toHaveBeenCalled();
+      } finally {
+        draftSave.resolve();
+      }
 
+      await tracked.promise;
       expect(restoredTimestamp.screenshotRef).toEqual(savedRef);
       expect(trackUsageEvent).toHaveBeenCalledTimes(1);
       expect(trackUsageEvent).toHaveBeenCalledWith('video_screenshot_captured', {
@@ -1854,15 +1872,7 @@ describe('VideoSession screenshots', () => {
       expect(analyticsPayload).not.toContain(savedRef.pageKey);
       expect(analyticsPayload).not.toContain('prepared-frame');
       expect(analyticsPayload).not.toContain('byteLength');
-      let latestCandidate = await readLatestVideoDraftCandidate(deps);
-      for (let index = 0; index < 20; index += 1) {
-        const latestCapture = readVideoDraftPayload(latestCandidate)?.captures[0];
-        if (latestCapture?.kind === 'timestamp' && latestCapture.screenshotRef) {
-          break;
-        }
-        await flushMutationWork();
-        latestCandidate = await readLatestVideoDraftCandidate(deps);
-      }
+      const latestCandidate = await readLatestVideoDraftCandidate(deps);
       const latestCapture = readVideoDraftPayload(latestCandidate)?.captures[0];
       expect(latestCapture).toMatchObject({
         id: 'ts-1',
@@ -1873,6 +1883,7 @@ describe('VideoSession screenshots', () => {
     } finally {
       createElementSpy.mockRestore();
       sessionApi.cleanup();
+      vi.useRealTimers();
     }
   });
 

@@ -1,8 +1,7 @@
-# E2E Test Placeholder
+# Zendio 集成与浏览器测试
 
-当前已提供 `clipperFlow.test.ts`（基于 Vitest/jsdom）模拟完整剪藏链路：路由选择、路径解析、通知派发。未来若引入 Playwright/Puppeteer，可在此目录新增脚本，例如：
+- Vitest 项目 `e2e` 在受控平台和仓库环境中检查跨模块行为。默认测试入口同时收集 `unit` 和 `e2e`。
+- Playwright 单独运行 Reader、Video 和 `*.browser.test.ts`。需要浏览器安装、跨页持久化或原生文件输出时，优先检查最终页面、草稿及实际文件。
+- `performance/installedRecovery.config.ts` 使用已有的 Chrome 生产构建，检查中断恢复和附件内容。运行开发构建测试后需要重新构建生产包。
 
-- `clipper.smoke.spec.ts`：浏览器内验证全页面剪藏流程。
-- `options.smoke.spec.ts`：验证 Options 表单保存与回显。
-
-运行浏览器端脚本之前，请确保扩展已打包并被测试浏览器加载。
+执行命令见[工程入口](../../docs/engineering-entrypoints.md)，套件范围见[集成测试指南](../../docs/E2E-TESTING-GUIDE.md)。

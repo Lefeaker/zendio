@@ -19,7 +19,7 @@ import { DEFAULT_USAGE_STATS } from '../../../src/shared/constants';
 import type { UsageStats } from '../../../src/shared/types';
 import { usageStatsEqual } from '../../../src/background/services/usageStatsModel';
 import { setupDIForIntegrationTest, teardownDIAfterTest } from '../setup/diTestSetup';
-import { testPlatformHarness } from '../../setup/globalSetup';
+import { testPlatformHarness } from '../../setup/productSetup';
 
 class RawOptionsRepository implements OptionsRawStorageRepository {
   constructor(public raw: PlainStructuredValue | null = {}) {}

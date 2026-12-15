@@ -1,7 +1,9 @@
-import { RELEASE_LANGUAGE_ORDER } from '../../src/i18n/catalog/languages';
+import { readFile } from 'node:fs/promises';
+import { z } from 'zod';
+import { RELEASE_LANGUAGE_ORDER, type ReleaseLangCode } from '../../src/i18n/catalog/languages';
 import { expect, type Locator, type Page } from '@playwright/test';
 import type { StoredOptions } from '../../src/shared/types/options';
-import { testWithExtension as test } from './utils/videoListenerScopeHarness';
+import { testWithExtension as test } from './utils/extensionFixture';
 
 async function readOptions(page: Page) {
   return page.evaluate(async () => {
@@ -372,29 +374,68 @@ test('persists an RTL interface language and restores LTR when switching back', 
   await expect(select).toHaveValue('en-AU');
 });
 
-for (const language of RELEASE_LANGUAGE_ORDER) {
+// Read the reviewed source labels independently of the extension's built locale and fallbacks.
+const triggerLabels = z.object({
+  fragmentSelectionTriggerModeDisabled: z.string().min(1),
+  fragmentSelectionTriggerModeDirect: z.string().min(1),
+  fragmentSelectionTriggerModeModifier: z.string().min(1)
+});
+
+test.describe(() => {
+  // Each language owns its profile and screenshots. Keep both themes in the same context.
+  if (process.env.npm_lifecycle_event === 'test:e2e:browser:architecture') {
+    test.describe.configure({ mode: 'parallel' });
+  }
+  for (const language of RELEASE_LANGUAGE_ORDER) registerLanguageLayout(language);
+});
+
+function registerLanguageLayout(language: ReleaseLangCode) {
   test(`keeps segmented controls readable in both themes and on narrow screens (${language})`, async ({
     extensionPage,
     context
   }, testInfo) => {
+    const source = new URL(
+      `../../src/i18n/catalog/messages/${language}/runtime.json`,
+      import.meta.url
+    );
+    const labels = triggerLabels.parse(JSON.parse(await readFile(source, 'utf8')));
+    const direction = ['ar', 'fa', 'he', 'ur'].includes(language) ? 'rtl' : 'ltr';
     const page = await context.newPage();
+    const root = page.locator('html');
     await extensionPage.evaluate((value) => chrome.storage.sync.set({ language: value }), language);
     await page.goto(new URL('/options/index.html', extensionPage.url()).href);
     await page.bringToFront();
     for (const theme of ['light', 'dark']) {
       await page.setViewportSize({ width: 1280, height: 900 });
       await page.locator('[data-nav-panel="overview"]').click();
-      await page.locator(`.interface-theme-grid .chips [data-value="${theme}"]`).click();
+      await expect(root).toHaveAttribute('lang', language);
+      await expect(root).toHaveAttribute('dir', direction);
+      await expect(page.locator('.interface-theme-grid select')).toHaveValue(language);
+      const themeButton = page.locator(`.interface-theme-grid .chips [data-value="${theme}"]`);
+      await themeButton.click();
+      await expect(themeButton).toHaveAttribute('aria-pressed', 'true');
+      await expect(root).toHaveAttribute('data-theme', theme);
+      await expect(root).toHaveCSS('color-scheme', theme);
       const themeControl = page.locator('.interface-theme-grid .segmented-control');
       const fill = await themeControl.evaluate(
         (element) => getComputedStyle(element, '::before').backgroundColor
       );
       await expectCapsule(themeControl, 3, fill);
       await page.locator('[data-nav-panel="capture-behavior"]').click();
+      const panel = page.locator('[data-panel-id="capture-behavior"]');
+      const trigger = panel.locator('.selection-trigger-inline > .chips');
+      await expect(trigger).toHaveCSS('direction', direction);
+      await expect(trigger.locator('button:visible')).toHaveText(
+        [
+          labels.fragmentSelectionTriggerModeDisabled,
+          labels.fragmentSelectionTriggerModeDirect,
+          labels.fragmentSelectionTriggerModeModifier
+        ],
+        { useInnerText: true }
+      );
       for (const width of [1280, 1100, 800, 390]) {
         await page.setViewportSize({ width, height: 900 });
-        const panel = page.locator('[data-panel-id="capture-behavior"]');
-        await expect(panel.locator('.selection-trigger-inline > .chips button')).toHaveCount(3);
+        await expect(trigger.locator('button')).toHaveCount(3);
         const overflow = await page.evaluate(() =>
           [...document.querySelectorAll<HTMLButtonElement>('.segmented-control button')]
             .map((button) => {
@@ -419,7 +460,7 @@ for (const language of RELEASE_LANGUAGE_ORDER) {
             )
         );
         expect(overflow, `${language}, ${theme}, ${width}px`).toEqual([]);
-        await expectCapsule(panel.locator('.selection-trigger-inline > .chips'), 3, fill);
+        await expectCapsule(trigger, 3, fill);
         await expectCapsule(
           panel.locator('.chips').filter({ has: page.locator('button[data-value="full"]') }),
           2,

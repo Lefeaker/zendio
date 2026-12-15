@@ -19,9 +19,19 @@ const playwrightHtmlReportDir = process.env.PLAYWRIGHT_HTML_REPORT_DIR
   ? path.resolve(__dirname, process.env.PLAYWRIGHT_HTML_REPORT_DIR)
   : path.join('build', 'reports', 'playwright');
 
+// These tests launch their own persistent desktop browser and set their own viewports.
+const installedDesktopTests = [
+  '**/ai.configuration.spec.ts',
+  '**/desktop-vault.spec.ts',
+  '**/learning.onboarding.spec.ts'
+];
+
 export default defineConfig({
+  forbidOnly: Boolean(process.env.CI),
   testDir: path.join(__dirname, 'tests/visual'),
   snapshotDir: path.join(__dirname, 'tests/visual/__snapshots__'),
+  snapshotPathTemplate: '{snapshotDir}/{testFileName}/{projectName}/{arg}{ext}',
+  updateSnapshots: process.env.CI ? 'none' : 'missing',
   outputDir: playwrightOutputDir,
   timeout: 60000,
   retries: process.env.CI ? 1 : 0,
@@ -30,9 +40,11 @@ export default defineConfig({
   reporter: process.env.CI
     ? [
         ['list'],
-        ['html', { open: 'never', outputFolder: playwrightHtmlReportDir }]
+        ['github'],
+        ['html', { open: 'never', outputFolder: playwrightHtmlReportDir }],
+        ['./tests/utils/playwrightMetrics.ts', { suite: 'visual' }]
       ]
-    : 'list',
+    : [['list'], ['./tests/utils/playwrightMetrics.ts', { suite: 'visual' }]],
   use: {
     browserName: 'chromium',
     viewport: { width: 1280, height: 720 },
@@ -61,10 +73,12 @@ export default defineConfig({
     },
     {
       name: 'chromium-tablet',
+      testIgnore: installedDesktopTests,
       use: { ...devices['iPad (gen 7)'] }
     },
     {
       name: 'chromium-mobile',
+      testIgnore: installedDesktopTests,
       use: { ...devices['Pixel 5'] }
     },
     ...(includeFirefoxProject
@@ -72,7 +86,7 @@ export default defineConfig({
           {
             name: 'firefox-desktop',
             use: {
-              browserName: 'firefox',
+              browserName: 'firefox' as const,
               ...(firefoxExecutablePath
                 ? {
                     launchOptions: {

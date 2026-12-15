@@ -37,7 +37,7 @@ describe('clip result boundary', () => {
       confirmed: []
     }
   ])(
-    'keeps the unknown attempt when optional progress is malformed or belongs to another intent',
+    'keeps the unknown attempt when optional progress is malformed or belongs to another intent (case %#)',
     (attachmentProgress) => {
       const base = {
         operationId: 'op_progress1',

@@ -2,13 +2,10 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { expect, type TestInfo } from '@playwright/test';
 import messages from '../../src/i18n/catalog/messages/en/runtime.json' with { type: 'json' };
-import { test as exportTest } from './utils/exportTitleSinks';
-import {
-  createOptionsFixture,
-  EXTENSION_PATH,
-  injectContentRuntime,
-  openFixtureWithRuntime
-} from './utils/videoListenerScopeHarness';
+import { installedDownloadsTest as test } from './utils/extensionFixture';
+import { injectContentRuntime, openFixtureWithRuntime } from './utils/contentRuntime';
+import { EXTENSION_PATH } from './utils/extensionContext';
+import { createOptionsFixture } from './utils/extensionOptions';
 import {
   blockLocalImageFile,
   createImageOutputSink,
@@ -21,21 +18,6 @@ import {
   rejectSecondNativeImage,
   routeImageFixtures
 } from './utils/aiChatImageAttachmentFixture';
-
-const test = exportTest.extend({
-  extensionPage: async ({ context }, use) => {
-    const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'));
-    const extensionId = worker.url().split('/')[2];
-    if (!extensionId) throw new Error('Missing installed extension identity');
-    const page = await context.newPage();
-    await page.goto(`chrome-extension://${extensionId}/options/index.html`);
-    try {
-      await use(page);
-    } finally {
-      await page.close();
-    }
-  }
-});
 
 const destinations: Array<'rest' | 'downloads' | 'local'> = ['rest', 'downloads', 'local'];
 const altNames = ['upload-first `', 'upload-repeat `', 'answer-picture'];

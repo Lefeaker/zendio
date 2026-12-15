@@ -11,14 +11,13 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  createOptionsFixture,
-  expandVideoPanel,
   findCurrentTabId,
   openFixtureWithRuntime,
-  openVideoPanelFromControlBar,
-  selectFixtureText,
-  testWithExtension
-} from './utils/videoListenerScopeHarness';
+  selectFixtureText
+} from './utils/contentRuntime';
+import { testWithExtension } from './utils/extensionFixture';
+import { createOptionsFixture } from './utils/extensionOptions';
+import { expandVideoPanel, openVideoPanelFromControlBar } from './utils/videoListenerScopeHarness';
 
 type PlainStorageValue =
   | string
@@ -103,17 +102,14 @@ declare global {
 }
 
 test('Reader and Video session panels retain stable incremental shells', async () => {
-  const context = await chromium.launchPersistentContext(
-    `/tmp/u04a-session-panels-${Date.now()}-${Math.random()}`,
-    {
-      headless: false,
-      args: [
-        '--headless=new',
-        `--disable-extensions-except=${extensionPath}`,
-        `--load-extension=${extensionPath}`
-      ]
-    }
-  );
+  const context = await chromium.launchPersistentContext('', {
+    headless: false,
+    args: [
+      '--headless=new',
+      `--disable-extensions-except=${extensionPath}`,
+      `--load-extension=${extensionPath}`
+    ]
+  });
   try {
     let worker = context.serviceWorkers()[0];
     if (!worker) worker = await context.waitForEvent('serviceworker');
@@ -1256,6 +1252,7 @@ for (const surface of PERSISTED_COLLAPSE_SURFACES) {
     test(`keeps installed ${surface} ${language} counters localized once as items change`, async ({
       browserName
     }, testInfo) => {
+      testInfo.annotations.push({ type: 'watch', description: 'session-counter' });
       void browserName;
       const session = await createContentCorrectionExtensionSession();
       const { context, extensionPage } = session;
@@ -1298,6 +1295,8 @@ for (const surface of PERSISTED_COLLAPSE_SURFACES) {
             await openVideoPanelFromControlBar(page, `Counter note ${count}`, {
               captureScreenshotEnabled: false
             });
+            // A queued capture can collapse the panel after Enter returns.
+            await expect(root.locator('[data-role="capture-item"]')).toHaveCount(count);
             await expandVideoPanel(page);
           }
           await expect(counter).toBeVisible();

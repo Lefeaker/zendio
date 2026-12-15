@@ -5,7 +5,9 @@ import {
   ChromeYamlRepository,
   createFetchRestClient
 } from '../../../src/infrastructure';
-import { testPlatformHarness } from '../../setup/globalSetup';
+import { repositoryContainer } from '@shared/di/serviceRegistry';
+import { DI_TOKENS } from '@shared/di/tokens';
+import { testPlatformHarness } from '../../setup/productSetup';
 
 const resetHarnessStorage = (): void => {
   const syncStorage = testPlatformHarness.storage
@@ -14,6 +16,20 @@ const resetHarnessStorage = (): void => {
   };
   syncStorage.resetAll?.();
 };
+
+describe('Product test environment', () => {
+  const initialOptions = repositoryContainer.resolve(DI_TOKENS.IOptionsRepository);
+
+  it('renews the import-time repository for each test without mounting Options assets', () => {
+    const options = repositoryContainer.resolve(DI_TOKENS.IOptionsRepository);
+    expect(options).not.toBe(initialOptions);
+    expect(repositoryContainer.resolve(DI_TOKENS.IOptionsRepository)).toBe(options);
+    expect(repositoryContainer.has(DI_TOKENS.INavigationRepository)).toBe(false);
+    expect(globalThis.chrome.runtime).toBeDefined();
+    expect(globalThis.HTMLElement).toBeDefined();
+    expect(globalThis).not.toHaveProperty('__AIIINOB_TEST_STITCH_ASSETS__');
+  });
+});
 
 describe('Business Interfaces', () => {
   beforeEach(() => {

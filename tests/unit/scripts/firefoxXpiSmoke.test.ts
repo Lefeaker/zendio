@@ -207,9 +207,9 @@ describe('Firefox exact-XPI smoke command wrapper', () => {
   );
 
   it.each([
-    ['--scenario', 'unknown'],
-    ['--scenario', 'save-retry-v1', '--scenario', 'save-retry-v1']
-  ])('rejects unsupported or repeated scenarios: %j', async (...extra) => {
+    ['unsupported', '--scenario', 'unknown'],
+    ['repeated', '--scenario', 'save-retry-v1', '--scenario', 'save-retry-v1']
+  ])('rejects unsupported or repeated scenarios: %s', async (_label, ...extra) => {
     await expect(
       runFirefoxXpiSmoke([
         '--manifest',

@@ -2,10 +2,12 @@ import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { GITHUB_ACTION_PINS } from '../scripts/config/githubActionPins.mjs';
+import { RELEASE_REQUIRED_CI_JOBS } from '../scripts/config/releaseRequiredCiJobs.mjs';
+import { createPreflightTaskGraph } from '../scripts/verify-preflight.mjs';
 import { checkFirefoxAmoReleaseWorkflowContract } from './report-firefox-amo-release-workflow.mjs';
 import { scanGitHubActionsSupplyChain } from './report-github-actions-supply-chain.mjs';
-import { getJobBlock } from './ciWorkflowContract/model.mjs';
-import { parseCiWorkflowJobs } from './ciWorkflowContract/yamlSubset.mjs';
+import { assertEqual } from './ciWorkflowContract/model.mjs';
+import { parseCiWorkflowJobs, parseCompositeSteps } from './ciWorkflowContract/yamlSubset.mjs';
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const WORKFLOW_PATH = resolve(ROOT, '.github/workflows/ci.yml');
@@ -25,6 +27,7 @@ function pinnedUse(action, includeComment = false) {
 
 const CHECKOUT_USE_WITH_COMMENT = pinnedUse('actions/checkout', true);
 const SETUP_NODE_USE_WITH_COMMENT = pinnedUse('actions/setup-node', true);
+const COMMENT_USE_WITH_COMMENT = pinnedUse('actions/github-script', true);
 const UPLOAD_ARTIFACT_USE_WITH_COMMENT = pinnedUse('actions/upload-artifact', true);
 
 const JOB_ORDER = [
@@ -69,14 +72,12 @@ const G00_BROWSER_JOB_CONTRACTS = Object.freeze({
   'browser-state': {
     displayName: 'Browser state flow',
     command:
-      'node scripts/run-bounded-command.mjs --profile npm-script-browser-v1 -- test:e2e:browser:state',
-    artifactName: 'browser-state-reports'
+      'node scripts/run-bounded-command.mjs --profile npm-script-browser-v1 -- test:e2e:browser:state'
   },
   'browser-architecture': {
     displayName: 'Browser architecture flow',
     command:
-      'node scripts/run-bounded-command.mjs --profile npm-script-browser-v1 -- test:e2e:browser:architecture',
-    artifactName: 'browser-architecture-reports'
+      'node scripts/run-bounded-command.mjs --profile npm-script-browser-v1 -- test:e2e:browser:architecture'
   }
 });
 
@@ -119,14 +120,15 @@ const EXPECTED_RUNS = Object.freeze({
   'static-preflight': [
     'node scripts/run-bounded-command.mjs --profile npm-script-quick-v1 -- audit:ci-workflow:check',
     'node scripts/run-bounded-command.mjs --profile npm-script-standard-v1 -- audit:test-suite-ownership:check',
-    'node scripts/run-bounded-command.mjs --profile npm-script-standard-v1 -- i18n:catalog:check',
     'node scripts/verify-preflight.mjs',
     ...G01_STATIC_PREFLIGHT_SUFFIX.map(({ run }) => run),
     G02_STATIC_PREFLIGHT_SUFFIX.run
   ],
   'static-release-surface': [
     'node scripts/run-bounded-command.mjs --profile npm-script-build-v1 -- build:fast',
-    'node scripts/run-bounded-command.mjs --profile npm-script-standard-v1 -- audit:release-surface:report'
+    'node scripts/run-bounded-command.mjs --profile npm-script-standard-v1 -- audit:release-surface:report',
+    'node scripts/run-bounded-command.mjs --profile npm-script-standard-v1 -- audit:build-graph:report',
+    'node scripts/run-bounded-command.mjs --profile npm-script-standard-v1 -- audit:non-production-source:check'
   ],
   'static-generated-artifacts': [
     'node scripts/run-bounded-command.mjs --profile generated-artifact-check-v1 -- locales',
@@ -137,7 +139,8 @@ const EXPECTED_RUNS = Object.freeze({
     'node scripts/run-bounded-command.mjs --profile npm-script-quick-v1 -- report:options-legacy',
     G01_CSS_SELECTOR_RUN,
     'node scripts/run-bounded-command.mjs --profile npm-script-standard-v1 -- lint:hardcoded',
-    'node scripts/run-bounded-command.mjs --profile npm-script-standard-v1 -- lint:warnings-guard'
+    'node scripts/run-bounded-command.mjs --profile npm-script-standard-v1 -- lint:warnings-guard',
+    'node scripts/run-bounded-command.mjs --profile npm-script-quick-v1 -- lint:type-any:ratchet'
   ],
   'static-reporting-audits': [
     'node scripts/run-bounded-command.mjs --profile dependency-cruiser-v1',
@@ -150,7 +153,7 @@ const EXPECTED_RUNS = Object.freeze({
     'node scripts/run-bounded-command.mjs --profile coverage-summary-v1'
   ],
   visual: [
-    'node scripts/run-bounded-command.mjs --profile playwright-v1 -- test --config=playwright.config.ts --project=${{ matrix.project }}'
+    'node scripts/run-bounded-command.mjs --profile playwright-v1 -- test --config=playwright.visual-ci.config.ts --project=${{ matrix.project }}'
   ],
   'e2e-vitest': [
     'node scripts/run-bounded-command.mjs --profile vitest-v1 -- run --config vitest.e2e.config.ts'
@@ -162,7 +165,9 @@ const EXPECTED_RUNS = Object.freeze({
     'node scripts/run-bounded-command.mjs --profile npm-script-browser-v1 -- test:e2e:browser:reader-panel'
   ],
   'browser-smoke': [
-    'node scripts/run-bounded-command.mjs --profile npm-script-browser-v1 -- test:e2e:browser:smoke'
+    'node scripts/run-bounded-command.mjs --profile npm-script-browser-v1 -- test:e2e:browser:smoke',
+    'node scripts/run-bounded-command.mjs --profile npm-script-build-v1 -- build:fast',
+    'node scripts/run-bounded-command.mjs --profile playwright-v1 -- test --config=tests/e2e/performance/installedRecovery.config.ts'
   ],
   'browser-video': [
     'node scripts/run-bounded-command.mjs --profile npm-script-browser-v1 -- test:e2e:browser:video'
@@ -207,29 +212,7 @@ function g00BrowserJobContract(job, block, contract) {
     throw new Error('top-level job fields changed');
   }
   if (job.name !== contract.displayName) throw new Error('display name changed');
-  if (job.needs !== undefined || job.if !== undefined || job.continueOnError !== undefined) {
-    throw new Error('job must remain unconditional and independent');
-  }
-  const setupSteps = job.steps.filter((step) => step.uses === './.github/actions/setup-playwright');
-  if (setupSteps.length !== 1 || setupSteps[0].id !== 'playwright') {
-    throw new Error('setup Playwright step changed');
-  }
-  const testSteps = job.steps.filter((step) => step.run === contract.command);
-  if (
-    testSteps.length !== 1 ||
-    testSteps[0].if !== undefined ||
-    testSteps[0].continueOnError !== undefined
-  ) {
-    throw new Error('canonical browser test step changed or became conditional');
-  }
-  const uploadSteps = job.steps.filter((step) => step.uses === UPLOAD_ARTIFACT_USE_WITH_COMMENT);
-  if (
-    uploadSteps.length !== 1 ||
-    uploadSteps[0].if !== 'failure()' ||
-    uploadSteps[0].with?.name !== contract.artifactName ||
-    uploadSteps[0].with?.path !== 'test-results/' ||
-    uploadSteps[0].with?.['if-no-files-found'] !== 'ignore'
-  ) {
+  if (job.steps.at(-1).with?.path !== 'test-results/') {
     throw new Error('failure artifact contract changed');
   }
   for (const binding of [
@@ -247,15 +230,114 @@ function g00BrowserJobContract(job, block, contract) {
   }
 }
 
-function firefoxAcceptanceJobContract(job, block) {
-  if (job.if !== undefined || job.continueOnError !== undefined)
-    throw new Error('Firefox acceptance job must remain unconditional');
-  for (const step of job.steps.filter(
-    (item) => item.run && item.name !== 'Bootstrap command boundary'
-  )) {
-    if (step.if !== undefined || step.continueOnError !== undefined)
-      throw new Error('Firefox acceptance steps must remain unmasked');
+function stepExecutionContract(step, { condition, advisory, shell } = {}) {
+  const label = step.name ?? step.run ?? step.uses;
+  if ((step.run === undefined) === (step.uses === undefined)) {
+    throw new Error(label + ' must have exactly one run or uses');
   }
+  if (step.if !== condition) {
+    if (condition === undefined) throw new Error(label + ' cannot set if');
+    throw new Error(label + ' requires if: ' + condition);
+  }
+  if (step.continueOnError !== advisory) throw new Error(label + ' changed continue-on-error');
+  if (step.workingDirectory !== undefined) throw new Error(label + ' cannot set working-directory');
+  if (step.shell !== shell) throw new Error(label + ' changed the execution shell');
+}
+
+function compositeExecutionContract(action, setup, commands) {
+  const [first, ...installs] = parseCompositeSteps(action);
+  assertEqual(first?.uses, setup, 'setup action');
+  stepExecutionContract(first);
+  assertEqual(installs.map((step) => step.run), commands, 'install sequence');
+  for (const step of installs) stepExecutionContract(step, { shell: 'bash' });
+}
+
+function requiredExecutionContract(job) {
+  for (const key of ['if', 'continue-on-error', 'defaults']) {
+    if (job.fields.includes(key)) throw new Error('required job cannot set ' + key);
+  }
+  assertEqual(job.needs, job.id === 'package' ? ['static-preflight'] : undefined, 'job needs');
+  if (job.id === 'visual') {
+    assertEqual(
+      job.strategy,
+      {
+        'fail-fast': false,
+        matrix: { project: ['chromium-desktop', 'chromium-tablet', 'chromium-mobile'] }
+      },
+      'visual device matrix'
+    );
+  } else if (job.fields.includes('strategy')) {
+    throw new Error('dedicated jobs must run once');
+  }
+  const [bootstrap, checkout, setup, ...steps] = job.steps;
+  stepExecutionContract(bootstrap, { shell: 'bash' });
+  stepExecutionContract(checkout);
+  stepExecutionContract(setup);
+  assertEqual(setup.id, setup.uses.endsWith('setup-playwright') ? 'playwright' : 'node', 'setup ID');
+
+  // The command sequence is checked independently. Only these actions may interrupt it.
+  const browser = job.id === 'visual' || job.id.startsWith('browser-');
+  const coverage = job.id === 'coverage';
+  const hasUpload = browser || coverage || job.id === 'package';
+  const upload = hasUpload ? steps.at(browser ? -1 : -2) : undefined;
+  const comment = coverage ? steps.at(-1) : undefined;
+  if (hasUpload) uploadContract(job.id, upload, browser);
+  if (coverage) {
+    assertEqual(comment?.uses, COMMENT_USE_WITH_COMMENT, 'PR comment position');
+    stepExecutionContract(comment, {
+      condition: "github.event_name == 'pull_request'",
+      advisory: true
+    });
+  }
+  for (const [index, step] of steps.entries()) {
+    if (step === upload || step === comment) continue;
+    if (step.uses !== undefined) throw new Error('unexpected action after setup');
+    if (job.id === 'static-reporting-audits') {
+      const reportId = ['boundaries', 'platform', 'tokens'][index];
+      assertEqual(step.id, reportId, 'architecture report ID');
+      stepExecutionContract(step, { condition: reportId ? undefined : 'always()', advisory: true });
+    } else {
+      stepExecutionContract(step);
+    }
+  }
+}
+
+function uploadContract(jobId, upload, browser) {
+  assertEqual(upload?.uses, UPLOAD_ARTIFACT_USE_WITH_COMMENT, 'artifact upload position');
+  const condition = jobId === 'browser-firefox' ? 'always()' : 'failure()';
+  stepExecutionContract(upload, { condition: browser ? condition : undefined });
+  assertEqual(
+    upload.with?.['if-no-files-found'],
+    browser ? 'ignore' : 'error',
+    'missing evidence policy'
+  );
+  const names = {
+    visual: 'visual-reports-${{ matrix.project }}',
+    package: 'release-summary'
+  };
+  assertEqual(upload.with?.name, names[jobId] ?? jobId + '-reports', 'artifact name');
+  const visualPaths = ['tests/visual/__output__/', 'build/reports/'];
+  const firefoxRoot = '${{ steps.node.outputs.attempt-root }}';
+  const requiredPaths = {
+    visual: visualPaths,
+    'browser-reader-panel': visualPaths,
+    'browser-yaml': visualPaths,
+    'browser-smoke': [...visualPaths, 'test-results/installed-recovery/'],
+    'browser-firefox': [
+      firefoxRoot + '/firefox-smoke-result.json',
+      firefoxRoot + '/firefox-save-output/',
+      firefoxRoot + '/release/manifest.json'
+    ],
+    coverage: ['coverage/coverage-summary.json', 'coverage/lcov.info'],
+    package: ['build/reports/release-summary.md', 'build/reports/release-summary.json']
+  };
+  const paths = upload.with.path.split('\n');
+  for (const path of requiredPaths[jobId] ?? ['test-results/']) {
+    if (!paths.includes(path)) throw new Error('missing artifact path ' + path);
+  }
+}
+
+function firefoxAcceptanceJobContract(block) {
   for (const binding of [
     'NPM_CONFIG_USERCONFIG: ${{ steps.node.outputs.npm-userconfig }}',
     'NPM_CONFIG_GLOBALCONFIG: ${{ steps.node.outputs.npm-globalconfig }}',
@@ -269,17 +351,6 @@ function firefoxAcceptanceJobContract(job, block) {
     /WEB_EXT_API_|owner-public-vars|firefox-submit-v1|release-provenance-v1|secrets\./u.test(block)
   )
     throw new Error('Firefox acceptance must remain synthetic and credential-free');
-  const upload = job.steps.filter((step) => step.uses === UPLOAD_ARTIFACT_USE_WITH_COMMENT);
-  if (
-    upload.length !== 1 ||
-    upload[0].if !== 'always()' ||
-    upload[0].with?.name !== 'browser-firefox-reports' ||
-    !upload[0].with?.path?.includes(
-      '${{ steps.node.outputs.attempt-root }}/firefox-smoke-result.json'
-    ) ||
-    !upload[0].with?.path?.includes('${{ steps.node.outputs.attempt-root }}/firefox-save-output/')
-  )
-    throw new Error('Firefox save evidence upload changed');
 }
 
 function staticOwnershipStepContract(job) {
@@ -295,11 +366,23 @@ function staticOwnershipStepContract(job) {
   if (
     step.name !== 'Verify canonical test suite ownership' ||
     step.run !==
-      'node scripts/run-bounded-command.mjs --profile npm-script-standard-v1 -- audit:test-suite-ownership:check' ||
-    step.if !== undefined ||
-    step.continueOnError !== undefined
+      'node scripts/run-bounded-command.mjs --profile npm-script-standard-v1 -- audit:test-suite-ownership:check'
   ) {
-    throw new Error('Static preflight ownership step changed or became conditional');
+    throw new Error('Static preflight ownership step changed');
+  }
+}
+
+function staticCatalogGateContract(preflightTasks) {
+  const checks = preflightTasks.filter(
+    (task) => task.id === 'i18n-catalog-check' || task.args.includes('i18n:catalog:check')
+  );
+  if (
+    checks.length !== 1 ||
+    checks[0].id !== 'i18n-catalog-check' ||
+    checks[0].profile !== 'npm-script-standard-v1' ||
+    !same(checks[0].args, ['i18n:catalog:check'])
+  ) {
+    throw new Error('Static preflight must check catalog drift exactly once');
   }
 }
 
@@ -318,11 +401,9 @@ function staticG01GateContract(job) {
     if (
       step.name !== expected.name ||
       step.run !== expected.run ||
-      step.if !== undefined ||
-      step.continueOnError !== undefined ||
       job.steps[preflightIndex + offset + 1] !== step
     ) {
-      throw new Error(`Static preflight ${expected.name} changed, reordered, or became masked`);
+      throw new Error(`Static preflight ${expected.name} changed or reordered`);
     }
   }
 
@@ -349,14 +430,10 @@ function staticG02GateContract(job) {
   if (
     step.name !== G02_STATIC_PREFLIGHT_SUFFIX.name ||
     step.run !== G02_STATIC_PREFLIGHT_SUFFIX.run ||
-    step.if !== undefined ||
-    step.continueOnError !== undefined ||
     job.steps[expectedIndex] !== step ||
     expectedIndex !== job.steps.length - 1
   ) {
-    throw new Error(
-      'Static preflight GitHub Actions supply-chain step changed, reordered, or became masked'
-    );
+    throw new Error('Static preflight GitHub Actions supply-chain step changed or reordered');
   }
 }
 
@@ -366,13 +443,8 @@ function staticCssSelectorStepContract(job) {
   );
   if (matches.length !== 1) throw new Error('Static style CSS selector step is not unique');
   const [step] = matches;
-  if (
-    step.name !== 'Lint Options CSS' ||
-    step.run !== G01_CSS_SELECTOR_RUN ||
-    step.if !== undefined ||
-    step.continueOnError !== undefined
-  ) {
-    throw new Error('Static style CSS selector command changed or became masked');
+  if (step.name !== 'Lint Options CSS' || step.run !== G01_CSS_SELECTOR_RUN) {
+    throw new Error('Static style CSS selector command changed');
   }
 }
 
@@ -405,6 +477,7 @@ export function checkCiWorkflowContract({
   nodeAction = readRequired(NODE_ACTION_PATH),
   packageJson = readRequired(PACKAGE_JSON_PATH),
   playwrightAction = readRequired(PLAYWRIGHT_ACTION_PATH),
+  preflightTasks = createPreflightTaskGraph().tasks,
   qualityCheck = readRequired(QUALITY_CHECK_PATH)
 } = {}) {
   const failures = [];
@@ -425,14 +498,13 @@ export function checkCiWorkflowContract({
   });
 
   check('setup-node-deps', () => {
-    if (nodeAction.split(`uses: ${SETUP_NODE_USE_WITH_COMMENT}`).length - 1 !== 1) {
-      throw new Error('pinned setup-node must run exactly once');
-    }
+    compositeExecutionContract(nodeAction, SETUP_NODE_USE_WITH_COMMENT, [
+      'node scripts/run-bounded-command.mjs --profile github-ci-install-v1'
+    ]);
     for (const required of [
       "node-version-file: '.nvmrc'",
       'package-manager-cache: false',
       'id: install',
-      'node scripts/run-bounded-command.mjs --profile github-ci-install-v1',
       'attempt-root:',
       'npm-userconfig:',
       'npm-globalconfig:'
@@ -445,12 +517,11 @@ export function checkCiWorkflowContract({
   });
 
   check('setup-playwright', () => {
-    if (count(playwrightAction, /uses: \.\/\.github\/actions\/setup-node-deps/gu) !== 1) {
-      throw new Error('setup-playwright must call setup-node-deps exactly once');
-    }
+    compositeExecutionContract(playwrightAction, './.github/actions/setup-node-deps', [
+      'node scripts/run-bounded-command.mjs --profile playwright-host-deps-platform-v1 -- chromium-with-host-deps',
+      'node scripts/run-bounded-command.mjs --profile playwright-browser-install-v1 -- chromium-with-host-deps'
+    ]);
     for (const required of [
-      'playwright-host-deps-platform-v1 -- chromium-with-host-deps',
-      'playwright-browser-install-v1 -- chromium-with-host-deps',
       'playwright-browsers-path:',
       'NPM_CONFIG_USERCONFIG:',
       'NPM_CONFIG_GLOBALCONFIG:',
@@ -476,6 +547,15 @@ export function checkCiWorkflowContract({
     }
     if (parsedPackage.scripts?.quality !== 'node scripts/quality-check.mjs') {
       throw new Error('quality route changed');
+    }
+    const browserRunner = 'npm run verify:runtime && node scripts/run-playwright.mjs test';
+    if (
+      parsedPackage.scripts['test:e2e:browser'] !==
+        `${browserRunner} tests/visual/yaml-config.interaction.spec.ts` ||
+      parsedPackage.scripts['test:e2e:browser:smoke'] !==
+        `${browserRunner} tests/visual/migration-harness.spec.ts --project=chromium-desktop`
+    ) {
+      throw new Error('dedicated Chromium YAML or migration coverage changed');
     }
     if (!qualityCheck.includes("policyId: 'quality-v1'"))
       throw new Error('quality policy is missing');
@@ -505,9 +585,9 @@ export function checkCiWorkflowContract({
     }
   });
 
-  for (const jobId of JOB_ORDER) {
+  for (const jobId of parsed ? JOB_ORDER : []) {
     check(`job:${jobId}`, () => {
-      const job = parsed?.jobs.get(jobId);
+      const job = parsed.jobs.get(jobId);
       if (!job) throw new Error('job is missing');
       const [jobClass, timeout] = JOB_POLICY[jobId];
       if (job.runsOn !== 'ubuntu-24.04' || job.timeoutMinutes !== timeout) {
@@ -526,7 +606,7 @@ export function checkCiWorkflowContract({
           ? './.github/actions/setup-node-deps'
           : './.github/actions/setup-playwright';
       if (setup?.uses !== setupAction) throw new Error('setup action changed');
-      const block = getJobBlock(workflow, jobId);
+      const { block } = job;
       if (
         !same(job.env, { ZENDIO_JOB_CLASS: jobClass, ZENDIO_JOB_TIMEOUT_MINUTES: timeout }) ||
         count(block, /^\s+ZENDIO_JOB_CLASS:/gmu) !== 1 ||
@@ -534,18 +614,20 @@ export function checkCiWorkflowContract({
       ) {
         throw new Error('job class and timeout must be inherited from one job environment');
       }
-      const runs = job.steps.slice(1).flatMap((step) => (step.run ? [step.run] : []));
+      const runs = job.steps.slice(1).flatMap((step) => (step.run !== undefined ? [step.run] : []));
       if (!same(runs, EXPECTED_RUNS[jobId])) throw new Error('managed command sequence changed');
       for (const run of runs) {
         if (!run.startsWith('node ')) {
           throw new Error('raw or non-Node command route found');
         }
       }
+      requiredExecutionContract(job);
       const g00Contract = G00_BROWSER_JOB_CONTRACTS[jobId];
       if (g00Contract) g00BrowserJobContract(job, block, g00Contract);
-      if (jobId === 'browser-firefox') firefoxAcceptanceJobContract(job, block);
+      if (jobId === 'browser-firefox') firefoxAcceptanceJobContract(block);
       if (jobId === 'static-preflight') {
         staticOwnershipStepContract(job);
+        staticCatalogGateContract(preflightTasks);
         staticG01GateContract(job);
         staticG02GateContract(job);
       }
@@ -562,9 +644,17 @@ export function checkCiWorkflowContract({
     if (/actions\/cache|^\s*cache:|GITHUB_ENV|\bnpx\b|\bpnpx\b|\bnpm exec\b/imu.test(workflow)) {
       throw new Error('workflow contains a cache, GITHUB_ENV, or raw executable route');
     }
-    if (!workflow.includes('needs: [static-preflight]'))
-      throw new Error('package dependency changed');
-    if (!workflow.includes('fail-fast: false')) throw new Error('visual matrix policy changed');
+  });
+
+  check('release-required-jobs', () => {
+    if (parsed) {
+      const names = [...parsed.jobs.values()].flatMap((job) =>
+        job.id === 'visual'
+          ? job.strategy.matrix.project.map((project) => job.name.replace('${{ matrix.project }}', project))
+          : [job.name]
+      );
+      assertEqual(names.sort(), [...RELEASE_REQUIRED_CI_JOBS].sort(), 'release job names');
+    }
   });
 
   check('firefox-release-contract', () => {

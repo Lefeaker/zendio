@@ -1,4 +1,5 @@
 import fs from 'node:fs/promises';
+import { writeWatchLine } from './utils/testWatch.mjs';
 import path from 'node:path';
 import { runLint, buildWarningSummary, formatRuleDelta } from './utils/lintWarnings.mjs';
 
@@ -27,15 +28,31 @@ async function guardWarnings() {
   await persistLatestArtifacts(eslint, results, summary);
 
   const hasErrors = results.some((result) => result.errorCount > 0 || result.fatalErrorCount > 0);
+  const totalDelta = summary.totalWarnings - (baseline.totalWarnings ?? 0);
+  const ruleDeltas = formatRuleDelta(summary, baseline);
+  const blocked = hasErrors || totalDelta > 0 || ruleDeltas.length > 0;
+  // The observed count is informational. Only the existing baseline decides the gate.
+  const reference = 133;
+  const observation = {
+    version: 1,
+    time: new Date().toISOString(),
+    event: 'lint',
+    watch: 'lint-warnings',
+    status: blocked ? 'failed' : 'passed',
+    total: summary.totalWarnings,
+    reference,
+    aboveReference: summary.totalWarnings > reference,
+    budget: baseline.totalWarnings,
+    rulesAboveBudget: ruleDeltas.length,
+    unsafeAssignments: summary.ruleCounts['@typescript-eslint/no-unsafe-assignment'] ?? 0
+  };
+  writeWatchLine('zendio-watch ' + JSON.stringify(observation) + '\n');
   if (hasErrors) {
     console.error('❌ 存在 ESLint error，请先修复 error 再提交。');
     process.exit(1);
   }
 
-  const totalDelta = summary.totalWarnings - (baseline.totalWarnings ?? 0);
-  const ruleDeltas = formatRuleDelta(summary, baseline);
-
-  if (totalDelta > 0 || ruleDeltas.length > 0) {
+  if (blocked) {
     console.error('❌ Lint warning 数量超过基线限制，阻断本次提交。');
     if (totalDelta > 0) {
       console.error(

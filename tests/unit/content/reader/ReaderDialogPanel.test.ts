@@ -10,7 +10,7 @@ import type {
 import { panelStyleSheetManager } from '../../../../src/content/shared/panels/styleSheetManager';
 import type { StyleAttachmentHandle } from '../../../../src/ui/foundation/style-host';
 import type { ExportDestinationSurfacePreview } from '../../../../src/ui/stitch-runtime';
-import { testPlatformHarness } from '../../../setup/globalSetup';
+import { testPlatformHarness } from '../../../setup/productSetup';
 
 vi.mock('@content/runtime/popupCoordinatorAccess', () => ({
   resolveContentPopupCoordinator: () => null

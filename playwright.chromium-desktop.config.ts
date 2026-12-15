@@ -2,6 +2,7 @@ import { defineConfig } from '@playwright/test';
 
 // Opt-in macOS check against an already built production extension.
 export default defineConfig({
+  forbidOnly: Boolean(process.env.CI),
   testDir: './tests',
   testMatch: ['**/visual/learning.onboarding.spec.ts','**/visual/desktop-vault.spec.ts'],
   grep: /desktop vault|installed onboarding learns from a real selection export/,

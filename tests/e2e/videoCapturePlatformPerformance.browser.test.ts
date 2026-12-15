@@ -1,9 +1,18 @@
-import { chromium, expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { expect, type BrowserContext, type Page } from '@playwright/test';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { readFile, readdir, writeFile } from 'node:fs/promises';
 import { platform, arch } from 'node:os';
-import { fileURLToPath } from 'node:url';
+import { EXTENSION_PATH } from './utils/extensionContext';
+import { testWithExtension } from './utils/extensionFixture';
+import { createOptionsFixture, seedOptions } from './utils/extensionOptions';
+import { findCurrentTabId, injectContentRuntime, openFixturePage } from './utils/contentRuntime';
+import {
+  startVideoMode,
+  expandVideoPanel,
+  dragSelectBilibiliRichText,
+  churnBilibiliRuntime
+} from './utils/videoListenerScopeHarness';
 import { z } from 'zod';
 import {
   BILIBILI_MAIN_COMMENT_TEXT,
@@ -11,36 +20,7 @@ import {
   buildBilibiliCommentsShadowFixture
 } from './fixtures/bilibili-comments-shadow';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const EXTENSION_PATH = path.resolve(__dirname, '../../build/dist');
 const BILIBILI_URL = 'https://www.bilibili.com/video/BV1capturePerformance/';
-const SESSION_DRAFT_STORAGE_PREFIX = 'aiob.sessionDraft';
-
-type FragmentModifierKey = 'alt' | 'meta' | 'ctrl' | 'shift';
-
-type StoredOptionsFixture = {
-  video: {
-    floatingPromptEnabled: boolean;
-    promptButtonLabel: string;
-    promptShortcut: string;
-    commentEditorAutoPause: boolean;
-  };
-  fragmentClipper: {
-    useFootnoteFormat: boolean;
-    captureContext: boolean;
-    contextLength: number;
-    contextMode: 'chars' | 'words';
-    selectionTriggerMode: 'disabled' | 'direct' | 'modifier';
-    selectionModifierKeys: FragmentModifierKey[];
-    keyboardShortcutsEnabled: boolean;
-  };
-  readingSession: {
-    exportMode: 'highlights' | 'full';
-    highlightTheme: string;
-  };
-};
-
 type BilibiliFixtureCounters = {
   highlightInsertions: Record<string, number>;
 };
@@ -55,11 +35,6 @@ type BodyObserverProbeCounts = {
   disconnectCalls: number;
 };
 
-type StartVideoModeResponse = {
-  success: boolean;
-  alreadyActive?: boolean;
-};
-
 const COMMENT_FIXTURE_IDS = [
   'comments',
   'thread',
@@ -68,99 +43,6 @@ const COMMENT_FIXTURE_IDS = [
   'main-rich-text',
   'reply-rich-text'
 ] as const;
-
-const testWithExtension = test.extend<{
-  context: BrowserContext;
-  extensionPage: Page;
-}>({
-  context: async ({ browserName: _browserName }, use) => {
-    void _browserName;
-    const userDataDir = `/tmp/video-capture-platform-performance-${Date.now()}-${Math.random()}`;
-    const context = await chromium.launchPersistentContext(userDataDir, {
-      headless: true,
-      channel: 'chromium',
-      args: [`--disable-extensions-except=${EXTENSION_PATH}`, `--load-extension=${EXTENSION_PATH}`]
-    });
-
-    try {
-      await use(context);
-    } finally {
-      await context.close();
-    }
-  },
-  extensionPage: async ({ context }, use) => {
-    const background =
-      context.serviceWorkers()[0] ??
-      (await context.waitForEvent('serviceworker', { timeout: 15000 }));
-    const extensionId = background.url().split('/')[2];
-    if (!extensionId) {
-      throw new Error(`Unable to parse extension id from ${background.url()}`);
-    }
-    const page = await context.newPage();
-    await page.goto(`chrome-extension://${extensionId}/content-orchestrator-harness.html`, {
-      waitUntil: 'domcontentloaded'
-    });
-    await use(page);
-    await page.close();
-  }
-});
-
-function createOptionsFixture(): StoredOptionsFixture {
-  return {
-    video: {
-      floatingPromptEnabled: true,
-      promptButtonLabel: 'Clip video',
-      promptShortcut: 'Alt+V',
-      commentEditorAutoPause: false
-    },
-    fragmentClipper: {
-      useFootnoteFormat: true,
-      captureContext: true,
-      contextLength: 200,
-      contextMode: 'chars',
-      selectionTriggerMode: 'modifier',
-      selectionModifierKeys: ['shift'],
-      keyboardShortcutsEnabled: true
-    },
-    readingSession: {
-      exportMode: 'highlights',
-      highlightTheme: 'neonOrange'
-    }
-  };
-}
-
-async function seedOptions(extensionPage: Page, options: StoredOptionsFixture): Promise<void> {
-  await extensionPage.evaluate(async (storageKeyPrefix) => {
-    const storage = await chrome.storage.local.get(null);
-    const keys = Object.keys(storage).filter((key) => key.startsWith(storageKeyPrefix));
-    if (keys.length > 0) {
-      await chrome.storage.local.remove(keys);
-    }
-  }, SESSION_DRAFT_STORAGE_PREFIX);
-  await extensionPage.evaluate(async (storedOptions) => {
-    await chrome.storage.sync.set({ options: storedOptions });
-  }, options);
-}
-
-async function findCurrentTabId(extensionPage: Page, url: string): Promise<number> {
-  const tabId = await extensionPage.evaluate(async (targetUrl) => {
-    const tabs = await chrome.tabs.query({});
-    return tabs.find((tab) => tab.url === targetUrl)?.id ?? null;
-  }, url);
-  if (typeof tabId !== 'number') {
-    throw new Error(`Unable to resolve tab id for ${url}`);
-  }
-  return tabId;
-}
-
-async function injectContentRuntime(extensionPage: Page, tabId: number): Promise<void> {
-  await extensionPage.evaluate(async (targetTabId) => {
-    await chrome.scripting.executeScript({
-      target: { tabId: targetTabId },
-      files: ['content/index.js']
-    });
-  }, tabId);
-}
 
 async function installShadowListenerProbe(extensionPage: Page, tabId: number): Promise<void> {
   await extensionPage.evaluate(async (targetTabId) => {
@@ -300,55 +182,20 @@ async function readBodyObserverProbe(
   return probe;
 }
 
-async function startVideoMode(extensionPage: Page, tabId: number): Promise<void> {
-  for (let attempt = 0; attempt < 12; attempt += 1) {
-    try {
-      const response = await extensionPage.evaluate(
-        async (targetTabId): Promise<StartVideoModeResponse> => {
-          const result: unknown = await chrome.tabs.sendMessage(targetTabId, {
-            action: 'startVideoMode'
-          });
-          if (result && typeof result === 'object' && 'success' in result) {
-            const payload = result as { success?: unknown; alreadyActive?: unknown };
-            return {
-              success: payload.success === true,
-              ...(payload.alreadyActive === true ? { alreadyActive: true } : {})
-            };
-          }
-          return { success: false };
-        },
-        tabId
-      );
-
-      expect(response.success).toBe(true);
-      return;
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      if (!message.includes('Receiving end does not exist') || attempt === 11) {
-        throw error;
-      }
-      await extensionPage.waitForTimeout(250);
-    }
-  }
-}
-
-async function openFixtureWithRuntime(
+async function openProbedFixture(
   context: BrowserContext,
   extensionPage: Page,
   url: string,
   html: string
 ): Promise<{ page: Page; tabId: number }> {
-  await seedOptions(extensionPage, createOptionsFixture());
-  await context.route(url, (route) =>
-    route.fulfill({
-      status: 200,
-      contentType: 'text/html; charset=utf-8',
-      body: html
-    })
+  await seedOptions(
+    extensionPage,
+    createOptionsFixture(
+      { selectionTriggerMode: 'modifier', selectionModifierKeys: ['shift'] },
+      { highlightTheme: 'neonOrange' }
+    )
   );
-
-  const page = await context.newPage();
-  await page.goto(url, { waitUntil: 'domcontentloaded' });
+  const page = await openFixturePage(context, url, html);
   const tabId = await findCurrentTabId(extensionPage, page.url());
   await installShadowListenerProbe(extensionPage, tabId);
   await injectContentRuntime(extensionPage, tabId);
@@ -372,35 +219,6 @@ function bilibiliFixtureHtml(): string {
         </main>
       </body>
     </html>`;
-}
-
-async function expandVideoPanel(page: Page): Promise<void> {
-  const surfaceWindow = page.locator('.video-surface-window').first();
-  await expect(surfaceWindow).toBeVisible();
-  const isCollapsed = await surfaceWindow.evaluate((element) =>
-    element.classList.contains('is-collapsed')
-  );
-  if (isCollapsed) {
-    await surfaceWindow.click();
-    await expect(surfaceWindow).not.toHaveClass(/is-collapsed/);
-  }
-}
-
-async function dragSelectBilibiliRichText(page: Page, fixtureId: string): Promise<void> {
-  const content = page.locator(`bili-rich-text[data-fixture="${fixtureId}"] #contents`).first();
-  await expect(content).toBeVisible();
-  const box = await content.boundingBox();
-  if (!box) {
-    throw new Error(`Missing visible Bilibili rich text fixture: ${fixtureId}`);
-  }
-
-  const y = box.y + box.height / 2;
-  await page.keyboard.down('Shift');
-  await page.mouse.move(box.x + 2, y);
-  await page.mouse.down();
-  await page.mouse.move(box.x + box.width - 2, y, { steps: 12 });
-  await page.mouse.up();
-  await page.keyboard.up('Shift');
 }
 
 async function countShadowHighlights(page: Page, fixtureId: string): Promise<number> {
@@ -460,32 +278,10 @@ function readHighlightInsertions(counters: BilibiliFixtureCounters, fixtureId: s
   return counters.highlightInsertions[fixtureId] ?? 0;
 }
 
-async function churnBilibiliRuntime(page: Page): Promise<void> {
-  await page.evaluate(() => {
-    const danmakuRoot = document.querySelector('.bpx-player-render-dm-wrap');
-    const commentRoot = document.getElementById('comment');
-    for (let index = 0; index < 200; index += 1) {
-      const dm = document.createElement('span');
-      dm.className = 'bili-danmaku-x-dm';
-      dm.textContent = `runtime-dm-${index}`;
-      danmakuRoot?.appendChild(dm);
-    }
-    for (let index = 0; index < 40; index += 1) {
-      const noise = document.createElement('div');
-      noise.className = `comment-transient-${index}`;
-      noise.textContent = `comment-noise-${index}`;
-      commentRoot?.appendChild(noise);
-      if (index % 2 === 0) {
-        noise.remove();
-      }
-    }
-  });
-}
-
 testWithExtension(
   'keeps Bilibili shadow listeners, restore counts, and scoped-root ownership stable under churn',
   async ({ context, extensionPage }) => {
-    const { page, tabId } = await openFixtureWithRuntime(
+    const { page, tabId } = await openProbedFixture(
       context,
       extensionPage,
       `${BILIBILI_URL}?p04=platform-performance`,
@@ -556,7 +352,7 @@ testWithExtension(
   async ({ context, extensionPage }, testInfo) => {
     const samples = [];
     for (let sample = 0; sample < 5; sample += 1) {
-      const { page, tabId } = await openFixtureWithRuntime(
+      const { page, tabId } = await openProbedFixture(
         context,
         extensionPage,
         `${BILIBILI_URL}?latency-sample=${sample}`,

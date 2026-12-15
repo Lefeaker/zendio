@@ -431,8 +431,8 @@ npm run release          # 创建发布版本
    # 完整质量检查
    npm run quality
 
-   # 完整测试套件
-   npm run test:ci
+   # 单元和集成测试。按工程入口另跑受影响的 Playwright 任务。
+   node scripts/run-bounded-command.mjs --profile vitest-v1 -- run
 
    # 构建验证
    npm run build

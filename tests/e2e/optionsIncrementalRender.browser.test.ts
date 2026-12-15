@@ -931,8 +931,7 @@ test('lazy invalidation rejection recovers without an unhandled page error', asy
 });
 
 test('Options serializes a durable reversal behind the held first transport', async () => {
-  const userDataDir = await mkdtemp(join(tmpdir(), 'zendio-b07-options-'));
-  const context = await chromium.launchPersistentContext(userDataDir, {
+  const context = await chromium.launchPersistentContext('', {
     headless: false,
     args: [
       '--headless=new',
@@ -1077,8 +1076,7 @@ test('Options serializes a durable reversal behind the held first transport', as
 });
 
 test('Options hands pending edits off across immediate reload and close', async () => {
-  const userDataDir = await mkdtemp(join(tmpdir(), 'zendio-b08-options-'));
-  const context = await chromium.launchPersistentContext(userDataDir, {
+  const context = await chromium.launchPersistentContext('', {
     headless: false,
     args: [
       '--headless=new',
@@ -1249,6 +1247,7 @@ test('F05 exposes private installed maintenance reports, full backup, and diagno
 });
 
 test('settles final navigation, usage reset, and canonical autosave Retry', async () => {
+  test.info().annotations.push({ type: 'watch', description: 'usage-init' });
   const userDataDir = await mkdtemp(join(tmpdir(), 'zendio-final-ui-findings-'));
   const context = await chromium.launchPersistentContext(userDataDir, {
     headless: false,
@@ -1264,7 +1263,9 @@ test('settles final navigation, usage reset, and canonical autosave Retry', asyn
     const background =
       context.serviceWorkers()[0] ??
       (await context.waitForEvent('serviceworker', { timeout: 15_000 }));
-    const extensionId = background.url().split('/')[2];
+    // Chromium reports the worker target before its startup script has run.
+    // Check storage initialization once the extension runtime is executable.
+    const extensionId = await background.evaluate(() => chrome.runtime.id);
     if (!extensionId) throw new Error('Unable to resolve extension id.');
     await expect
       .poll(() =>

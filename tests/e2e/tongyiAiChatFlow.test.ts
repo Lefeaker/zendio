@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { JSDOM } from 'jsdom';
@@ -9,55 +9,15 @@ import { resolvePath } from '../../src/background/pathResolver';
 import type { ClipPayload } from '../../src/shared/types';
 import type { VaultRouterConfig } from '../../src/shared/types/vault';
 import type { ClassificationResult } from '../../src/background/services/classificationService';
-import {
-  captureGlobalSnapshot,
-  restoreGlobalSnapshot,
-  installJsdom,
-  assignGlobalValues
-} from '../utils/globalTestHelpers';
-import {
-  createChromeMock,
-  type ChromeChangeListener,
-  type ChromeStorageGet,
-  type ChromeStorageSet
-} from '../utils/chromeMocks';
+import { installJsdom } from '../utils/globalTestHelpers';
+import { useAiChatFlowEnvironment } from './utils/aiChatFlowEnvironment';
 import { createE2eOptionsRepository } from '../utils/e2eOptionsRepository';
 
 describe('tongyi ai chat integration', () => {
   const tongyiUrl = 'https://tongyi.aliyun.com/chat/share/demo-session';
-  let globalSnapshot: ReturnType<typeof captureGlobalSnapshot>;
-
-  beforeEach(() => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date('2025-03-04T05:06:07Z'));
-    globalSnapshot = captureGlobalSnapshot();
-
-    const storageGetMock = vi.fn<ChromeStorageGet>((_keys, callback) => {
-      callback({
-        options: {
-          aiChat: { includeTimestamps: false, userName: 'Tester' },
-          deepResearch: { pureMode: false }
-        }
-      });
-    });
-    const storageSetMock = vi.fn<ChromeStorageSet>((_items, callback) => {
-      callback?.();
-    });
-    const addListenerMock: (listener: ChromeChangeListener) => void = vi.fn();
-    const removeListenerMock: (listener: ChromeChangeListener) => void = vi.fn();
-
-    const chromeMock = createChromeMock({
-      get: storageGetMock,
-      set: storageSetMock,
-      addListener: addListenerMock,
-      removeListener: removeListenerMock
-    });
-    assignGlobalValues({ chrome: chromeMock });
-  });
-
-  afterEach(() => {
-    vi.useRealTimers();
-    restoreGlobalSnapshot(globalSnapshot);
+  useAiChatFlowEnvironment({
+    fakeTimers: true,
+    storage: { includeTimestamps: false, userName: 'Tester' }
   });
 
   it('parses Tongyi chat, removes UI chrome, and routes to the correct vault path', async () => {
