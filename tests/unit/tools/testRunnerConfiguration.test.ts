@@ -35,6 +35,7 @@ it('rejects focused browser tests in CI, including the bundled and standalone ru
 
 it('uses two workers only for the State and Architecture browser scripts', async () => {
   vi.stubEnv('CI', 'true');
+  vi.stubEnv('PLAYWRIGHT_WEB_SERVER_PORT', '4201');
   for (const [script, workers] of [
     ['test:e2e:browser:state', 2],
     ['test:e2e:browser:architecture', 2],
@@ -52,7 +53,7 @@ it('uses two workers only for the State and Architecture browser scripts', async
       retries: 1,
       timeout: 60000,
       webServer: {
-        command: expect.stringContaining('node scripts/start-playwright-web-server.mjs'),
+        command: 'PLAYWRIGHT_WEB_SERVER_PORT=4201 node scripts/start-playwright-web-server.mjs',
         reuseExistingServer: false
       }
     });

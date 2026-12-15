@@ -20,19 +20,21 @@ describe('local vault permission prompt suppressions', () => {
   it('remembers a folder across reloads and clears only that folder', async () => {
     const prompts = await reloadPrompts();
     expect(await prompts.isLocalVaultPermissionPromptSuppressed('A')).toBe(false);
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1000);
     await prompts.suppressLocalVaultPermissionPrompt('A');
-    expect(await local.get(storageKey)).toEqual({ A: { suppressedAt: expect.any(Number) } });
+    expect(await local.get(storageKey)).toEqual({ A: { suppressedAt: 1000 } });
 
     const reopened = await reloadPrompts();
     expect(await reopened.isLocalVaultPermissionPromptSuppressed('A')).toBe(true);
     expect(await reopened.isLocalVaultPermissionPromptSuppressed('B')).toBe(false);
+    now.mockReturnValue(2000);
     await reopened.suppressLocalVaultPermissionPrompt('B');
     expect(await local.get(storageKey)).toEqual({
-      A: { suppressedAt: expect.any(Number) },
-      B: { suppressedAt: expect.any(Number) }
+      A: { suppressedAt: 1000 },
+      B: { suppressedAt: 2000 }
     });
     await reopened.clearLocalVaultPermissionPromptSuppression('A');
-    expect(await local.get(storageKey)).toEqual({ B: { suppressedAt: expect.any(Number) } });
+    expect(await local.get(storageKey)).toEqual({ B: { suppressedAt: 2000 } });
 
     const afterClear = await reloadPrompts();
     expect(await afterClear.isLocalVaultPermissionPromptSuppressed('A')).toBe(false);

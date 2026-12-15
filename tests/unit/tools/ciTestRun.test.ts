@@ -71,12 +71,10 @@ it('links recurring failures without exposing raw identities or arbitrary enviro
     );
   }
   expect(lines.join('')).not.toContain('private');
-  expectEvent(lines[1]).toMatchObject({
-    device: 'chromium-tablet',
-    id: expect.stringMatching(/^[a-f0-9]{24}$/),
-    recovered: true
-  });
-  expectEvent(lines[1]).toHaveProperty('id', lines[3].match(/"id":"([a-f0-9]+)"/)?.[1]);
+  const firstCase = expectEvent(lines[1]);
+  firstCase.toMatchObject({ device: 'chromium-tablet', recovered: true });
+  firstCase.toHaveProperty('id', expect.stringMatching(/^[a-f0-9]{24}$/));
+  firstCase.toHaveProperty('id', lines[3].match(/"id":"([a-f0-9]+)"/)?.[1]);
   expectEvent(lines[0]).not.toHaveProperty('run', lines[2].match(/"run":"([a-f0-9-]+)"/)?.[1]);
 });
 
@@ -84,10 +82,9 @@ it('requires a terminal result and a successful exit even after green assertions
   const run = new CiTestRun('unit', () => {});
   expectEvent(run.endLine(0)).toMatchObject({ status: 'incomplete' });
   run.status = 'passed';
-  expectEvent(run.endLine(0)).toMatchObject({
-    status: 'passed',
-    runnerMaxRssKiB: expect.any(Number)
-  });
+  const passed = expectEvent(run.endLine(0));
+  passed.toHaveProperty('status', 'passed');
+  passed.toHaveProperty('runnerMaxRssKiB', expect.any(Number));
   expectEvent(run.endLine(1)).toMatchObject({ status: 'failed', exitCode: 1 });
   run.status = 'interrupted';
   expectEvent(run.endLine(1)).toMatchObject({ status: 'interrupted' });
