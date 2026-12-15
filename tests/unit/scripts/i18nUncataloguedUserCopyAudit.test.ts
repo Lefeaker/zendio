@@ -1,10 +1,9 @@
-import { execFile } from 'node:child_process';
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { promisify } from 'node:util';
 import { afterEach, describe, expect, it } from 'vitest';
+import { useProductionGraph } from '../../utils/productionGraphFixture';
 
 interface AuditFinding {
   file: string;
@@ -52,7 +51,6 @@ interface AuditModule {
 }
 
 const tempDirs: string[] = [];
-const execFileAsync = promisify(execFile);
 const repoRoot = fileURLToPath(new URL('../../../', import.meta.url));
 
 async function loadAuditModule(): Promise<AuditModule> {
@@ -471,31 +469,28 @@ describe('audit-i18n-uncatalogued-user-copy', () => {
     expect(after.staleAllowlistEntries).toHaveLength(1);
   });
 
-  it('produces explainable current-tree output', async () => {
-    await execFileAsync(
-      'node',
-      [
-        'tools/report-production-build-graph.mjs',
-        '--write-json',
-        'build/reports/production-build-graph.json'
-      ],
-      { cwd: repoRoot }
-    );
-    const { scanI18nUncataloguedUserCopy } = await loadAuditModule();
-    const result = await scanI18nUncataloguedUserCopy({ root: repoRoot });
+  describe('production graph', () => {
+    const graphPath = useProductionGraph(repoRoot);
+    it('produces explainable current-tree output', async () => {
+      const { scanI18nUncataloguedUserCopy } = await loadAuditModule();
+      const result = await scanI18nUncataloguedUserCopy({
+        root: repoRoot,
+        productionGraphPath: graphPath()
+      });
 
-    expect(result.usedProductionBuildGraph).toBe(true);
-    expect(result.staleAllowlistEntries).toEqual([]);
-    expect(
-      result.findings.every(
-        (finding) =>
-          finding.file.length > 0 &&
-          finding.line > 0 &&
-          finding.kind.length > 0 &&
-          finding.category.length > 0 &&
-          finding.message.length > 0 &&
-          finding.literal.length > 0
-      )
-    ).toBe(true);
+      expect(result.usedProductionBuildGraph).toBe(true);
+      expect(result.staleAllowlistEntries).toEqual([]);
+      expect(
+        result.findings.every(
+          (finding) =>
+            finding.file.length > 0 &&
+            finding.line > 0 &&
+            finding.kind.length > 0 &&
+            finding.category.length > 0 &&
+            finding.message.length > 0 &&
+            finding.literal.length > 0
+        )
+      ).toBe(true);
+    });
   });
 });
