@@ -2,9 +2,10 @@ import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { GITHUB_ACTION_PINS } from '../scripts/config/githubActionPins.mjs';
+import { createPreflightTaskGraph } from '../scripts/verify-preflight.mjs';
 import { checkFirefoxAmoReleaseWorkflowContract } from './report-firefox-amo-release-workflow.mjs';
 import { scanGitHubActionsSupplyChain } from './report-github-actions-supply-chain.mjs';
-import { getJobBlock } from './ciWorkflowContract/model.mjs';
+import { assertEqual } from './ciWorkflowContract/model.mjs';
 import { parseCiWorkflowJobs } from './ciWorkflowContract/yamlSubset.mjs';
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
@@ -119,7 +120,6 @@ const EXPECTED_RUNS = Object.freeze({
   'static-preflight': [
     'node scripts/run-bounded-command.mjs --profile npm-script-quick-v1 -- audit:ci-workflow:check',
     'node scripts/run-bounded-command.mjs --profile npm-script-standard-v1 -- audit:test-suite-ownership:check',
-    'node scripts/run-bounded-command.mjs --profile npm-script-standard-v1 -- i18n:catalog:check',
     'node scripts/verify-preflight.mjs',
     ...G01_STATIC_PREFLIGHT_SUFFIX.map(({ run }) => run),
     G02_STATIC_PREFLIGHT_SUFFIX.run
@@ -150,7 +150,7 @@ const EXPECTED_RUNS = Object.freeze({
     'node scripts/run-bounded-command.mjs --profile coverage-summary-v1'
   ],
   visual: [
-    'node scripts/run-bounded-command.mjs --profile playwright-v1 -- test --config=playwright.config.ts --project=${{ matrix.project }}'
+    'node scripts/run-bounded-command.mjs --profile playwright-v1 -- test --config=playwright.visual-ci.config.ts --project=${{ matrix.project }}'
   ],
   'e2e-vitest': [
     'node scripts/run-bounded-command.mjs --profile vitest-v1 -- run --config vitest.e2e.config.ts'
@@ -249,6 +249,56 @@ function g00BrowserJobContract(job, block, contract) {
   }
 }
 
+function requiredExecutionContract(job, steps) {
+  for (const key of ['needs', 'if', 'continue-on-error', 'defaults']) {
+    if (job.fields.includes(key)) throw new Error(`required job cannot set ${key}`);
+  }
+  if (job.id !== 'visual' && job.fields.includes('strategy')) {
+    throw new Error('dedicated jobs must run once');
+  }
+  for (const [index, step] of steps.entries()) {
+    const label = step.name ?? `step ${index + 1}`;
+    if (step.if !== undefined) throw new Error(`${label} cannot set if`);
+    if (step.continueOnError !== undefined)
+      throw new Error(`${label} cannot set continue-on-error`);
+    if (step.workingDirectory !== undefined)
+      throw new Error(`${label} cannot set working-directory`);
+    if (step.shell !== (index === 0 ? 'bash' : undefined)) {
+      throw new Error(`${label} changed the execution shell`);
+    }
+  }
+}
+
+function visualCoverageContract(job) {
+  const isVisual = job.id === 'visual';
+  const isSmoke = job.id === 'browser-smoke';
+  requiredExecutionContract(job, job.steps.slice(0, -1));
+  if (isVisual) {
+    assertEqual(
+      job.strategy,
+      {
+        'fail-fast': false,
+        matrix: { project: ['chromium-desktop', 'chromium-tablet', 'chromium-mobile'] }
+      },
+      'visual device matrix'
+    );
+  }
+  const upload = job.steps.at(-1);
+  const artifactName = isVisual ? 'visual-reports-${{ matrix.project }}' : `${job.id}-reports`;
+  const paths = upload?.with?.path?.split('\n') ?? [];
+  if (
+    upload?.uses !== UPLOAD_ARTIFACT_USE_WITH_COMMENT ||
+    upload.run !== undefined ||
+    upload.if !== 'failure()' ||
+    upload.with?.name !== artifactName ||
+    !paths.includes('tests/visual/__output__/') ||
+    !paths.includes('build/reports/') ||
+    (isSmoke && !paths.includes('test-results/installed-recovery/'))
+  ) {
+    throw new Error('Chromium visual, YAML or smoke failure evidence changed');
+  }
+}
+
 function firefoxAcceptanceJobContract(job, block) {
   if (job.if !== undefined || job.continueOnError !== undefined)
     throw new Error('Firefox acceptance job must remain unconditional');
@@ -302,6 +352,20 @@ function staticOwnershipStepContract(job) {
     step.continueOnError !== undefined
   ) {
     throw new Error('Static preflight ownership step changed or became conditional');
+  }
+}
+
+function staticCatalogGateContract(preflightTasks) {
+  const checks = preflightTasks.filter(
+    (task) => task.id === 'i18n-catalog-check' || task.args.includes('i18n:catalog:check')
+  );
+  if (
+    checks.length !== 1 ||
+    checks[0].id !== 'i18n-catalog-check' ||
+    checks[0].profile !== 'npm-script-standard-v1' ||
+    !same(checks[0].args, ['i18n:catalog:check'])
+  ) {
+    throw new Error('Static preflight must check catalog drift exactly once');
   }
 }
 
@@ -407,6 +471,7 @@ export function checkCiWorkflowContract({
   nodeAction = readRequired(NODE_ACTION_PATH),
   packageJson = readRequired(PACKAGE_JSON_PATH),
   playwrightAction = readRequired(PLAYWRIGHT_ACTION_PATH),
+  preflightTasks = createPreflightTaskGraph().tasks,
   qualityCheck = readRequired(QUALITY_CHECK_PATH)
 } = {}) {
   const failures = [];
@@ -479,6 +544,15 @@ export function checkCiWorkflowContract({
     if (parsedPackage.scripts?.quality !== 'node scripts/quality-check.mjs') {
       throw new Error('quality route changed');
     }
+    const browserRunner = 'npm run verify:runtime && node scripts/run-playwright.mjs test';
+    if (
+      parsedPackage.scripts['test:e2e:browser'] !==
+        `${browserRunner} tests/visual/yaml-config.interaction.spec.ts` ||
+      parsedPackage.scripts['test:e2e:browser:smoke'] !==
+        `${browserRunner} tests/visual/migration-harness.spec.ts --project=chromium-desktop`
+    ) {
+      throw new Error('dedicated Chromium YAML or migration coverage changed');
+    }
     if (!qualityCheck.includes("policyId: 'quality-v1'"))
       throw new Error('quality policy is missing');
     if (
@@ -507,9 +581,9 @@ export function checkCiWorkflowContract({
     }
   });
 
-  for (const jobId of JOB_ORDER) {
+  for (const jobId of parsed ? JOB_ORDER : []) {
     check(`job:${jobId}`, () => {
-      const job = parsed?.jobs.get(jobId);
+      const job = parsed.jobs.get(jobId);
       if (!job) throw new Error('job is missing');
       const [jobClass, timeout] = JOB_POLICY[jobId];
       if (job.runsOn !== 'ubuntu-24.04' || job.timeoutMinutes !== timeout) {
@@ -528,7 +602,7 @@ export function checkCiWorkflowContract({
           ? './.github/actions/setup-node-deps'
           : './.github/actions/setup-playwright';
       if (setup?.uses !== setupAction) throw new Error('setup action changed');
-      const block = getJobBlock(workflow, jobId);
+      const { block } = job;
       if (
         !same(job.env, { ZENDIO_JOB_CLASS: jobClass, ZENDIO_JOB_TIMEOUT_MINUTES: timeout }) ||
         count(block, /^\s+ZENDIO_JOB_CLASS:/gmu) !== 1 ||
@@ -546,13 +620,13 @@ export function checkCiWorkflowContract({
       const g00Contract = G00_BROWSER_JOB_CONTRACTS[jobId];
       if (g00Contract) g00BrowserJobContract(job, block, g00Contract);
       if (jobId === 'browser-firefox') firefoxAcceptanceJobContract(job, block);
-      if (jobId === 'browser-smoke') {
-        const required = [job, ...job.steps.filter((step) => step.run)];
-        if (required.some((step) => step.if !== undefined || step.continueOnError !== undefined))
-          throw new Error('Browser smoke and installed recovery must run without masking failures');
+      if (['visual', 'browser-yaml', 'browser-smoke'].includes(jobId)) {
+        visualCoverageContract(job);
       }
       if (jobId === 'static-preflight') {
+        requiredExecutionContract(job, job.steps);
         staticOwnershipStepContract(job);
+        staticCatalogGateContract(preflightTasks);
         staticG01GateContract(job);
         staticG02GateContract(job);
       }
@@ -571,7 +645,6 @@ export function checkCiWorkflowContract({
     }
     if (!workflow.includes('needs: [static-preflight]'))
       throw new Error('package dependency changed');
-    if (!workflow.includes('fail-fast: false')) throw new Error('visual matrix policy changed');
   });
 
   check('firefox-release-contract', () => {

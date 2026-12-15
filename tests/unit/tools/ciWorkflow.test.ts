@@ -2,6 +2,10 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import {
+  createPreflightTaskGraph,
+  type PreflightTask
+} from '../../../scripts/verify-preflight.mjs';
 import { GITHUB_ACTION_PINS } from '../../../scripts/config/githubActionPins.mjs';
 
 function pinnedUse(action: string, includeComment = false): string {
@@ -19,8 +23,8 @@ interface ParsedStep {
   name?: string;
   uses?: string;
   run?: string;
-  if?: string;
-  continueOnError?: string;
+  if?: string | boolean;
+  continueOnError?: string | boolean;
   with?: Record<string, string>;
 }
 
@@ -30,9 +34,9 @@ interface ParsedJob {
   name?: string;
   runsOn?: string;
   timeoutMinutes?: string;
-  needs?: string;
-  if?: string;
-  continueOnError?: string;
+  needs?: string | string[];
+  if?: string | boolean;
+  continueOnError?: string | boolean;
   steps: ParsedStep[];
 }
 
@@ -49,6 +53,7 @@ interface CiContractModule {
     packageJson?: string;
     playwrightAction?: string;
     qualityCheck?: string;
+    preflightTasks?: readonly PreflightTask[];
   }): { ok: boolean; failures: string[] };
 }
 
@@ -105,6 +110,102 @@ describe('bounded CI workflow contract', () => {
     expect(contract.checkCiWorkflowContract({ workflow: shadowed }).ok).toBe(false);
   });
 
+  it('requires independent visual, YAML and smoke jobs to cover all Chromium projects', async () => {
+    const contract = await loadContract();
+    const workflow = read('.github/workflows/ci.yml');
+    const ids = ['visual', 'browser-yaml', 'browser-smoke'];
+    for (const edit of [
+      (block: string) => block.replace(/^ {8}run: node .*$/mu, ''),
+      (block: string) => block.replace(/^ {8}run: node .*$/mu, '$& --grep=partial'),
+      (block: string) => block.replace('        run: node', '        if: false\n        run: node'),
+      (block: string) =>
+        block.replace('        run: node', '        continue-on-error: true\n        run: node'),
+      (block: string) => block.replace('    runs-on:', '    if: false\n    runs-on:'),
+      (block: string) => block.replace('tests/visual/__output__/', 'wrong-output/')
+    ]) {
+      let mutated = workflow;
+      for (const id of ids) {
+        const block = jobBlock(workflow, id);
+        mutated = mutated.replace(block, () => edit(block));
+      }
+      const { failures } = contract.checkCiWorkflowContract({ workflow: mutated });
+      for (const id of ids) expect(failures).toContainEqual(expect.stringContaining(`job:${id}:`));
+    }
+    for (const mutation of [
+      workflow.replace('          - chromium-mobile', ''),
+      workflow.replace('          - chromium-tablet', '          - chromium-desktop'),
+      workflow.replace('playwright.visual-ci.config.ts', 'playwright.config.ts')
+    ]) {
+      expect(contract.checkCiWorkflowContract({ workflow: mutation }).failures).toContainEqual(
+        expect.stringContaining('job:visual:')
+      );
+    }
+    for (const script of ['test:e2e:browser', 'test:e2e:browser:smoke']) {
+      const pkg = JSON.parse(read('package.json')) as { scripts: Record<string, string> };
+      pkg.scripts[script] += ' --grep=partial';
+      expect(contract.checkCiWorkflowContract({ packageJson: JSON.stringify(pkg) }).ok).toBe(false);
+    }
+  });
+
+  it('rejects execution overrides on required jobs and steps using decoded YAML keys', async () => {
+    const contract = await loadContract();
+    const workflow = read('.github/workflows/ci.yml');
+    const targets = [
+      ['static-preflight', 'Verify preflight baseline'],
+      ['visual', 'Run visual regression tests'],
+      ['browser-yaml', 'Run browser YAML tests'],
+      ['browser-smoke', 'Run browser smoke tests']
+    ] as const;
+    for (const [scope, field, diagnostic] of [
+      ['step', 'if : false', 'cannot set if'],
+      ['step', 'continue-on-error : true', 'continue-on-error'],
+      ['step', '"sh\\u0065ll" : true {0}', 'shell'],
+      ['step', 'working-directory: elsewhere', 'working-directory'],
+      ['job', "'if' : false", 'cannot set if'],
+      ['job', 'needs: [coverage]', 'needs'],
+      ['job', '"continue-on-error" : true', 'continue-on-error'],
+      ['job', 'defaults: { run: { shell: "true {0}" } }', 'defaults'],
+      ['job', "'defaults' :\n      run:\n        working-directory: elsewhere", 'defaults']
+    ] as const) {
+      let mutated = workflow;
+      for (const [id, step] of targets) {
+        const marker = scope === 'job' ? `  ${id}:\n` : `      - name: ${step}\n`;
+        const indent = scope === 'job' ? '    ' : '        ';
+        mutated = mutated.replace(marker, marker + indent + field + '\n');
+      }
+      const { failures } = contract.checkCiWorkflowContract({ workflow: mutated });
+      for (const [id] of targets) {
+        const failure = failures.find((message) => message.startsWith(`job:${id}:`));
+        expect(failure ?? '', `${id} ${scope} ${field}`).toContain(diagnostic);
+      }
+    }
+  });
+
+  it('reads actual YAML commands and rejects inherited defaults and duplicate keys', async () => {
+    const contract = await loadContract();
+    const workflow = read('.github/workflows/ci.yml');
+    const command = '        run: node scripts/verify-preflight.mjs';
+    const equivalent = workflow
+      .replace('  static-preflight:', '  "static-preflight" :')
+      .replace(command, '        "run" : node scripts/verify-preflight.mjs # required');
+    expect(contract.checkCiWorkflowContract({ workflow: equivalent })).toEqual({
+      ok: true,
+      failures: []
+    });
+    const folded = workflow.replace(command, command + '\n          || true');
+    expect(contract.checkCiWorkflowContract({ workflow: folded }).failures).toContainEqual(
+      expect.stringContaining('job:static-preflight: managed command sequence changed')
+    );
+    for (const mutation of [
+      workflow.replace('jobs:', '"defaults" : { run: { shell: "true {0}" } }\njobs:'),
+      workflow.replace(command, command + '\n        "run" : echo skipped')
+    ]) {
+      expect(contract.checkCiWorkflowContract({ workflow: mutation }).failures).toContainEqual(
+        expect.stringContaining('workflow-parse:')
+      );
+    }
+  });
+
   it('requires a fresh production build and unmasked installed recovery after development smoke', async () => {
     const contract = await loadContract();
     const workflow = read('.github/workflows/ci.yml');
@@ -117,6 +218,7 @@ describe('bounded CI workflow contract', () => {
     for (const mutation of [
       block.replace('build:fast', 'build:dev'),
       block.replace('installedRecovery.config.ts', 'playwright.config.ts'),
+      block.replace('shell: bash', 'shell: true {0}'),
       block.replace(build, build + '\n        if: false'),
       block.replace(recovery, recovery + '\n        continue-on-error: true'),
       block.replace(recovery, recovery + '\n        if: false')
@@ -330,6 +432,54 @@ describe('bounded CI workflow contract', () => {
     expect(jobBlock(workflow, 'static-preflight')).not.toMatch(
       /test:e2e:browser:(?:state|architecture)/u
     );
+  });
+
+  it('requires a single unmasked static preflight for catalog drift', async () => {
+    const contract = await loadContract();
+    const workflow = read('.github/workflows/ci.yml');
+    const block = jobBlock(workflow, 'static-preflight');
+    const job = '    name: Static preflight';
+    const step = '      - name: Verify preflight baseline';
+    const command = 'node scripts/verify-preflight.mjs';
+    const duplicate =
+      'node scripts/run-bounded-command.mjs --profile npm-script-standard-v1 -- i18n:catalog:check';
+    const steps = contract.parseCiWorkflowJobs(workflow).jobs.get('static-preflight')?.steps;
+    expect(steps?.filter(({ run }) => run === command)).toHaveLength(1);
+    expect(steps?.filter(({ run }) => run?.includes('i18n:catalog:check'))).toEqual([]);
+
+    for (const mutation of [
+      block.replace(job, job + '\n    if: false'),
+      block.replace(job, job + '\n    continue-on-error: true'),
+      block.replace(step, step + '\n        if: false'),
+      block.replace(step, step + '\n        continue-on-error: true'),
+      block.replace('        run: ' + command, ''),
+      block.replace(command, duplicate),
+      block.replace(step, '      - run: ' + duplicate + '\n' + step)
+    ]) {
+      const result = contract.checkCiWorkflowContract({
+        workflow: workflow.replace(block, mutation)
+      });
+      expect(result.failures.join('\n')).toContain('job:static-preflight');
+    }
+  });
+
+  it('rejects missing, duplicated or redirected preflight catalog checks', async () => {
+    const contract = await loadContract();
+    const { tasks } = createPreflightTaskGraph();
+    const others = tasks.filter((task) => task.id !== 'i18n-catalog-check');
+    for (const preflightTasks of [
+      others,
+      [...tasks, ...tasks.filter((task) => task.id === 'i18n-catalog-check')],
+      tasks.map((task) =>
+        task.id === 'i18n-catalog-check' ? { ...task, profile: 'npm-script-quick-v1' } : task
+      ),
+      tasks.map((task) =>
+        task.id === 'i18n-catalog-check' ? { ...task, args: ['i18n:lint'] } : task
+      )
+    ]) {
+      const result = contract.checkCiWorkflowContract({ preflightTasks });
+      expect(result.failures.join('\n')).toContain('job:static-preflight');
+    }
   });
 
   it('runs the static gates and built chunk contract before the final supply-chain gate', async () => {

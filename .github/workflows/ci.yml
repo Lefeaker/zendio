@@ -92,12 +92,6 @@ jobs:
           NPM_CONFIG_GLOBALCONFIG: ${{ steps.node.outputs.npm-globalconfig }}
         run: node scripts/run-bounded-command.mjs --profile npm-script-standard-v1 -- audit:test-suite-ownership:check
 
-      - name: Verify generated i18n catalog artifacts are up to date
-        env:
-          NPM_CONFIG_USERCONFIG: ${{ steps.node.outputs.npm-userconfig }}
-          NPM_CONFIG_GLOBALCONFIG: ${{ steps.node.outputs.npm-globalconfig }}
-        run: node scripts/run-bounded-command.mjs --profile npm-script-standard-v1 -- i18n:catalog:check
-
       - name: Verify preflight baseline
         env:
           NPM_CONFIG_USERCONFIG: ${{ steps.node.outputs.npm-userconfig }}
@@ -687,7 +681,7 @@ jobs:
           NPM_CONFIG_USERCONFIG: ${{ steps.playwright.outputs.npm-userconfig }}
           NPM_CONFIG_GLOBALCONFIG: ${{ steps.playwright.outputs.npm-globalconfig }}
           PLAYWRIGHT_BROWSERS_PATH: ${{ steps.playwright.outputs.playwright-browsers-path }}
-        run: node scripts/run-bounded-command.mjs --profile playwright-v1 -- test --config=playwright.config.ts --project=${{ matrix.project }}
+        run: node scripts/run-bounded-command.mjs --profile playwright-v1 -- test --config=playwright.visual-ci.config.ts --project=${{ matrix.project }}
 
       - name: Upload visual reports
         if: failure()
