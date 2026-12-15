@@ -237,6 +237,10 @@ ID、geckodriver system-access context 中 AddonManager 的相同 ID / manifest 
 directory 冒充 XPI 安装证据，也不会读取用户 Firefox profile、系统 Firefox 或默认浏览器缓存。
 该阶段只做本地、无凭据验证；AMO submit、push 和 publish 不属于这个阶段。
 
+Firefox 在 macOS 27 上即使使用新的 profile，启动时也可能访问个人配置的 `profiles.ini`。如果系统拒绝读取，浏览器会在页面断言之前卡住。详见 [Mozilla 的 geckodriver 启动问题记录](https://bugzilla.mozilla.org/show_bug.cgi?id=2078511)。
+
+YAML 入口为每次运行新建私有目录。XPI 冒烟使用本次验收的私有 profile 根目录。两个入口均由脚本在各自目录下创建独立的 `MOZ_APP_DATA` 和 `MOZ_LOCAL_APP_DATA`，退出时一并清理。XPI 入口在校验驱动环境后把这两个目录直接传给 geckodriver。排查时先确认浏览器能建立会话，再排查页面或保存逻辑。无需给终端开放用户 Firefox 数据的访问权限。
+
 本地 XPI 创建前先执行仓库自有的 manifest 与 release-surface 静态检查，包括 Firefox MV3
 background、Gecko ID、最低版本、data-collection 声明、必需 background bundle 和 archive
 inventory；随后由 `firefox-addons-lint-v1` 调用锁定的 `addons-linter 10.10.0`，固定

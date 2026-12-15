@@ -41,6 +41,8 @@ node scripts/run-bounded-command.mjs --profile playwright-v1 -- test tests/e2e/o
 
 全量单元分片用 `node scripts/run-test-shards.mjs unit`，具名分组仍可单跑，例如 `node scripts/run-test-shards.mjs unit content`。完整运行先按业务归属收集文件，再拆成七个调度批次。脚本与其他工具分开，排序后的内容与组件测试交替进入两个批次。内部批次名不能作为命令参数。单元与集成的多批次运行关闭 Vitest 结果缓存，避免并发写入同一路径。显式单组、默认运行和单元覆盖率沿用原缓存行为。
 
+macOS 的全量单元分片用 Vitest 的 `forks` 进程池隔离执行。旧调度和新调度都曾在 Node 24 的工作线程中触发 V8 标记阶段崩溃。每批同一时间只运行一个测试工作进程，同时最多三批，失败时由原协调器取消其余批次。具名单组、默认全量、覆盖率、集成和其他平台的进程池设置保持不变。
+
 质量与预检分别执行 `node scripts/quality-check.mjs`、`node scripts/verify-preflight.mjs`。Options / Stitch 的专项检查用 `node scripts/run-bounded-command.mjs --profile stitch-secondary-v1`。分片使用已有 runner。先处理首个失败，区分取消、未启动和断言失败。
 
 CI 的 Static preflight 在预检内部通过 `i18n:catalog:check` 核对生成资产。前五项成功后才运行这一步，失败时检查预检输出中的 `i18n-catalog-check`。单独诊断可用 `node scripts/run-bounded-command.mjs --profile npm-script-standard-v1 -- i18n:catalog:check`。Quality 独立运行时保留目录核对。开发和生产构建的产物审计不能互相替代。

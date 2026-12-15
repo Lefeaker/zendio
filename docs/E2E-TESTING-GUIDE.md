@@ -37,6 +37,10 @@ group still runs its complete original selection in a single leaf. Multi-batch
 unit and integration runs disable the Vitest result cache to avoid concurrent
 writers. The default and coverage commands retain their normal cache behavior.
 
+On macOS only, parallel unit batches run in separate Vitest fork processes
+to avoid the observed Node worker-thread crash during V8 marking. A named
+unit group and the default, coverage and E2E commands keep their configured pools.
+
 ### Browser interaction harness
 
 ```bash
@@ -59,6 +63,13 @@ run these in order, with no intervening development build.
 node scripts/run-bounded-command.mjs --profile npm-script-build-v1 -- build:fast
 node scripts/run-bounded-command.mjs --profile playwright-v1 -- test --config=tests/e2e/performance/installedRecovery.config.ts
 ```
+
+A Chromium service worker target can outlive its execution context. For the
+first install, read the extension ID from the running worker before checking
+that exactly one onboarding page opened automatically. For interrupted writes,
+reload the page after stopping the worker, then verify that its old marker is
+gone before timing the recovery notice. The recovered draft must retain its
+key and export operation, acquire a new lease and avoid a second write.
 
 ### Visual regression suite
 
