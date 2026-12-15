@@ -654,10 +654,9 @@ describe('VideoSession analytics', () => {
     expect(view.setCaptures.mock.calls.at(-1)?.[0]).toHaveLength(2);
     expect(trackUsageEvent).not.toHaveBeenCalled();
 
+    expect(sessionApi.state.saving).toBe(true);
     deferredSave.resolve();
-    await flushMutationWork();
-    await vi.advanceTimersByTimeAsync(200);
-    await flushMutationWork();
+    await vi.waitFor(() => expect(sessionApi.state.saving).toBe(false));
 
     expect(sessionApi.state.captures.map((capture) => capture.id)).toEqual([
       'ts-1',
@@ -721,11 +720,11 @@ describe('VideoSession analytics', () => {
     expect(view.setCaptures.mock.calls.at(-1)?.[0]).toHaveLength(1);
     expect(trackUsageEvent).not.toHaveBeenCalled();
 
+    expect(sessionApi.state.saving).toBe(true);
     deferredSave.resolve();
-    await flushMutationWork();
-    await vi.advanceTimersByTimeAsync(200);
-    await flushMutationWork();
+    await vi.waitFor(() => expect(sessionApi.state.saving).toBe(false));
 
+    expect(trackUsageEvent).toHaveBeenCalledTimes(1);
     expect(trackUsageEvent).toHaveBeenCalledWith('video_capture_removed', {
       capture_count_bucket: 'one'
     });
