@@ -2,7 +2,7 @@ import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { useProductionGraph } from '../../utils/productionGraphFixture';
 
 interface AuditFinding {
@@ -227,17 +227,20 @@ describe('audit-i18n-hardcoded-user-copy', () => {
 
   describe('production graph', () => {
     const graphPath = useProductionGraph(repoRoot);
-    let result: AuditResult;
+    let scan: Promise<AuditResult> | undefined;
 
-    beforeAll(async () => {
-      const { scanI18nHardcodedUserCopy } = await loadAuditModule();
-      result = await scanI18nHardcodedUserCopy({
-        root: repoRoot,
-        productionGraphPath: graphPath()
-      });
-    });
+    function scanCurrentTree() {
+      scan ??= loadAuditModule().then(({ scanI18nHardcodedUserCopy }) =>
+        scanI18nHardcodedUserCopy({
+          root: repoRoot,
+          productionGraphPath: graphPath()
+        })
+      );
+      return scan;
+    }
 
-    it('produces explainable current-tree output', () => {
+    it('produces explainable current-tree output', async () => {
+      const result = await scanCurrentTree();
       expect(result.usedProductionBuildGraph).toBe(true);
       expect(result.findings.length).toBeGreaterThan(0);
       expect(result.staleAllowlistEntries).toEqual([]);
@@ -256,7 +259,8 @@ describe('audit-i18n-hardcoded-user-copy', () => {
       ).toBe(true);
     });
 
-    it('has no unexpected legacy-user-message-fallback findings in the current tree', () => {
+    it('has no unexpected legacy-user-message-fallback findings in the current tree', async () => {
+      const result = await scanCurrentTree();
       expect(
         result.unexpectedFindings.filter(
           (finding) => finding.category === 'legacy-user-message-fallback'
@@ -264,7 +268,8 @@ describe('audit-i18n-hardcoded-user-copy', () => {
       ).toEqual([]);
     });
 
-    it('has no unexpected P21 parser/support-link findings in the current tree', () => {
+    it('has no unexpected P21 parser/support-link findings in the current tree', async () => {
+      const result = await scanCurrentTree();
       const ownedPaths = new Set([
         'src/ui/stitch-surfaces/surfaces/task-success.ts',
         'src/third_party/ai-chat-exporter/platforms/chatgpt.ts',
