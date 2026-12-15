@@ -1247,6 +1247,7 @@ test('F05 exposes private installed maintenance reports, full backup, and diagno
 });
 
 test('settles final navigation, usage reset, and canonical autosave Retry', async () => {
+  test.info().annotations.push({ type: 'watch', description: 'usage-init' });
   const userDataDir = await mkdtemp(join(tmpdir(), 'zendio-final-ui-findings-'));
   const context = await chromium.launchPersistentContext(userDataDir, {
     headless: false,

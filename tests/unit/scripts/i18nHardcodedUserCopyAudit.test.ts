@@ -225,7 +225,7 @@ describe('audit-i18n-hardcoded-user-copy', () => {
     });
   });
 
-  describe('production graph', () => {
+  describe('production graph', { meta: { watch: 'copy-scan' } }, () => {
     const graphPath = useProductionGraph(repoRoot);
     let scan: Promise<AuditResult> | undefined;
 

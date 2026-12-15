@@ -8,6 +8,12 @@ import type {
 } from 'vitest/node';
 import { startRun, type CaseResult } from './ciTestRun';
 
+declare module 'vitest' {
+  interface TaskMeta {
+    watch?: string;
+  }
+}
+
 export function vitestResult(
   state: TestState,
   diagnostic: Pick<TestDiagnostic, 'retryCount' | 'duration'> | undefined,
@@ -26,11 +32,15 @@ export function vitestResult(
   };
 }
 
+function identity(test: TestCase) {
+  return JSON.stringify([test.module.relativeModuleId, test.fullName]);
+}
+
 export default class VitestMetrics implements Reporter {
   private readonly run;
   private readonly declaredOrReady = new Set<string>();
 
-  constructor(options: { suite: 'unit' | 'e2e' }) {
+  constructor(options: { suite: 'unit' | 'e2e' | 'combined' }) {
     this.run = startRun(options.suite);
   }
 
@@ -52,6 +62,12 @@ export default class VitestMetrics implements Reporter {
     this.declaredOrReady.add(test.id);
   }
 
+  onTestCaseResult(test: TestCase) {
+    if (test.result().state === 'failed' || test.diagnostic()?.retryCount) {
+      this.run.observeFailure(identity(test));
+    }
+  }
+
   onTestRunEnd(
     modules: readonly TestModule[],
     errors: readonly object[],
@@ -64,9 +80,10 @@ export default class VitestMetrics implements Reporter {
         this.run.runnerErrors += suite.errors().length;
       for (const test of module.children.allTests()) {
         this.run.record(
-          JSON.stringify([module.relativeModuleId, test.fullName]),
+          identity(test),
           '',
-          vitestResult(test.result().state, test.diagnostic(), this.declaredOrReady.has(test.id))
+          vitestResult(test.result().state, test.diagnostic(), this.declaredOrReady.has(test.id)),
+          test.meta().watch
         );
       }
     }

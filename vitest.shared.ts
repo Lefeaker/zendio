@@ -47,9 +47,8 @@ export function createVitestAliases(options: { includeLegacySrcPattern?: boolean
 }
 
 // Configuring a custom reporter replaces both of Vitest's automatic CI reporters.
-export function ciReporters(suite: 'unit' | 'e2e') {
-  if (!process.env.CI) return {};
+export function testReporters(suite: 'unit' | 'e2e' | 'combined') {
   const metrics: [string, { suite: string }] = ['./tests/utils/vitestMetrics.ts', { suite }];
-  const github = process.env.GITHUB_ACTIONS === 'true' ? ['github-actions'] : [];
+  const github = process.env.CI && process.env.GITHUB_ACTIONS === 'true' ? ['github-actions'] : [];
   return { reporters: ['default', ...github, metrics] };
 }

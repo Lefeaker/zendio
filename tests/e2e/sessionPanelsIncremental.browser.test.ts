@@ -1252,6 +1252,7 @@ for (const surface of PERSISTED_COLLAPSE_SURFACES) {
     test(`keeps installed ${surface} ${language} counters localized once as items change`, async ({
       browserName
     }, testInfo) => {
+      testInfo.annotations.push({ type: 'watch', description: 'session-counter' });
       void browserName;
       const session = await createContentCorrectionExtensionSession();
       const { context, extensionPage } = session;

@@ -669,7 +669,7 @@ describe('bounded CI workflow contract', () => {
     ]);
   });
 
-  describe('CI workflow and setup mutations', () => {
+  describe('CI workflow and setup mutations', { meta: { watch: 'workflow-mutations' } }, () => {
     const workflow = read('.github/workflows/ci.yml');
     const nodeAction = read('.github/actions/setup-node-deps/action.yml');
     const playwrightAction = read('.github/actions/setup-playwright/action.yml');

@@ -52,6 +52,16 @@ export default class PlaywrightMetrics implements Reporter {
     this.tests = suite.allTests();
   }
 
+  onTestEnd(test: TestCase, result: TestResult) {
+    if (
+      result.status !== 'skipped' &&
+      result.status !== 'interrupted' &&
+      result.status !== test.expectedStatus
+    ) {
+      this.run?.observeFailure(test.id);
+    }
+  }
+
   onError() {
     if (this.run) this.run.runnerErrors++;
   }
@@ -60,7 +70,14 @@ export default class PlaywrightMetrics implements Reporter {
     if (!this.run) return;
     for (const test of this.tests) {
       const project = test.parent.project()?.name || 'chromium-desktop';
-      this.run.record(test.id, project, browserResult(test.expectedStatus, test.results));
+      const watch = test.tags.some(
+        (tag) =>
+          tag === '@recovery/notebook/manual-citations' ||
+          tag === '@recovery/notebook/fenced-examples'
+      )
+        ? 'notebook-download'
+        : test.annotations.find((item) => item.type === 'watch')?.description;
+      this.run.record(test.id, project, browserResult(test.expectedStatus, test.results), watch);
     }
     this.run.status = result.status;
   }

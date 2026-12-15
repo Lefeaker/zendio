@@ -1,7 +1,19 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { writeSync } from 'node:fs';
+import { loadavg } from 'node:os';
+import { writeWatchLine } from '../../scripts/utils/testWatch.mjs';
 
-type Suite = 'unit' | 'e2e' | 'visual' | 'interaction' | 'installed-recovery';
+const knownWatches = new Set([
+  'session-counter',
+  'usage-init',
+  'notebook-download',
+  'video-draft',
+  'release-uuid',
+  'workflow-mutations',
+  'copy-scan',
+  'yaml-url'
+]);
+
+type Suite = 'combined' | 'unit' | 'e2e' | 'visual' | 'interaction' | 'installed-recovery';
 type RunStatus = 'passed' | 'failed' | 'interrupted' | 'timedout';
 type CaseStatus = 'passed' | 'failed' | 'skipped' | 'interrupted' | 'notStarted';
 
@@ -45,6 +57,8 @@ export class CiTestRun {
     retries: 0,
     recovered: 0
   };
+  private readonly failures = new Map<string, { observedAt: string; load1m?: number }>();
+  private readonly watchSamples: Record<string, number> = {};
   private readonly projects = new Set<string>();
   private readonly context;
   status?: RunStatus;
@@ -60,7 +74,7 @@ export class CiTestRun {
       version: 1,
       run: randomUUID(),
       suite,
-      runner: suite === 'unit' || suite === 'e2e' ? 'vitest' : 'playwright',
+      runner: suite === 'unit' || suite === 'e2e' || suite === 'combined' ? 'vitest' : 'playwright',
       job: jobs.has(job)
         ? job
         : process.env.PLAYWRIGHT_INCLUDE_FIREFOX === '1'
@@ -70,7 +84,19 @@ export class CiTestRun {
     this.output(this.line({ event: 'start', status: 'incomplete' }));
   }
 
-  record(identity: string, project: string, result: CaseResult) {
+  // Sample when the runner reports a failure, before a long suite or retry can hide the load.
+  observeFailure(identity: string) {
+    if (!this.failures.has(identity)) {
+      this.failures.set(identity, {
+        observedAt: new Date().toISOString(),
+        load1m: process.platform === 'win32' ? undefined : loadavg()[0]
+      });
+    }
+  }
+
+  record(identity: string, project: string, result: CaseResult, label?: string) {
+    const watch = label && knownWatches.has(label) ? label : undefined;
+    if (watch) this.watchSamples[watch] = (this.watchSamples[watch] ?? 0) + 1;
     const device = devices.has(project) ? project : undefined;
     if (device) this.projects.add(device);
     const { status, firstFailed, retries, durationMs } = result;
@@ -85,6 +111,8 @@ export class CiTestRun {
     this.output(
       this.line({
         event: 'case',
+        watch,
+        ...this.failures.get(identity),
         id,
         device,
         status,
@@ -111,6 +139,7 @@ export class CiTestRun {
       exitCode,
       devices: [...this.projects],
       ...this.counts,
+      watchSamples: this.watchSamples,
       runnerErrors: this.runnerErrors,
       uncollectedFiles: this.uncollectedFiles,
       durationMs: Math.round(performance.now() - this.started),
@@ -119,20 +148,18 @@ export class CiTestRun {
   }
 
   private line(fields: object) {
-    return 'zendio-test-run ' + JSON.stringify({ ...this.context, ...fields }) + '\n';
+    return (
+      'zendio-test-run ' +
+      JSON.stringify({ ...this.context, time: new Date().toISOString(), ...fields }) +
+      '\n'
+    );
   }
 }
 
 export function startRun(suite: Suite) {
-  const run = new CiTestRun(suite, (line) => process.stdout.write(line));
+  const run = new CiTestRun(suite, writeWatchLine);
   // Coverage thresholds are checked after Vitest's run end. Only the process knows
   // the final exit code. A killed process leaves the start record incomplete.
-  process.once('exit', (code) => {
-    try {
-      writeSync(1, run.endLine(code));
-    } catch {
-      // A closed log stream must not change the test exit code.
-    }
-  });
+  process.once('exit', (code) => writeWatchLine(run.endLine(code)));
   return run;
 }

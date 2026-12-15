@@ -1674,7 +1674,9 @@ describe('VideoSession screenshots', () => {
     sessionApi.cleanup();
   });
 
-  it('writes through prepared screenshots asynchronously, assigns screenshot refs after save, and schedules draft persistence', async () => {
+  const writeThroughTitle =
+    'writes through prepared screenshots asynchronously, assigns screenshot refs after save, and schedules draft persistence';
+  it(writeThroughTitle, { meta: { watch: 'video-draft' } }, async () => {
     const deps = createDependencies();
     const repository = createSessionDraftRepository(deps.storage.local);
     const trackUsageEvent = getTrackUsageEventMock(deps);

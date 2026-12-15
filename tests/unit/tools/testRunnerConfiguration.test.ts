@@ -92,7 +92,7 @@ it('partitions only CI visual runs and leaves the complete local and Firefox rou
   });
 });
 
-it('appends run metrics to the existing CI reporters only', async () => {
+it('preserves native reporters and records observations locally and in CI', async () => {
   vi.stubEnv('CI', 'true');
   vi.stubEnv('GITHUB_ACTIONS', 'true');
   vi.resetModules();
@@ -120,8 +120,23 @@ it('appends run metrics to the existing CI reporters only', async () => {
   ]);
   vi.stubEnv('CI', undefined);
   vi.resetModules();
-  expect((await import('../../../vitest.unit.config')).default.test?.reporters).toBeUndefined();
-  expect((await import('../../../vitest.e2e.config')).default.test?.reporters).toBeUndefined();
-  expect((await import('../../../playwright.config')).default.reporter).toBe('list');
-  expect((await import('../../../playwright.reader.config')).default.reporter).toBe('list');
+  const configs = [
+    (await import('../../../vitest.config')).default,
+    (await import('../../../vitest.unit.config')).default,
+    (await import('../../../vitest.e2e.config')).default
+  ];
+  for (const config of configs) {
+    expect(config.test?.reporters).toEqual([
+      'default',
+      ['./tests/utils/vitestMetrics.ts', { suite: config.test?.name ?? 'combined' }]
+    ]);
+  }
+  expect((await import('../../../playwright.config')).default.reporter).toEqual([
+    ['list'],
+    ['./tests/utils/playwrightMetrics.ts', { suite: 'visual' }]
+  ]);
+  expect((await import('../../../playwright.reader.config')).default.reporter).toEqual([
+    ['list'],
+    ['./tests/utils/playwrightMetrics.ts', { suite: 'interaction' }]
+  ]);
 });

@@ -1585,7 +1585,7 @@ describe('bounded command ownership', () => {
     }
   );
 
-  describe('Firefox UUID state/file correlation', () => {
+  describe('Firefox UUID state/file correlation', { meta: { watch: 'release-uuid' } }, () => {
     const rows: Array<{
       name: string;
       terminal: Parameters<typeof writeStoreTerminalState>[1];

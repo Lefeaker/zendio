@@ -89,3 +89,96 @@ it('requires a terminal result and a successful exit even after green assertions
   run.status = 'interrupted';
   expectEvent(run.endLine(1)).toMatchObject({ status: 'interrupted' });
 });
+
+it('counts clean watch samples and marks recovered first failures without logging untrusted labels', () => {
+  const lines: string[] = [];
+  const run = new CiTestRun('interaction', (line) => lines.push(line));
+  const clean = {
+    status: 'passed',
+    firstFailed: false,
+    retries: 0,
+    durationMs: 8
+  } satisfies Parameters<CiTestRun['record']>[2];
+  run.record('private input', '', clean, 'session-counter');
+  run.record('private input', '', { ...clean, firstFailed: true, retries: 1 }, 'session-counter');
+  run.record(
+    'private failure',
+    '',
+    { ...clean, status: 'failed', firstFailed: true },
+    'private label'
+  );
+  expect(lines).toHaveLength(3);
+  expectEvent(lines[1]).toMatchObject({
+    watch: 'session-counter',
+    status: 'passed',
+    firstFailed: true,
+    recovered: true
+  });
+  expectEvent(lines[2]).not.toHaveProperty('watch');
+  expectEvent(run.endLine(1)).toMatchObject({
+    watchSamples: { 'session-counter': 2 },
+    failed: 1,
+    recovered: 1
+  });
+  expect(lines.join('')).not.toContain('private');
+});
+
+it('keeps the first observation time even when later attempts and the suite end arrive much later', () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  try {
+    const lines: string[] = [];
+    const run = new CiTestRun('unit', (line) => lines.push(line));
+    const observedAt = '2026-12-15T10:00:00.000Z';
+    vi.setSystemTime(new Date(observedAt));
+    run.observeFailure('private case');
+    vi.setSystemTime(new Date('2026-12-15T10:05:00.000Z'));
+    run.observeFailure('private case');
+    run.record(
+      'private case',
+      '',
+      { status: 'failed', firstFailed: true, retries: 1, durationMs: 20 },
+      'yaml-url'
+    );
+    expectEvent(lines[1]).toMatchObject({ watch: 'yaml-url', observedAt });
+    expect(lines[1]).not.toContain('private');
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('appends local JSON lines and keeps CI output even if local storage is unavailable', async () => {
+  const appendFileSync = vi.fn();
+  const writeSync = vi.fn();
+  vi.resetModules();
+  vi.doMock('node:fs', () => ({ mkdirSync: vi.fn(), appendFileSync, writeSync }));
+  try {
+    const { writeWatchLine } = await import('../../../scripts/utils/testWatch.mjs');
+    vi.stubEnv('CI', undefined);
+    const start = 'zendio-test-run {"event":"start"}\n';
+    const lint = 'zendio-watch {"event":"lint"}\n';
+    writeWatchLine(start);
+    writeWatchLine(lint);
+    expect(appendFileSync).toHaveBeenNthCalledWith(
+      1,
+      expect.stringMatching(/tmp[/\\]quality[/\\]test-watch\.jsonl$/),
+      '{"event":"start"}\n'
+    );
+    expect(appendFileSync).toHaveBeenNthCalledWith(
+      2,
+      expect.stringMatching(/test-watch\.jsonl$/),
+      '{"event":"lint"}\n'
+    );
+    appendFileSync.mockImplementation(() => {
+      throw new Error('private path');
+    });
+    expect(() => writeWatchLine(start)).not.toThrow();
+    expect(writeSync).toHaveBeenCalledWith(2, '[zendio-watch] unable to write observation\n');
+    vi.stubEnv('CI', 'true');
+    writeWatchLine(lint);
+    expect(writeSync).toHaveBeenCalledWith(1, lint);
+    expect(appendFileSync).toHaveBeenCalledTimes(3);
+  } finally {
+    vi.doUnmock('node:fs');
+    vi.resetModules();
+  }
+});

@@ -26,11 +26,9 @@ export default defineConfig({
   retries: 0,
   workers: 1,
   // Keep metrics last so a rejected recovery matrix is reported as failed.
-  reporter: process.env.CI
-    ? [
-        ['list'],
-        ['./installedRecoveryReporter.ts'],
-        ['../../utils/playwrightMetrics.ts', { suite: 'installed-recovery' }]
-      ]
-    : [['list'], ['./installedRecoveryReporter.ts']]
+  reporter: [
+    ['list'],
+    ['./installedRecoveryReporter.ts'],
+    ['../../utils/playwrightMetrics.ts', { suite: 'installed-recovery' }]
+  ]
 });

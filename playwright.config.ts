@@ -44,7 +44,7 @@ export default defineConfig({
         ['html', { open: 'never', outputFolder: playwrightHtmlReportDir }],
         ['./tests/utils/playwrightMetrics.ts', { suite: 'visual' }]
       ]
-    : 'list',
+    : [['list'], ['./tests/utils/playwrightMetrics.ts', { suite: 'visual' }]],
   use: {
     browserName: 'chromium',
     viewport: { width: 1280, height: 720 },

@@ -91,6 +91,26 @@ node scripts/run-bounded-command.mjs --profile playwright-v1 -- test tests/visua
 
 比较相同任务、套件与设备时，同时看首次失败和最终失败。`durationMs` 从报告器建立计至运行器退出，`runnerMaxRssKiB` 只计运行器自身的进程峰值。任务排队、安装、构建、其他进程和整机资源应另行核对。运行器启动前的失败、整个作业取消以及独立的 Firefox XPI 冒烟仍需查看 CI 状态和专用结果文件。
 
+### 查看测试关注项
+
+本地默认 Vitest、独立单元与集成、分片、Playwright 视觉和交互、Chrome 安装恢复都在当前检出目录的 `tmp/quality/test-watch.jsonl` 追加记录。每行一个 JSON，文件不进 Git。使用 CI 模式时查原作业日志，测试事件前缀为 `zendio-test-run`，lint 记录前缀为 `zendio-watch`。两种环境都可搜索 `"watch":`。本地查看最近的失败、重试恢复和 lint 增长可执行
+
+```bash
+rg '"firstFailed":true|"status":"failed"|"aboveReference":true' tmp/quality/test-watch.jsonl | tail -30
+```
+
+| 固定标记                                          | 观察范围                                                                                                                                                                                                                          |
+| ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `session-counter`、`usage-init`                   | Reader 与 Video 的中英文计数器、Options 初始使用统计                                                                                                                                                                              |
+| `notebook-download`、`video-draft`                | 笔记手工引用与围栏示例的原生下载、截图写入与草稿保存顺序                                                                                                                                                                          |
+| `release-uuid`、`workflow-mutations`、`copy-scan` | Firefox 发布证据、CI 工作流变体、生产文案扫描                                                                                                                                                                                     |
+| `yaml-url`                                        | 预览库的无效地址及无端口地址回退                                                                                                                                                                                                  |
+| `lint-warnings`                                   | `lint:warnings-guard` 在本地 Quality 或 CI 中记录总量、规则超预算数和不安全赋值数。133 条为 2026-12-15 的实测参考值，`aboveReference` 只提示增长。是否阻断仍由[原有预算](../tools/baselines/lint-warnings.json)和 ESLint 错误决定 |
+
+普通通过的测试只累计到 `end.watchSamples`。它记录各标记的收集数量，含跳过和未启动项。异常 `case` 记录带有对应的 `watch`。先按 `run` 和 `id` 关联同次运行与具体用例，再看 `firstFailed` 和 `recovered`。未标记的异常仍有摘要 ID。标记表示观察场景，不判定失败原因。
+
+`time` 是写出记录的 UTC 时间。`observedAt` 是报告器第一次接到该用例失败信号的时间，Playwright 按尝试采样，Vitest 在收到用例结果时采样。非 Windows 系统同时记录当时的一分钟平均负载 `load1m`。机器负载不能单独证明超时原因。用例记录在测试组结束时写出，强杀可能只留下 `start`。覆盖默认 reporter、Playwright 列举模式及独立性能测量不保证产生记录。不同工作树、临时副本与 CI 的记录各自保存，清理本地临时目录会移除历史。
+
 ## 推荐运行环境
 
 - Node.js 版本以本次检出的 `.nvmrc` 为准。
