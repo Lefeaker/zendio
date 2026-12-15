@@ -23,8 +23,8 @@ interface ParsedStep {
   name?: string;
   uses?: string;
   run?: string;
-  if?: string;
-  continueOnError?: string;
+  if?: string | boolean;
+  continueOnError?: string | boolean;
   with?: Record<string, string>;
 }
 
@@ -34,9 +34,9 @@ interface ParsedJob {
   name?: string;
   runsOn?: string;
   timeoutMinutes?: string;
-  needs?: string;
-  if?: string;
-  continueOnError?: string;
+  needs?: string | string[];
+  if?: string | boolean;
+  continueOnError?: string | boolean;
   steps: ParsedStep[];
 }
 
@@ -147,6 +147,65 @@ describe('bounded CI workflow contract', () => {
     }
   });
 
+  it('rejects execution overrides on required jobs and steps using decoded YAML keys', async () => {
+    const contract = await loadContract();
+    const workflow = read('.github/workflows/ci.yml');
+    const targets = [
+      ['static-preflight', 'Verify preflight baseline'],
+      ['visual', 'Run visual regression tests'],
+      ['browser-yaml', 'Run browser YAML tests'],
+      ['browser-smoke', 'Run browser smoke tests']
+    ] as const;
+    for (const [scope, field, diagnostic] of [
+      ['step', 'if : false', 'cannot set if'],
+      ['step', 'continue-on-error : true', 'continue-on-error'],
+      ['step', '"sh\\u0065ll" : true {0}', 'shell'],
+      ['step', 'working-directory: elsewhere', 'working-directory'],
+      ['job', "'if' : false", 'cannot set if'],
+      ['job', 'needs: [coverage]', 'needs'],
+      ['job', '"continue-on-error" : true', 'continue-on-error'],
+      ['job', 'defaults: { run: { shell: "true {0}" } }', 'defaults'],
+      ['job', "'defaults' :\n      run:\n        working-directory: elsewhere", 'defaults']
+    ] as const) {
+      let mutated = workflow;
+      for (const [id, step] of targets) {
+        const marker = scope === 'job' ? `  ${id}:\n` : `      - name: ${step}\n`;
+        const indent = scope === 'job' ? '    ' : '        ';
+        mutated = mutated.replace(marker, marker + indent + field + '\n');
+      }
+      const { failures } = contract.checkCiWorkflowContract({ workflow: mutated });
+      for (const [id] of targets) {
+        const failure = failures.find((message) => message.startsWith(`job:${id}:`));
+        expect(failure ?? '', `${id} ${scope} ${field}`).toContain(diagnostic);
+      }
+    }
+  });
+
+  it('reads actual YAML commands and rejects inherited defaults and duplicate keys', async () => {
+    const contract = await loadContract();
+    const workflow = read('.github/workflows/ci.yml');
+    const command = '        run: node scripts/verify-preflight.mjs';
+    const equivalent = workflow
+      .replace('  static-preflight:', '  "static-preflight" :')
+      .replace(command, '        "run" : node scripts/verify-preflight.mjs # required');
+    expect(contract.checkCiWorkflowContract({ workflow: equivalent })).toEqual({
+      ok: true,
+      failures: []
+    });
+    const folded = workflow.replace(command, command + '\n          || true');
+    expect(contract.checkCiWorkflowContract({ workflow: folded }).failures).toContainEqual(
+      expect.stringContaining('job:static-preflight: managed command sequence changed')
+    );
+    for (const mutation of [
+      workflow.replace('jobs:', '"defaults" : { run: { shell: "true {0}" } }\njobs:'),
+      workflow.replace(command, command + '\n        "run" : echo skipped')
+    ]) {
+      expect(contract.checkCiWorkflowContract({ workflow: mutation }).failures).toContainEqual(
+        expect.stringContaining('workflow-parse:')
+      );
+    }
+  });
+
   it('requires a fresh production build and unmasked installed recovery after development smoke', async () => {
     const contract = await loadContract();
     const workflow = read('.github/workflows/ci.yml');
@@ -159,6 +218,7 @@ describe('bounded CI workflow contract', () => {
     for (const mutation of [
       block.replace('build:fast', 'build:dev'),
       block.replace('installedRecovery.config.ts', 'playwright.config.ts'),
+      block.replace('shell: bash', 'shell: true {0}'),
       block.replace(build, build + '\n        if: false'),
       block.replace(recovery, recovery + '\n        continue-on-error: true'),
       block.replace(recovery, recovery + '\n        if: false')

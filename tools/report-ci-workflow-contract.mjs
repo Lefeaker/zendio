@@ -1,12 +1,11 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parse } from 'yaml';
 import { GITHUB_ACTION_PINS } from '../scripts/config/githubActionPins.mjs';
 import { createPreflightTaskGraph } from '../scripts/verify-preflight.mjs';
 import { checkFirefoxAmoReleaseWorkflowContract } from './report-firefox-amo-release-workflow.mjs';
 import { scanGitHubActionsSupplyChain } from './report-github-actions-supply-chain.mjs';
-import { assertEqual, getJobBlock } from './ciWorkflowContract/model.mjs';
+import { assertEqual } from './ciWorkflowContract/model.mjs';
 import { parseCiWorkflowJobs } from './ciWorkflowContract/yamlSubset.mjs';
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
@@ -250,33 +249,46 @@ function g00BrowserJobContract(job, block, contract) {
   }
 }
 
-function visualCoverageContract(job, block) {
+function requiredExecutionContract(job, steps) {
+  for (const key of ['needs', 'if', 'continue-on-error', 'defaults']) {
+    if (job.fields.includes(key)) throw new Error(`required job cannot set ${key}`);
+  }
+  if (job.id !== 'visual' && job.fields.includes('strategy')) {
+    throw new Error('dedicated jobs must run once');
+  }
+  for (const [index, step] of steps.entries()) {
+    const label = step.name ?? `step ${index + 1}`;
+    if (step.if !== undefined) throw new Error(`${label} cannot set if`);
+    if (step.continueOnError !== undefined)
+      throw new Error(`${label} cannot set continue-on-error`);
+    if (step.workingDirectory !== undefined)
+      throw new Error(`${label} cannot set working-directory`);
+    if (step.shell !== (index === 0 ? 'bash' : undefined)) {
+      throw new Error(`${label} changed the execution shell`);
+    }
+  }
+}
+
+function visualCoverageContract(job) {
   const isVisual = job.id === 'visual';
   const isSmoke = job.id === 'browser-smoke';
-  const required = [job, ...job.steps.slice(0, -1)];
-  if (
-    job.needs !== undefined ||
-    required.some((step) => step.if !== undefined || step.continueOnError !== undefined)
-  ) {
-    throw new Error('Chromium visual, YAML and smoke coverage must run independently and unmasked');
-  }
+  requiredExecutionContract(job, job.steps.slice(0, -1));
   if (isVisual) {
     assertEqual(
-      parse(block).visual.strategy,
+      job.strategy,
       {
         'fail-fast': false,
         matrix: { project: ['chromium-desktop', 'chromium-tablet', 'chromium-mobile'] }
       },
       'visual device matrix'
     );
-  } else if (job.fields.includes('strategy')) {
-    throw new Error('dedicated browser jobs must run once');
   }
   const upload = job.steps.at(-1);
   const artifactName = isVisual ? 'visual-reports-${{ matrix.project }}' : `${job.id}-reports`;
   const paths = upload?.with?.path?.split('\n') ?? [];
   if (
     upload?.uses !== UPLOAD_ARTIFACT_USE_WITH_COMMENT ||
+    upload.run !== undefined ||
     upload.if !== 'failure()' ||
     upload.with?.name !== artifactName ||
     !paths.includes('tests/visual/__output__/') ||
@@ -343,14 +355,7 @@ function staticOwnershipStepContract(job) {
   }
 }
 
-function staticCatalogGateContract(job, preflightTasks) {
-  const baseline = job.steps.find((step) => step.run === 'node scripts/verify-preflight.mjs');
-  if (
-    !baseline ||
-    [job, baseline].some((item) => item.if !== undefined || item.continueOnError !== undefined)
-  ) {
-    throw new Error('Static preflight must run without masking catalog failures');
-  }
+function staticCatalogGateContract(preflightTasks) {
   const checks = preflightTasks.filter(
     (task) => task.id === 'i18n-catalog-check' || task.args.includes('i18n:catalog:check')
   );
@@ -576,9 +581,9 @@ export function checkCiWorkflowContract({
     }
   });
 
-  for (const jobId of JOB_ORDER) {
+  for (const jobId of parsed ? JOB_ORDER : []) {
     check(`job:${jobId}`, () => {
-      const job = parsed?.jobs.get(jobId);
+      const job = parsed.jobs.get(jobId);
       if (!job) throw new Error('job is missing');
       const [jobClass, timeout] = JOB_POLICY[jobId];
       if (job.runsOn !== 'ubuntu-24.04' || job.timeoutMinutes !== timeout) {
@@ -597,7 +602,7 @@ export function checkCiWorkflowContract({
           ? './.github/actions/setup-node-deps'
           : './.github/actions/setup-playwright';
       if (setup?.uses !== setupAction) throw new Error('setup action changed');
-      const block = getJobBlock(workflow, jobId);
+      const { block } = job;
       if (
         !same(job.env, { ZENDIO_JOB_CLASS: jobClass, ZENDIO_JOB_TIMEOUT_MINUTES: timeout }) ||
         count(block, /^\s+ZENDIO_JOB_CLASS:/gmu) !== 1 ||
@@ -616,11 +621,12 @@ export function checkCiWorkflowContract({
       if (g00Contract) g00BrowserJobContract(job, block, g00Contract);
       if (jobId === 'browser-firefox') firefoxAcceptanceJobContract(job, block);
       if (['visual', 'browser-yaml', 'browser-smoke'].includes(jobId)) {
-        visualCoverageContract(job, block);
+        visualCoverageContract(job);
       }
       if (jobId === 'static-preflight') {
+        requiredExecutionContract(job, job.steps);
         staticOwnershipStepContract(job);
-        staticCatalogGateContract(job, preflightTasks);
+        staticCatalogGateContract(preflightTasks);
         staticG01GateContract(job);
         staticG02GateContract(job);
       }
