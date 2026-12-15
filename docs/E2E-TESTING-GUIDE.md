@@ -31,6 +31,12 @@ All E2E shards use the fixed `vitest-shards-v1` policy:
 node scripts/run-test-shards.mjs e2e
 ```
 
+The named Vitest groups are stable selection boundaries. Running all unit
+shards schedules seven batches under the existing three-worker limit. A named
+group still runs its complete original selection in a single leaf. Multi-batch
+unit and integration runs disable the Vitest result cache to avoid concurrent
+writers. The default and coverage commands retain their normal cache behavior.
+
 ### Browser interaction harness
 
 ```bash
@@ -63,6 +69,12 @@ node scripts/run-browser-test-shards.mjs visual
 The visual registry is fixed to `chromium-desktop`, `chromium-tablet` and
 `chromium-mobile`. A caller cannot select an executable, browser channel,
 environment, cwd, output path, shell, TTY or concurrency.
+
+[CI visual projects](../playwright.visual-ci.config.ts) omit YAML on all three
+devices and migration smoke on desktop. Those cases run in the dedicated jobs.
+The local command above still runs the entire visual collection. Compare the
+union of jobs by file, test title and device before changing any selection.
+Viewport width alone does not identify the device or its pointer capabilities.
 
 The AI configuration, desktop Vault and onboarding specs launch their own
 persistent contexts with explicit viewport changes. They run once on desktop.

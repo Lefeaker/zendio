@@ -39,7 +39,11 @@ node scripts/run-bounded-command.mjs --profile playwright-v1 -- test tests/e2e/o
 
 在 `tests/unit/tools/` 与 `tests/unit/scripts/` 下只加载轻量测试环境。其他单元测试保留产品初始化。在多个目录间移动文件时复核环境和分片归属。改变运行时政策时，既要验证规则表，也要单独运行真实准入用例。
 
+全量单元分片用 `node scripts/run-test-shards.mjs unit`，具名分组仍可单跑，例如 `node scripts/run-test-shards.mjs unit content`。完整运行先按业务归属收集文件，再拆成七个调度批次。脚本与其他工具分开，排序后的内容与组件测试交替进入两个批次。内部批次名不能作为命令参数。单元与集成的多批次运行关闭 Vitest 结果缓存，避免并发写入同一路径。显式单组、默认运行和单元覆盖率沿用原缓存行为。
+
 质量与预检分别执行 `node scripts/quality-check.mjs`、`node scripts/verify-preflight.mjs`。Options / Stitch 的专项检查用 `node scripts/run-bounded-command.mjs --profile stitch-secondary-v1`。分片使用已有 runner。先处理首个失败，区分取消、未启动和断言失败。
+
+CI 的 Static preflight 在预检内部通过 `i18n:catalog:check` 核对生成资产。前五项成功后才运行这一步，失败时检查预检输出中的 `i18n-catalog-check`。单独诊断可用 `node scripts/run-bounded-command.mjs --profile npm-script-standard-v1 -- i18n:catalog:check`。Quality 独立运行时保留目录核对。开发和生产构建的产物审计不能互相替代。
 
 预览冻结检查由 `scripts/preview-freeze-check.mjs` 核对本次生成的 HTML、CSS、JavaScript 和独立预览页面的 SHA-256，并逐字比较 Options 源入口与构建入口。全新检出可直接执行。工作区有 `future/options-component-preview 2` 时还会核对原始参考文件，缺失或改动均会失败。报告写入当前仓库的 `.tmp/preview-freeze-current/report.json`。更新摘要前先审阅产物差异并独立复建，保留原始参考摘要。
 
@@ -53,7 +57,13 @@ node scripts/run-bounded-command.mjs --profile playwright-v1 -- test --config=te
 
 ### 视觉回归
 
-AI 配置、桌面 Vault 和引导用例自行启动持久化浏览器，在 Chromium 桌面项目执行一次。使用 Playwright 设备上下文的布局测试仍跑桌面、平板、手机。桌面项目还在高对比度下比对剪藏、Reader、Video 和任务反馈的深浅色控件，避免宿主字体与背后页面影响像素。跨语言内容、遮挡和窗口几何继续由交互与布局断言检查。
+[CI 视觉配置](../playwright.visual-ci.config.ts)只用于 GitHub Actions 的三个 visual 任务。独立的 YAML 任务已覆盖三个设备，Browser smoke flow 已覆盖桌面迁移。CI 视觉矩阵继续运行平板与手机迁移。复现某个 CI 任务时用下列命令，将项目名按需替换为 `chromium-tablet` 或 `chromium-mobile`。单独执行这条命令不会补跑专用任务。
+
+```bash
+node scripts/run-bounded-command.mjs --profile playwright-v1 -- test --config=playwright.visual-ci.config.ts --project=chromium-desktop
+```
+
+本地 `node scripts/run-browser-test-shards.mjs visual` 继续使用[完整视觉配置](../playwright.config.ts)，包含 YAML 和迁移。AI 配置、桌面 Vault 和引导用例自行启动持久化浏览器，在 Chromium 桌面项目执行一次。使用 Playwright 设备上下文的布局测试仍跑桌面、平板、手机。桌面项目还在高对比度下比对剪藏、Reader、Video 和任务反馈的深浅色控件，避免宿主字体与背后页面影响像素。跨语言内容、遮挡和窗口几何继续由交互与布局断言检查。
 
 ```bash
 node scripts/run-bounded-command.mjs --profile playwright-v1 -- test tests/visual/preview.runtime.alignment.spec.ts --project=chromium-desktop --grep=baseline

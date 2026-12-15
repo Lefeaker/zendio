@@ -43,6 +43,8 @@ git grep -n 'yaml-config.interaction.spec.ts' -- package.json scripts tests .git
 
 工程工具和脚本测试先确认在没有 Chrome 与页面资源的 Node 环境下也能独立运行。新增实际平台集成时，显式准备需要的隔离环境，避免为了单个消费者向工程组引入整套产品初始化。产品测试需要共享平台对象时，使用 [productSetup](../tests/setup/productSetup.ts) 已有导出。变更命令准入时，参数矩阵和真实安装身份各自保留测试，不能在公共初始化中替换身份探测。
 
+修改分片时，按业务分组和实际调度两次核对文件并集与互斥，保留单组选择、并发写入隔离及首错取消。修改视觉任务时，将[完整视觉配置](../playwright.config.ts)与 [CI 视觉配置](../playwright.visual-ci.config.ts)加专用任务的并集逐项比较。同一个标题在不同设备上要分别计数。工作流保护要用真实 YAML 输入测试条件、错误传播和执行方式，保留允许的失败证据上传与非阻断报告。
+
 文件已被正确收集时无需重复登记。变更显式列表时同步真实调用者及其契约测试。只有确需纳入本地 bundled 套件的用例才调整 [bundled 配置](../playwright.bundled-chromium.config.ts)。新入口使用已有命令边界与协调器，并检查 [CI](../.github/workflows/ci.yml) 和[发布必需任务](../scripts/config/releaseRequiredCiJobs.mjs)的消费者。
 
 ## 3. 写出能失败、可独立运行的测试
