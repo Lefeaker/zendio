@@ -7,6 +7,13 @@ import {
 } from '@shared/services/yamlConfigDomain';
 import { mergeFields } from '@shared/services/yamlConfigMerge';
 
+it('runs shared rules without extension, DOM or local asset fixtures', async () => {
+  expect(globalThis.chrome).toBeUndefined();
+  expect(globalThis.HTMLElement).toBeUndefined();
+  expect(globalThis).not.toHaveProperty('__AIIINOB_TEST_STITCH_ASSETS__');
+  await expect(fetch('/i18n/locales/en.json')).rejects.toThrow();
+});
+
 describe('yamlConfigDomain', () => {
   it('normalizes URLs, wildcard keys, and empty values', () => {
     expect(normalizeDomain(' https://News.Example.com/articles/1 ')).toBe('news.example.com');
