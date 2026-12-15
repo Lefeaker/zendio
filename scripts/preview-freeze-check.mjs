@@ -9,34 +9,32 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const repoRoot = path.resolve(__dirname, '..');
 
-function findWorkspaceRoot(startDir) {
+function findOriginalReferenceRoot(startDir) {
   let current = startDir;
   while (true) {
-    if (existsSync(path.join(current, 'future/options-component-preview 2/index.html'))) {
-      return current;
+    const candidate = path.join(current, 'future/options-component-preview 2');
+    if (existsSync(candidate)) {
+      return candidate;
     }
     const parent = path.dirname(current);
     if (parent === current) {
-      return path.resolve(startDir, '..');
+      return null;
     }
     current = parent;
   }
 }
 
-const workspaceRoot = findWorkspaceRoot(repoRoot);
-const originalReferenceRoot = path.join(workspaceRoot, 'future/options-component-preview 2');
-const modifiedPreviewRoot = path.join(workspaceRoot, 'future/options-component-preview');
-const currentRoot = path.join(
-  workspaceRoot,
-  '.tmp/preview-freeze-current/options-component-preview'
-);
-const reportPath = path.join(workspaceRoot, '.tmp/preview-freeze-current/report.json');
+const originalReferenceRoot = findOriginalReferenceRoot(repoRoot);
+const currentRoot = path.join(repoRoot, '.tmp/preview-freeze-current/options-component-preview');
+const reportPath = path.join(repoRoot, '.tmp/preview-freeze-current/report.json');
 const productionSourceHtml = path.join(repoRoot, 'src/options/index.html');
 const productionBuiltHtml = path.join(repoRoot, 'build/dist/options/index.html');
 const updateBaseline = process.argv.includes('--update-baseline');
 const REQUIRED_EQUAL_COMPARISONS = new Set([
   'production source options/index.html vs latest built options/index.html'
 ]);
+const STANDALONE = 'current generated standalone preview';
+const STANDALONE_SHA256 = 'ca08a9c030ea3571e2a9b4f7a2b5890f0e5417b85347ddd113f0fa08cb18153c';
 const ALLOWED_PREVIEW_DRIFT = new Map([
   [
     'original reference index.html vs current generated preview index.html',
@@ -126,8 +124,8 @@ const ALLOWED_PREVIEW_DRIFT = new Map([
         'The 2026-11-01 v0.3.5 release reconciles the registered v0.3.4 bundle (543fc684) with the verified ea65d969 integration preview (5e29ce2929b66ec655883298f72b29c9397484dc9dfe0e7fb0c2a95db4cc3f46): Grok identity/capture-source metadata, two extraction errors, the shared clip payload budget and task-success progress/failure copy. The release-only bundle delta then changes versionNumber, six changelog keys/values, the current version pill and the new entry. Two independent Node 24.21.0 builds produced seven byte-identical artifacts and the exact JS digest below. The index/onboarding HTML entry files and styles.css are byte-identical across all three versions; standalone HTML changes only with its embedded JS. Original references, build/fixture owners and strict comparison rules remain unchanged. Mounted and installed Options checks verify the new and retained historical entries separately.'
       ].join(' '),
       leftSha256: '9020ccbd91acd691eccd3fdf568b9a90efbddf0a35d79f36ef1caba702fa0c07',
-      // U02A runtime-surface kernel; U02B primitive/token parity; U02C1 usage-chart owner; O03 canonical-schema refresh.
-      rightSha256: '99596083b980be103296d560def7630f9c786816e369a74f140f262df248f4a3'
+      // 0.4.0 adds language metadata, guide links, session controls and the release entry.
+      rightSha256: 'd37f910fb42aa8f0795a4c55a9412b91d895c1e6003476abb3c30381a33e58ae'
     }
   ]
 ]);
@@ -192,7 +190,10 @@ function isAllowedPreviewDrift(comparison) {
 
 function validateFreezeComparisons(comparisons) {
   const failures = [];
-
+  for (const label of [...ALLOWED_PREVIEW_DRIFT.keys(), ...REQUIRED_EQUAL_COMPARISONS, STANDALONE]) {
+    if (comparisons.filter((item) => item.label === label).length !== 1)
+      failures.push(`${label}: expected exactly one comparison`);
+  }
   for (const comparison of comparisons) {
     if (comparison.missing?.length) {
       failures.push(`${comparison.label}: missing ${comparison.missing.join(', ')}`);
@@ -204,12 +205,13 @@ function validateFreezeComparisons(comparisons) {
       continue;
     }
 
-    if (
-      ALLOWED_PREVIEW_DRIFT.has(comparison.label) &&
-      !comparison.equal &&
-      !isAllowedPreviewDrift(comparison)
-    ) {
+    if (ALLOWED_PREVIEW_DRIFT.has(comparison.label) && !isAllowedPreviewDrift(comparison)) {
       failures.push(`${comparison.label}: drift does not match the explicit allowlist`);
+      continue;
+    }
+
+    if (comparison.label === STANDALONE && comparison.sha256 !== STANDALONE_SHA256) {
+      failures.push(`${comparison.label}: standalone digest mismatch`);
     }
   }
 
@@ -247,10 +249,52 @@ async function summarizePair(label, leftFile, rightFile) {
   };
 }
 
+async function summarizeFrozenPreviewArtifact(label, fileName) {
+  const allowlistEntry = ALLOWED_PREVIEW_DRIFT.get(label);
+  if (!allowlistEntry) {
+    throw new Error(`Missing frozen digest contract for ${label}`);
+  }
+
+  const rightFile = path.join(currentRoot, fileName);
+  const right = await readOptional(rightFile);
+  const leftFile = originalReferenceRoot ? path.join(originalReferenceRoot, fileName) : null;
+  const left = leftFile ? await readOptional(leftFile) : null;
+  const missing = [
+    ...(right === null ? [rightFile] : []),
+    ...(leftFile && left === null ? [leftFile] : [])
+  ];
+
+  return {
+    label,
+    leftFile,
+    rightFile,
+    referenceSource: leftFile ? 'external-reference-and-tracked-digest' : 'tracked-digest',
+    equal: left !== null && right !== null ? left === right : false,
+    missing,
+    leftLength: left?.length,
+    rightLength: right?.length,
+    leftSha256: left === null ? allowlistEntry.leftSha256 : sha256(left),
+    rightSha256: right === null ? undefined : sha256(right),
+    firstDifference: left !== null && right !== null ? firstDifference(left, right) : undefined
+  };
+}
+
+async function summarizeStandalone(label, file) {
+  const content = await readOptional(file);
+
+  return {
+    label,
+    file,
+    missing: content === null ? [file] : [],
+    length: content?.length,
+    sha256: content === null ? undefined : sha256(content)
+  };
+}
+
 async function run() {
   if (updateBaseline) {
     throw new Error(
-      'Refusing to update preview baseline. The truth source is the original reference at future/options-component-preview 2.'
+      'Refusing to update preview baseline. Tracked frozen digests are code truth; the external original reference is optional cross-check evidence.'
     );
   }
 
@@ -258,24 +302,20 @@ async function run() {
   await runBuildPreview(currentRoot);
 
   const comparisons = await Promise.all([
-    summarizePair(
+    summarizeFrozenPreviewArtifact(
       'original reference index.html vs current generated preview index.html',
-      path.join(originalReferenceRoot, 'index.html'),
-      path.join(currentRoot, 'index.html')
+      'index.html'
     ),
-    summarizePair(
+    summarizeFrozenPreviewArtifact(
       'original reference styles.css vs current generated preview styles.css',
-      path.join(originalReferenceRoot, 'styles.css'),
-      path.join(currentRoot, 'styles.css')
+      'styles.css'
     ),
-    summarizePair(
+    summarizeFrozenPreviewArtifact(
       'original reference index.js vs current generated preview index.js',
-      path.join(originalReferenceRoot, 'index.js'),
-      path.join(currentRoot, 'index.js')
+      'index.js'
     ),
-    summarizePair(
-      'developer-modified standalone preview vs current generated standalone preview',
-      path.join(modifiedPreviewRoot, 'options-preview-stitch-secondary.html'),
+    summarizeStandalone(
+      STANDALONE,
       path.join(currentRoot, 'options-preview-stitch-secondary.html')
     ),
     summarizePair(
@@ -287,12 +327,22 @@ async function run() {
 
   const report = {
     truthSource: {
-      originalReferenceRoot,
-      originalReferenceEntry: path.join(originalReferenceRoot, 'index.html'),
-      note: 'Do not rewrite this reference to make tests pass.'
+      standaloneSha256: STANDALONE_SHA256,
+      trackedDigests: Object.fromEntries(
+        [...ALLOWED_PREVIEW_DRIFT].map(([label, entry]) => [
+          label,
+          {
+            originalSha256: entry.leftSha256,
+            currentSha256: entry.rightSha256
+          }
+        ])
+      ),
+      externalOriginalReferenceRoot: originalReferenceRoot,
+      note: originalReferenceRoot
+        ? 'The optional external original reference was cross-checked against tracked frozen digests.'
+        : 'The external original reference is unavailable; tracked frozen digests remain authoritative.'
     },
     generatedCurrentPreviewRoot: currentRoot,
-    modifiedPreviewRoot,
     production: {
       sourceHtml: productionSourceHtml,
       builtHtml: productionBuiltHtml
@@ -306,7 +356,9 @@ async function run() {
   validateFreezeComparisons(comparisons);
 
   console.log(`✅ Preview comparison report written: ${reportPath}`);
-  console.log(`   Truth source: ${originalReferenceRoot}`);
+  console.log(
+    `   Truth source: tracked frozen digests${originalReferenceRoot ? ` plus ${originalReferenceRoot}` : ''}`
+  );
   for (const [label, entry] of ALLOWED_PREVIEW_DRIFT) {
     const comparison = comparisons.find((item) => item.label === label);
     if (comparison && isAllowedPreviewDrift(comparison)) {
@@ -315,7 +367,11 @@ async function run() {
   }
 }
 
-run().catch((error) => {
-  console.error(error instanceof Error ? error.message : error);
-  process.exit(1);
-});
+export { validateFreezeComparisons };
+
+if (process.argv[1] && path.resolve(process.argv[1]) === __filename) {
+  run().catch((error) => {
+    console.error(error instanceof Error ? error.message : error);
+    process.exit(1);
+  });
+}

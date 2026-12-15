@@ -142,6 +142,7 @@ async function buildEntries() {
     platform: 'browser',
     charset: 'utf8',
     target: ['es2021'],
+    preserveSymlinks: true,
     sourcemap: false,
     minify: false
   });

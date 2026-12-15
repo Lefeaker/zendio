@@ -35,6 +35,8 @@ node scripts/run-bounded-command.mjs --profile playwright-v1 -- test tests/e2e/o
 
 质量与预检分别执行 `node scripts/quality-check.mjs`、`node scripts/verify-preflight.mjs`。Options / Stitch 的专项检查用 `node scripts/run-bounded-command.mjs --profile stitch-secondary-v1`。分片使用已有 runner。先处理首个失败，区分取消、未启动和断言失败。
 
+预览冻结检查由 `scripts/preview-freeze-check.mjs` 核对本次生成的 HTML、CSS、JavaScript 和独立预览页面的 SHA-256，并逐字比较 Options 源入口与构建入口。全新检出可直接执行。工作区有 `future/options-component-preview 2` 时还会核对原始参考文件，缺失或改动均会失败。报告写入当前仓库的 `.tmp/preview-freeze-current/report.json`。更新摘要前先审阅产物差异并独立复建，保留原始参考摘要。
+
 本地开发构建用 `node scripts/run-bounded-command.mjs --profile npm-script-build-v1 -- build:dev`。watch 只监听构建。按目标用自动化或已加载该产物的实际页面观察交互。先完成质量检查，再用同一构建 profile 的 `build:fast` 生成 Chrome 生产输出，`package:ci` 打包已有输出。不同任务避免同时覆盖同一 dist。
 
 完成 Chrome 生产构建后，可用下列命令直接验证当前产物。测试读取实际下载、浏览器本地目录和测试 REST 服务接收的字节，暂停首个附件的确认并终止后台，重启后检查草稿和文件。该配置不启动开发构建服务。架构报告的命令结果单列于 CI 的 Static reporting audits 摘要，报告仍为非阻塞检查。
