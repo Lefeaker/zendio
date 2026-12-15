@@ -669,79 +669,108 @@ describe('bounded CI workflow contract', () => {
     ]);
   });
 
-  it('fails closed on bootstrap, command, runner, timeout, cache, and interpolation mutations', async () => {
-    const contract = await loadContract();
+  describe('CI workflow and setup mutations', () => {
     const workflow = read('.github/workflows/ci.yml');
     const nodeAction = read('.github/actions/setup-node-deps/action.yml');
     const playwrightAction = read('.github/actions/setup-playwright/action.yml');
     const mutations = [
-      { workflow: workflow.replace('runs-on: ubuntu-24.04', 'runs-on: ubuntu-latest') },
-      { workflow: workflow.replace('timeout-minutes: 60', 'timeout-minutes: 59') },
       {
+        name: 'a floating Ubuntu runner',
+        workflow: workflow.replace('runs-on: ubuntu-24.04', 'runs-on: ubuntu-latest')
+      },
+      {
+        name: 'a shorter job timeout',
+        workflow: workflow.replace('timeout-minutes: 60', 'timeout-minutes: 59')
+      },
+      {
+        name: 'a compound preflight command',
         workflow: workflow.replace(
           'node scripts/verify-preflight.mjs',
           'node scripts/verify-preflight.mjs && true'
         )
       },
-      { workflow: workflow.replace('$(compgen -e)', '$(env)') },
-      { nodeAction: `${nodeAction}\n    - uses: actions/cache@v4\n` },
       {
+        name: 'env in place of the builtin bootstrap',
+        workflow: workflow.replace('$(compgen -e)', '$(env)')
+      },
+      {
+        name: 'a dependency cache step',
+        nodeAction: `${nodeAction}\n    - uses: actions/cache@v4\n`
+      },
+      {
+        name: 'an interpolated browser profile',
         playwrightAction: playwrightAction.replace(
           'chromium-with-host-deps',
           '${{ inputs.browser-profile }}'
         )
       },
-      { workflow: workflow.replace('name: Browser state flow', 'name: Browser state aggregate') },
-      { workflow: workflow.replace('name: E2E Vitest', 'name: Optional integration tests') },
       {
+        name: 'a renamed browser state job',
+        workflow: workflow.replace('name: Browser state flow', 'name: Browser state aggregate')
+      },
+      {
+        name: 'a renamed Vitest integration job',
+        workflow: workflow.replace('name: E2E Vitest', 'name: Optional integration tests')
+      },
+      {
+        name: 'the architecture suite in the state job',
         workflow: workflow.replace('test:e2e:browser:state', 'test:e2e:browser:architecture')
       },
       {
+        name: 'a caller-selected Playwright attempt root',
         workflow: workflow.replace(
           'ZENDIO_PLAYWRIGHT_ATTEMPT_ROOT: ${{ steps.playwright.outputs.attempt-root }}',
           'ZENDIO_PLAYWRIGHT_ATTEMPT_ROOT: /tmp/caller-selected'
         )
       },
       {
+        name: 'an optional browser state job',
         workflow: workflow.replace(
           '  browser-state:\n    name: Browser state flow',
           '  browser-state:\n    name: Browser state flow\n    continue-on-error: true'
         )
       },
       {
+        name: 'a renamed browser state artifact',
         workflow: workflow.replace('name: browser-state-reports', 'name: browser-state-optional')
       },
       {
+        name: 'a renamed test ownership check',
         workflow: workflow.replace(
           'name: Verify canonical test suite ownership',
           'name: Report canonical test suite ownership'
         )
       },
       {
+        name: 'a report-only test ownership command',
         workflow: workflow.replace(
           'audit:test-suite-ownership:check',
           'audit:test-suite-ownership:report'
         )
       },
       {
+        name: 'a disabled test ownership check',
         workflow: workflow.replace(
           '      - name: Verify canonical test suite ownership\n',
           '      - name: Verify canonical test suite ownership\n        if: false\n'
         )
       },
       {
+        name: 'a compound test ownership command',
         workflow: workflow.replace(
           'node scripts/run-bounded-command.mjs --profile npm-script-standard-v1 -- audit:test-suite-ownership:check',
           'node scripts/run-bounded-command.mjs --profile npm-script-standard-v1 -- audit:test-suite-ownership:check && true'
         )
       },
       {
+        name: 'a report-only UI ownership command',
         workflow: workflow.replace(
           'audit:ui-production-ownership:check',
           'audit:ui-production-ownership:report'
         )
       },
       {
+        name: 'UI ownership verification before the build',
         workflow: workflow
           .replace(
             'node scripts/run-bounded-command.mjs --profile npm-script-standard-v1 -- audit:ui-production-ownership:check',
@@ -757,24 +786,28 @@ describe('bounded CI workflow contract', () => {
           )
       },
       {
+        name: 'an optional design token check',
         workflow: workflow.replace(
           '      - name: Verify design token alignment\n',
           '      - name: Verify design token alignment\n        continue-on-error: true\n'
         )
       },
       {
+        name: 'a performance report replacing the document check',
         workflow: workflow.replace(
           'node scripts/run-bounded-command.mjs --profile npm-script-standard-v1 -- audit:active-documents:check',
           'node scripts/run-bounded-command.mjs --profile npm-script-standard-v1 -- audit:performance:report'
         )
       },
       {
+        name: 'an optional supply chain check',
         workflow: workflow.replace(
           '      - name: Verify immutable GitHub Actions supply chain\n',
           '      - name: Verify immutable GitHub Actions supply chain\n        continue-on-error: true\n'
         )
       },
       {
+        name: 'missing onboarding CSS coverage',
         workflow: workflow.replace(
           'node scripts/run-bounded-command.mjs --profile css-selector-v1 -- "src/options/**/*.css" "src/onboarding/**/*.css" "src/ui/**/*.css"',
           'node scripts/run-bounded-command.mjs --profile css-selector-v1 -- "src/options/**/*.css" "src/ui/**/*.css"'
@@ -782,11 +815,12 @@ describe('bounded CI workflow contract', () => {
       }
     ];
 
-    for (const mutation of mutations) {
+    it.each(mutations)('rejects $name', async ({ name, ...mutation }) => {
+      const contract = await loadContract();
       const result = contract.checkCiWorkflowContract(mutation);
-      expect(result.ok).toBe(false);
-      expect(result.failures.length).toBeGreaterThan(0);
-    }
+      expect(result.ok, name).toBe(false);
+      expect(result.failures.length, name).toBeGreaterThan(0);
+    });
   });
 
   it('wires the protected Firefox release auditor into the ordinary CI contract', async () => {

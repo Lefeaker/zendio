@@ -1585,7 +1585,7 @@ describe('bounded command ownership', () => {
     }
   );
 
-  it('rejects every UUID state/file correlation mismatch and any later prefix without evidence', async () => {
+  describe('Firefox UUID state/file correlation', () => {
     const rows: Array<{
       name: string;
       terminal: Parameters<typeof writeStoreTerminalState>[1];
@@ -1743,7 +1743,7 @@ describe('bounded command ownership', () => {
       }
     ];
 
-    for (const row of rows) {
+    it.each(rows)('rejects $name', async (row) => {
       const initialized = await initializedStoreFixture('firefox');
       const spec = storeLeafSpec(initialized, row.childSuccess ?? false);
       const result = await startBoundedCommand(
@@ -1758,19 +1758,21 @@ describe('bounded command ownership', () => {
       ).completion;
       expect(result.ok, row.name).toBe(false);
       expect(result.terminalReason, row.name).toMatch(/UUID|RELEASE_JSON/u);
-    }
-
-    const preflight = await initializedStoreFixture('firefox');
-    const published = publishFirefoxUuidEvidence(preflight.statePath);
-    rewriteCanonicalOwnedJson(preflight.statePath, (value) => {
-      value.uploadUuidSha256 = published.sha256;
     });
-    await expect(
-      runBoundedCommand(
-        { profileId: 'release-state-check-v1', arguments: ['--browser', 'firefox'] },
-        { environment: preflight.fixture.environment }
-      )
-    ).resolves.toMatchObject({ ok: false, terminalReason: 'FIREFOX_UUID_EVIDENCE_INVALID' });
+
+    it('rejects UUID evidence before upload in release-state-check', async () => {
+      const preflight = await initializedStoreFixture('firefox');
+      const published = publishFirefoxUuidEvidence(preflight.statePath);
+      rewriteCanonicalOwnedJson(preflight.statePath, (value) => {
+        value.uploadUuidSha256 = published.sha256;
+      });
+      await expect(
+        runBoundedCommand(
+          { profileId: 'release-state-check-v1', arguments: ['--browser', 'firefox'] },
+          { environment: preflight.fixture.environment }
+        )
+      ).resolves.toMatchObject({ ok: false, terminalReason: 'FIREFOX_UUID_EVIDENCE_INVALID' });
+    });
   });
 
   it.each(UUID_RACES)(
