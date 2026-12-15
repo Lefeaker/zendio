@@ -62,6 +62,7 @@ export function registerVideoListenerScopeYouTubeTests(): void {
       expect(afterOpen.popover?.noteInputIsFirstFocusable).toBe(true);
       expect(afterOpen.popover?.focusableOrder).toEqual([
         'note-input',
+        'button',
         'toggle:autoPauseEnabled',
         'toggle:captureScreenshotEnabled'
       ]);
@@ -73,8 +74,8 @@ export function registerVideoListenerScopeYouTubeTests(): void {
   );
 
   testWithExtension(
-    'opens real Video Mode from a YouTube-like control-bar note',
-    async ({ context, extensionPage }) => {
+    'opens real Video Mode from the inline Enter icon in a YouTube-like control-bar note',
+    async ({ context, extensionPage }, testInfo) => {
       const { page } = await openFixtureWithRuntime(
         context,
         extensionPage,
@@ -84,7 +85,22 @@ export function registerVideoListenerScopeYouTubeTests(): void {
 
       const logo = page.locator('[data-aiob-video-control-bar-button="true"]');
       await expect(logo).toHaveCount(1);
-      await openVideoPanelFromControlBar(page, 'Browser control-bar note');
+      await logo.click();
+      const quickNote = page.locator('[data-aiob-video-control-bar-popover="true"]');
+      const input = quickNote.getByRole('textbox');
+      await input.fill('Browser control-bar note');
+      const submit = quickNote.getByRole('button');
+      await expect(submit).toHaveAccessibleName(/.+/);
+      await expect(submit).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+      const inputRect = await input.boundingBox();
+      const arrow = await submit.locator('svg').boundingBox();
+      if (!inputRect || !arrow) throw new Error('Missing inline Enter icon');
+      expect(arrow.x).toBeGreaterThan(inputRect.x + inputRect.width / 2);
+      expect(arrow.x + arrow.width).toBeLessThan(inputRect.x + inputRect.width);
+      expect(arrow.y + arrow.height / 2).toBeCloseTo(inputRect.y + inputRect.height / 2, 0);
+      await quickNote.screenshot({ path: testInfo.outputPath('inline-enter.png') });
+      await submit.click();
+      await expect(page.locator('[data-stitch-surface="video"]')).toBeVisible({ timeout: 10000 });
       await expect(logo).toHaveCount(1);
       await expect(page.locator('[data-role="capture-item"]')).toHaveCount(1);
     }
@@ -148,6 +164,13 @@ export function registerVideoListenerScopeYouTubeTests(): void {
       await playingPage.locator('[data-aiob-video-control-bar-button="true"]').click();
       const playingInput = playingPage.locator('[data-aiob-video-control-bar-note-input="true"]');
       await expect(playingInput).toBeFocused();
+      const quickNote = playingPage.locator('[data-aiob-video-control-bar-popover="true"]');
+      await expect(quickNote.locator(':scope > :first-child')).toHaveAttribute(
+        'data-aiob-video-control-bar-note-input',
+        'true'
+      );
+      await expect(quickNote.locator('img, header, time, [role="heading"]')).toHaveCount(0);
+      await expect(quickNote.getByRole('checkbox')).toHaveCount(2);
       await expect
         .poll(() =>
           readPlaybackCounters(extensionPage, playingTabId).then((counters) => counters.pause)

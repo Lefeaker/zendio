@@ -242,6 +242,8 @@
   "schemaResourceChangelogV035Bullet4": "Säästa selgemalt edenemis- ja tõrketeateid. Nõutava sisu või piltide puudumine peatab salvestamise selgesõnalise veaga.",
   "schemaResourceChangelogV035Bullet5": "Turvalisem jätkumine ja tulemuste kontroll lugeja ja video salvestamise jaoks. Abikõlblikud videosalvestused võivad taasavada pärast originaalsete ekraanipiltide, aja ja kinnitatud manustega.",
   "schemaResourceChangelogV035Summary": "Täielikumad AI-vestlused, nende kõrval salvestatud pildid.",
+  "schemaResourceChangelogV040Bullet1": "Kleebi pilte ja paranda kommentaare enne eksportimist.",
+  "schemaResourceChangelogV040Summary": "Muuda lugemis- ja videomärkmeid Markdownis.",
   "schemaResourceContactChannelsGroupTitle": "Kontaktlingid",
   "schemaResourceContactDescription": "Kui hindate seda projekti või soovite ühendust võtta, külastage <a href=\"https://sxnian.com\" target=\"_blank\" rel=\"noopener noreferrer\">autori koduleht</a>, <a href=\"https://www.reddit.com/user/sxnian/\" target=\"_blank\" rel=\"noopener noreferrer\">Reddit</a>, <a href=\"https://github.com/Lefeaker\" target=\"_blank\" rel=\"noopener noreferrer\">Github</a>või <a href=\"mailto:zendio@sxnian.com\">e-maili</a>.",
   "schemaResourceContactEmailDescription": "zendio@sxnian.com",

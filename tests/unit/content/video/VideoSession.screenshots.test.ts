@@ -1062,7 +1062,7 @@ describe('VideoSession screenshots', () => {
     deletedCapture.screenshotRef = screenshotRef;
 
     requireMountedPanelCallbacks(mountedCallbacks).onDeleteCapture(deletedId);
-    await flushMutationWork();
+    await sessionApi.mutationCoordinator.waitForIdle();
     await waitForMockCalls(removeMany);
 
     expect(sessionApi.state.captures.map((capture) => capture.id)).not.toContain(deletedId);
@@ -1144,7 +1144,7 @@ describe('VideoSession screenshots', () => {
       deletedCapture.screenshotRef = screenshotRef;
 
       requireMountedPanelCallbacks(mountedCallbacks).onDeleteCapture(deletedId);
-      await flushMutationWork();
+      await sessionApi.mutationCoordinator.waitForIdle();
       await waitForMockCalls(removeMany);
       await waitForMockCalls(warnSpy);
 
@@ -1187,7 +1187,7 @@ describe('VideoSession screenshots', () => {
     }
 
     requireMountedPanelCallbacks(mountedCallbacks).onDeleteCapture('timestamp-1');
-    await flushMutationWork();
+    await sessionApi.mutationCoordinator.waitForIdle();
 
     expect(sessionApi.state.captures).toEqual([
       expect.objectContaining({
@@ -1238,6 +1238,10 @@ describe('VideoSession screenshots', () => {
 
     const video = requireVideoElement();
     Object.defineProperty(video, 'currentTime', { value: 42, configurable: true });
+    Object.defineProperty(video, 'readyState', {
+      value: HTMLMediaElement.HAVE_CURRENT_DATA,
+      configurable: true
+    });
     Object.defineProperty(video, 'videoWidth', { value: 640, configurable: true });
     Object.defineProperty(video, 'videoHeight', { value: 360, configurable: true });
     const pauseSpy = vi.spyOn(video, 'pause').mockImplementation(() => undefined);

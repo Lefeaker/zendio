@@ -1,3 +1,5 @@
+import { storedNotebook } from '@content/shared/panels/notebookStorage';
+import { notebookFields, type NotebookDraft } from '@content/shared/panels/notebookDocument';
 import {
   readSessionExportAttempt,
   type SessionExportAttempt
@@ -29,6 +31,7 @@ export interface VideoSessionDraftTimestampCaptureDraft {
   url: string;
   comment: string;
   createdAt: number;
+  notebookTimestampHidden?: true;
   screenshotRequested?: boolean;
   screenshotRef?: VideoScreenshotCacheRef;
 }
@@ -61,7 +64,7 @@ export interface VideoSessionDraftPayloadShape extends VideoSessionDraftPayload 
   captures: VideoSessionDraftCaptureDraft[];
 }
 
-export interface BuildVideoSessionDraftPayloadArgs {
+export interface BuildVideoSessionDraftPayloadArgs extends NotebookDraft {
   captures: VideoCapture[];
   commentDrafts: SessionCommentDraftSnapshot;
   destination?: ExportDestinationMetadata;
@@ -110,18 +113,25 @@ export function createVideoSessionDraftStorageKey(pageUrl: string, draftId: stri
 }
 
 export function buildVideoSessionDraftPayload(
-  args: BuildVideoSessionDraftPayloadArgs
+  args: BuildVideoSessionDraftPayloadArgs,
+  forSnapshot = false
 ): VideoSessionDraftPayloadShape {
   const captures = selectRetainedSessionDraftItems(args.captures, args.retentionPolicy).map(
     serializeVideoDraftCapture
   );
-  const commentDrafts = filterSessionCommentDraftsForRetainedIds(
-    args.commentDrafts,
-    captures.map((capture) => capture.id)
-  );
-
+  const retained = captures.map((c) => c.id);
+  const commentDrafts = filterSessionCommentDraftsForRetainedIds(args.commentDrafts, retained);
+  const droppedFrames: string[] = [];
+  if (!forSnapshot && retained.length < args.captures.length) {
+    const kept = new Set(retained);
+    for (const capture of args.captures)
+      if (capture.kind === 'timestamp' && !kept.has(capture.id)) droppedFrames.push(capture.id);
+  }
   return {
     mode: 'video',
+    ...(forSnapshot
+      ? notebookFields(args)
+      : storedNotebook(args, retained.length, args.captures.length, droppedFrames)),
     ...(args.exportAttempt ? { exportAttempt: args.exportAttempt } : {}),
     platform: args.platform,
     videoId: args.videoId,
@@ -191,20 +201,24 @@ export function pickVideoSessionDraftCandidate<
   return [...candidates].sort((left, right) => right.updatedAt - left.updatedAt)[0] ?? null;
 }
 
+function copyFragment(
+  capture: VideoSessionDraftFragmentCaptureDraft
+): VideoSessionDraftFragmentCaptureDraft {
+  return {
+    kind: 'fragment',
+    id: capture.id,
+    comment: capture.comment,
+    selectedText: capture.selectedText,
+    selectedHtml: capture.selectedHtml,
+    fragmentUrl: capture.fragmentUrl,
+    createdAt: capture.createdAt,
+    ...(capture.timeSec !== undefined ? { timeSec: capture.timeSec } : {}),
+    ...(capture.wrapperId !== undefined ? { wrapperId: capture.wrapperId } : {})
+  };
+}
+
 function serializeVideoDraftCapture(capture: VideoCapture): VideoSessionDraftCaptureDraft {
-  if (capture.kind === 'fragment') {
-    return {
-      kind: 'fragment',
-      id: capture.id,
-      comment: capture.comment,
-      selectedText: capture.selectedText,
-      selectedHtml: capture.selectedHtml,
-      fragmentUrl: capture.fragmentUrl,
-      createdAt: capture.createdAt,
-      ...(capture.timeSec !== undefined ? { timeSec: capture.timeSec } : {}),
-      ...(capture.wrapperId !== undefined ? { wrapperId: capture.wrapperId } : {})
-    };
-  }
+  if (capture.kind === 'fragment') return copyFragment(capture);
 
   const screenshotRef = normalizeVideoScreenshotCacheRef(capture.screenshotRef);
 
@@ -215,6 +229,7 @@ function serializeVideoDraftCapture(capture: VideoCapture): VideoSessionDraftCap
     url: capture.url,
     comment: capture.comment,
     createdAt: capture.createdAt,
+    ...(capture.notebookTimestampHidden === true ? { notebookTimestampHidden: true as const } : {}),
     ...(capture.screenshotRequested ? { screenshotRequested: true } : {}),
     ...(screenshotRef ? { screenshotRef } : {})
   };
@@ -224,19 +239,7 @@ function deserializeVideoDraftCapture(
   capture: VideoSessionDraftCaptureDraft,
   fallbackUrl: string
 ): VideoCapture {
-  if (capture.kind === 'fragment') {
-    return {
-      kind: 'fragment',
-      id: capture.id,
-      comment: capture.comment,
-      selectedText: capture.selectedText,
-      selectedHtml: capture.selectedHtml,
-      fragmentUrl: capture.fragmentUrl,
-      createdAt: capture.createdAt,
-      ...(capture.timeSec !== undefined ? { timeSec: capture.timeSec } : {}),
-      ...(capture.wrapperId !== undefined ? { wrapperId: capture.wrapperId } : {})
-    };
-  }
+  if (capture.kind === 'fragment') return copyFragment(capture);
 
   const screenshotRef = normalizeVideoScreenshotCacheRef(capture.screenshotRef);
 
@@ -247,6 +250,7 @@ function deserializeVideoDraftCapture(
     url: capture.url || fallbackUrl,
     comment: capture.comment,
     createdAt: capture.createdAt,
+    ...(capture.notebookTimestampHidden === true ? { notebookTimestampHidden: true as const } : {}),
     ...(capture.screenshotRequested ? { screenshotRequested: true } : {}),
     ...(screenshotRef ? { screenshotRef } : {})
   };

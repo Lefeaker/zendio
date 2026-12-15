@@ -263,6 +263,15 @@ describe('session draft v2 shared contract', () => {
     expect(SessionDraftPayloadSchema.safeParse({ screenshotFallback: true }).success).toBe(false);
     expect(SessionDraftPayloadSchema.safeParse({ screenshotBase64: 'AAAA' }).success).toBe(false);
     expect(SessionDraftPayloadSchema.safeParse({ fallbackScreenshot: true }).success).toBe(false);
+    expect(
+      SessionDraftPayloadSchema.safeParse({ notebook: 'MIME example data:image/png syntax' })
+        .success
+    ).toBe(true);
+    expect(
+      SessionDraftPayloadSchema.safeParse({
+        notebook: 'data:image/svg+xml;charset=utf-8,%3Csvg%3E'
+      }).success
+    ).toBe(false);
     expect(SessionDraftPayloadSchema.safeParse({ imageBytes: [1, 2] }).success).toBe(false);
     expect(SessionDraftPayloadSchema.safeParse({ dataUrl: 'base64' }).success).toBe(false);
     expect(

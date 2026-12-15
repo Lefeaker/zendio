@@ -463,5 +463,7 @@
   "schemaResourceChangelogV035Bullet2": "Guarda como adjuntos locales las imágenes subidas o generadas a las que la página tenga acceso. En cada guardado, los archivos idénticos se almacenan una sola vez y se conservan todas sus posiciones.",
   "schemaResourceChangelogV035Bullet3": "Corregidos los mensajes omitidos o duplicados y la pérdida de títulos, etiquetas de rol y código en ChatGPT, Kimi y otros chats.",
   "schemaResourceChangelogV035Bullet4": "Información más precisa del progreso y los fallos al guardar. Si falta contenido o alguna imagen necesaria, el guardado se detiene con un error explícito.",
-  "schemaResourceChangelogV035Bullet5": "Continuación y comprobación de resultados más seguras al guardar en los modos de lectura y vídeo. Los guardados de vídeo que cumplan las condiciones pueden reanudarse al reabrir, con las capturas, la hora y los adjuntos confirmados originales."
+  "schemaResourceChangelogV035Bullet5": "Continuación y comprobación de resultados más seguras al guardar en los modos de lectura y vídeo. Los guardados de vídeo que cumplan las condiciones pueden reanudarse al reabrir, con las capturas, la hora y los adjuntos confirmados originales.",
+  "schemaResourceChangelogV040Summary": "Edita tus notas de lectura y vídeo en Markdown.",
+  "schemaResourceChangelogV040Bullet1": "Pega imágenes y revisa las anotaciones antes de exportar."
 }

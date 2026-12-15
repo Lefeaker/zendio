@@ -242,6 +242,8 @@
   "schemaResourceChangelogV035Bullet4": "Aiškiau įrašyti pažangos ir gedimo pranešimus. Trūksta reikiamo turinio arba vaizdų, todėl įrašymas sustabdomas akivaizdžia klaida.",
   "schemaResourceChangelogV035Bullet5": "Skaitytojo ir vaizdo įrašų įrašų apsaugos ir rezultatų patikros. Tinkamas vaizdo įrašymas gali būti atnaujintas atnaujinus originalius ekrano kadrus, laiką ir patvirtintus priedus.",
   "schemaResourceChangelogV035Summary": "Daugiau pilnas AI pokalbiai, su vaizdais išsaugotas šalia jų.",
+  "schemaResourceChangelogV040Bullet1": "Prieš eksportuodami įklijuokite vaizdus ir pataisykite komentarus.",
+  "schemaResourceChangelogV040Summary": "Redaguokite skaitymo ir vaizdo įrašų pastabas naudodami Markdown.",
   "schemaResourceContactChannelsGroupTitle": "Kontaktai",
   "schemaResourceContactDescription": "Jei vertinate šį projektą ar norite prisijungti, apsilankykite <a href=\"https://sxnian.com\" target=\"_blank\" rel=\"noopener noreferrer\">autoriaus interneto svetainė</a>, <a href=\"https://www.reddit.com/user/sxnian/\" target=\"_blank\" rel=\"noopener noreferrer\">Reddit</a>, <a href=\"https://github.com/Lefeaker\" target=\"_blank\" rel=\"noopener noreferrer\">Gitubas</a>, arba <a href=\"mailto:zendio@sxnian.com\">El. paštas</a>.",
   "schemaResourceContactEmailDescription": "zendio@sxnian.com",

@@ -242,6 +242,8 @@
   "schemaResourceChangelogV035Bullet4": "Skaidrāks saglabāt progresu un neveiksmes ziņojumus. Trūkstošā nepieciešamā satura vai attēlu saglabāšanas kļūda izslēdz saglabāšanas iespēju.",
   "schemaResourceChangelogV035Bullet5": "Drošāka turpināšana un rezultātu pārbaudes lasītājam un video ietaupījumiem. Atbilstošie videoietaupījumi var atsākt pēc atsākšanas ar oriģināliem ekrānšāviņiem, laiku un apstiprinātiem pielikumiem.",
   "schemaResourceChangelogV035Summary": "Pilnīgākas AI sarunas ar attēliem, kas saglabāti līdzās tiem.",
+  "schemaResourceChangelogV040Bullet1": "Pirms eksportēšanas ielīmējiet attēlus un labojiet komentārus.",
+  "schemaResourceChangelogV040Summary": "Rediģējiet lasīšanas un video piezīmes Markdown formātā.",
   "schemaResourceContactChannelsGroupTitle": "Kontaktu saites",
   "schemaResourceContactDescription": "Ja Jūs novērtējat šo projektu vai vēlaties pieslēgties, apmeklējiet <a href=\"https://sxnian.com\" target=\"_blank\" rel=\"noopener noreferrer\">autora tīmekļa vietne</a>, <a href=\"https://www.reddit.com/user/sxnian/\" target=\"_blank\" rel=\"noopener noreferrer\">Reddit</a>, <a href=\"https://github.com/Lefeaker\" target=\"_blank\" rel=\"noopener noreferrer\">Gitubs</a>, vai <a href=\"mailto:zendio@sxnian.com\">e- pasts</a>.",
   "schemaResourceContactEmailDescription": "zendio@sxnian.com",

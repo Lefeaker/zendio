@@ -242,6 +242,8 @@
   "schemaResourceChangelogV035Bullet4": "Kuokoa maendeleo na ujumbe wa kushindwa. Kukosekana kwa maudhui au picha zinazohitajika huacha kuhifadhi kwa kosa la wazi.",
   "schemaResourceChangelogV035Bullet5": "Uendelezaji salama na ukaguzi wa matokeo kwa ajili ya kuokoa msomaji na video. Hifadhi za Video zinazofaa zinaweza kuanza tena baada ya kufungua tena na viwambo vya awali, wakati na vifungo vilivyothibitishwa.",
   "schemaResourceChangelogV035Summary": "Mazungumzo kamili ya AI, na picha zilizohifadhiwa pamoja nao.",
+  "schemaResourceChangelogV040Bullet1": "Bandika picha na urekebishe maoni kabla ya kuhamisha faili.",
+  "schemaResourceChangelogV040Summary": "Hariri madokezo ya usomaji na video katika Markdown.",
   "schemaResourceContactChannelsGroupTitle": "Mawasiliano ya Link Link",
   "schemaResourceContactDescription": "Ikiwa unapenda projekti hii au unataka kuunganisha, zuri <a href=\"https://sxnian.com\" target=\"_blank\" rel=\"noopener noreferrer\">tandukano la mwandishi</a>, <a href=\"https://www.reddit.com/user/sxnian/\" target=\"_blank\" rel=\"noopener noreferrer\">Reddit</a>, <a href=\"https://github.com/Lefeaker\" target=\"_blank\" rel=\"noopener noreferrer\">Github</a>, au <a href=\"mailto:zendio@sxnian.com\">barua pepe</a>.",
   "schemaResourceContactEmailDescription": "zendio@sxnian.com",

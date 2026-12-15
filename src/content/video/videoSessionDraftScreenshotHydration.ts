@@ -12,6 +12,7 @@ export interface RestoredVideoDraftScreenshotHydrationSettledResult {
 
 interface RestoredVideoDraftScreenshotHydrationArgs {
   captures: VideoCapture[];
+  preserveRefs?: boolean;
   screenshotCache: VideoSessionDraftControllerOptions['screenshotCache'];
   isCurrent: () => boolean;
   onScreenshotHydrationStart?: (() => void) | undefined;
@@ -32,6 +33,7 @@ export function scheduleRestoredVideoDraftScreenshotHydration(
 async function hydrateRestoredScreenshots({
   captures,
   screenshotCache,
+  preserveRefs = false,
   isCurrent,
   onScreenshotHydrationStart: _onScreenshotHydrationStart,
   onScreenshotHydrationChange,
@@ -46,7 +48,9 @@ async function hydrateRestoredScreenshots({
     failedCount: 0
   };
   try {
-    const result = await restoreVideoDraftCachedScreenshots(captures, screenshotCache);
+    const result = await restoreVideoDraftCachedScreenshots(captures, screenshotCache, {
+      preserveRefs
+    });
     settledResult = result;
     isHydrationCurrent = isCurrent();
     if (!isHydrationCurrent) {
@@ -57,7 +61,7 @@ async function hydrateRestoredScreenshots({
     if (result.hydratedCount > 0 || removedRefCount > 0) {
       onScreenshotHydrationChange?.();
     }
-    if (removedRefCount > 0) {
+    if (!preserveRefs && removedRefCount > 0) {
       void scheduleSave().catch((error) => {
         console.warn(
           '[VideoSession] Failed to save draft after clearing stale screenshot refs:',

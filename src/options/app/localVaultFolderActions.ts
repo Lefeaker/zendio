@@ -1,161 +1,146 @@
-import { formatMessage, type Messages } from '@i18n';
-import type { PreviewContent } from '@options/stitch/types';
-import type { PlatformServices } from '@platform/types';
-import type { VaultConfig } from '@shared/types/vault';
+import { routerFromRest } from './productionStitchStorageLoad';
+import type { LocalVaultDirectorySelection } from '@platform/interfaces/fileSystemAccess';
+import {
+  createOptionsPatch,
+  OPTIONS_PATCH_PATHS,
+  readOptionsPath
+} from '../state/optionsPatchModel';
+import { resolveCanonicalVaultId } from '@shared/config/vaultRouterIdentity';
+import type { CompleteOptions } from '@shared/types/options';
+import {
+  OptionsMutationError,
+  createOptionsMutationRequest,
+  isOptionsMutationResponse
+} from '@shared/types/optionsMutationMessages';
+import type { VaultConfig, VaultRouterConfig } from '@shared/types/vault';
+import type {
+  ProductionStitchStorageControllerOptions,
+  ProductionStitchStorageLoad
+} from './productionStitchStorageTypes';
 
-type ConnectionNotice = NonNullable<PreviewContent['storage']['connectionNotice']>;
-type FileSystemAccessService = PlatformServices['fileSystemAccess'];
-
-export interface ChooseLocalFolderResult {
-  ok: boolean;
-  previousFolderId?: string;
-  notice?: ConnectionNotice;
+function uniqueVault(router: VaultRouterConfig, id: string) {
+  const matches = router.vaults.filter((vault) => vault.id === id);
+  return matches.length === 1 ? matches[0] : undefined;
 }
 
-export interface ClearLocalFolderResult {
-  previousFolderId?: string;
+function references(snapshot: CompleteOptions, id: string) {
+  return (
+    snapshot.rest.localFolderId === id ||
+    snapshot.vaultRouter?.vaults.some((v) => v.localFolderId === id)
+  );
 }
 
-export type ActivateLocalFolderResult =
-  | { action: 'choose' }
-  | { action: 'toggle'; notice: ConnectionNotice }
-  | { action: 'notice'; notice: ConnectionNotice };
-
-function getMessage(
-  messages: Messages | null,
-  key: keyof Messages,
-  fallback: string,
-  values: Record<string, string | number | boolean> = {}
-): string {
-  const value = messages?.[key];
-  const template = typeof value === 'string' && value.length > 0 ? value : fallback;
-  return Object.keys(values).length > 0 ? formatMessage(template, values) : template;
-}
-
-export async function removeStoredLocalFolder(
-  fileSystemAccess: FileSystemAccessService,
-  folderId: string | undefined
-): Promise<void> {
-  if (!folderId) {
-    return;
-  }
-  try {
-    await fileSystemAccess.removeDirectory(folderId);
-  } catch (error) {
-    console.warn('[Options] Failed to remove stored local vault folder handle:', error);
-  }
-}
-
-export async function chooseVaultLocalFolder(
-  fileSystemAccess: FileSystemAccessService,
-  vault: VaultConfig,
-  messages: Messages | null = null
-): Promise<ChooseLocalFolderResult> {
-  try {
-    const previousFolderId = vault.localFolderId;
-    const selection = await fileSystemAccess.chooseDirectory({
-      suggestedName: vault.name || vault.vault
-    });
-    vault.localFolderId = selection.id;
-    vault.localFolderName = selection.name;
-    return {
-      ok: true,
-      ...(previousFolderId !== undefined ? { previousFolderId } : {})
-    };
-  } catch (error) {
-    console.warn('[Options] Failed to choose local vault folder:', error);
-    return {
-      ok: false,
-      notice: {
-        title: getMessage(
-          messages,
-          'schemaStorageLocalFolderAuthorizeWarningTitle',
-          'Local Folder'
-        ),
-        body: getMessage(
-          messages,
-          'schemaStorageLocalFolderAuthorizeWarningBody',
-          'Could not authorize a local folder. Chromium supports this feature. Until permission is granted, Zendio continues to use the REST API.'
-        ),
-        variant: 'warning'
-      }
-    };
-  }
-}
-
-export function clearVaultLocalFolder(vault: VaultConfig): ClearLocalFolderResult {
-  const previousFolderId = vault.localFolderId;
-  vault.localFolderId = undefined;
-  vault.localFolderName = undefined;
-  return {
-    ...(previousFolderId !== undefined ? { previousFolderId } : {})
-  };
-}
-
-export async function activateVaultLocalFolder(
-  fileSystemAccess: FileSystemAccessService,
-  vault: VaultConfig,
-  messages: Messages | null = null
-): Promise<ActivateLocalFolderResult> {
-  if (!vault.localFolderId) {
-    return { action: 'choose' };
-  }
-
-  try {
-    const permission = await fileSystemAccess.ensurePermission(vault.localFolderId);
-    if (permission !== 'granted') {
-      return {
-        action: 'notice',
-        notice: {
-          title: getMessage(
-            messages,
-            'schemaStorageLocalFolderReauthorizeTitle',
-            'Local Folder needs permission again'
-          ),
-          body: getMessage(
-            messages,
-            'schemaStorageLocalFolderReauthorizeBody',
-            'Chrome reset the local-folder permission for "{vaultName}". Click the folder again and allow read/write access in the browser prompt. Until then, sending falls back to the REST API.',
-            { vaultName: vault.localFolderName ?? vault.name ?? vault.vault }
-          ),
-          variant: 'warning'
-        }
-      };
+export function createVaultFolderBinding(
+  options: ProductionStitchStorageControllerOptions,
+  load: ProductionStitchStorageLoad
+) {
+  let sequence = 0;
+  async function releaseUnused(id: string) {
+    // Only a new, unpublished selection belongs to this page. Replaced bindings
+    // are exclusively owned by the background recovery journal.
+    try {
+      const stored = await options.readOptions?.();
+      if (
+        (stored && references(stored, id)) ||
+        references(options.getDraft(), id) ||
+        (await options.recoveryPending?.())
+      )
+        return;
+      await options.fileSystemAccess?.removeDirectory(id);
+    } catch (error) {
+      console.warn('[Options] Could not verify or release unused folder', error);
     }
-    return {
-      action: 'toggle',
-      notice: {
-        title: getMessage(
-          messages,
-          'schemaStorageLocalFolderPermissionConfirmedTitle',
-          'Local Folder permission confirmed'
-        ),
-        body: getMessage(
-          messages,
-          'schemaStorageLocalFolderPermissionConfirmedBody',
-          '"{vaultName}" is ready for local writes.',
-          { vaultName: vault.localFolderName ?? vault.name ?? vault.vault }
-        ),
-        variant: 'success'
-      }
-    };
-  } catch (error) {
-    console.warn('[Options] Failed to refresh local vault folder permission:', error);
-    return {
-      action: 'notice',
-      notice: {
-        title: getMessage(
-          messages,
-          'schemaStorageLocalFolderReauthorizeTitle',
-          'Local Folder needs permission again'
-        ),
-        body: getMessage(
-          messages,
-          'schemaStorageLocalFolderReauthorizeFallbackBody',
-          'Chrome could not restore this local-folder permission right now. Re-select the folder or continue with the REST API.'
-        ),
-        variant: 'warning'
-      }
-    };
   }
+
+  async function commit(
+    original: VaultConfig,
+    selection: LocalVaultDirectorySelection | undefined,
+    isCurrent: () => boolean
+  ) {
+    let status: 'unsent' | 'in-flight' | 'rejected' | 'committed' = 'unsent';
+    const id = original.id;
+    const previous = original.localFolderId;
+    const conflict = () => new OptionsMutationError('EXTERNAL_SYNC_CONFLICT');
+    const publish = () => {
+      if (!isCurrent()) return;
+      const router = load.ensureVaultRouter();
+      const current = uniqueVault(router, id);
+      if (
+        !current ||
+        (current.localFolderId !== previous && current.localFolderId !== selection?.id)
+      )
+        return;
+      current.localFolderId = selection?.id;
+      current.localFolderName = selection?.name;
+      if (current.id === resolveCanonicalVaultId(router)) load.syncDefaultRestFromVault(current);
+      options.getState().activeLocalFolderVaultIndex = null;
+      options.refreshAppData();
+      options.render('storage');
+    };
+    try {
+      if (!isCurrent()) throw conflict();
+      if (options.flushDraft) await options.flushDraft();
+      const stored = options.readOptions ? await options.readOptions() : options.getDraft();
+      if (!isCurrent()) throw conflict();
+      const liveRouter = load.ensureVaultRouter();
+      const live = uniqueVault(liveRouter, id);
+      const base = stored.vaultRouter;
+      const router = structuredClone(base?.vaults.length ? base : routerFromRest(stored));
+      const target = uniqueVault(router, id);
+      if (!live || !target || live.localFolderId !== previous || target.localFolderId !== previous)
+        throw conflict();
+      target.localFolderId = selection?.id;
+      target.localFolderName = selection?.name;
+
+      const requestId = `options-vault-${Date.now().toString(36)}-${++sequence}`;
+      const expected = [createOptionsPatch(['vaultRouter'], base)];
+      // A legacy first row is synthesized from REST. Protect those inputs too.
+      if (!base?.vaults.length) {
+        for (const path of OPTIONS_PATCH_PATHS) {
+          if (path[0] === 'rest')
+            expected.push(createOptionsPatch(path, readOptionsPath(stored, path)));
+        }
+      }
+      const request = createOptionsMutationRequest(requestId, {
+        kind: 'patch',
+        expected,
+        patches: [{ path: ['vaultRouter'], value: router }]
+      });
+      const repository = options.getMessagingRepository();
+      status = 'in-flight';
+      const response =
+        await repository.send<Parameters<typeof isOptionsMutationResponse>[0]>(request);
+      if (!isOptionsMutationResponse(response) || response.requestId !== requestId)
+        throw new OptionsMutationError('INVALID_OPTIONS_MUTATION');
+      if (!response.success) {
+        status = 'rejected';
+        throw new OptionsMutationError(response.errorCode);
+      }
+      if (!response.result.didWrite) throw new OptionsMutationError('INVALID_OPTIONS_MUTATION');
+      status = 'committed';
+      // A second window may already have superseded this commit while the reply
+      // was in transit. Storage notifications can arrive after the reply.
+      if (options.readOptions) {
+        const latest = await options.readOptions();
+        const row = latest.vaultRouter && uniqueVault(latest.vaultRouter, id);
+        if (!row || row.localFolderId !== selection?.id) throw conflict();
+      }
+    } catch (error) {
+      if ((status === 'in-flight' || status === 'rejected') && options.readOptions) {
+        // A lost reply can follow a durable commit. A preimage during recovery
+        // cannot prove that an unacknowledged write will never commit.
+        const stored = await options.readOptions();
+        const actual = stored.vaultRouter && uniqueVault(stored.vaultRouter, id);
+        if (actual && actual.localFolderId === selection?.id) {
+          publish();
+          return;
+        }
+      }
+      if (selection && (status === 'unsent' || status === 'rejected'))
+        await releaseUnused(selection.id);
+      throw error;
+    }
+    publish();
+  }
+  return { commit };
 }

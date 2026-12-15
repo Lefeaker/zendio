@@ -1,3 +1,4 @@
+import { DraftPayloadRejected } from './sessionDraftPersister';
 import type { RuntimeMessageSender } from '../../platform/interfaces/runtime';
 import type { StorageAreaService } from '../../platform/interfaces/storage';
 import { isMessageListenerFailureMarker } from '../../platform/shared/messageListenerInvocation';
@@ -305,6 +306,11 @@ export function createSessionDraftRepository(
       const result = await exactClient.saveExact(pending.request);
       if (result.outcome !== 'saved' || !result.envelope) {
         clearPendingCompositeSave(primaryRequestId, compositeKey);
+        if (
+          result.outcome === 'conflict' &&
+          (result.code === 'PAYLOAD_TOO_LARGE' || result.code === 'PAYLOAD_INVALID')
+        )
+          throw new DraftPayloadRejected(result.code);
         throw conflictError(result);
       }
       let persisted = result.envelope;

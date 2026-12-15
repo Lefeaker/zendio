@@ -36,21 +36,27 @@ export function chatGPTHistoryIsLoading(owner: HTMLElement): boolean {
   );
 }
 
-export function readChatGPTTurns(owner: HTMLElement): ChatGPTTurn[] {
+export function readChatGPTTurnPositions(owner: HTMLElement) {
   const ownerTop = owner.getBoundingClientRect().top;
   return Array.from(owner.querySelectorAll<HTMLElement>(TURN_SELECTOR))
     .filter((element) => !element.closest(HIDDEN))
     .map((element) => ({
       key: element.getAttribute('data-turn-key') ?? '',
       element,
-      signature:
-        Array.from(element.querySelectorAll(BODY_SELECTOR))
-          .map((body) => chatGPTContentSignature(body))
-          .join('\u0000') + imageContentSignature(element),
+
       top: owner.scrollTop + element.getBoundingClientRect().top - ownerTop
     }));
 }
 
+export function readChatGPTTurns(owner: HTMLElement): ChatGPTTurn[] {
+  return readChatGPTTurnPositions(owner).map((turn) => ({
+    ...turn,
+    signature:
+      Array.from(turn.element.querySelectorAll(BODY_SELECTOR))
+        .map((body) => chatGPTContentSignature(body))
+        .join('\u0000') + imageContentSignature(turn.element)
+  }));
+}
 export function moveChatGPTScroll(owner: HTMLElement, position: number): void {
   owner.scrollTop = Math.max(0, position);
   const EventCtor = owner.ownerDocument.defaultView?.Event ?? Event;
@@ -99,7 +105,7 @@ export async function settleChatGPTWindow(
 
 export function captureChatGPTViewport(owner: HTMLElement): ChatGPTViewport {
   const ownerTop = owner.getBoundingClientRect().top;
-  const anchor = readChatGPTTurns(owner).find(
+  const anchor = readChatGPTTurnPositions(owner).find(
     (turn) => turn.element.getBoundingClientRect().bottom > ownerTop
   );
   return {
@@ -134,7 +140,7 @@ export async function restoreChatGPTViewport(
       moveChatGPTScroll(owner, bottom);
       continue;
     }
-    const anchor = readChatGPTTurns(owner).find((turn) => turn.key === viewport.anchorKey);
+    const anchor = readChatGPTTurnPositions(owner).find((turn) => turn.key === viewport.anchorKey);
     if (!anchor) continue;
     const delta = anchor.top - owner.scrollTop - viewport.offset;
     if (Math.abs(delta) <= 2) return true;

@@ -256,6 +256,9 @@ export function auditOptionsRepositoryComposition(runtimeSource, previewSource) 
     .text;
   const runtimeName = declarations(body).find((d) => member(d.initializer, services, 'runtime'))
     ?.name.text;
+  const fileService = declarations(body).find((d) =>
+    member(d.initializer, services, 'fileSystemAccess')
+  )?.name.text;
   const writes = expressions(offline);
   check(
     !!imported &&
@@ -264,11 +267,13 @@ export function auditOptionsRepositoryComposition(runtimeSource, previewSource) 
       calls(body, imported).length === 1 &&
       !!storage &&
       !!runtimeName &&
-      writes.length === 2 &&
+      !!fileService &&
+      writes.length === 3 &&
+      writes.some((w) => assignment(w, fileService, configured.name.text, 'fileSystemAccess')) &&
       writes.every((w) => w.pos >= configured.end) &&
       writes.some((w) => assignment(w, storage, configured.name.text, 'storage')) &&
       writes.some((w) => assignment(w, runtimeName, configured.name.text, 'runtime')),
-    'Preview branch must await the preview owner import, configure it once, and forward its storage/runtime'
+    'Preview branch must await the preview owner import, configure it once, and forward its storage/runtime/file service'
   );
   check(
     calls(body, 'registerFallbackRepositories').length === 0 &&
@@ -305,7 +310,8 @@ export function auditOptionsRepositoryComposition(runtimeSource, previewSource) 
       configure.arguments.length === 1 &&
       named(configure.arguments[0], storage) &&
       named(property(appConfig, 'storage'), storage) &&
-      appConfig.properties.length === 3 &&
+      appConfig.properties.length === 4 &&
+      named(property(appConfig, 'fileSystemAccess'), fileService) &&
       !!property(appConfig, 'usageStatsClient') &&
       !!runtimeSpread &&
       ts.isConditionalExpression(runtimeSpread) &&
@@ -313,7 +319,7 @@ export function auditOptionsRepositoryComposition(runtimeSource, previewSource) 
       named(property(runtimeSpread.whenTrue, 'runtime'), runtimeName) &&
       ts.isObjectLiteralExpression(unwrap(runtimeSpread.whenFalse)) &&
       unwrap(runtimeSpread.whenFalse).properties.length === 0,
-    'Options bootstrap must receive branch-selected storage/runtime after repository composition'
+    'Options bootstrap must receive branch-selected storage/runtime/file service after repository composition'
   );
 
   // Keep the concrete composition path straight-line: declarations, one branch,
@@ -334,7 +340,7 @@ export function auditOptionsRepositoryComposition(runtimeSource, previewSource) 
       ts.isExpressionStatement(productionFlow[2]) &&
       ts.isBinaryExpression(unwrap(productionFlow[2].expression)) &&
       named(unwrap(productionFlow[2].expression).left, 'usageStatsClient') &&
-      statements(offline).length === 4,
+      statements(offline).length === 5,
     'Options composition must reach registration and bootstrap without early exits or intervening writes'
   );
   check(

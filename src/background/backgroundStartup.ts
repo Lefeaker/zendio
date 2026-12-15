@@ -60,6 +60,11 @@ function createSessionDraftRuntimeDependencies(
   const created = createSessionDraftStore(dependencies.storage.local, {
     ownerLivenessProbe: createSessionDraftOwnerLivenessProbe(dependencies.tabs)
   });
+  if (created.ok && typeof caches !== 'undefined') {
+    void import('./services/notebookImageCache')
+      .then(({ pruneNotebookImages }) => pruneNotebookImages(created.store))
+      .catch(() => undefined);
+  }
   return {
     sessionDraftStore: created.ok ? created.store : unavailableSessionDraftStore(created.code),
     resolveSessionDraftOwner: (sender) => resolveSessionDraftOwner(dependencies.tabs, sender)

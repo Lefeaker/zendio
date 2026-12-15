@@ -463,5 +463,7 @@
   "schemaResourceChangelogV035Bullet2": "Uložení nahraných a generovaných obrázků, ke kterým může stránka přistupovat jako k lokálním přílohám. V rámci každého uložení jsou stejné soubory uloženy jednou, s každou pozici obrázku zachovány.",
   "schemaResourceChangelogV035Bullet3": "Oprava chybějících nebo duplicitních zpráv a ztracených titulků, textu a kódu v ChatGPT, Kimi a dalších chatech.",
   "schemaResourceChangelogV035Bullet4": "Jasněji šetřete pokrok a neúspěšné zprávy. Chybějící požadovaný obsah nebo obrázky zastaví uložení s explicitní chybou.",
-  "schemaResourceChangelogV035Bullet5": "Bezpečnější pokračování a výsledky kontroly pro Reader a Video ukládá. Způsobilé ukládání videa může pokračovat po znovuotevření s originálními screenshoty, čas a potvrzené přílohy."
+  "schemaResourceChangelogV035Bullet5": "Bezpečnější pokračování a výsledky kontroly pro Reader a Video ukládá. Způsobilé ukládání videa může pokračovat po znovuotevření s originálními screenshoty, čas a potvrzené přílohy.",
+  "schemaResourceChangelogV040Summary": "Upravujte poznámky ze čtení a videí v Markdownu.",
+  "schemaResourceChangelogV040Bullet1": "Před exportem vložte obrázky a upravte komentáře."
 }

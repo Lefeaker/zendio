@@ -3,6 +3,8 @@ import type {
   SessionDraftEnvelope as PersistedSessionDraftEnvelope
 } from '../../shared/sessionDrafts';
 
+// Only a validated, definitive rejection may supersede an unacknowledged save.
+export class DraftPayloadRejected extends Error {}
 type MaybePromise<T> = T | Promise<T>;
 export interface SessionDraftPersisterOptions<
   TEnvelope extends SessionDraftClientEnvelope = SessionDraftClientEnvelope,
@@ -12,6 +14,7 @@ export interface SessionDraftPersisterOptions<
     save(envelope: TEnvelope, options?: { requestId?: string }): Promise<TPersistedEnvelope>;
   };
   buildEnvelope: () => MaybePromise<TEnvelope | null>;
+  removeEmpty?: () => Promise<void>;
   delayMs?: number;
   createRequestId?: () => string;
   onPersistedEnvelope?: (envelope: TPersistedEnvelope) => void;
@@ -54,6 +57,7 @@ export function createSessionDraftPersister<
 >({
   repository,
   buildEnvelope,
+  removeEmpty,
   delayMs = 150,
   createRequestId = () =>
     typeof globalThis.crypto?.randomUUID === 'function'
@@ -68,12 +72,21 @@ export function createSessionDraftPersister<
   let retryRequestId: string | null = null;
   let retryEnvelope: TEnvelope | null = null;
   let retryGeneration = 0;
+  let rejected = false;
   let scheduledGeneration = 0;
   let activeRun = false;
 
   function ensurePending(): Deferred {
     pending ??= createDeferred();
     return pending;
+  }
+
+  // An empty draft is a write too. Complete its removal on the same chain
+  // before building the next envelope with its new identity and revision.
+  async function buildOrRemoveEmpty() {
+    const envelope = await buildEnvelope();
+    if (!envelope) await removeEmpty?.();
+    return envelope;
   }
 
   async function flushPending(): Promise<void> {
@@ -97,9 +110,15 @@ export function createSessionDraftPersister<
       activeRun = true;
       try {
         const targetGeneration = scheduledGeneration;
+        if (rejected && targetGeneration > retryGeneration) {
+          retryEnvelope = null;
+          retryGeneration = 0;
+          retryRequestId = null;
+        }
+        rejected = false;
         const replayEnvelope = retryEnvelope;
         const replayGeneration = retryGeneration;
-        const envelope = replayEnvelope ?? (await buildEnvelope());
+        const envelope = replayEnvelope ?? (await buildOrRemoveEmpty());
         if (envelope) {
           retryRequestId ??= createRequestId();
           retryEnvelope ??= envelope;
@@ -111,7 +130,7 @@ export function createSessionDraftPersister<
           onPersistedEnvelope?.(persisted);
         }
         if (replayEnvelope && targetGeneration > replayGeneration) {
-          const latestEnvelope = await buildEnvelope();
+          const latestEnvelope = await buildOrRemoveEmpty();
           if (latestEnvelope) {
             retryRequestId = createRequestId();
             retryEnvelope = latestEnvelope;
@@ -125,6 +144,9 @@ export function createSessionDraftPersister<
             onPersistedEnvelope?.(persisted);
           }
         }
+      } catch (error) {
+        rejected = error instanceof DraftPayloadRejected;
+        throw error;
       } finally {
         activeRun = false;
       }

@@ -53,7 +53,7 @@ const SCREENSHOT_CACHE_UNAVAILABLE_RESULT: VideoScreenshotCacheSaveResult = {
 function createUnavailableVideoScreenshotCacheRepository(): VideoScreenshotCacheRepository {
   return {
     save: () => Promise.resolve(SCREENSHOT_CACHE_UNAVAILABLE_RESULT),
-    load: () => Promise.resolve(null),
+    load: () => Promise.reject(new Error('VIDEO_SCREENSHOT_CACHE_REPOSITORY_UNAVAILABLE')),
     remove: () => Promise.resolve(undefined),
     removeMany: () => Promise.resolve(undefined),
     pruneExpired: () => Promise.resolve(undefined),
@@ -190,6 +190,7 @@ export function createVideoSessionControllers(args: {
       }
     : destinationState;
   const draftController = new VideoSessionDraftController({
+    getMessages,
     doc,
     state,
     destinationState: draftDestinationState,

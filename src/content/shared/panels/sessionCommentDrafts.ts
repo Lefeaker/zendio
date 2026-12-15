@@ -176,8 +176,13 @@ export class SessionCommentDraftController<T extends SessionCommentDraftItem> {
       .getRoot()
       ?.querySelectorAll<HTMLInputElement>(this.options.inputSelector)
       .forEach((input) => {
+        if (input.parentElement?.closest('.session-item-list[hidden]')) return;
         const id = input.dataset[this.options.datasetKey];
         if (id) {
+          // A single-line input strips CR/LF when the view is populated. Only a
+          // user edit may replace the canonical multiline annotation.
+          const value = this.store.get(id) ?? this.findCanonicalComment(id);
+          if (/[\r\n]/u.test(value) && value.replace(/[\r\n]/gu, '') === input.value) return;
           this.remember(id, input.value, { notify: false });
         }
       });

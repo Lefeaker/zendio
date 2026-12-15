@@ -19,18 +19,6 @@ const schema: ResourceSchema = {
   createView(ctx) {
     const surface = ctx.appData.clipper;
     const t = ctx.t;
-    const destinationLabels = {
-      saveToLabel:
-        t?.(
-          'schemaRuntimeSurfaceSaveToLabel',
-          RUNTIME_SURFACE_FALLBACK_MESSAGES.schemaRuntimeSurfaceSaveToLabel
-        ) ?? RUNTIME_SURFACE_FALLBACK_MESSAGES.schemaRuntimeSurfaceSaveToLabel,
-      configureVaultLabel:
-        t?.(
-          'schemaRuntimeSurfaceConfigureVaultLabel',
-          RUNTIME_SURFACE_FALLBACK_MESSAGES.schemaRuntimeSurfaceConfigureVaultLabel
-        ) ?? RUNTIME_SURFACE_FALLBACK_MESSAGES.schemaRuntimeSurfaceConfigureVaultLabel
-    };
     const actions = surface.actions.map((action) => ({
       ...action,
       label:
@@ -74,8 +62,7 @@ const schema: ResourceSchema = {
                   t?.('commentPlaceholder', surface.commentPlaceholder) ??
                     surface.commentPlaceholder
                 ),
-                exportDestinationRow(surface.destination, destinationLabels) ??
-                  sourceMetaRow(surface.source),
+                exportDestinationRow(surface.destination, t) ?? sourceMetaRow(surface.source),
                 clipperActionBar(actions)
               ])
             ])

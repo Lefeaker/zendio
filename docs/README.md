@@ -31,16 +31,7 @@
 - `quality` / `verify:preflight` / CI 对 `typecheck:app`、`typecheck:tests` 与
   `typecheck:strict` 口径已经对齐；type debt 与 warning 数值必须从当前工具输出读取，
   不在入口页冻结某次历史快照
-- 文档治理由 `audit:active-documents:{report,check}` 动态验证当前 Git tree；当前
-  `143 tracked = 143 classified = 93 active + 49 historical + 1 fixture`，零 findings，
-  但后续验收仍以每次 fresh report/check 为准
-- 文档治理 supersession：历史 F01 的 `181-document` / template-era registry 只保留为
-  dated historical contract；最终 accepted normalized model 是 fresh tool-derived
-  `143 tracked = 143 classified = 93 active + 49 historical + 1 fixture`。历史记录不重写，
-  但不再与 normalized model 共同声明当前真值
-- UI production ownership manifest 已是 `final`：共 `56` rows，其中
-  `47 production-runtime + 9 production-compile`，零 deferred rows；完整 exact-path 真值只来自
-  `tools/ui-production-ownership.json` 与对应 report/check
+- 文档分类与 UI 归属以当次检查报告、`tools/active-document-status.json` 和 `tools/ui-production-ownership.json` 为准。
 - `quality` 与 CI 已包含 `lint:hardcoded`、动态 active-document、UI ownership、
   design-token、performance 与 GitHub Actions supply-chain hard gates
 - Chrome/Firefox release auditors 锁定 first-attempt policy、无凭据 prepare、exact SHA/CI provenance、immutable artifact ID/digest、受保护 Environment、fresh reauthorization、单一 mutation credential step、durable state evidence 与 terminal verdict

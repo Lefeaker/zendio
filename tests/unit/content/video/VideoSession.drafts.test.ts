@@ -93,6 +93,48 @@ describe('VideoSession drafts', () => {
     vi.useRealTimers();
   });
 
+  it.each([true, false])(
+    'preserves edits made during timestamp creation (beginEditing=%s)',
+    async (beginEditing) => {
+      vi.useFakeTimers();
+      const deps = createDependencies();
+      const view = createView();
+      let mounted: VideoPanelCallbacks | null = null;
+      deps.viewFactory.createView = vi.fn((callbacks: VideoPanelCallbacks) => {
+        mounted = callbacks;
+        return view;
+      });
+      const session = new VideoSession(document, deps);
+      const api = toSessionTestApi(session);
+      const gate = createDeferred<void>();
+      try {
+        await session.start();
+        const storage = vi.mocked(deps.storage.local.setMany);
+        const original = storage.getMockImplementation();
+        if (!original) throw new Error('Missing storage implementation');
+        storage.mockClear();
+        storage.mockImplementationOnce(async (...args) => {
+          await gate.promise;
+          return original(...args);
+        });
+        const adding = api.addCurrentTimestamp('button', { beginEditing, comment: 'original' });
+        await waitForMockCalls(storage);
+        const id = api.state.captures[0]?.id;
+        if (!id) throw new Error('Missing optimistic capture');
+        requireMountedPanelCallbacks(mounted).onCommentDraftChange?.({ [id]: 'new draft' });
+        gate.resolve();
+        await adding;
+        expect(api.state.commentDrafts?.[id]).toBe('new draft');
+        expect(view.stopEditing).not.toHaveBeenCalledWith(id);
+        expect(view.beginEditingCapture).not.toHaveBeenCalledWith(id, 'original');
+      } finally {
+        gate.resolve();
+        api.cleanup();
+        vi.useRealTimers();
+      }
+    }
+  );
+
   const draftMutationCases: DraftMutationCase[] = [
     {
       label: 'submit another capture',

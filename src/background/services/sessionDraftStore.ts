@@ -43,15 +43,12 @@ function trustedOwner(value: OwnerInput): Draft.SessionDraftTrustedOwnerContext 
   const parsed = Draft.SessionDraftTrustedOwnerContextSchema.safeParse(value);
   return parsed.success ? parsed.data : undefined;
 }
-function record(snapshot: SessionDraftStorageSnapshot, key: string) {
-  return snapshot.records.find((item) => item.key === key)?.record;
-}
 async function replayResult(
   request: MutationRequest,
   snapshot: SessionDraftStorageSnapshot,
   receipt: Draft.SessionDraftMutationReceipt
 ): Promise<MutationResult> {
-  const current = record(snapshot, receipt.key);
+  const current = snapshot.records.find((item) => item.key === receipt.key)?.record;
   const replayed = await formatSessionDraftReceiptReplay(
     receipt,
     current?.schemaVersion === 2 ? { key: receipt.key, envelope: current } : undefined
@@ -126,12 +123,14 @@ async function mutate(
 ): Promise<MutationResult> {
   const owner = request.operation === 'prune' ? undefined : trustedOwner(value);
   if (request.operation !== 'prune' && !owner) return conflict('OWNER_CONTEXT_INVALID');
-  const invalidPayload =
+  if (
     request.operation === 'save' &&
-    !Draft.SessionDraftPayloadSchema.safeParse(request.draft.payload).success;
-  if (invalidPayload) return conflict('PAYLOAD_INVALID');
+    !Draft.SessionDraftPayloadSchema.safeParse(request.draft.payload).success
+  )
+    return conflict('PAYLOAD_INVALID');
   const target = sessionDraftMutationIdentity(request);
-  const loaded = await context.storage.load();
+  const exactKey = request.operation === 'renewLease' ? request.key : undefined;
+  const loaded = await context.storage.load(exactKey);
   if (!loaded.ok) return { outcome: 'recovery_failed', code: loaded.code };
   const cleanup = await retrySessionDraftLegacyCleanup(context, loaded.snapshot);
   if (cleanup.blocked) return conflict('MIGRATION_CLEANUP_PENDING');
@@ -159,11 +158,11 @@ async function read(
   context: SessionDraftStoreTransactionContext,
   request: Draft.SessionDraftReadExactRequest
 ): Promise<Draft.SessionDraftReadExactResult> {
-  const loaded = await context.storage.load();
+  const loaded = await context.storage.load(request.key);
   if (!loaded.ok) return { outcome: 'recovery_failed', code: loaded.code };
   const cleanup = await retrySessionDraftLegacyCleanup(context, loaded.snapshot);
   const snapshot = cleanup.snapshot;
-  const found = record(snapshot, request.key);
+  const found = snapshot.records.find((item) => item.key === request.key)?.record;
   if (found) return { outcome: 'found', envelope: withoutLegacyOwner(found) };
   if (!snapshot.invalidRemovedKeys.includes(request.key)) return { outcome: 'missing' };
   const cleaned = await cleanupInvalidRecords(context.storage, snapshot, [request.key]);

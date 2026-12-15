@@ -198,6 +198,19 @@ export function createVideoScreenshotCacheRepository(
     await pruneLegacyVideoScreenshotCache(legacyStore, resolved, applyLimits);
   }
 
+  async function removeMany(refs: readonly VideoScreenshotCacheRef[]) {
+    const valid = refs
+      .map((ref) => normalizeVideoScreenshotCacheRef(ref))
+      .filter((ref): ref is VideoScreenshotCacheRef => ref !== null);
+    if (!valid.length) return;
+    const keys = valid.map((ref) => ref.key);
+    if (blobStore && runBlobMutation) {
+      await runBlobMutation(async () => {
+        await blobStore.deleteMatching(valid);
+        await removeLegacyVideoScreenshotCacheKeys(legacyArea, keys, valid);
+      });
+    } else await removeLegacyVideoScreenshotCacheKeys(legacyStore, keys, valid);
+  }
   return {
     async save(input) {
       const { pageKey, captureId, screenshot } = input;
@@ -302,7 +315,9 @@ export function createVideoScreenshotCacheRepository(
           return toScreenshot(blobEntry, blobEntry.blob);
         }
         if (blobEntry) {
-          await blobStore.delete(normalizedRef.key);
+          if (blobEntry.expiresAt <= operationTime)
+            await blobStore.deleteMatching([buildVideoScreenshotCacheRef(blobEntry)]);
+          return null;
         }
       }
 
@@ -317,11 +332,18 @@ export function createVideoScreenshotCacheRepository(
 
       if (blobStore) {
         try {
-          await blobStore.put({
-            ...legacyLoaded.entry,
-            blob: legacyLoaded.blob
-          } satisfies VideoScreenshotCacheBlobEntry);
-          await removeLegacyVideoScreenshotCacheKeys(legacyArea, [normalizedRef.key]);
+          await blobStore.put(
+            {
+              ...legacyLoaded.entry,
+              blob: legacyLoaded.blob
+            } satisfies VideoScreenshotCacheBlobEntry,
+            true
+          );
+          await removeLegacyVideoScreenshotCacheKeys(
+            legacyArea,
+            [normalizedRef.key],
+            [normalizedRef]
+          );
         } catch {
           // Best-effort migration. A valid legacy load still returns the screenshot.
         }
@@ -330,42 +352,8 @@ export function createVideoScreenshotCacheRepository(
       return toScreenshot(legacyLoaded.entry, legacyLoaded.blob);
     },
 
-    async remove(ref) {
-      const normalizedRef = normalizeVideoScreenshotCacheRef(ref);
-      if (normalizedRef === null) {
-        return;
-      }
-
-      if (blobStore && runBlobMutation) {
-        await runBlobMutation(async () => {
-          await blobStore.delete(normalizedRef.key);
-          await removeLegacyVideoScreenshotCacheKeys(legacyArea, [normalizedRef.key]);
-        });
-        return;
-      }
-
-      await removeLegacyVideoScreenshotCacheKeys(legacyStore, [normalizedRef.key]);
-    },
-
-    async removeMany(refs) {
-      const keys = refs
-        .map((ref) => normalizeVideoScreenshotCacheRef(ref))
-        .filter((ref): ref is VideoScreenshotCacheRef => ref !== null)
-        .map((ref) => ref.key);
-      if (keys.length === 0) {
-        return;
-      }
-
-      if (blobStore && runBlobMutation) {
-        await runBlobMutation(async () => {
-          await blobStore.deleteMany(keys);
-          await removeLegacyVideoScreenshotCacheKeys(legacyArea, keys);
-        });
-        return;
-      }
-
-      await removeLegacyVideoScreenshotCacheKeys(legacyStore, keys);
-    },
+    remove: (ref) => removeMany([ref]),
+    removeMany,
 
     async pruneExpired() {
       await prune(false);

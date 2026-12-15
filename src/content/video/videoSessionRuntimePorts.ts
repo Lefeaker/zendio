@@ -25,6 +25,7 @@ export interface VideoSessionDraftCleanupState {
 export type ReadVideoSessionDraftCleanupState = () => VideoSessionDraftCleanupState;
 
 export interface VideoSessionDraftControllerOptions {
+  getMessages?: () => import('./sessionMessages').VideoSessionMessages;
   doc: Document;
   state: VideoSessionState;
   destinationState: Pick<ContentExportDestinationState, 'metadata' | 'applyMetadata'>;
@@ -59,7 +60,7 @@ export interface VideoSessionDraftRuntimePort {
   scheduleSave(): Promise<void>;
   flushNow(status?: 'active' | 'restorable'): Promise<VideoHintState | null>;
   remove(): Promise<void>;
-  finalizeTerminal(status: SessionDraftTerminalStatus): Promise<boolean>;
+  finalizeTerminal(status: SessionDraftTerminalStatus, source?: 'button'): Promise<boolean>;
 }
 
 export interface VideoSessionPlaybackEditLeasePort {

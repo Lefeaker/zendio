@@ -242,6 +242,8 @@
   "schemaResourceChangelogV035Bullet4": "저장 진행 상태와 실패 안내가 더 정확해졌습니다. 필요한 본문이나 이미지가 없으면 명확한 오류를 표시하고 저장을 중단합니다.",
   "schemaResourceChangelogV035Bullet5": "읽기·동영상 저장의 계속 진행과 결과 확인을 더 안전하게 처리합니다. 조건을 충족하는 동영상 저장은 다시 연 뒤 원래 스크린샷·시간과 확인된 첨부 파일을 유지하며 이어서 진행할 수 있습니다.",
   "schemaResourceChangelogV035Summary": "AI 대화를 더 빠짐없이 저장하고 이미지도 함께 보관합니다.",
+  "schemaResourceChangelogV040Bullet1": "내보내기 전에 이미지를 붙여넣고 주석을 수정할 수 있습니다.",
+  "schemaResourceChangelogV040Summary": "독서 노트와 동영상 노트를 Markdown으로 편집하세요.",
   "schemaResourceContactChannelsGroupTitle": "연락처 링크",
   "schemaResourceContactDescription": "이 프로젝트를 응원하거나 작성자에게 연락하고 싶다면 <a href=\"https://sxnian.com\" target=\"_blank\" rel=\"noopener noreferrer\">작성자 개인 웹사이트</a>, <a href=\"https://www.reddit.com/user/sxnian/\" target=\"_blank\" rel=\"noopener noreferrer\">Reddit</a>, <a href=\"https://github.com/Lefeaker\" target=\"_blank\" rel=\"noopener noreferrer\">Github</a> 또는 <a href=\"mailto:zendio@sxnian.com\">이메일</a>을 이용해 주세요.",
   "schemaResourceContactEmailDescription": "zendio@sxnian.com",

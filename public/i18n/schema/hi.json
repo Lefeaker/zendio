@@ -242,6 +242,8 @@
   "schemaResourceChangelogV035Bullet4": "स्पष्ट रूप से प्रगति और विफलता संदेशों को सहेजें। आवश्यक सामग्री या छवियों का गायब होना एक स्पष्ट त्रुटि के साथ सेव को रोकता है।",
   "schemaResourceChangelogV035Bullet5": "रीडर और वीडियो सेव के लिए सुरक्षित निरंतरता और परिणाम जाँच। मूल स्क्रीनशॉट, समय और पुष्टि किए गए संलग्नकों के साथ फिर से खोलने के बाद योग्य वीडियो सेव फिर से शुरू हो सकते हैं।",
   "schemaResourceChangelogV035Summary": "अधिक पूर्ण ए. आई. वार्तालाप, उनके साथ सहेजी गई छवियों के साथ।",
+  "schemaResourceChangelogV040Bullet1": "निर्यात से पहले चित्र पेस्ट करें और टिप्पणियाँ सुधारें।",
+  "schemaResourceChangelogV040Summary": "पढ़ते समय और वीडियो देखते समय बनाए नोट Markdown में संपादित करें।",
   "schemaResourceContactChannelsGroupTitle": "संपर्क लिंक",
   "schemaResourceContactDescription": "यदि आप इस परियोजना की सराहना करते हैं या कनेक्ट करना चाहते हैं, तो यात्रा करें <a href=\"https://sxnian.com\" target=\"_blank\" rel=\"noopener noreferrer\">लेखक की वेबसाइट</a>, <a href=\"https://www.reddit.com/user/sxnian/\" target=\"_blank\" rel=\"noopener noreferrer\">रेडिट</a>, <a href=\"https://github.com/Lefeaker\" target=\"_blank\" rel=\"noopener noreferrer\">गिथब</a>, या <a href=\"mailto:zendio@sxnian.com\">ईमेल</a>.",
   "schemaResourceContactEmailDescription": "zendio@sxnian.com",

@@ -14,6 +14,7 @@ export async function bootstrapOptionsRuntime(platformServices?: PlatformService
     Boolean(chrome.storage?.sync) &&
     Boolean(chrome.storage?.local);
 
+  let fileSystemAccess = platformServices?.fileSystemAccess;
   let runtime = platformServices?.runtime;
   let usageStatsClient: UsageStatsClientLike = createUnavailableUsageStatsClient();
   let bootstrapStorage = platformServices?.storage;
@@ -36,12 +37,14 @@ export async function bootstrapOptionsRuntime(platformServices?: PlatformService
     const previewPlatformServices = configurePreviewOptionsRuntime();
     bootstrapStorage = previewPlatformServices.storage;
     runtime = previewPlatformServices.runtime;
+    fileSystemAccess = previewPlatformServices.fileSystemAccess;
   }
 
   configureOptionsAppBootstrapStorage(bootstrapStorage);
   await bootstrapOptionsApp({
     storage: bootstrapStorage,
     usageStatsClient,
+    fileSystemAccess,
     ...(runtime ? { runtime } : {})
   });
 }

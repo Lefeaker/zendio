@@ -74,6 +74,10 @@
       "status": "active"
     },
     {
+      "path": "docs/archive/engineering-history.md",
+      "status": "historical"
+    },
+    {
       "path": "docs/archive/legacy-options-assets/optionuicsssuggest.md",
       "status": "historical"
     },

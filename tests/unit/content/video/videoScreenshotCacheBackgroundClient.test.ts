@@ -1,5 +1,6 @@
 /* @vitest-environment node */
 
+import { matchesVideoScreenshotCacheRef } from '../../../../src/shared/videoScreenshotCache/policy';
 import { describe, expect, it } from 'vitest';
 import { serializeBlobAttachmentContent } from '@shared/attachments/clipAttachmentBinary';
 import { createSessionDraftStoragePolicy } from '@shared/sessionDrafts';
@@ -117,7 +118,17 @@ class MemoryBlobStore implements VideoScreenshotCacheBlobStore {
     return [...replaced, ...result.removedKeys];
   }
 
-  put(entry: VideoScreenshotCacheBlobEntry): Promise<void> {
+  async deleteMatching(refs: readonly VideoScreenshotCacheRef[]) {
+    const keys = refs
+      .filter((ref) => {
+        const entry = this.values.get(ref.key);
+        return entry && matchesVideoScreenshotCacheRef(entry, ref);
+      })
+      .map((ref) => ref.key);
+    await this.deleteMany(keys);
+  }
+  put(entry: VideoScreenshotCacheBlobEntry, onlyIfAbsent = false): Promise<void> {
+    if (onlyIfAbsent && this.values.has(entry.key)) return Promise.resolve();
     const normalizedEntry = normalizeVideoScreenshotCacheBlobEntry(entry);
     if (normalizedEntry === null) {
       throw new Error('MemoryBlobStore rejected an invalid blob entry.');
@@ -729,7 +740,7 @@ describe('background-owned video screenshot cache client', () => {
     });
   });
 
-  it('returns a controlled missing load response when blob-store reads fail', async () => {
+  it('distinguishes a read failure from a confirmed miss', async () => {
     const ref = createRef();
     const handleMessage = createBackgroundVideoScreenshotCacheHandler(
       { local: new MemoryStorageArea() },
@@ -750,12 +761,8 @@ describe('background-owned video screenshot cache client', () => {
         operation: 'load',
         ref
       })
-    ).resolves.toEqual({
-      success: true,
-      operation: 'load',
-      status: 'missing'
-    });
-    await expect(client.load(ref)).resolves.toBeNull();
+    ).resolves.toMatchObject({ success: false });
+    await expect(client.load(ref)).rejects.toThrow();
   });
 
   it('rejects removeMany when the background mutation response fails', async () => {

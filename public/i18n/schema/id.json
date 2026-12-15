@@ -242,6 +242,8 @@
   "schemaResourceChangelogV035Bullet4": "Clearer menyimpan kemajuan dan pesan kegagalan. Hilang isi atau gambar yang diperlukan menghentikan menyimpan dengan galat eksplisit.",
   "schemaResourceChangelogV035Bullet5": "Lebih aman kelanjutan dan hasil pemeriksaan untuk Reader dan Video menyimpan. Video Save yang dapat diwujudkan dapat dilanjutkan setelah membuka kembali dengan cuplikan layar asli, waktu dan konfirmasi lampiran.",
   "schemaResourceChangelogV035Summary": "Lebih lengkap percakapan AI, dengan gambar disimpan bersama mereka.",
+  "schemaResourceChangelogV040Bullet1": "Tempel gambar dan perbaiki anotasi sebelum mengekspor.",
+  "schemaResourceChangelogV040Summary": "Edit catatan bacaan dan video dalam Markdown.",
   "schemaResourceContactChannelsGroupTitle": "Sambungan kontak",
   "schemaResourceContactDescription": "Jika Anda menghargai proyek ini atau ingin menghubungkan, kunjungi <a href=\"https://sxnian.com\" target=\"_blank\" rel=\"noopener noreferrer\">website penulis</a>, <a href=\"https://www.reddit.com/user/sxnian/\" target=\"_blank\" rel=\"noopener noreferrer\">Reddit</a>, <a href=\"https://github.com/Lefeaker\" target=\"_blank\" rel=\"noopener noreferrer\">Guthub</a>, atau <a href=\"mailto:zendio@sxnian.com\">surel</a>.",
   "schemaResourceContactEmailDescription": "zendio@sxnian.com",

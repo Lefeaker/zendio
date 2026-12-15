@@ -242,6 +242,8 @@
   "schemaResourceChangelogV035Bullet4": "Czystsze zapisywanie wiadomości o postępie i awarii. Brak wymaganej zawartości lub obrazów zatrzymuje zapis z wyraźnym błędem.",
   "schemaResourceChangelogV035Bullet5": "Bezpieczniejsza kontynuacja i kontrola wyników dla Reader i Video oszczędza. Kwalifikowalne się do zapisu wideo może wznowić po ponownym otwarciu z oryginalnych zrzutów ekranu, czasu i potwierdzone załączniki.",
   "schemaResourceChangelogV035Summary": "Bardziej kompletne rozmowy z AI, ze zdjęciami zapisanymi obok nich.",
+  "schemaResourceChangelogV040Bullet1": "Przed eksportem wklej obrazy i popraw adnotacje.",
+  "schemaResourceChangelogV040Summary": "Edytuj notatki z lektury i filmów w formacie Markdown.",
   "schemaResourceContactChannelsGroupTitle": "Linki kontaktowe",
   "schemaResourceContactDescription": "Jeśli doceniasz ten projekt lub chcesz się połączyć, odwiedź <a href=\"https://sxnian.com\" target=\"_blank\" rel=\"noopener noreferrer\">strona internetowa autora</a>, <a href=\"https://www.reddit.com/user/sxnian/\" target=\"_blank\" rel=\"noopener noreferrer\">Reddit Przewodniczący</a>, <a href=\"https://github.com/Lefeaker\" target=\"_blank\" rel=\"noopener noreferrer\">Github</a>lub <a href=\"mailto:zendio@sxnian.com\">e-mail</a>.",
   "schemaResourceContactEmailDescription": "zendio@sxnian.com",

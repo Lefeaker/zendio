@@ -7,7 +7,6 @@ import type {
 } from '@ui/stitch-runtime';
 import { actionRow, surfaceBody, surfaceStage, surfaceWindow } from '../builders/surfaces';
 import { div, element, strong } from '../builders/primitives';
-import { runtimeClassNames as classNames } from '../builders/classNames';
 import { RUNTIME_SURFACE_FALLBACK_MESSAGES } from '@i18n/catalog/runtimeSurfaceFallbackMessages';
 
 type TaskSuccessSurface = RuntimeSurfaceContent['taskSuccess'];
@@ -58,9 +57,6 @@ const schema: ResourceSchema = {
           surfaceStage([
             surfaceWindow('task-success-window', [
               div('surface-window-header task-success-header', [
-                div(classNames.surface.headingCopy, [
-                  strong(supportTitle, classNames.surface.windowTitle)
-                ]),
                 div('task-status-copy', [
                   element('span', { className: 'task-header-status', text: statusMessage }),
                   statusDetail
@@ -73,13 +69,13 @@ const schema: ResourceSchema = {
               ]),
               taskProgress(surface.progress, progressAriaLabel),
               surfaceBody('task-success-body', [
-                supportStrip(supportLinks),
                 div('task-feedback-card', [
                   div('task-feedback-row', [
                     actionRow([
-                      { id: 'task-success:like', label: likeLabel, variant: 'primary' },
-                      { id: 'task-success:dislike', label: dislikeLabel, variant: 'ghost' }
+                      { id: 'task-success:like', label: likeLabel, icon: 'ThumbsUp' },
+                      { id: 'task-success:dislike', label: dislikeLabel, icon: 'ThumbsDown' }
                     ]),
+                    supportStrip(supportLinks, supportTitle),
                     element('span', {
                       className: 'task-feedback-dismiss',
                       text: dismissLabel
@@ -116,9 +112,10 @@ function taskProgress(
   ]);
 }
 
-function supportStrip(items: SupportChannel[]): NodeSchema {
-  return div(
-    'task-support-strip',
+function supportStrip(items: SupportChannel[], label: string): NodeSchema {
+  return element(
+    'div',
+    { className: 'task-support-strip', role: 'group', ariaLabel: label },
     items.map((item) => {
       const supportId = resolveSupportChannelId(item);
       const hasExpandableImage = Boolean(item.icon && item.image);
@@ -126,7 +123,7 @@ function supportStrip(items: SupportChannel[]): NodeSchema {
         ? element('img', {
             className: 'task-support-logo',
             src: item.icon,
-            alt: `${item.title} logo`
+            alt: ''
           })
         : null;
       const className = ['task-support-link', hasExpandableImage ? 'is-expandable' : '']
@@ -139,6 +136,7 @@ function supportStrip(items: SupportChannel[]): NodeSchema {
           ? {
               className,
               href: item.href,
+              ariaLabel: item.title,
               target: '_blank',
               rel: 'noopener noreferrer'
             }

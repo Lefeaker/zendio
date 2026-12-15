@@ -1,60 +1,6 @@
-import {
-  withRequestDeadline,
-  type RequestDeadlineOptions
-} from '../../shared/utils/requestDeadline';
-import { DOWNLOAD_TIMEOUT_MS, waitForDownloadCompletion } from '../downloadCompletion';
+import type { RequestDeadlineOptions } from '../../shared/utils/requestDeadline';
 import type { DownloadTextFileOptions, DownloadsService } from '../interfaces/downloads';
-import { serializeBlobAttachmentContent } from '../../shared/attachments/clipAttachmentBinary';
-
-function createDownloadUrl(content: string, mimeType: string): { url: string; revoke(): void } {
-  if (typeof Blob !== 'undefined' && typeof URL.createObjectURL === 'function') {
-    const url = URL.createObjectURL(new Blob([content], { type: mimeType }));
-    return {
-      url,
-      revoke: () => URL.revokeObjectURL(url)
-    };
-  }
-
-  return {
-    url: `data:${mimeType},${encodeURIComponent(content)}`,
-    revoke: () => undefined
-  };
-}
-
-async function createBlobDownloadUrl(
-  blob: Blob,
-  mimeType: string
-): Promise<{ url: string; revoke(): void }> {
-  if (typeof URL.createObjectURL === 'function') {
-    const url = URL.createObjectURL(blob);
-    return {
-      url,
-      revoke: () => URL.revokeObjectURL(url)
-    };
-  }
-
-  const serialized = await serializeBlobAttachmentContent(blob);
-  return {
-    url: `data:${mimeType};base64,${serialized.data}`,
-    revoke: () => undefined
-  };
-}
-
-async function createDownloadResource(
-  options: DownloadTextFileOptions
-): Promise<{ url: string; revoke(): void }> {
-  if (options.url !== undefined) {
-    return { url: options.url, revoke: () => undefined };
-  }
-  if (options.blob !== undefined) {
-    return createBlobDownloadUrl(
-      options.blob,
-      (options.mimeType ?? options.blob.type) || 'application/octet-stream'
-    );
-  }
-  return createDownloadUrl(options.content ?? '', options.mimeType ?? 'text/plain;charset=utf-8');
-}
-
+import { runDownload } from '../downloadLifecycle';
 export const chromeDownloadsService: DownloadsService = {
   async cancel(id) {
     await chrome.downloads?.cancel(Number(id));
@@ -87,35 +33,8 @@ export const chromeDownloadsService: DownloadsService = {
       throw new Error('chrome.downloads.download is not available.');
     }
 
-    return withRequestDeadline(DOWNLOAD_TIMEOUT_MS, requestOptions, async (request) => {
-      const resource = await createDownloadResource(options);
-      let revoked = false;
-      const revoke = () => {
-        if (revoked) return;
-        revoked = true;
-        resource.revoke();
-      };
-      request.signal.addEventListener('abort', revoke, { once: true });
-      try {
-        request.check();
-        const id = await chrome.downloads.download({
-          url: resource.url,
-          filename: options.filename,
-          saveAs: false,
-          conflictAction: 'uniquify'
-        });
-        try {
-          request.check();
-        } catch (error) {
-          // Native creation can return its own ID after the request already ended.
-          if (id !== undefined) void chromeDownloadsService.cancel?.(id).catch(() => undefined);
-          throw error;
-        }
-        return await waitForDownloadCompletion(chromeDownloadsService, id, request);
-      } finally {
-        request.signal.removeEventListener('abort', revoke);
-        revoke();
-      }
-    });
+    return runDownload(chromeDownloadsService, options, requestOptions, (input) =>
+      chrome.downloads.download(input)
+    );
   }
 };

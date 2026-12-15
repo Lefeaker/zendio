@@ -1,3 +1,4 @@
+import { hasUsableVideoFrame } from './videoAbortableWait';
 import type { VideoCaptureScreenshot, VideoCaptureScreenshotContent } from './types';
 import {
   encodeCanvasToBudgetedBlob,
@@ -78,20 +79,16 @@ export function createVideoFrameScreenshotFromDataUrl(
 }
 
 function renderVideoFrameToCanvas(video: HTMLVideoElement): HTMLCanvasElement | null {
-  const width = Math.floor(video.videoWidth || video.clientWidth || 0);
-  const height = Math.floor(video.videoHeight || video.clientHeight || 0);
-  if (width <= 0 || height <= 0) {
-    return null;
-  }
+  if (!hasUsableVideoFrame(video)) return null;
 
   const canvas = video.ownerDocument.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
+  canvas.width = video.videoWidth;
+  canvas.height = video.videoHeight;
   const context = canvas.getContext('2d');
   if (!context) {
     return null;
   }
-  context.drawImage(video, 0, 0, width, height);
+  context.drawImage(video, 0, 0, canvas.width, canvas.height);
   return canvas;
 }
 

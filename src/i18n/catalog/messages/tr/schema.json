@@ -463,5 +463,7 @@
   "schemaResourceChangelogV035Bullet2": "Yüklemek ve üretilen görüntüler sayfa yerel ekler olarak erişebilir. Her tasarruf içinde, aynı dosyalar bir kez depolanır, her görüntü pozisyonu korunmuştur.",
   "schemaResourceChangelogV035Bullet3": "Kayıp veya tekrarlanan mesajları düzeltin ve başlıkları kaybetti, rol-label metin ve kod ChatGPT, Kimi Ve diğer sohbetler.",
   "schemaResourceChangelogV035Bullet4": "Clearer ilerleme ve başarısızlık mesajlarını kurtarır. Eksik gerekli içerik veya görüntüler açık bir hatayla tasarruf etmeyi bırakır.",
-  "schemaResourceChangelogV035Bullet5": "Safer devam eder ve Okuyucu ve Video kurtarmaları için kontrol eder. Uygun Video kurtarmaları orijinal ekranlarla yeniden açıldıktan sonra yeniden başlayabilir, zaman ve doğrulanmış eklentiler."
+  "schemaResourceChangelogV035Bullet5": "Safer devam eder ve Okuyucu ve Video kurtarmaları için kontrol eder. Uygun Video kurtarmaları orijinal ekranlarla yeniden açıldıktan sonra yeniden başlayabilir, zaman ve doğrulanmış eklentiler.",
+  "schemaResourceChangelogV040Summary": "Okuma ve video notlarını Markdown ile düzenleyin.",
+  "schemaResourceChangelogV040Bullet1": "Dışa aktarmadan önce görsel yapıştırın ve açıklamaları düzenleyin."
 }

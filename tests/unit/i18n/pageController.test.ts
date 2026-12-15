@@ -203,6 +203,25 @@ describe('pageController', () => {
     expect(bindingAdapter.refreshMock).toHaveBeenCalledTimes(2);
   });
 
+  it('keeps the previous resource when persistence fails and allows retry', async () => {
+    const controller = createPageI18nController({
+      bindingAdapter,
+      defaultLanguage: 'zh-CN',
+      loadMessages: (language) => Promise.resolve(messages[language] ?? messages['zh-CN']),
+      getCurrentLanguage: () => Promise.resolve('zh-CN'),
+      setCurrentLanguage: vi
+        .fn()
+        .mockRejectedValueOnce(new Error('write failed'))
+        .mockResolvedValue(undefined)
+    });
+    await controller.load();
+    await expect(controller.changeLanguage('en')).rejects.toThrow('write failed');
+    expect(controller.getCurrentResource()?.language).toBe('zh-CN');
+    expect(bindingAdapter.refreshMock).toHaveBeenCalledTimes(1);
+    await controller.changeLanguage('en');
+    expect(controller.getCurrentResource()?.language).toBe('en');
+  });
+
   it('refreshes bindings on language change', async () => {
     const controller = createPageI18nController({
       bindingAdapter,

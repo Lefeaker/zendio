@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { serializeVideoScreenshotAttachment } from '@content/video/videoScreenshotAttachmentSerialization';
 import {
+  encodeBytesToBase64,
   isValidSerializedClipAttachmentBinaryContent,
   isValidLegacyAttachmentDataUrl,
   serializedAttachmentContentToBlob
@@ -9,6 +10,13 @@ import { ClipPayloadSchema } from '@shared/schemas/clip.schema';
 import { prepareVideoClipAttachments } from '../../../src/background/application/videoScreenshotAttachmentPlanner';
 
 describe('attachment byte integrity', () => {
+  it('encodes only the supplied view on both native and fallback paths', () => {
+    const view = new Uint8Array([0, 97, 98, 99, 0]).subarray(1, 4);
+    expect(encodeBytesToBase64(view)).toBe('YWJj');
+    Object.defineProperty(view, 'toBase64', { value: undefined });
+    expect(encodeBytesToBase64(view)).toBe('YWJj');
+    expect(encodeBytesToBase64(new Uint8Array())).toBe('');
+  });
   it.each(['YQ==', 'YQ', ' Y\tQ==\r\n', 'YWJj', 'YWI=', 'YWI'])(
     'accepts atob-compatible base64 %j',
     (data) => {

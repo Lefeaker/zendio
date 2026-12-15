@@ -117,8 +117,21 @@ test.describe('Stitch task success surface layout', () => {
       throw new Error('missing task-success progress, strip, or feedback rect');
     }
     expect(Math.round(progressRect.y - (headerRect.y + headerRect.height))).toBe(0);
-    expect(Math.round(stripRect.y - (progressRect.y + progressRect.height))).toBe(0);
-    expect(Math.round(feedbackRect.y - (stripRect.y + stripRect.height))).toBe(0);
+    expect(Math.round(feedbackRect.y - (progressRect.y + progressRect.height))).toBe(0);
+    const controls = page.locator('.task-feedback-row :is(button, a)');
+    await expect(controls).toHaveCount(4);
+    await expect(page.locator('.task-success-header .surface-window-title')).toHaveCount(0);
+    const actionRect = await page.locator('.task-feedback-row .surface-action-row').boundingBox();
+    if (!actionRect) throw new Error('Missing feedback buttons');
+    expect(actionRect.x + actionRect.width).toBeLessThan(stripRect.x);
+    expect(actionRect.y).toBeCloseTo(stripRect.y, 0);
+    const icons = controls.locator('svg, img');
+    await expect(icons).toHaveCount(4);
+    for (const icon of await icons.all()) {
+      await expect(icon).toBeVisible();
+      await expect(icon).toHaveCSS('width', '20px');
+      await expect(icon).toHaveCSS('height', '20px');
+    }
     expect(
       Math.round(rect.y + rect.height - (feedbackRect.y + feedbackRect.height))
     ).toBeLessThanOrEqual(2);

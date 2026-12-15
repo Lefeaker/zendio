@@ -37,6 +37,7 @@ export interface SchemaContext {
   appData: PreviewContent;
   state: PreviewStoreState;
   capabilities?: {
+    localFolderSupported?: boolean;
     analyticsDebugMode?: boolean;
   };
   browserTarget?: SchemaBrowserTarget;

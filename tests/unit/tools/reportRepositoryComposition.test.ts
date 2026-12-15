@@ -179,6 +179,22 @@ describe('repository composition report', () => {
       'runtime = previewPlatformServices.runtime;',
       'runtime = platformServices.runtime;'
     ],
+    [
+      'wrong preview file service',
+      'fileSystemAccess = previewPlatformServices.fileSystemAccess;',
+      'fileSystemAccess = platformServices.fileSystemAccess;'
+    ],
+    [
+      'wrong production file service',
+      'let fileSystemAccess = platformServices?.fileSystemAccess;',
+      'let fileSystemAccess = platformServices?.storage;'
+    ],
+    ['missing bootstrap file service', '    fileSystemAccess,', ''],
+    [
+      'overridden bootstrap file service',
+      '    fileSystemAccess,',
+      '    fileSystemAccess: platformServices?.fileSystemAccess,'
+    ],
     ['wrong bootstrap storage', 'storage: bootstrapStorage,', 'storage: platformServices.storage,'],
     [
       'wrong bootstrap runtime',

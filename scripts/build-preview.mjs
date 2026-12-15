@@ -116,6 +116,23 @@ async function copyStyles() {
   );
 }
 
+// Keep the historical standalone reference intact. The live preview uses the
+// Options CSS entry, which includes the same session components as the extension.
+async function writeRuntimePreview() {
+  await build({
+    entryPoints: [path.join(repoRoot, 'src/options/stitch/styles/entries/options.css')],
+    outfile: path.join(outputRoot, 'runtime.css'),
+    bundle: true
+  });
+  const html = await readFile(path.join(outputRoot, 'index.html'), 'utf8');
+  // The standalone preview has no extension navigation controller. Keep its sidebar
+  // reachable on narrow screens using the existing responsive fallback.
+  const runtimeHtml = html
+    .replace('./styles.css', './runtime.css')
+    .replace('<div id="app">', '<div id="app" data-mobile-navigation-fallback>');
+  await writeFile(path.join(outputRoot, 'runtime.html'), runtimeHtml);
+}
+
 async function buildEntries() {
   await build({
     entryPoints: previewEntryPoints,
@@ -125,6 +142,7 @@ async function buildEntries() {
     platform: 'browser',
     charset: 'utf8',
     target: ['es2021'],
+    preserveSymlinks: true,
     sourcemap: false,
     minify: false
   });
@@ -281,6 +299,7 @@ await resetOutputDirectory();
 await mkdir(outputRoot, { recursive: true });
 await writeHtmlEntries();
 await copyStyles();
+await writeRuntimePreview();
 await buildEntries();
 await writeStandalonePreviewEntry();
 await writeSkinVariantEntry();

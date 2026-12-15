@@ -1,15 +1,11 @@
+import { VIDEO_MODE_PANEL_ICON_PATH } from '@shared/assets/iconPaths';
+import { SessionPanelController } from '@content/shared/panels/sessionPanelController';
 import type {
   VideoPanelCallbacks,
   VideoPanelCapture,
   VideoPanelTexts
 } from '../application/videoPanelModel';
 import type { UiMountable } from '@ui/hosts/shared/contract';
-import { resolveContentPopupCoordinator } from '@content/runtime/popupCoordinatorAccess';
-import {
-  panelStyleSheetManager,
-  prepareStyleHost,
-  revealStyleHost
-} from '@content/shared/panels/styleSheetManager';
 import { SessionPanelCollapsePersistence } from '@content/shared/panels/sessionPanelCollapsePersistence';
 import { createSessionPanelRenderRoot } from '@content/shared/panels/sessionPanelRoot';
 import { SessionCommentDraftController } from '@content/shared/panels/sessionCommentDrafts';
@@ -18,14 +14,11 @@ import type { ExportDestinationSurfacePreview } from '@ui/stitch-runtime';
 import { queueContentDialogElementByDataset } from '@ui/hosts/content/contentDialogFocus';
 import { createInvalidationScope } from '@ui/stitch-runtime/render/invalidation';
 import { bindVideoInputKeyboardIsolationBoundary } from '../videoInputEventIsolation';
+import { createVideoDialogSurfaceContent } from './videoDialogSurface';
 import {
-  createVideoDialogSurfaceContent,
-  renderVideoDialogSurface,
-  renderVideoDialogSurfaceTemplate
-} from './videoDialogSurface';
-import { VideoDialogPanelController } from './videoDialogPanelController';
-import { createVideoDialogPanelEventHandlers } from './videoDialogPanelEvents';
-import { VIDEO_MODE_PANEL_ICON_PATH } from '@shared/assets/iconPaths';
+  bindVideoDialogPanelEvents,
+  createVideoDialogPanelEventHandlers
+} from './videoDialogPanelEvents';
 
 interface VideoDialogPanelOptions {
   callbacks: VideoPanelCallbacks;
@@ -56,8 +49,7 @@ export class VideoDialogPanel implements UiMountable<
     submitDraft: (id, draft) => this.options.callbacks.onSubmitCaptureEdit(id, draft),
     onChange: (drafts) => this.options.callbacks.onCommentDraftChange?.(drafts)
   });
-  private readonly controller: VideoDialogPanelController;
-  private disposeKeyboardIsolation: (() => void) | null = null;
+  private readonly controller: SessionPanelController;
   private texts: VideoPanelTexts;
   private captures: VideoPanelCapture[] = [];
   private destination: ExportDestinationSurfacePreview | undefined;
@@ -74,32 +66,33 @@ export class VideoDialogPanel implements UiMountable<
       restoreFromStorage: !options.initialCollapsed,
       rerender: () => this.rerender()
     });
-    const shadow = this.renderRoot.attachShadow({ mode: 'open' });
-    prepareStyleHost(this.renderRoot);
-    this.disposeKeyboardIsolation = bindVideoInputKeyboardIsolationBoundary(shadow);
-    this.controller = new VideoDialogPanelController({
+    this.controller = new SessionPanelController({
+      mode: 'video',
       host: this.renderRoot,
-      shadow,
       popupOwner: this,
-      popupCoordinator: resolveContentPopupCoordinator(),
-      applyStyles: (root) => panelStyleSheetManager.applyVideoStyles(root),
-      revealStyles: revealStyleHost,
-      createHandle: () => renderVideoDialogSurface(this.surfaceContent()),
-      createTemplate: () => renderVideoDialogSurfaceTemplate(this.surfaceContent()),
-      isCollapsed: () => this.collapsePersistence.value,
-      events: createVideoDialogPanelEventHandlers({
-        callbacks: options.callbacks,
-        root: this.renderRoot,
-        drafts: this.commentDrafts,
-        collapse: this.collapsePersistence,
-        getEditing: () => this.editingCaptureId,
-        setEditing: (id) => {
-          this.editingCaptureId = id;
-        },
-        cancelActiveEditor: () => this.cancelActiveEditor()
-      })
+      collapse: this.collapsePersistence,
+      content: () => this.surfaceContent(),
+      callbacks: options.callbacks,
+      bindEvents: (handle, onFinish, shadow) => {
+        const releaseKeyboard = bindVideoInputKeyboardIsolationBoundary(shadow);
+        const handlers = createVideoDialogPanelEventHandlers({
+          callbacks: { ...options.callbacks, onFinish },
+          root: this.renderRoot,
+          drafts: this.commentDrafts,
+          collapse: this.collapsePersistence,
+          getEditing: () => this.editingCaptureId,
+          setEditing: (id) => {
+            this.editingCaptureId = id;
+          },
+          cancelActiveEditor: () => this.cancelActiveEditor()
+        });
+        const releaseEvents = bindVideoDialogPanelEvents(handle, handlers);
+        return () => {
+          releaseEvents();
+          releaseKeyboard();
+        };
+      }
     });
-    void this.collapsePersistence.restore();
   }
 
   get element(): HTMLElement {
@@ -150,6 +143,9 @@ export class VideoDialogPanel implements UiMountable<
     this.rerender({ captureDrafts: false });
   }
   beginEditingCapture(id: string, draft: string): void {
+    // The optimistic list is already interactive while the add is being saved.
+    // A later click in another editor takes precedence over the delayed focus.
+    if (this.hasOtherEditor(id)) return;
     this.commentDrafts.captureRenderedInputs();
     this.editingCaptureId = id;
     this.commentDrafts.remember(id, draft);
@@ -180,10 +176,7 @@ export class VideoDialogPanel implements UiMountable<
     if (!this.invalidation.active) return;
     this.cancelActiveEditor();
     this.invalidation.dispose();
-    this.collapsePersistence.destroy();
     this.controller.dispose();
-    this.disposeKeyboardIsolation?.();
-    this.disposeKeyboardIsolation = null;
   }
 
   private rerender(options: { captureDrafts?: boolean } = {}): void {
@@ -219,13 +212,22 @@ export class VideoDialogPanel implements UiMountable<
       ? this.editingCaptureId
       : null;
   }
+  private hasOtherEditor(id: string): boolean {
+    const active = this.renderRoot.shadowRoot?.activeElement;
+    if (active instanceof HTMLInputElement && active.dataset.captureInput)
+      return active.dataset.captureInput !== id;
+    return Boolean(active?.closest('.session-notebook-sheet'));
+  }
   private queueCaptureInputFocus(id: string): void {
     const token = this.invalidation.capture();
     queueContentDialogElementByDataset(
       this.renderRoot.shadowRoot,
       'captureInput',
       id,
-      () => this.invalidation.isCurrent(token) && this.editingCaptureId === id
+      () =>
+        this.invalidation.isCurrent(token) &&
+        this.editingCaptureId === id &&
+        !this.hasOtherEditor(id)
     );
   }
   private cancelActiveEditor(): void {

@@ -177,9 +177,7 @@ describe('VideoSession analytics', () => {
     expect(trackUsageEvent).not.toHaveBeenCalled();
 
     deferredSave.resolve();
-    await flushMutationWork();
-    await vi.advanceTimersByTimeAsync(200);
-    await flushMutationWork();
+    await sessionApi.mutationCoordinator.waitForIdle();
 
     expect(trackUsageEvent).toHaveBeenCalledWith('video_fragment_added', {
       capture_count_bucket: 'one'
@@ -427,6 +425,10 @@ describe('VideoSession analytics', () => {
       value: false,
       configurable: true
     });
+    Object.defineProperty(video, 'readyState', {
+      value: HTMLMediaElement.HAVE_CURRENT_DATA,
+      configurable: true
+    });
     Object.defineProperty(video, 'videoWidth', { value: 640, configurable: true });
     Object.defineProperty(video, 'videoHeight', { value: 360, configurable: true });
     const pauseSpy = vi.spyOn(video, 'pause').mockImplementation(() => undefined);
@@ -434,18 +436,11 @@ describe('VideoSession analytics', () => {
 
     await session.addCurrentTimestamp('button');
     session.ingestTextCapture('<p>Private fragment</p>', 'Private fragment', 'Private comment');
-    await flushMutationWork();
-    await vi.advanceTimersByTimeAsync(200);
-    await flushMutationWork();
+    await sessionApi.mutationCoordinator.waitForIdle();
     const timestampId = sessionApi.state.captures.find(
       (capture) => capture.kind === 'timestamp'
     )?.id;
-    const fragmentId = (
-      sessionApi.state.captures as Array<{
-        kind: 'timestamp' | 'fragment';
-        id: string;
-      }>
-    ).find((capture) => capture.kind === 'fragment')?.id;
+    const fragmentId = sessionApi.state.captures.find((capture) => capture.kind === 'fragment')?.id;
     if (!timestampId || !fragmentId) {
       throw new Error('expected timestamp and fragment captures');
     }
@@ -454,9 +449,7 @@ describe('VideoSession analytics', () => {
     await waitForMockCalls(drawImage);
     await sessionApi.toggleCaptureScreenshot(timestampId);
     requireMountedPanelCallbacks(mountedCallbacks).onDeleteCapture(fragmentId);
-    await flushMutationWork();
-    await vi.advanceTimersByTimeAsync(200);
-    await flushMutationWork();
+    await sessionApi.mutationCoordinator.waitForIdle();
 
     await vi.waitFor(() => {
       expect(trackUsageEvent.mock.calls.map(([eventName]) => eventName).sort()).toEqual(
@@ -650,10 +643,10 @@ describe('VideoSession analytics', () => {
     expect(view.setCaptures.mock.calls.at(-1)?.[0]).toHaveLength(2);
     expect(trackUsageEvent).not.toHaveBeenCalled();
 
+    expect(sessionApi.state.saving).toBe(true);
     deferredSave.resolve();
-    await flushMutationWork();
-    await vi.advanceTimersByTimeAsync(200);
-    await flushMutationWork();
+    await sessionApi.mutationCoordinator.waitForIdle();
+    expect(sessionApi.state.saving).toBe(false);
 
     expect(sessionApi.state.captures.map((capture) => capture.id)).toEqual([
       'ts-1',
@@ -717,11 +710,12 @@ describe('VideoSession analytics', () => {
     expect(view.setCaptures.mock.calls.at(-1)?.[0]).toHaveLength(1);
     expect(trackUsageEvent).not.toHaveBeenCalled();
 
+    expect(sessionApi.state.saving).toBe(true);
     deferredSave.resolve();
-    await flushMutationWork();
-    await vi.advanceTimersByTimeAsync(200);
-    await flushMutationWork();
+    await sessionApi.mutationCoordinator.waitForIdle();
+    expect(sessionApi.state.saving).toBe(false);
 
+    expect(trackUsageEvent).toHaveBeenCalledTimes(1);
     expect(trackUsageEvent).toHaveBeenCalledWith('video_capture_removed', {
       capture_count_bucket: 'one'
     });

@@ -218,38 +218,41 @@ describe('videoScreenshotPreparationQueue', () => {
     expect(store.hasHiddenAttempt('missing-id')).toBe(false);
   });
 
-  it('captures immediately when the visible video is already near the requested time without writing currentTime', async () => {
-    const captures = [createTimestampCapture('ts-1', 42)];
-    const visible = createVideoHarness({ currentTime: 42.1 });
-    const captureFrame = vi.fn((video: HTMLVideoElement, timeSec: number) => {
-      expect(video).toBe(visible.video);
-      return Promise.resolve(createScreenshot(timeSec));
-    });
-    const syncPanel = vi.fn();
-    const queue = createVideoScreenshotPreparationQueue({
-      doc: document,
-      getCaptures: () => captures,
-      getVisibleVideo: () => visible.video,
-      captureFrame,
-      syncPanel,
-      toleranceSec: 0.25
-    });
+  it.each([42.1, 42.71])(
+    'uses the visible frame at %ss for a note stamped at 42s without seeking',
+    async (currentTime) => {
+      const captures = [createTimestampCapture('ts-1', 42)];
+      const visible = createVideoHarness({ currentTime });
+      const captureFrame = vi.fn((video: HTMLVideoElement, timeSec: number) => {
+        expect(video).toBe(visible.video);
+        return Promise.resolve(createScreenshot(timeSec));
+      });
+      const syncPanel = vi.fn();
+      const queue = createVideoScreenshotPreparationQueue({
+        doc: document,
+        getCaptures: () => captures,
+        getVisibleVideo: () => visible.video,
+        captureFrame,
+        syncPanel,
+        toleranceSec: 0.25
+      });
 
-    document.body.append(visible.video);
-    queue.handleVideoElementChange(visible.video);
-    queue.request('ts-1');
-    await flushAsyncWork();
+      document.body.append(visible.video);
+      queue.handleVideoElementChange(visible.video);
+      queue.request('ts-1');
+      await flushAsyncWork();
 
-    expect(captureFrame).toHaveBeenCalledTimes(1);
-    expect(visible.currentTimeSetSpy).not.toHaveBeenCalled();
-    expect(captures[0]?.screenshotRequested).toBe(true);
-    expect(captures[0]?.screenshot?.id).toBe('shot-42');
-    expect(captures[0]?.screenshot?.content?.kind).toBe('blob');
-    expect(captures[0]?.screenshot?.content?.byteLength).toEqual(expect.any(Number));
-    expect(syncPanel).toHaveBeenCalledTimes(1);
+      expect(captureFrame).toHaveBeenCalledTimes(1);
+      expect(visible.currentTimeSetSpy).not.toHaveBeenCalled();
+      expect(captures[0]?.screenshotRequested).toBe(true);
+      expect(captures[0]?.screenshot?.id).toBe('shot-42');
+      expect(captures[0]?.screenshot?.content?.kind).toBe('blob');
+      expect(captures[0]?.screenshot?.content?.byteLength).toEqual(expect.any(Number));
+      expect(syncPanel).toHaveBeenCalledTimes(1);
 
-    queue.dispose();
-  });
+      queue.dispose();
+    }
+  );
 
   it('prepares an unrequested timestamp screenshot without enabling export intent', async () => {
     const captures: VideoTimestampCapture[] = [
@@ -289,6 +292,58 @@ describe('videoScreenshotPreparationQueue', () => {
     expect(syncPanel).toHaveBeenCalledTimes(1);
 
     queue.dispose();
+  });
+
+  it('waits for intrinsic pixels and a completed seek before drawing a hidden frame', async () => {
+    const captures = [createTimestampCapture('ts-1', 42)];
+    const visible = createVideoHarness({ currentTime: 8 });
+    const hidden = createVideoHarness({ videoWidth: 0, videoHeight: 0, readyState: 0 });
+    Object.defineProperties(hidden.video, {
+      clientWidth: { value: 1 },
+      clientHeight: { value: 1 }
+    });
+    let seeking = false;
+    Object.defineProperty(hidden.video, 'seeking', { get: () => seeking });
+    hidden.currentTimeSetSpy.mockImplementation((value) => {
+      seeking = true;
+      hidden.setNaturalTime(value);
+    });
+    vi.spyOn(document, 'createElement').mockImplementation((tagName) =>
+      tagName === 'video' ? hidden.video : Document.prototype.createElement.call(document, tagName)
+    );
+    const captureFrame = vi.fn(() => createScreenshot(42));
+    const queue = createVideoScreenshotPreparationQueue({
+      doc: document,
+      getCaptures: () => captures,
+      getVisibleVideo: () => visible.video,
+      captureFrame,
+      syncPanel: vi.fn()
+    });
+    try {
+      document.body.append(visible.video);
+      queue.handleVideoElementChange(visible.video);
+      queue.request('ts-1');
+      await flushAsyncWork();
+      expect(hidden.currentTimeSetSpy).not.toHaveBeenCalled();
+      hidden.setDimensions(640, 360);
+      hidden.setReadyState(1);
+      hidden.video.dispatchEvent(new Event('loadedmetadata'));
+      await flushAsyncWork();
+      expect(captureFrame).not.toHaveBeenCalled();
+      hidden.setReadyState(2);
+      hidden.video.dispatchEvent(new Event('loadeddata'));
+      await flushAsyncWork();
+      expect(hidden.currentTimeSetSpy).toHaveBeenCalledWith(42);
+      expect(captureFrame).not.toHaveBeenCalled();
+      seeking = false;
+      hidden.video.dispatchEvent(new Event('seeked'));
+      await flushAsyncWork();
+      expect(captureFrame).toHaveBeenCalledExactlyOnceWith(hidden.video, 42);
+      expect(visible.currentTimeSetSpy).not.toHaveBeenCalled();
+      expect(captures[0]?.screenshot?.id).toBe('shot-42');
+    } finally {
+      queue.dispose();
+    }
   });
 
   it('uses a hidden duplicate video for safe URL sources and removes it after capture', async () => {
@@ -1500,3 +1555,28 @@ describe('videoScreenshotPreparationQueue', () => {
 });
 
 const HIDDEN_WAIT_EVENT_COUNT = 3;
+
+it('do not assign a loading frame after canvas refuses an undecoded source', async () => {
+  const captures = [createTimestampCapture('probe', 42)];
+  const visible = createVideoHarness({
+    currentTime: 42,
+    readyState: 1,
+    sourceUrl: 'blob:https://video.example/demo'
+  });
+  Object.defineProperty(visible.video, 'seeking', { get: () => true });
+  const fallback = vi.fn(() => Promise.resolve(createScreenshot(42)));
+  const queue = createVideoScreenshotPreparationQueue({
+    doc: document,
+    getCaptures: () => captures,
+    getVisibleVideo: () => visible.video,
+    captureVisibleFrame: fallback,
+    syncPanel: vi.fn()
+  });
+  document.body.append(visible.video);
+  queue.handleVideoElementChange(visible.video);
+  queue.request('probe');
+  await flushAsyncWork(24);
+  expect(fallback).not.toHaveBeenCalled();
+  queue.dispose();
+  expect(captures[0]?.screenshot).toBeUndefined();
+});

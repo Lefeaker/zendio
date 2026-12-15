@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createSessionDraftPersister } from '@content/sessionDrafts/sessionDraftPersister';
+import {
+  createSessionDraftPersister,
+  DraftPayloadRejected
+} from '@content/sessionDrafts/sessionDraftPersister';
 import type { SessionDraftClientEnvelope as SessionDraftEnvelope } from '@shared/sessionDrafts';
 
 function createEnvelope(draftId: string, updatedAt: number): SessionDraftEnvelope {
@@ -27,6 +30,77 @@ const explicitFlushOperations: readonly ('flushNow' | 'dispose')[] = ['flushNow'
 describe('sessionDraftPersister', () => {
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  it('saves a corrected draft instead of replaying a rejected oversized payload', async () => {
+    let current = createEnvelope('draft', 1);
+    const save = vi
+      .fn((draft: SessionDraftEnvelope) => Promise.resolve(draft))
+      .mockRejectedValueOnce(new DraftPayloadRejected('PAYLOAD_TOO_LARGE'));
+    const persister = createSessionDraftPersister({
+      repository: { save },
+      buildEnvelope: () => current
+    });
+    const first = persister.scheduleSave();
+    await expect(Promise.all([first, persister.flushNow()])).rejects.toThrow('PAYLOAD_TOO_LARGE');
+    current = createEnvelope('draft', 2);
+    const next = persister.scheduleSave();
+    await Promise.all([next, persister.flushNow()]);
+    expect(save.mock.calls.map(([draft]) => draft.updatedAt)).toEqual([1, 2]);
+  });
+
+  it('finishes removing an empty draft before assigning a replacement identity', async () => {
+    vi.useFakeTimers();
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let identity = 'old';
+    let empty = true;
+    const save = vi.fn((draft: SessionDraftEnvelope) => Promise.resolve(draft));
+    const removeEmpty = vi.fn(async () => {
+      await held;
+      identity = 'new';
+    });
+    const persister = createSessionDraftPersister({
+      repository: { save },
+      buildEnvelope: () => (empty ? null : createEnvelope(identity, 2)),
+      removeEmpty
+    });
+    const removal = persister.scheduleSave();
+    await vi.advanceTimersByTimeAsync(200);
+    expect(removeEmpty).toHaveBeenCalledOnce();
+    empty = false;
+    const replacement = persister.scheduleSave();
+    await vi.advanceTimersByTimeAsync(200);
+    expect(save).not.toHaveBeenCalled();
+    release();
+    await Promise.all([removal, replacement]);
+    expect(save.mock.calls.map(([draft]) => draft.draftId)).toEqual(['new']);
+  });
+
+  it('settles a lost save acknowledgement before removing the now empty draft', async () => {
+    let current: SessionDraftEnvelope | null = createEnvelope('replayed', 1);
+    const save = vi
+      .fn((draft: SessionDraftEnvelope) => Promise.resolve(draft))
+      .mockRejectedValueOnce(new Error('reply lost'));
+    const removeEmpty = vi.fn(() => Promise.resolve());
+    const persister = createSessionDraftPersister({
+      repository: { save },
+      buildEnvelope: () => current,
+      removeEmpty
+    });
+    await expect(Promise.all([persister.scheduleSave(), persister.flushNow()])).rejects.toThrow(
+      'reply lost'
+    );
+    current = null;
+    await Promise.all([persister.scheduleSave(), persister.flushNow()]);
+    expect(save).toHaveBeenCalledTimes(2);
+    expect(save.mock.calls[0]).toEqual(save.mock.calls[1]);
+    expect(removeEmpty).toHaveBeenCalledOnce();
+    expect(removeEmpty.mock.invocationCallOrder[0]).toBeGreaterThan(
+      Math.max(...save.mock.invocationCallOrder)
+    );
   });
 
   it('coalesces rapid saves and flushes the latest envelope', async () => {

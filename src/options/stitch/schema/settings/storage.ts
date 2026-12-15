@@ -96,7 +96,13 @@ const schema: SettingsSchema = {
                   variant: (current) => current.appData.storage.connectionNotice?.variant ?? 'info'
                 },
                 htmlParagraph(
-                  linkLocalRestApiRecommendation(t('schemaStorageLocalFolderRecommendation')),
+                  linkLocalRestApiRecommendation(
+                    t(
+                      ctx.capabilities?.localFolderSupported === false
+                        ? 'settingsVaultRest'
+                        : 'schemaStorageLocalFolderRecommendation'
+                    )
+                  ),
                   'option-support-note'
                 )
               ]

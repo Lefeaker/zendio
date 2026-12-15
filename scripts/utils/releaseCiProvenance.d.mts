@@ -78,3 +78,16 @@ export function runReleaseCiProvenanceCli(
     gitOperation?: (args: string[]) => string;
   }
 ): Promise<ReleaseCiProvenanceRecord>;
+
+export function assertReleaseArtifactMetadata(
+  options: {
+    repositoryFullName: string;
+    expectedSha: string;
+    artifactId: string;
+    artifactDigest: string;
+    artifactName: string;
+    workflowRunId: string;
+    token: string;
+  },
+  dependencies?: Parameters<typeof queryReleaseCiProvenance>[1]
+): Promise<void>;

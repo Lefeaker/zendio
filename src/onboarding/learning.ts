@@ -14,7 +14,7 @@ import {
 } from '../shared/learningProgress';
 import { createLearningView, element } from './learningView';
 import { copyLearningPath, revealLearningResult } from './learningResult';
-import { settingsGuidePath, type SettingsGuideStep } from '../shared/settingsGuide';
+import { vaultGuideKey, settingsGuidePath, type SettingsGuideStep } from '../shared/settingsGuide';
 
 const PREFERENCE_KEY = 'learningPreference.v1';
 interface Preference {
@@ -43,8 +43,20 @@ export async function mountLearningCenter(
   messages: Partial<Messages>,
   downloads?: DownloadsService
 ): Promise<() => void> {
-  const tr = (key: keyof Messages): string =>
-    String(messages[key] ?? DEFAULT_RUNTIME_MESSAGES[key]);
+  const tr = (key: keyof Messages): string => {
+    const value = String(messages[key] ?? DEFAULT_RUNTIME_MESSAGES[key]);
+    if (key !== 'learningVaultSteps') return value;
+    const guide = vaultGuideKey(
+      deps.runtime?.getBrowserTarget() === 'firefox',
+      deps.localFolderSupported
+    );
+    const steps = value.split('\n');
+    // Keep the course's navigation and verification steps in the active locale.
+    const instruction = messages[guide] ?? DEFAULT_RUNTIME_MESSAGES[guide];
+    if (steps.length !== 3) return instruction;
+    steps[1] = instruction;
+    return steps.join('\n');
+  };
   let preference = readPreference(null);
   let preferenceReadFailed = false;
   try {

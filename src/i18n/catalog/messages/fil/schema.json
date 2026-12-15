@@ -463,5 +463,7 @@
   "schemaResourceChangelogV035Bullet2": "I-save ang nai-upload at nabuo mga imahe ang pahina ay maaaring ma-access bilang mga lokal na attachments. Sa loob ng bawat i-save, magkatulad na mga file ay naka-imbak ng isang beses, sa bawat posisyon ng imahe preserved.",
   "schemaResourceChangelogV035Bullet3": "Ayusin ang nawala o duplicate na mga mensahe at nawala headings, papel-label ng teksto at code sa ChatGPT, Kimi at iba pang mga chat.",
   "schemaResourceChangelogV035Bullet4": "Mas malinaw i-save ang progreso at mga mensahe ng pagkabigo. Nawawalang kinakailangang nilalaman o mga imahe huminto ang i-save sa isang malinaw na error.",
-  "schemaResourceChangelogV035Bullet5": "Mas ligtas na pagpapatuloy at resulta checks para sa Reader at Video i-save. Maaaring muling simulan ang mga naka-save na video pagkatapos na muling buksan na may orihinal na mga screenshot, oras at nakumpirma na mga attachment."
+  "schemaResourceChangelogV035Bullet5": "Mas ligtas na pagpapatuloy at resulta checks para sa Reader at Video i-save. Maaaring muling simulan ang mga naka-save na video pagkatapos na muling buksan na may orihinal na mga screenshot, oras at nakumpirma na mga attachment.",
+  "schemaResourceChangelogV040Summary": "I-edit sa Markdown ang mga tala sa pagbabasa at video.",
+  "schemaResourceChangelogV040Bullet1": "Mag-paste ng mga larawan at baguhin ang mga komento bago mag-export."
 }

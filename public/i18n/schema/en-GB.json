@@ -242,6 +242,8 @@
   "schemaResourceChangelogV035Bullet4": "Clearer save progress and failure messages. Missing required content or images stops the save with an explicit error.",
   "schemaResourceChangelogV035Bullet5": "Safer continuation and result checks for Reader and Video saves. Eligible Video saves can resume after reopening with original screenshots, time and confirmed attachments.",
   "schemaResourceChangelogV035Summary": "More complete AI conversations, with images saved alongside them.",
+  "schemaResourceChangelogV040Bullet1": "Paste images and revise annotations before exporting.",
+  "schemaResourceChangelogV040Summary": "Edit reading and video notes in Markdown.",
   "schemaResourceContactChannelsGroupTitle": "Contact links",
   "schemaResourceContactDescription": "If you appreciate this project or want to connect, visit <a href=\"https://sxnian.com\" target=\"_blank\" rel=\"noopener noreferrer\">the author's website</a>, <a href=\"https://www.reddit.com/user/sxnian/\" target=\"_blank\" rel=\"noopener noreferrer\">Reddit</a>, <a href=\"https://github.com/Lefeaker\" target=\"_blank\" rel=\"noopener noreferrer\">Github</a>, or <a href=\"mailto:zendio@sxnian.com\">email</a>.",
   "schemaResourceContactEmailDescription": "zendio@sxnian.com",

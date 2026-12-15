@@ -46,6 +46,16 @@ describe('chromeFileSystemAccessService', () => {
     writeLocalVaultFileInOffscreenMock.mockResolvedValue(undefined);
   });
 
+  it('keeps settings usable when the browser blocks storage access', async () => {
+    const { chromeFileSystemAccessService } =
+      await import('../../../../src/platform/chrome/fileSystemAccess');
+    isLocalVaultStorageAvailableMock.mockImplementationOnce(() => {
+      throw new DOMException('Blocked by policy', 'SecurityError');
+    });
+    expect(chromeFileSystemAccessService.isSupported()).toBe(false);
+    expect(chromeFileSystemAccessService.isSupported()).toBe(true);
+  });
+
   it('starts the offscreen writer after choosing a local vault directory', async () => {
     const { chromeFileSystemAccessService } =
       await import('../../../../src/platform/chrome/fileSystemAccess');

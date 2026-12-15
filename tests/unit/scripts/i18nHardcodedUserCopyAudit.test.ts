@@ -1,10 +1,9 @@
-import { execFile } from 'node:child_process';
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { promisify } from 'node:util';
 import { afterEach, describe, expect, it } from 'vitest';
+import { useProductionGraph } from '../../utils/productionGraphFixture';
 
 interface AuditFinding {
   file: string;
@@ -42,12 +41,12 @@ interface AllowlistRule {
 }
 
 type ScanFn = (options: {
+  productionGraphPath?: string;
   root: string;
   allowlist?: { rules: AllowlistRule[] };
 }) => Promise<AuditResult>;
 
 const tempDirs: string[] = [];
-const execFileAsync = promisify(execFile);
 const repoRoot = fileURLToPath(new URL('../../../', import.meta.url));
 
 async function loadAuditModule(): Promise<{ scanI18nHardcodedUserCopy: ScanFn }> {
@@ -226,76 +225,65 @@ describe('audit-i18n-hardcoded-user-copy', () => {
     });
   });
 
-  it('produces explainable current-tree output', async () => {
-    await execFileAsync(
-      'node',
-      [
-        'tools/report-production-build-graph.mjs',
-        '--write-json',
-        'build/reports/production-build-graph.json'
-      ],
-      { cwd: repoRoot }
-    );
-    const { scanI18nHardcodedUserCopy } = await loadAuditModule();
-    const result = await scanI18nHardcodedUserCopy({ root: repoRoot });
+  describe('production graph', () => {
+    const graphPath = useProductionGraph(repoRoot);
+    it('produces explainable current-tree output', async () => {
+      const { scanI18nHardcodedUserCopy } = await loadAuditModule();
+      const result = await scanI18nHardcodedUserCopy({
+        root: repoRoot,
+        productionGraphPath: graphPath()
+      });
 
-    expect(result.usedProductionBuildGraph).toBe(true);
-    expect(result.findings.length).toBeGreaterThan(0);
-    expect(result.staleAllowlistEntries).toEqual([]);
-    expect(result.findings.some((finding) => finding.classification === 'allowlisted')).toBe(true);
-    expect(
-      result.unexpectedFindings.every(
-        (finding) =>
-          finding.file.length > 0 &&
-          finding.line > 0 &&
-          finding.kind.length > 0 &&
-          finding.category.length > 0 &&
-          finding.message.length > 0
-      )
-    ).toBe(true);
-  });
+      expect(result.usedProductionBuildGraph).toBe(true);
+      expect(result.findings.length).toBeGreaterThan(0);
+      expect(result.staleAllowlistEntries).toEqual([]);
+      expect(result.findings.some((finding) => finding.classification === 'allowlisted')).toBe(
+        true
+      );
+      expect(
+        result.unexpectedFindings.every(
+          (finding) =>
+            finding.file.length > 0 &&
+            finding.line > 0 &&
+            finding.kind.length > 0 &&
+            finding.category.length > 0 &&
+            finding.message.length > 0
+        )
+      ).toBe(true);
+    });
 
-  it('has no unexpected legacy-user-message-fallback findings in the current tree', async () => {
-    await execFileAsync(
-      'node',
-      [
-        'tools/report-production-build-graph.mjs',
-        '--write-json',
-        'build/reports/production-build-graph.json'
-      ],
-      { cwd: repoRoot }
-    );
-    const { scanI18nHardcodedUserCopy } = await loadAuditModule();
-    const result = await scanI18nHardcodedUserCopy({ root: repoRoot });
+    it('has no unexpected legacy-user-message-fallback findings in the current tree', async () => {
+      const { scanI18nHardcodedUserCopy } = await loadAuditModule();
+      const result = await scanI18nHardcodedUserCopy({
+        root: repoRoot,
+        productionGraphPath: graphPath()
+      });
 
-    expect(
-      result.unexpectedFindings.filter(
-        (finding) => finding.category === 'legacy-user-message-fallback'
-      )
-    ).toEqual([]);
-  });
+      expect(
+        result.unexpectedFindings.filter(
+          (finding) => finding.category === 'legacy-user-message-fallback'
+        )
+      ).toEqual([]);
+    });
 
-  it('has no unexpected P21 parser/support-link findings in the current tree', async () => {
-    await execFileAsync(
-      'node',
-      [
-        'tools/report-production-build-graph.mjs',
-        '--write-json',
-        'build/reports/production-build-graph.json'
-      ],
-      { cwd: repoRoot }
-    );
-    const { scanI18nHardcodedUserCopy } = await loadAuditModule();
-    const result = await scanI18nHardcodedUserCopy({ root: repoRoot });
-    const ownedPaths = new Set([
-      'src/ui/stitch-surfaces/surfaces/task-success.ts',
-      'src/third_party/ai-chat-exporter/platforms/chatgpt.ts',
-      'src/third_party/ai-chat-exporter/platforms/doubao.ts',
-      'src/third_party/ai-chat-exporter/platforms/kimi.ts',
-      'src/third_party/ai-chat-exporter/platforms/monica.ts',
-      'src/third_party/ai-chat-exporter/platforms/tongyi.ts'
-    ]);
+    it('has no unexpected P21 parser/support-link findings in the current tree', async () => {
+      const { scanI18nHardcodedUserCopy } = await loadAuditModule();
+      const result = await scanI18nHardcodedUserCopy({
+        root: repoRoot,
+        productionGraphPath: graphPath()
+      });
+      const ownedPaths = new Set([
+        'src/ui/stitch-surfaces/surfaces/task-success.ts',
+        'src/third_party/ai-chat-exporter/platforms/chatgpt.ts',
+        'src/third_party/ai-chat-exporter/platforms/doubao.ts',
+        'src/third_party/ai-chat-exporter/platforms/kimi.ts',
+        'src/third_party/ai-chat-exporter/platforms/monica.ts',
+        'src/third_party/ai-chat-exporter/platforms/tongyi.ts'
+      ]);
 
-    expect(result.unexpectedFindings.filter((finding) => ownedPaths.has(finding.file))).toEqual([]);
+      expect(result.unexpectedFindings.filter((finding) => ownedPaths.has(finding.file))).toEqual(
+        []
+      );
+    });
   });
 });

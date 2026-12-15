@@ -8,64 +8,24 @@ import {
   pruneSessionDraftMutationReceipts
 } from './sessionDraftStoreReceipts';
 import type * as Mutation from './sessionDraftStoreMutations';
+import {
+  quarantine,
+  classify,
+  tombstoneWrites,
+  loadExact,
+  type SessionDraftStorageSnapshot
+} from './sessionDraftStorageRecords';
 type StoredValue = Draft.SessionDraftStoredValue;
 type StorageArea = Storage.EnumerableStorageAreaService;
 const result = <const Result>(value: Result): Result => value;
-export type SessionDraftStoredRecord = { key: string; record: Draft.SessionDraftRecord };
-function quarantine(value: StoredValue, capturedAt: number) {
-  const text = JSON.stringify(value);
-  const byteLength = text === undefined ? 0 : new TextEncoder().encode(text).length;
-  const retained =
-    text !== undefined && text.length <= Draft.SESSION_DRAFT_MAX_QUARANTINE_BYTES / 16;
-  return {
-    capturedAt,
-    byteLength,
-    truncated: !retained,
-    ...(retained ? { value: text } : {})
-  };
-}
-function tombstoneWrites(
-  index: Draft.SessionDraftIndex,
-  removals = index.pendingRemovals
-): Storage.StorageValueMap {
-  const writes: Storage.StorageValueMap = { [Draft.SESSION_DRAFT_INDEX_KEY]: index };
-  for (const pending of removals)
-    writes[pending.key] = Draft.createSessionDraftRemovalTombstone(pending);
-  return writes;
-}
-function classify(values: readonly (readonly [string, StoredValue])[]) {
-  const records: SessionDraftStoredRecord[] = [];
-  const pending: Draft.SessionDraftPendingRemoval[] = [];
-  const receipts: Draft.SessionDraftMutationReceipt[] = [];
-  const invalidKeys: string[] = [];
-  for (const [key, raw] of values) {
-    if (!Draft.isExactSessionDraftStorageKey(key) || raw === undefined) continue;
-    const tombstone = Draft.SessionDraftRemovalTombstoneSchema.safeParse(raw);
-    if (tombstone.success && tombstone.data.key === key) {
-      const { schemaVersion, kind, ...removal } = tombstone.data;
-      void schemaVersion;
-      void kind;
-      pending.push(removal);
-      const { receiptKey, ...receipt } = removal;
-      if (receipt.requestId !== 'index-recovery' || receipt.digest !== '0'.repeat(64)) {
-        receipts.push({ ...receipt, key: receiptKey });
-      }
-      continue;
-    }
-    const record = Draft.parseSessionDraftRecord(raw);
-    if (record && Draft.matchesSessionDraftStorageRecord(key, record)) {
-      records.push({ key, record });
-    } else {
-      invalidKeys.push(key);
-    }
-  }
-  records.sort(Draft.compareSessionDraftStoredRecords);
-  invalidKeys.sort(Draft.compareSessionDraftText);
-  return { records, pending, receipts, invalidKeys };
-}
-type RepairSessionDraftIndex = typeof Draft.repairSessionDraftIndex<SessionDraftStoredRecord>;
-export type SessionDraftStorageSnapshot = ReturnType<RepairSessionDraftIndex>;
+export type {
+  SessionDraftStoredRecord,
+  SessionDraftStorageSnapshot
+} from './sessionDraftStorageRecords';
 export function createSessionDraftStoreStorage(area: StorageArea, now: () => number = Date.now) {
+  // The index omits legacy cleanup obligations. Only narrow reads after a full
+  // check in this worker, while the same single-writer index remains current.
+  let verifiedIndex: string | undefined;
   async function drain(index: Draft.SessionDraftIndex, removals = index.pendingRemovals) {
     if (removals.length === 0) return index;
     const removed = new Set(removals.map((pending) => pending.key));
@@ -145,12 +105,35 @@ export function createSessionDraftStoreStorage(area: StorageArea, now: () => num
         return false;
       }
     },
-    async load() {
+    async load(exactKey?: string) {
       try {
         const rawIndex = await area.get<StoredValue>(Draft.SESSION_DRAFT_INDEX_KEY);
         const normalized = Draft.decodeSessionDraftStoredIndex(rawIndex);
+        const previous = verifiedIndex;
+        verifiedIndex = undefined;
         if (!normalized) return result({ ok: true, snapshot: await rebuild(rawIndex) });
+        // Browser storage may reorder object properties. Schema parsing keeps
+        // object order stable while preserving the order of indexed entries.
+        const parsed = Draft.SessionDraftIndexSchema.safeParse(rawIndex);
+        const fingerprint = parsed.success ? JSON.stringify(parsed.data) : undefined;
+        if (exactKey && fingerprint !== undefined && previous === fingerprint) {
+          const snapshot = await loadExact(area, now, normalized.index, exactKey);
+          if (snapshot) {
+            verifiedIndex = previous;
+            return result({ ok: true, snapshot });
+          }
+        }
         const snapshot = await hydrate(normalized.index, normalized.keys);
+        if (
+          !normalized.readOnly &&
+          normalized.index.pendingRemovals.length === 0 &&
+          snapshot.invalidRemovedCount === 0 &&
+          snapshot.records.every(
+            ({ record }) => record.schemaVersion === 2 && !record.legacyCleanup
+          ) &&
+          fingerprint === JSON.stringify(snapshot.index)
+        )
+          verifiedIndex = fingerprint;
         return result({ ok: true, snapshot });
       } catch {
         return result({ ok: false, code: 'INDEX_RECOVERY_FAILED' });
@@ -192,8 +175,17 @@ export function createSessionDraftStoreStorage(area: StorageArea, now: () => num
         }
         const writes = tombstoneWrites(index, explicit);
         if (input.envelope) writes[input.envelope.key] = input.envelope.value;
+        const verified = verifiedIndex !== undefined;
+        verifiedIndex = undefined;
         await area.setMany(writes);
-        return result({ ok: true, index: await drain(index, explicit) });
+        const committed = await drain(index, explicit);
+        if (
+          verified &&
+          !input.envelope?.value.legacyCleanup &&
+          committed.pendingRemovals.length === 0
+        )
+          verifiedIndex = JSON.stringify(committed);
+        return result({ ok: true, index: committed });
       } catch {
         return result({ ok: false, code: 'STORAGE_FAILURE' });
       }

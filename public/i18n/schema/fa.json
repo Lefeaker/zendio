@@ -242,6 +242,8 @@
   "schemaResourceChangelogV035Bullet4": "واضح تر، پیشرفت و پیام های شکست را نجات می دهد. محتوای مورد نیاز یا تصاویر ذخیره شده را با یک خطای صریح متوقف می کند.",
   "schemaResourceChangelogV035Bullet5": "ادامه امن تر و نتایج برای خوانندگان و ذخیره های ویدئویی. صرفه جویی در ویدیو می تواند پس از بازگشایی با تصاویر اصلی، زمان و وابستگی های تایید شده، از سر بگیرد.",
   "schemaResourceChangelogV035Summary": "مکالمات کامل هوش مصنوعی با تصاویر ذخیره شده در کنار آنها",
+  "schemaResourceChangelogV040Bullet1": "پیش از گرفتن خروجی، تصاویر را جای‌گذاری و توضیحات را ویرایش کنید.",
+  "schemaResourceChangelogV040Summary": "یادداشت‌های مطالعه و ویدیو را با Markdown ویرایش کنید.",
   "schemaResourceContactChannelsGroupTitle": "لینک های Contact",
   "schemaResourceContactDescription": "اگر از این پروژه قدردانی می کنید یا می خواهید به آن متصل شوید، بازدید کنید. <a href=\"https://sxnian.com\" target=\"_blank\" rel=\"noopener noreferrer\">وب سایت نویسنده</a>, <a href=\"https://www.reddit.com/user/sxnian/\" target=\"_blank\" rel=\"noopener noreferrer\">Reddit</a>, <a href=\"https://github.com/Lefeaker\" target=\"_blank\" rel=\"noopener noreferrer\">Github</a>یا <a href=\"mailto:zendio@sxnian.com\">ایمیل ایمیل</a>.",
   "schemaResourceContactEmailDescription": "zendio@sxnian.com",

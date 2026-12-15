@@ -176,6 +176,11 @@
   outline: 0;
 }
 
+/* Leave room for the screenshot hit area next to the left resize handle. */
+.video-surface-window .session-item-list {
+  padding-left: var(--space-3);
+}
+
 .video-surface-window .session-item-card,
 .video-surface-window .reader-session-item-card,
 .video-surface-window .session-add-capture-card {
@@ -386,56 +391,6 @@
   align-items: center;
   color: var(--runtime-subtle);
   font-size: var(--font-size-xs);
-}
-
-.session-footer-bar {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 0;
-}
-
-.resource-modal--session .session-footer-bar .surface-window-footer {
-  flex-direction: row;
-  flex-wrap: wrap;
-  align-items: center;
-  row-gap: var(--space-3);
-}
-
-.session-counter {
-  align-self: center;
-  min-width: 0;
-  color: var(--runtime-muted);
-  font-size: var(--font-size-sm);
-  font-weight: 650;
-  line-height: var(--line-height-tight);
-  white-space: nowrap;
-}
-
-.session-footer-actions {
-  display: flex;
-  flex-wrap: nowrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: var(--space-3);
-  margin-left: auto;
-  min-width: 0;
-}
-
-.resource-modal--session .session-footer-actions .btn {
-  min-width: 0;
-  min-height: 32px;
-  padding-inline: var(--space-3);
-  white-space: nowrap;
-  box-shadow: none;
-}
-
-.session-footer-actions .btn.primary {
-  min-width: 0;
-  box-shadow: none;
-}
-
-.resource-modal--session .session-footer-actions .btn.primary:hover {
-  box-shadow: none;
 }
 
 .session-linked-section {

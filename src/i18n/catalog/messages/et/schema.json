@@ -463,5 +463,7 @@
   "schemaResourceChangelogV035Bullet2": "Salvesta üleslaaditud ja genereeritud pildid, millele leht pääseb ligi kohalike manustega. Igas salvestamises salvestatakse identsed failid üks kord, kusjuures iga pildi positsioon säilitatakse.",
   "schemaResourceChangelogV035Bullet3": "Puuduvate või dubleerivate kirjade ja kadunud pealkirjade, rollimärgistuse teksti ja koodi parandamine ChatGPT, Kimi ja muud jutuajamised.",
   "schemaResourceChangelogV035Bullet4": "Säästa selgemalt edenemis- ja tõrketeateid. Nõutava sisu või piltide puudumine peatab salvestamise selgesõnalise veaga.",
-  "schemaResourceChangelogV035Bullet5": "Turvalisem jätkumine ja tulemuste kontroll lugeja ja video salvestamise jaoks. Abikõlblikud videosalvestused võivad taasavada pärast originaalsete ekraanipiltide, aja ja kinnitatud manustega."
+  "schemaResourceChangelogV035Bullet5": "Turvalisem jätkumine ja tulemuste kontroll lugeja ja video salvestamise jaoks. Abikõlblikud videosalvestused võivad taasavada pärast originaalsete ekraanipiltide, aja ja kinnitatud manustega.",
+  "schemaResourceChangelogV040Summary": "Muuda lugemis- ja videomärkmeid Markdownis.",
+  "schemaResourceChangelogV040Bullet1": "Kleebi pilte ja paranda kommentaare enne eksportimist."
 }

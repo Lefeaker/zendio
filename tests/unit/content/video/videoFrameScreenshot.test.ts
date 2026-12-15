@@ -137,6 +137,10 @@ function createCaptureCanvasHarness(options?: {
     }
     return originalCreateElement(tagName);
   });
+  Object.defineProperty(video, 'readyState', {
+    value: HTMLMediaElement.HAVE_CURRENT_DATA,
+    configurable: true
+  });
   Object.defineProperty(video, 'videoWidth', {
     value: options?.videoWidth ?? 640,
     configurable: true
@@ -381,6 +385,20 @@ describe('captureVideoFrameScreenshot', () => {
     expect(screenshot).not.toHaveProperty('content');
 
     harness.restore();
+  });
+
+  it('never encodes a CSS placeholder as a screenshot', async () => {
+    const harness = createCaptureCanvasHarness({ videoWidth: 0, videoHeight: 0 });
+    try {
+      Object.defineProperties(harness.video, {
+        clientWidth: { value: 1 },
+        clientHeight: { value: 1 }
+      });
+      expect(await captureVideoFrameScreenshotAsync(harness.video, 0)).toBeNull();
+      expect(harness.canvases).toHaveLength(0);
+    } finally {
+      harness.restore();
+    }
   });
 
   it('returns null when the video does not expose a usable frame', () => {

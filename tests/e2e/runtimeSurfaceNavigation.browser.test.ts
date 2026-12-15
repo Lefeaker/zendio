@@ -9,6 +9,18 @@ import {
   YOUTUBE_URL
 } from './utils/videoListenerScopeHarness';
 
+async function expectPanelIcon(panel: Locator, name: 'clipt' | 'readingt' | 'videot') {
+  const icon = panel.locator('a.surface-window-icon img');
+  await expect(icon).toBeVisible();
+  await expect
+    .poll(() =>
+      icon.evaluate((image: HTMLImageElement) =>
+        image.naturalWidth > 0 ? new URL(image.currentSrc).pathname : ''
+      )
+    )
+    .toBe('/icons/60x60/zendio_icon_' + name + '.png');
+}
+
 async function expectNewOptionsTab(context: BrowserContext, link: Locator, source: Page) {
   const sourceUrl = source.url();
   const before = context.pages().length;
@@ -91,6 +103,7 @@ test('keeps the clipper comment focus border quiet and opens Options from clippe
   await expect(comment).toHaveCSS('outline-style', 'none');
   await expect(comment).toHaveCSS('box-shadow', 'none');
   await expect(comment).toHaveCSS('border-top-width', '1px');
+  await expectPanelIcon(clipper, 'clipt');
   await clipper.screenshot({ path: testInfo.outputPath('clipper-focus-and-icon.png') });
   await expectNewOptionsTab(context, clipper.locator('a.surface-window-icon'), page);
   await expectVaultSettingsTab(context, clipper.locator('.export-destination-setup-link'), page);
@@ -98,10 +111,14 @@ test('keeps the clipper comment focus border quiet and opens Options from clippe
   await clipper.locator('[data-action-id="reader"]').click();
   const reader = page.locator('#aiob-reader-panel');
   await expect(reader.locator('[data-highlight-input]')).toHaveCount(1);
+  await expect(reader.locator('.export-destination-setup-link')).toBeHidden();
+  await reader.locator('.export-destination-summary').click();
   await expectVaultSettingsTab(context, reader.locator('.export-destination-setup-link'), page);
+  await expectPanelIcon(reader, 'readingt');
   await expectNewOptionsTab(context, reader.locator('a.surface-window-icon'), page);
   await reader.locator('[data-action-id="session:toggleCollapse"]').click();
   await expect(reader.locator('.resource-modal')).toHaveClass(/is-collapsed/);
+  await expectPanelIcon(reader, 'readingt');
   await expectNewOptionsTab(context, reader.locator('a.surface-window-icon'), page);
   await expect(reader.locator('.resource-modal')).toHaveClass(/is-collapsed/);
 });
@@ -124,7 +141,10 @@ test('opens a fresh Options tab from the video header without replacing the capt
   const video = page.locator('#aiob-video-panel');
   const note = video.locator('[data-capture-input]').first();
   await expect(note).toHaveValue('A video note kept while opening settings');
+  await expectPanelIcon(video, 'videot');
   await expectNewOptionsTab(context, video.locator('a.surface-window-icon'), page);
+  await expect(video.locator('.export-destination-setup-link')).toBeHidden();
+  await video.locator('.export-destination-summary').click();
   await expectVaultSettingsTab(context, video.locator('.export-destination-setup-link'), page);
   await expect(note).toHaveValue('A video note kept while opening settings');
 });

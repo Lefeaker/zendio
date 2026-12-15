@@ -40,7 +40,12 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-function deepSeekHistory(navigate = false, stableImage = false, changedCitation = false) {
+function deepSeekHistory(
+  navigate = false,
+  stableImage = false,
+  changedCitation = false,
+  gap = false
+) {
   const dom = setup(
     '<div class="ds-virtual-list--printable"></div>',
     'https://chat.deepseek.com/a/chat/original'
@@ -65,7 +70,15 @@ function deepSeekHistory(navigate = false, stableImage = false, changedCitation 
   });
   function render() {
     if (!scroller) throw new Error('Missing DeepSeek scroller');
-    const indices = top < 480 ? [0, 1] : top < 960 ? [1, 2, 3] : [2, 3];
+    const indices = gap
+      ? top < 480
+        ? [1, 2]
+        : [5, 6]
+      : top < 480
+        ? [0, 1]
+        : top < 960
+          ? [1, 2, 3]
+          : [2, 3];
     scroller.replaceChildren();
     for (const index of indices) {
       const message = doc.createElement('div');
@@ -98,6 +111,34 @@ function deepSeekHistory(navigate = false, stableImage = false, changedCitation 
   render();
   return { doc, scroller, writes };
 }
+
+it('DeepSeek detects a continuously changing virtual list', async () => {
+  const { doc, scroller } = deepSeekHistory(false, true);
+  let counter = 0;
+  const win = doc.defaultView;
+  if (!win) throw new Error('Missing DeepSeek window');
+  Object.defineProperty(win, 'requestAnimationFrame', {
+    value: (callback: FrameRequestCallback) =>
+      win.setTimeout(() => {
+        scroller
+          .querySelector('.ds-message')
+          ?.setAttribute('data-message-id', 'pending-' + counter++);
+        callback(0);
+      }, 0)
+  });
+  await expect(
+    prepareAIChatExtraction('deepseek', doc, doc.URL, deepseekParser, {}, () => undefined)
+  ).rejects.toMatchObject({ context: { parserDiagnosticCodes: ['deepseek_window_unstable'] } });
+  expect(scroller.scrollTop).toBe(1000);
+});
+
+it('DeepSeek rejects disconnected windows and restores the viewport', async () => {
+  const { doc, scroller } = deepSeekHistory(false, true, false, true);
+  await expect(
+    prepareAIChatExtraction('deepseek', doc, doc.URL, deepseekParser, {}, () => undefined)
+  ).rejects.toMatchObject({ context: { parserDiagnosticCodes: ['deepseek_history_gap'] } });
+  expect(scroller.scrollTop).toBe(1000);
+});
 
 it('DeepSeek rejects an image change under the same stable message ID across overlapping windows', async () => {
   const { doc } = deepSeekHistory();

@@ -172,10 +172,8 @@ function openPopover(button: HTMLButtonElement, options: VideoControlBarButtonOp
 
   const surface = renderStitchRuntimeSurface({
     surfaceId: 'video-control-bar-popover',
-    appData: createVideoControlBarPopoverSurfaceContent({
-      texts,
-      preferences
-    })
+    appData: createVideoControlBarPopoverSurfaceContent({ texts, preferences }),
+    actions: { 'video-control-bar-popover:submit': submitNote }
   });
   for (const child of Array.from(surface.childNodes)) {
     popover.append(child);
@@ -204,7 +202,7 @@ function openPopover(button: HTMLButtonElement, options: VideoControlBarButtonOp
     onToggle('captureScreenshotEnabled', screenshot.checked)
   );
 
-  const submitNote = (): void => {
+  function submitNote(): void {
     popoverController.close('submit');
     const result = options.onPrimaryAction(preferences, {
       comment: noteInput.value.trim(),
@@ -215,7 +213,7 @@ function openPopover(button: HTMLButtonElement, options: VideoControlBarButtonOp
         console.warn('[VideoControlBarButton] Primary action failed:', error);
       });
     }
-  };
+  }
 
   noteInput.addEventListener('keydown', (event) => {
     if (event.key !== 'Enter' || event.isComposing) {

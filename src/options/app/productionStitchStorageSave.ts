@@ -1,3 +1,4 @@
+import { resolveCanonicalVaultId } from '@shared/config/vaultRouterIdentity';
 import type {
   RoutingRule as StoredRoutingRule,
   RoutingRuleType,
@@ -79,7 +80,7 @@ export function createProductionStitchStorageSave(
       default:
         return;
     }
-    if (vault.isDefault || vault.id === router.defaultVaultId || index === 0) {
+    if (vault.id === resolveCanonicalVaultId(router)) {
       load.syncDefaultRestFromVault(vault);
     }
     draft.vaultRouter = router;

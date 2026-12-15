@@ -1,3 +1,4 @@
+import { vaultGuideKey } from '../shared/settingsGuide';
 import type { Messages } from '../i18n/messages';
 import { createPracticeVideo } from './practiceVideo';
 import type { PracticeLesson, PracticeStep } from './practiceLessonTypes';
@@ -16,8 +17,10 @@ export function createPracticeView(
     copyPath: () => void;
   },
   lesson: PracticeLesson = 'fragment',
-  firefox = false
+  firefox = false,
+  localFolderSupported = true
 ) {
+  const vaultGuide = messages[vaultGuideKey(firefox, localFolderSupported)];
   const reading = element('section', 'practice-reading');
   const brand = element('header', 'practice-brand');
   const symbol = element('img', 'practice-brand-symbol');
@@ -127,7 +130,7 @@ export function createPracticeView(
   result.append(
     resultLabel,
     resultPath,
-    practiceFollowUp(messages, lesson, firefox),
+    practiceFollowUp(messages, lesson, vaultGuide),
     resultActions,
     resultFeedback
   );
@@ -136,11 +139,7 @@ export function createPracticeView(
   error.setAttribute('role', 'alert');
   const vaultSetup = element('p', 'practice-settings-link');
   if (vaultLesson) {
-    vaultSetup.append(
-      firefox ? messages.settingsVaultFirefox : messages.settingsVaultLocal,
-      ' ',
-      settingsGuideLink(messages.settingsConnectVault, 'vault')
-    );
+    vaultSetup.append(vaultGuide, ' ', settingsGuideLink(messages.settingsConnectVault, 'vault'));
   }
   vaultSetup.hidden = !vaultLesson;
   content.append(progress, counter, vaultSetup, status, result, error);

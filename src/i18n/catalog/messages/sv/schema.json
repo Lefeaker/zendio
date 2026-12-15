@@ -463,5 +463,7 @@
   "schemaResourceChangelogV035Bullet2": "Spara uppladdade och genererade bilder sidan kan komma åt som lokala bilagor. Inom varje sparande lagras identiska filer en gång, med varje bildposition bevarad.",
   "schemaResourceChangelogV035Bullet3": "Fixa saknade eller dubbla meddelanden och förlorade rubriker, roll-label text och kod i ChatGPT, Kimi och andra chattar.",
   "schemaResourceChangelogV035Bullet4": "Tydligare spara framsteg och felmeddelanden. Missing krävs innehåll eller bilder stoppar spara med ett explicit fel.",
-  "schemaResourceChangelogV035Bullet5": "Säker fortsättning och resultatkontroller för Reader och Video sparar. Berättigade video sparar kan återupptas efter att ha öppnat med ursprungliga skärmdumpar, tid och bekräftade bilagor."
+  "schemaResourceChangelogV035Bullet5": "Säker fortsättning och resultatkontroller för Reader och Video sparar. Berättigade video sparar kan återupptas efter att ha öppnat med ursprungliga skärmdumpar, tid och bekräftade bilagor.",
+  "schemaResourceChangelogV040Summary": "Redigera läs- och videoanteckningar i Markdown.",
+  "schemaResourceChangelogV040Bullet1": "Klistra in bilder och ändra kommentarer före export."
 }

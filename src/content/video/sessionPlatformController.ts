@@ -129,6 +129,13 @@ export class VideoSessionPlatformController {
     this.syncPlatformAdapter();
     const currentKey = this.deps.state.storageKey;
 
+    if (currentKey !== previousKey)
+      Object.assign(this.deps.state, {
+        notebook: '',
+        notebookMeta: undefined,
+        notebookBase: undefined,
+        notebookFootnotes: undefined
+      });
     if (!currentKey) {
       this.deps.state.captures = [];
       this.deps.state.videoTitle = this.extractVideoTitle();

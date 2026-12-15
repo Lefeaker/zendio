@@ -1,3 +1,5 @@
+import { READER_MODE_PANEL_ICON_PATH } from '@shared/assets/iconPaths';
+import { SessionPanelController } from '@content/shared/panels/sessionPanelController';
 import type {
   ReaderPanelCallbacks,
   ReaderPanelHighlight,
@@ -8,17 +10,7 @@ import type {
   ReaderPanelRenderOptions
 } from '../application/readerSessionView';
 import type { UiMountable } from '@ui/hosts/shared/contract';
-import { resolveContentPopupCoordinator } from '@content/runtime/popupCoordinatorAccess';
 import { createReaderSurfaceContent } from '@content/stitch/runtimeSurfaceContent';
-import {
-  renderStitchRuntimeSessionSurface,
-  renderStitchRuntimeSessionTemplate
-} from '@content/stitch/runtimeSurfaceRenderer';
-import {
-  panelStyleSheetManager,
-  prepareStyleHost,
-  revealStyleHost
-} from '@content/shared/panels/styleSheetManager';
 import { SessionPanelCollapsePersistence } from '@content/shared/panels/sessionPanelCollapsePersistence';
 import { createSessionPanelRenderRoot } from '@content/shared/panels/sessionPanelRoot';
 import {
@@ -28,8 +20,10 @@ import {
 import { reconcileLiveExportDestinationRow } from '@content/shared/exportDestinationState';
 import type { ExportDestinationSurfacePreview } from '@ui/stitch-runtime';
 import { focusContentDialogElementByDataset } from '@ui/hosts/content/contentDialogFocus';
-import { ReaderDialogPanelController } from './readerDialogPanelController';
-import { createReaderDialogPanelEventHandlers } from './readerDialogPanelEvents';
+import {
+  bindReaderDialogPanelEvents,
+  createReaderDialogPanelEventHandlers
+} from './readerDialogPanelEvents';
 
 interface ReaderDialogPanelOptions {
   callbacks: ReaderPanelCallbacks;
@@ -58,7 +52,7 @@ export class ReaderDialogPanel implements UiMountable<
     submitDraft: (id, draft) => this.options.callbacks.onSubmitHighlightEdit(id, draft),
     onChange: (drafts) => this.options.onCommentDraftChange?.(drafts)
   });
-  private readonly controller: ReaderDialogPanelController;
+  private readonly controller: SessionPanelController;
   private texts: ReaderPanelTexts;
   private highlights: ReaderPanelHighlight[] = [];
   private destination: ExportDestinationSurfacePreview | undefined;
@@ -71,28 +65,25 @@ export class ReaderDialogPanel implements UiMountable<
     this.collapsePersistence = new SessionPanelCollapsePersistence({
       rerender: () => this.rerender()
     });
-    const shadow = this.renderRoot.attachShadow({ mode: 'open' });
-    prepareStyleHost(this.renderRoot);
-    this.controller = new ReaderDialogPanelController({
+    this.controller = new SessionPanelController({
+      mode: 'reader',
       host: this.renderRoot,
-      shadow,
       popupOwner: this,
-      popupCoordinator: resolveContentPopupCoordinator(),
-      applyStyles: (root) => panelStyleSheetManager.applyReaderStyles(root),
-      revealStyles: revealStyleHost,
-      createHandle: () => renderStitchRuntimeSessionSurface(this.surfaceOptions()),
-      createTemplate: () => renderStitchRuntimeSessionTemplate(this.surfaceOptions()),
-      isCollapsed: () => this.collapsePersistence.value,
-      events: createReaderDialogPanelEventHandlers({
-        callbacks: options.callbacks,
-        drafts: this.commentDrafts,
-        collapse: this.collapsePersistence,
-        setEditing: (id) => {
-          this.editingHighlightId = id;
-        }
-      })
+      collapse: this.collapsePersistence,
+      content: () => this.surfaceContent(),
+      callbacks: options.callbacks,
+      bindEvents: (handle, onFinish) => {
+        const handlers = createReaderDialogPanelEventHandlers({
+          callbacks: { ...options.callbacks, onFinish },
+          drafts: this.commentDrafts,
+          collapse: this.collapsePersistence,
+          setEditing: (id) => {
+            this.editingHighlightId = id;
+          }
+        });
+        return bindReaderDialogPanelEvents(handle, handlers);
+      }
     });
-    void this.collapsePersistence.restore();
   }
 
   get element(): HTMLElement {
@@ -180,14 +171,12 @@ export class ReaderDialogPanel implements UiMountable<
   }
   isEditing(): boolean {
     const active = this.renderRoot.shadowRoot?.activeElement;
-    return (
-      active instanceof HTMLInputElement &&
-      active.dataset.highlightInput === this.editingHighlightId
-    );
+    if (active instanceof HTMLInputElement)
+      return active.dataset.highlightInput === this.editingHighlightId;
+    return Boolean(active?.closest('.session-notebook-editor'));
   }
 
   destroy(): void {
-    this.collapsePersistence.destroy();
     this.controller.dispose();
   }
 
@@ -196,21 +185,18 @@ export class ReaderDialogPanel implements UiMountable<
     this.controller.update();
     this.focusHighlightNoteInput(this.pendingNoteFocusHighlightId ?? this.editingHighlightId);
   }
-  private surfaceOptions() {
-    return {
-      surfaceId: 'reader' as const,
-      appData: createReaderSurfaceContent({
-        texts: this.texts,
-        highlights: this.highlights.map((item) => this.commentDrafts.withDraft(item)),
-        counter: this.formatCounter(this.highlightCount),
-        iconUrl: this.resolveAssetUrl('icons/60x60/zendio_icon_readingt.png'),
-        ...(this.destination ? { destination: this.destination } : {}),
-        actions: [
-          { id: 'reader:finish', label: this.texts.finish, variant: 'primary' as const },
-          { id: 'reader:cancel', label: this.texts.cancel, variant: 'ghost' as const }
-        ]
-      })
-    };
+  private surfaceContent() {
+    return createReaderSurfaceContent({
+      texts: this.texts,
+      highlights: this.highlights.map((item) => this.commentDrafts.withDraft(item)),
+      counter: this.formatCounter(this.highlightCount),
+      iconUrl: this.resolveAssetUrl(READER_MODE_PANEL_ICON_PATH),
+      ...(this.destination ? { destination: this.destination } : {}),
+      actions: [
+        { id: 'reader:finish', label: this.texts.finish, variant: 'primary' as const },
+        { id: 'reader:cancel', label: this.texts.cancel, variant: 'ghost' as const }
+      ]
+    });
   }
   private applyHighlights(
     highlights: ReaderPanelHighlight[],

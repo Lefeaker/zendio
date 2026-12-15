@@ -242,6 +242,8 @@
   "schemaResourceChangelogV035Bullet4": "Clearer mengelabui kemajuan dan pesan kegagalan. Hilangnya kandungan atau gambar yang diperlukan oleh KNN untuk menghentikan simpan dengan kesalahan eksplisit.",
   "schemaResourceChangelogV035Bullet5": "Kesinambungan yang lebih aman dan hasil pemeriksaan untuk Reader dan Video saves. Video yang Eligoble dapat dilanjutkan kembali setelah dibuka kembali dengan cuplikan asli, waktu dan lampiran yang dikonfirmasi.",
   "schemaResourceChangelogV035Summary": "Perbincangan AI yang lebih lengkap, dengan gambar disimpan bersama mereka.",
+  "schemaResourceChangelogV040Bullet1": "Tampal imej dan semak anotasi sebelum mengeksport.",
+  "schemaResourceChangelogV040Summary": "Edit nota bacaan dan video dalam Markdown.",
   "schemaResourceContactChannelsGroupTitle": "Pautan Kenalan _Kontak",
   "schemaResourceContactDescription": "Jika Anda menghargai proyek ini atau ingin menyambung, kunjungi <a href=\"https://sxnian.com\" target=\"_blank\" rel=\"noopener noreferrer\">Situs web penulis</a>, <a href=\"https://www.reddit.com/user/sxnian/\" target=\"_blank\" rel=\"noopener noreferrer\">reddit</a>, <a href=\"https://github.com/Lefeaker\" target=\"_blank\" rel=\"noopener noreferrer\">Andika Github</a>, atau <a href=\"mailto:zendio@sxnian.com\">E-mail</a>.",
   "schemaResourceContactEmailDescription": "zendio@sxnian.com",

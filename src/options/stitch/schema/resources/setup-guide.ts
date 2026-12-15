@@ -1,3 +1,4 @@
+import { connectionGuideKeys } from '@shared/settingsGuide';
 import { configProvider } from '@shared/config';
 import type { NodeChild, NodeSchema, ResourceStep, SchemaContext, ViewSchema } from '../../types';
 import { code } from '../builders/primitives';
@@ -13,41 +14,10 @@ import {
 import { translateSchemaMessage, type SchemaMessageKey } from '../i18n';
 
 type SetupGuideKind = 'standalone-page' | 'modal';
-type SetupGuideStepKeys = {
-  title: SchemaMessageKey;
-  description: SchemaMessageKey;
-  details: readonly SchemaMessageKey[];
-};
-
 interface SetupGuideOptions {
   id: string;
   kind: SetupGuideKind;
 }
-
-const FIREFOX_STEP1_KEYS: SetupGuideStepKeys = {
-  title: 'step1Title',
-  description: 'step1Description',
-  details: [
-    'step1Detail1',
-    'step1Detail2',
-    'step1Detail3',
-    'step1Detail4',
-    'step1Detail5',
-    'step1Detail6'
-  ]
-};
-const CHROME_STEP1_KEYS: SetupGuideStepKeys = {
-  title: 'step1ChromeTitle',
-  description: 'step1ChromeDescription',
-  details: [
-    'step1ChromeDetail1',
-    'step1ChromeDetail2',
-    'step1ChromeDetail3',
-    'step1ChromeDetail4',
-    'step1ChromeDetail5',
-    'step1ChromeDetail6'
-  ]
-};
 
 function replaceGuideUrl(message: string, pattern: RegExp, value: string): string {
   return message.replace(pattern, value);
@@ -55,10 +25,6 @@ function replaceGuideUrl(message: string, pattern: RegExp, value: string): strin
 
 function stripTrailingSlash(value: string): string {
   return value.replace(/\/$/, '');
-}
-
-function getStep1Keys(ctx: Pick<SchemaContext, 'browserTarget'>): SetupGuideStepKeys {
-  return ctx.browserTarget === 'firefox' ? FIREFOX_STEP1_KEYS : CHROME_STEP1_KEYS;
 }
 
 function setupActionFor(kind: SetupGuideKind, tr: (key: SchemaMessageKey) => string): NodeSchema {
@@ -154,7 +120,10 @@ function createOnboardingStepCards(
   const restDefaults = configProvider.getRestDefaults();
   const defaultHttpsUrl = stripTrailingSlash(restDefaults.httpsUrl);
   const defaultHttpUrl = stripTrailingSlash(restDefaults.httpUrl);
-  const step1Keys = getStep1Keys(ctx);
+  const step1Keys = connectionGuideKeys(
+    ctx.browserTarget === 'firefox',
+    ctx.capabilities?.localFolderSupported
+  );
 
   return [
     {

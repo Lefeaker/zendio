@@ -1,0 +1,212 @@
+import { describe, expect, it } from 'vitest';
+import { notebookBody, splitMarkdown } from '@content/shared/panels/notebookDocument';
+import { expandFrames, frameToken, videoBody } from '@content/video/videoNotebookBody';
+import { DEFAULT_SESSION_MESSAGES } from '@content/video/sessionMessages';
+import type { VideoTimestampCapture } from '@content/video/types';
+
+describe('inline notebook export', () => {
+  it('preserves YAML and internal thematic breaks and does not restore intentionally removed text', () => {
+    const prefix = '---\ntitle: Note\n---\n\n';
+    const body = '# Intro\n\n---\n\nNext';
+    expect(splitMarkdown(prefix + body)).toEqual({ prefix, body });
+    expect(notebookBody(body, { notebookBase: body, notebook: '' })).toBe('');
+    expect(notebookBody(body, { notebookBase: body, notebook: '## Revised' })).toBe('## Revised');
+    expect(notebookBody(body, { notebook: 'old draft' })).toBe(body + '\n\nold draft');
+  });
+  it('keeps new clippings, edits and deletions when the list changes', () => {
+    const base = 'first\n\nsecond\n\nthird';
+    const draft = { notebookBase: base, notebook: 'my first\n\nthird' };
+    expect(notebookBody(base + '\n\nfourth', draft)).toBe('my first\n\nthird\n\nfourth');
+    expect(notebookBody('first\n\nsecond', draft)).toBe('my first');
+    expect(notebookBody('first\n\nsecond\n\nlast', draft)).toBe('my first\n\nlast');
+  });
+  it('preserves edits and pairs repeated lines in source order when the list shrinks', () => {
+    const draft = { notebookBase: 'item\nitem\nlast', notebook: 'item\nmy note\nitem\nlast' };
+    expect(notebookBody('item\nlast', draft)).toBe('item\nmy note\n\nlast');
+    expect(notebookBody('item\nitem\nlast\nnew', draft)).toBe('item\nmy note\nitem\nlast\n\nnew');
+  });
+
+  it('keeps the unselected timestamp when identical entries share a time and comment', () => {
+    const link = '[0:02](https://example.org?t=2)';
+    const first = '\n\t' + frameToken('a');
+    const second = '\n\t' + frameToken('b');
+    const base = '1. ' + link + ' note' + first + '\n\n2. ' + link + ' note' + second;
+    const edited = 'note' + first + '\n\n2. ' + link + ' note' + second;
+    expect(notebookBody(edited, { notebook: edited, notebookBase: base })).toBe(edited);
+  });
+
+  it('keeps a hidden screenshot slot inside the note and only exports referenced active frames', () => {
+    const capture: VideoTimestampCapture = {
+      id: 'one',
+      kind: 'timestamp',
+      createdAt: 1,
+      timeSec: 42,
+      url: 'https://example.org?t=42',
+      comment: 'comment',
+      screenshotRequested: true,
+      screenshot: {
+        id: 'shot',
+        mimeType: 'image/jpeg',
+        fileName: 'shot.jpg',
+        capturedAt: 1,
+        dataUrl: 'data:image/jpeg;base64,AA=='
+      }
+    };
+    const original = videoBody([capture], DEFAULT_SESSION_MESSAGES, capture.url, 'Example');
+    expect(original).toContain('[0:42](https://example.org?t=42) comment');
+    const edited = 'Intro\n' + frameToken(capture.id) + '\nAfter';
+    expect(expandFrames(edited, [capture])).toEqual({
+      body: 'Intro\n![Screenshot](aiob-attachment:shot)\nAfter',
+      requestedScreenshotCaptures: [capture]
+    });
+    expect(expandFrames('Removed', [capture]).requestedScreenshotCaptures).toEqual([]);
+    expect(expandFrames(original, [{ ...capture, screenshotRequested: false }]).body).not.toContain(
+      'Screenshot'
+    );
+  });
+});
+
+it('renumbers a user-edited definition with its remaining highlight', () => {
+  const notebookBase = '- ==A== [^1]\n\n- ==B== [^2]\n\n[^1]: first\n\n[^2]: second';
+  const notebook = notebookBase.replace('second', 'edited');
+  const actual = notebookBody('- ==B== [^1]\n\n[^1]: second', { notebookBase, notebook });
+  expect(actual).toContain('- ==B== [^1]');
+  expect(actual).toContain('[^1]: edited');
+  expect(actual).not.toContain('[^2]');
+});
+
+it('never puts a replacement frame under a deleted edited timestamp', () => {
+  const row = (id: string, time: number) =>
+    '1. [0:0' + time + '](https://example.org?t=' + time + ') note\n\t' + frameToken(id);
+  const notebookBase = row('a', 1);
+  const next = row('b', 2);
+  const merged = notebookBody(next, {
+    notebookBase,
+    notebook: notebookBase.replace('note', 'edited')
+  });
+  expect(merged).toContain(next);
+  expect(merged).not.toContain('t=1');
+  expect(merged).toContain('edited');
+  const replacement: VideoTimestampCapture = {
+    id: 'b',
+    kind: 'timestamp',
+    createdAt: 2,
+    timeSec: 2,
+    url: 'https://example.org?t=2',
+    comment: 'note',
+    screenshotRequested: true,
+    screenshot: {
+      id: 'shot-b',
+      mimeType: 'image/jpeg',
+      fileName: 'b.jpg',
+      capturedAt: 2,
+      dataUrl: 'data:image/jpeg;base64,AA=='
+    }
+  };
+  const result = expandFrames(merged, [replacement]);
+  expect(result.requestedScreenshotCaptures).toEqual([replacement]);
+  expect(result.body).toContain(
+    '[0:02](https://example.org?t=2) note\n\t![Screenshot](aiob-attachment:shot-b)'
+  );
+});
+
+it('distinguishes identical highlights by persisted IDs for deletion and reorder', () => {
+  const notebookBase = '- ==same== [^1]\n\n- ==same== [^2]\n\n[^1]: one\n\n[^2]: two';
+  const note = {
+    notebookBase,
+    notebook: notebookBase.replace('two', 'edited'),
+    notebookFootnotes: ['A', 'B']
+  };
+  const removed = notebookBody('- ==same== [^1]\n\n[^1]: two', note, ['B']);
+  expect(removed.trim()).toContain('[^1]: edited');
+  expect(removed).not.toMatch(/one|\[\^2\]/u);
+  const moved = notebookBody(
+    notebookBase.replace('one', 'two').replace('2]: two', '2]: one'),
+    note,
+    ['B', 'A']
+  );
+  expect(moved).toContain('[^1]: edited');
+  expect(moved).toContain('[^2]: one');
+});
+
+it('does not duplicate a hidden timestamp comment alongside independent edits', () => {
+  const base = '1. [0:02](https://example.org?t=2) note\n\t' + frameToken('a');
+  const hidden = 'note\n\t' + frameToken('a');
+  expect(notebookBody(hidden, { notebookBase: base, notebook: 'intro\n' + hidden })).toBe(
+    'intro\n' + hidden
+  );
+});
+
+it('preserves frame examples in code, escaped syntax and unknown references', () => {
+  const token = frameToken('example');
+  const text = ['~~~md', token, '~~~', '`' + token + '`', '\\' + token, frameToken('unknown')].join(
+    '\n'
+  );
+  const capture: VideoTimestampCapture = {
+    kind: 'timestamp',
+    id: 'example',
+    createdAt: 1,
+    url: 'https://example.com',
+    comment: '',
+    timeSec: 2,
+    screenshotRequested: true
+  };
+  expect(expandFrames(text, [capture])).toEqual({ body: text, requestedScreenshotCaptures: [] });
+});
+
+it('projects the edited timestamp without copying a fenced example into the list', async () => {
+  const { projectComments } = await import('@content/shared/panels/notebookComments');
+  const row = (value: string) =>
+    '1. [0:02](https://example.org?t=2) ' + value + '\n\t' + frameToken('one');
+  const changes: string[] = [];
+  const text = [row('latest'), '~~~md', row('example'), '~~~'].join('\n');
+  expect(projectComments(text, row('first'), [], (_, value) => changes.push(value), true)).toBe(
+    row('latest')
+  );
+  expect(changes).toEqual(['latest']);
+});
+
+it('leaves an independently authored mark and its definition together when the list changes', () => {
+  const note = '==Independent thought==[^1]\n\n[^1]: My citation';
+  const draft = {
+    notebook: note,
+    notebookBase: '- ==First== [^1]\n\n[^1]: Old',
+    notebookFootnotes: ['a']
+  };
+  expect(notebookBody('- ==First== [^1]\n\n[^1]: Corrected', draft, ['a'])).toBe(note);
+});
+
+it('renumbers generated clippings around personal labels without unbounded allocation', async () => {
+  const { numberClippings } = await import('@content/shared/panels/notebookLabels');
+  const manual = 'Text[^1][^3][^999999999]\n\n[^1]: One\n\n[^3]: Three\n\n~~~\n[^2]: Example\n~~~';
+  const generated = '- ==A== [^1]\n\n- ==B== [^2]\n\n[^1]: alpha\n\n[^2]: beta';
+  const aligned = numberClippings(generated, { notebook: manual, notebookBase: '' }, ['a', 'b']);
+  expect(aligned.ids).toEqual(['', 'a', '', 'b']);
+  expect(aligned.source).toBe('- ==A== [^2]\n\n- ==B== [^4]\n\n[^2]: alpha\n\n[^4]: beta');
+  const edited = manual + '\n\n' + aligned.source;
+  const draft = { notebook: edited, notebookBase: aligned.source, notebookFootnotes: aligned.ids };
+  const merged = notebookBody('- ==B== [^1]\n\n[^1]: final', draft, ['b']);
+  expect(merged).toContain(manual);
+  expect(merged).toContain('==B== [^2]');
+  expect(merged).toContain('[^2]: final');
+  expect(merged).not.toMatch(/alpha|beta|\[\^4\]/u);
+});
+
+it('maps a hidden timestamp by its adjacent slot even with identical handwritten prose', () => {
+  const slot = '\n\t' + frameToken('frame');
+  const old = '## Video timestamps\n\nsame' + slot;
+  const draft = { notebookBase: old, notebook: 'same\n\n' + old };
+  expect(notebookBody('## Video timestamps\n\nlatest' + slot, draft)).toBe(
+    'same\n\n## Video timestamps\n\nlatest' + slot
+  );
+});
+
+it('does not append a duplicate clipping after clearing the only inline annotation', () => {
+  const link = '    [](https://example.org/#a)';
+  const draft = {
+    notebookBase: '- ==One== [^1]' + link + '\n\n[^1]: Note',
+    notebook: '==One==[^1]\n\nRevised\n\n[^1]: Note',
+    notebookFootnotes: ['one']
+  };
+  expect(notebookBody('- ==One==' + link, draft, [])).toBe('==One==\n\nRevised');
+});

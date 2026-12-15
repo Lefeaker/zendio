@@ -16,12 +16,11 @@ import type {
   VideoPanelCapture,
   VideoPanelTexts
 } from '@content/video/application/videoPanelModel';
-import { VIDEO_MODE_PANEL_ICON_PATH } from '@shared/assets/iconPaths';
+import { READER_MODE_PANEL_ICON_PATH, VIDEO_MODE_PANEL_ICON_PATH } from '@shared/assets/iconPaths';
 import { ZENDIO_RESOURCE_LINKS } from '@shared/links/zendioResourceLinks';
 
 const VIDEO_PREVIEW_ABSENT_ACTIONS = new Set(['video:add', 'video:save', 'video:delete']);
 const CLIPPER_ICON_PATH = 'icons/60x60/zendio_icon_clipt.png';
-const READER_ICON_PATH = 'icons/60x60/zendio_icon_readingt.png';
 
 function hero(title: string): HeroData {
   return { title, description: '', pills: [] };
@@ -42,7 +41,7 @@ function createRuntimeContent(): RuntimeSurfaceContent {
     },
     reader: {
       hero: hero('Reader Mode'),
-      iconUrl: READER_ICON_PATH,
+      iconUrl: READER_MODE_PANEL_ICON_PATH,
       labels: {
         title: '',
         subtitle: '',

@@ -1,3 +1,7 @@
+import {
+  decodeBase64ToBytes as base64ToBytes,
+  encodeBytesToBase64
+} from '../../shared/attachments/clipAttachmentBinary';
 import type { WriteLocalVaultFileOptions } from '../interfaces/fileSystemAccess';
 
 export const LOCAL_VAULT_OFFSCREEN_PATH = 'offscreen/local-vault.html';
@@ -135,23 +139,7 @@ export function isTrustedLocalVaultOffscreenSender(
   return Boolean(senderId && normalizeNonEmptyString(runtimeId) === senderId);
 }
 
-function bytesToBase64(bytes: Uint8Array): string {
-  let binary = '';
-  const chunkSize = 0x8000;
-  for (let index = 0; index < bytes.length; index += chunkSize) {
-    binary += String.fromCharCode(...bytes.subarray(index, index + chunkSize));
-  }
-  return btoa(binary);
-}
-
-export function base64ToBytes(base64: string): Uint8Array {
-  const binary = atob(base64);
-  const bytes = new Uint8Array(binary.length);
-  for (let index = 0; index < binary.length; index += 1) {
-    bytes[index] = binary.charCodeAt(index);
-  }
-  return bytes;
-}
+export { base64ToBytes };
 
 export async function serializeLocalVaultContent(
   content: WriteLocalVaultFileOptions['content'],
@@ -161,15 +149,13 @@ export async function serializeLocalVaultContent(
     return { kind: 'text', text: content };
   }
 
-  const arrayBuffer =
-    content instanceof Blob
-      ? await content.arrayBuffer()
-      : content instanceof Uint8Array
-        ? content.buffer.slice(content.byteOffset, content.byteOffset + content.byteLength)
-        : content;
+  const bytes =
+    content instanceof Uint8Array
+      ? content
+      : new Uint8Array(content instanceof Blob ? await content.arrayBuffer() : content);
   return {
     kind: 'binary',
-    base64: bytesToBase64(new Uint8Array(arrayBuffer)),
+    base64: encodeBytesToBase64(bytes),
     contentType
   };
 }

@@ -463,5 +463,7 @@
   "schemaResourceChangelogV035Bullet2": "Salvează imaginile încărcate și generate pe care pagina le poate accesa ca atașamente locale. În cadrul fiecărei salvări, fișierele identice sunt stocate o dată, cu fiecare poziție de imagine păstrată.",
   "schemaResourceChangelogV035Bullet3": "Fixează mesajele lipsă sau duplicate și pozițiile pierdute, textul de etichetă și codul din ChatGPT, Kimi și alte chat-uri.",
   "schemaResourceChangelogV035Bullet4": "Mai clar salva progrese și mesaje de eșec. Lipsește conținutul necesar sau imaginile oprește salvarea cu o eroare explicită.",
-  "schemaResourceChangelogV035Bullet5": "Continuarea mai sigură și verificarea rezultatelor pentru Reader și Video salvează. Salvările video eligibile pot fi reluate după redeschidere cu capturi de ecran originale, timp și atașamente confirmate."
+  "schemaResourceChangelogV035Bullet5": "Continuarea mai sigură și verificarea rezultatelor pentru Reader și Video salvează. Salvările video eligibile pot fi reluate după redeschidere cu capturi de ecran originale, timp și atașamente confirmate.",
+  "schemaResourceChangelogV040Summary": "Editează notițele de lectură și cele video în Markdown.",
+  "schemaResourceChangelogV040Bullet1": "Lipește imagini și revizuiește adnotările înainte de export."
 }

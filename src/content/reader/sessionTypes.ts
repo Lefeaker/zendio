@@ -42,6 +42,7 @@ export interface ReaderSessionDraftControllerOptions {
   getPageTitle: () => string;
   getHighlights: () => ReaderHighlightRecord[];
   getExportAttempt?: () => SessionExportAttempt | undefined;
+  getNotebook?: () => import('@content/shared/panels/notebookDocument').NotebookDraft;
   getCommentDrafts: () => SessionCommentDraftSnapshot;
   getDestinationMetadata: () => ExportDestinationMetadata | undefined;
   onPersistenceFailure: () => void;

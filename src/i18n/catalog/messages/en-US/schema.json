@@ -463,5 +463,7 @@
   "schemaResourceChangelogV035Bullet2": "Save uploaded and generated images the page can access as local attachments. Within each save, identical files are stored once, with every image position preserved.",
   "schemaResourceChangelogV035Bullet3": "Fix missing or duplicate messages and lost headings, role-label text and code in ChatGPT, Kimi and other chats.",
   "schemaResourceChangelogV035Bullet4": "Clearer save progress and failure messages. Missing required content or images stops the save with an explicit error.",
-  "schemaResourceChangelogV035Bullet5": "Safer continuation and result checks for Reader and Video saves. Eligible Video saves can resume after reopening with original screenshots, time and confirmed attachments."
+  "schemaResourceChangelogV035Bullet5": "Safer continuation and result checks for Reader and Video saves. Eligible Video saves can resume after reopening with original screenshots, time and confirmed attachments.",
+  "schemaResourceChangelogV040Summary": "Edit reading and video notes in Markdown.",
+  "schemaResourceChangelogV040Bullet1": "Paste images and revise annotations before exporting."
 }

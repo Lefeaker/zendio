@@ -463,5 +463,7 @@
   "schemaResourceChangelogV035Bullet2": "Shrani preuzete i generirane slike stranica može pristupiti kao lokalne priloge. Unutar svakog skladištenja, ista datoteka se čuvaju jednom, sa svakim slikom sačuvana pozicija.",
   "schemaResourceChangelogV035Bullet3": "Popravite nedostajuće ili duplicirane poruke i izgubljene naslove, tekst i kod za oznaku uloga u ChatGPT, Kimi i drugim razgovorima.",
   "schemaResourceChangelogV035Bullet4": "Jasnije spašava poruke o napretku i neuspjehu. Nedostatak potrebnog sadržaja ili slika zaustavlja spašavanje izričito pogreškom.",
-  "schemaResourceChangelogV035Bullet5": "Sigurniji nastavak i provjere rezultata za čitatelj i video sačuvaju. Prihvatljivi video snimci mogu se ponovno pojaviti nakon ponovnog otvaranja s originalnim snimkama zaslona, vremenom i potvrđenim prilogama."
+  "schemaResourceChangelogV035Bullet5": "Sigurniji nastavak i provjere rezultata za čitatelj i video sačuvaju. Prihvatljivi video snimci mogu se ponovno pojaviti nakon ponovnog otvaranja s originalnim snimkama zaslona, vremenom i potvrđenim prilogama.",
+  "schemaResourceChangelogV040Summary": "Uređujte bilješke uz čitanje i videozapise u Markdownu.",
+  "schemaResourceChangelogV040Bullet1": "Zalijepite slike i uredite komentare prije izvoza."
 }

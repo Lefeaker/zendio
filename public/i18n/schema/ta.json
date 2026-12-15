@@ -242,6 +242,8 @@
   "schemaResourceChangelogV035Bullet4": "முன்னேற்றம் மற்றும் தோல்வி செய்திகளை தெளிவாக சேமிக்கவும். தேவையான உள்ளடக்கம் அல்லது படங்களைக் காணவில்லை என்றால் வெளிப்படையான பிழையுடன் சேமிப்பை நிறுத்துகிறது.",
   "schemaResourceChangelogV035Bullet5": "ரீடர் மற்றும் வீடியோ சேமிப்புகளுக்கான பாதுகாப்பான தொடர்ச்சி மற்றும் முடிவு சரிபார்ப்புகள். தகுதியான வீடியோ சேமிப்புகள் அசல் ஸ்கிரீன் ஷாட்கள், நேரம் மற்றும் உறுதிப்படுத்தப்பட்ட இணைப்புகளுடன் மீண்டும் திறந்த பிறகு மீண்டும் தொடங்கலாம்.",
   "schemaResourceChangelogV035Summary": "மேலும் முழுமையான செயற்கை நுண்ணறிவு உரையாடல்கள், அவற்றுடன் சேமிக்கப்படும் படங்களுடன்.",
+  "schemaResourceChangelogV040Bullet1": "ஏற்றுமதி செய்வதற்கு முன் படங்களை ஒட்டி, குறிப்புகளைத் திருத்துங்கள்.",
+  "schemaResourceChangelogV040Summary": "வாசிப்பு மற்றும் காணொளிக் குறிப்புகளை Markdown வடிவில் திருத்துங்கள்.",
   "schemaResourceContactChannelsGroupTitle": "தொடர்பு இணைப்புகள்",
   "schemaResourceContactDescription": "நீங்கள் இந்த திட்டத்தை மதிக்கிறீர்கள் அல்லது தொடர்பு கொள்ள விரும்பினால், பார்வையிடவும் <a href=\"https://sxnian.com\" target=\"_blank\" rel=\"noopener noreferrer\">WEB எழுத்தாளர் WEB</a>, <a href=\"https://www.reddit.com/user/sxnian/\" target=\"_blank\" rel=\"noopener noreferrer\">ரெடெட்</a>, <a href=\"https://github.com/Lefeaker\" target=\"_blank\" rel=\"noopener noreferrer\">GitHub இல்</a>அல்லது <a href=\"mailto:zendio@sxnian.com\">மின்னஞ்சல்</a>.",
   "schemaResourceContactEmailDescription": "zendio@sxnian.com",

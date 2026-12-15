@@ -3,7 +3,7 @@ import { isObjectRecord } from '../guards';
 import {
   isSerializedClipAttachmentBinaryContent,
   isValidSerializedClipAttachmentBinaryContent,
-  serializeBlobAttachmentContent
+  serializeAttachmentBytes
 } from './clipAttachmentBinary';
 
 export const AI_CHAT_IMAGE_MAX_BYTES = 15 * 1024 * 1024;
@@ -208,7 +208,7 @@ export async function createAIChatImageAttachment(
   const hash = await crypto.subtle.digest('SHA-256', buffer);
   signal.throwIfAborted();
   const id = `ai-image-${Array.from(new Uint8Array(hash), (value) => value.toString(16).padStart(2, '0')).join('')}`;
-  const content = await serializeBlobAttachmentContent(new Blob([buffer], { type: mimeType }));
+  const content = serializeAttachmentBytes(new Uint8Array(buffer));
   signal.throwIfAborted();
   if (content.data.length > AI_CHAT_IMAGE_MAX_BASE64_LENGTH)
     throw new AIChatImageResourceError('AI_CHAT_IMAGE_SIZE');

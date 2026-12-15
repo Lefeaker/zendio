@@ -242,6 +242,8 @@
   "schemaResourceChangelogV035Bullet4": "محفوظ کرنے کی پیش رفت اور ناکامی کے پیغامات اب زیادہ واضح ہیں۔ ضروری مواد یا تصویر نہ ملنے پر عمل رک جاتا ہے اور خرابی کی وجہ دکھائی جاتی ہے۔",
   "schemaResourceChangelogV035Bullet5": "مطالعے اور ویڈیو کے موڈ میں محفوظ کرنے کا ادھورا عمل جاری رکھنے اور نتیجے کی تصدیق کو بہتر بنایا گیا ہے۔ قابلِ بحالی ویڈیو دوبارہ کھول کر اصل اسکرین شاٹس، وقت اور تصدیق شدہ منسلک فائلوں کے ساتھ محفوظ کی جا سکتی ہے۔",
   "schemaResourceChangelogV035Summary": "مزید مکمل اے آئی گفتگو، ان کے ساتھ تصاویر کو محفوظ کرنے کے ساتھ۔",
+  "schemaResourceChangelogV040Bullet1": "برآمد کرنے سے پہلے تصاویر چسپاں کریں اور تبصروں میں ترمیم کریں۔",
+  "schemaResourceChangelogV040Summary": "مطالعے اور ویڈیو کے نوٹس Markdown میں ترمیم کریں۔",
   "schemaResourceContactChannelsGroupTitle": "رابطہ کے لنکس",
   "schemaResourceContactDescription": "اگر آپ اس منصوبے کو پسند کرتے ہیں یا رابطہ کرنا چاہتے ہیں تو <a href=\"https://sxnian.com\" target=\"_blank\" rel=\"noopener noreferrer\">مصنف کی ویب سائٹ</a>، <a href=\"https://www.reddit.com/user/sxnian/\" target=\"_blank\" rel=\"noopener noreferrer\">Reddit</a>، <a href=\"https://github.com/Lefeaker\" target=\"_blank\" rel=\"noopener noreferrer\">GitHub</a> دیکھیں یا <a href=\"mailto:zendio@sxnian.com\">ای میل</a> کریں۔",
   "schemaResourceContactEmailDescription": "zendio@sxnian.com",

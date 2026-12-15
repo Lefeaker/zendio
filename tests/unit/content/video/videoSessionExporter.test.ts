@@ -5,6 +5,7 @@ import {
   VideoSessionExporter,
   type BuildPayloadContext
 } from '@content/video/videoSessionExporter';
+import { serializeVideoScreenshotAttachments } from '@content/video/videoScreenshotExportAttachments';
 import { DEFAULT_OPTIONS } from '@shared/config';
 import { DEFAULT_SESSION_MESSAGES } from '@content/video/sessionMessages';
 import { serializedAttachmentContentToBlob } from '@shared/attachments/clipAttachmentBinary';
@@ -76,6 +77,32 @@ function exportInput(captures: VideoTimestampCapture[]): BuildPayloadContext {
 }
 
 describe('VideoSessionExporter', () => {
+  it('includes pasted images in the screenshot preflight and keeps both attachment types', async () => {
+    const screenshot = createScreenshot('shot', 'frame');
+    const capture = createTimestampCapture('t', 3, { screenshot, screenshotRequested: true });
+    const paste = {
+      id: 'image',
+      fileName: 'image.png',
+      mimeType: 'image/png',
+      content: { encoding: 'base64' as const, data: 'YQ==', byteLength: 1 }
+    };
+    const read = vi.spyOn(screenshot.content!.blob, 'arrayBuffer');
+    const payload = { markdown: '# Mixed' };
+    await expect(
+      serializeVideoScreenshotAttachments(
+        [capture],
+        payload,
+        Array.from({ length: 50 }, () => paste)
+      )
+    ).rejects.toMatchObject({
+      result: { message: { key: 'saveFailureAttachmentCapacity' } }
+    });
+    expect(read).not.toHaveBeenCalled();
+    const combined = await serializeVideoScreenshotAttachments([capture], payload, [paste]);
+    expect(combined.map((file) => file.id)).toEqual(['shot', 'image']);
+    expect(combined[1]).toEqual(paste);
+  });
+
   it('rejects 50 one-MiB screenshots before encoding their over-budget Base64 payload', async () => {
     const blob = new Blob([new Uint8Array(1024 * 1024)], { type: 'image/jpeg' });
     const read = vi.spyOn(blob, 'arrayBuffer');

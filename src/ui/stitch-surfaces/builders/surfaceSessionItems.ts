@@ -60,42 +60,60 @@ export function sessionItemCloseButton(
   });
 }
 
-export function sessionItemCard(
-  marker: NodeSchema,
-  text: string,
-  commentPreview: string | undefined,
-  fallbackComment: string,
-  editing: boolean | undefined,
-  editorValue: string,
-  editorPlaceholder: string,
-  dataset?: Record<string, string>,
-  actions?: NodeSchema,
-  editorKind: 'input' | 'textarea' = 'textarea',
-  trailingAction?: NodeSchema
-): NodeSchema {
-  const inputValue = editing ? editorValue : text || commentPreview || fallbackComment;
-  const editorDataset = dataset?.captureId ? { dataset: { captureInput: dataset.captureId } } : {};
-  const editor: NodeSchema =
-    editorKind === 'input'
-      ? {
-          kind: 'input',
-          className: classNames.session.commentInput,
-          type: 'text',
-          value: inputValue,
-          placeholder: editorPlaceholder,
-          ...editorDataset
-        }
-      : {
-          kind: 'textarea',
-          className: classNames.session.commentInput,
-          value: inputValue,
-          placeholder: editorPlaceholder,
-          ...editorDataset
-        };
+interface SessionItemOptions {
+  id: string;
+  value: string;
+  placeholder: string;
+  deleteLabel: string;
+}
 
+type SessionItem = SessionItemOptions &
+  (
+    | { kind: 'highlight' | 'fragment'; index: number; selection: string }
+    | { kind: 'timestamp'; marker: NodeSchema }
+  );
+
+export function sessionItemCard(item: SessionItem): NodeSchema {
+  const reader = item.kind === 'highlight';
+  const timestamp = item.kind === 'timestamp';
+  const { id, value, placeholder } = item;
+  const classes = classNames.session;
+  const className = [
+    classes.item,
+    !timestamp && classes.readerItem,
+    item.kind === 'fragment' && 'video-fragment-session-item-card'
+  ]
+    .filter(Boolean)
+    .join(' ');
+  const input: NodeSchema = {
+    kind: 'input',
+    type: 'text',
+    className: timestamp
+      ? classes.commentInput
+      : [classes.commentInput, classes.readerNoteInput].join(' '),
+    value,
+    placeholder,
+    dataset: reader ? { highlightInput: id } : { captureInput: id }
+  };
   return element(
     'article',
-    { className: classNames.session.item, ...(dataset ? { dataset } : {}) },
-    [marker, div(classNames.session.content, [editor, actions ?? null]), trailingAction ?? null]
+    {
+      className,
+      dataset: reader
+        ? { highlightId: id, role: 'highlight-item' }
+        : { captureId: id, captureKind: item.kind, role: 'capture-item' }
+    },
+    [
+      timestamp ? item.marker : sessionItemMarker(String(item.index)),
+      div(timestamp ? classes.content : classes.readerContent, [
+        timestamp
+          ? null
+          : element('p', { className: classes.readerSelection, text: item.selection }),
+        input
+      ]),
+      reader
+        ? sessionItemCloseButton(item.deleteLabel, 'reader:delete', { highlightId: id })
+        : sessionItemCloseButton(item.deleteLabel, 'video:delete', { captureId: id })
+    ]
   );
 }

@@ -301,6 +301,7 @@ export type TestView = VideoSessionView & {
 };
 
 export type SessionTestApi = {
+  readonly mutationCoordinator: { waitForIdle(): Promise<void> };
   applyHint: (state: string) => void;
   cleanup: () => void;
   handleAddCapture: (source?: 'button' | 'note-input') => Promise<void>;
@@ -771,6 +772,10 @@ export function createPreparationVideoHarness(
   Object.defineProperty(video, 'currentTime', {
     get: () => currentTime,
     set: currentTimeSetSpy,
+    configurable: true
+  });
+  Object.defineProperty(video, 'readyState', {
+    value: HTMLMediaElement.HAVE_CURRENT_DATA,
     configurable: true
   });
   Object.defineProperty(video, 'videoWidth', {

@@ -44,7 +44,13 @@ export async function sendClipResult(
     throw extractionErrors.noMarkdown(noMarkdownContext);
   }
 
-  const payload = { ...result, markdown: result.markdown };
+  return dispatchClipPayload(messaging, { ...result, markdown: result.markdown });
+}
+
+export async function dispatchClipPayload(
+  messaging: Pick<MessagingService, 'send'>,
+  payload: ClipFlowResult & { markdown: string }
+): Promise<ClipSaveResult> {
   if (!isClipResultWithinTransportBudget(payload)) {
     return createClipSaveFailure('failed', 'validation', 'prepare');
   }

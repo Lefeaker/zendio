@@ -76,6 +76,7 @@ export class ReaderSessionDraftController {
     >({
       repository: this.repository,
       buildEnvelope: () => this.buildEnvelope('active'),
+      removeEmpty: () => this.clearPersistedDraft(),
       onPersistedEnvelope: (envelope) => this.acceptPersistedEnvelope(envelope)
     });
   }
@@ -123,6 +124,7 @@ export class ReaderSessionDraftController {
       createdAt: this.draftCreatedAt,
       pageUrl: this.options.pageUrl,
       pageTitle: this.options.getPageTitle(),
+      ...this.options.getNotebook?.(),
       highlights: this.options.getHighlights(),
       commentDrafts: this.options.getCommentDrafts(),
       ...(this.options.getExportAttempt?.()
@@ -142,7 +144,7 @@ export class ReaderSessionDraftController {
   async persistMutation(): Promise<void> {
     if (this.terminalState.targets !== null) throw new Error('SESSION_DRAFT_TERMINAL_PENDING');
     if (!this.hasPersistableDraftContent()) {
-      await this.clearPersistedDraft();
+      await Promise.all([this.persister.scheduleSave(), this.persister.flushNow()]);
       return;
     }
 
@@ -173,9 +175,13 @@ export class ReaderSessionDraftController {
     });
   }
 
-  async finalizeTerminalDraft(status: SessionDraftTerminalStatus): Promise<boolean> {
+  async finalizeTerminalDraft(
+    status: SessionDraftTerminalStatus,
+    source?: 'button'
+  ): Promise<boolean> {
     this.leaseLifecycle.stop(true);
     const finalized = await finalizeReaderSessionTerminalDraft({
+      discardRejected: source === 'button',
       status,
       currentDraftStorageKey: this.draftStorageKey,
       state: this.terminalState,
@@ -203,9 +209,7 @@ export class ReaderSessionDraftController {
   }
 
   async clearPersistedDraft(): Promise<void> {
-    if (!this.draftStorageKey) {
-      return;
-    }
+    if (!this.draftStorageKey) return;
 
     const draftStorageKey = this.draftStorageKey;
     await this.repository.remove({ key: draftStorageKey });
@@ -220,9 +224,7 @@ export class ReaderSessionDraftController {
   }
 
   bindLifecycleListeners(): void {
-    if (this.removeLifecycleListeners) {
-      return;
-    }
+    if (this.removeLifecycleListeners) return;
 
     const removeListeners = bindReaderSessionDraftLifecycle(this.options.doc, () =>
       this.flushForRestore()
@@ -256,7 +258,8 @@ export class ReaderSessionDraftController {
   private hasPersistableDraftContent(): boolean {
     return hasPersistableReaderSessionDraftContent(
       this.options.getHighlights(),
-      this.options.getCommentDrafts()
+      this.options.getCommentDrafts(),
+      this.options.getNotebook?.()
     );
   }
 

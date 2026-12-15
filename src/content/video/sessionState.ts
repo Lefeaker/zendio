@@ -12,6 +12,11 @@ import type {
 } from '../../shared/sessionDrafts/exportAttempt';
 
 export class VideoSessionState {
+  flushNotebook: (() => Promise<boolean>) | undefined;
+  notebookMeta: import('@shared/sessionDrafts/notebook').NotebookMeta | undefined;
+  notebookFootnotes: string[] | undefined;
+  notebook = '';
+  notebookBase: string | undefined;
   captures: VideoCapture[] = [];
   commentDrafts: Record<string, string> = {};
   videoElement: HTMLVideoElement | null = null;

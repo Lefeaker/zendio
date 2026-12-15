@@ -463,5 +463,7 @@
   "schemaResourceChangelogV035Bullet2": "Les images importées ou générées accessibles depuis la page sont enregistrées en pièces jointes locales. À chaque sauvegarde, un même fichier est stocké une seule fois, en conservant tous ses emplacements.",
   "schemaResourceChangelogV035Bullet3": "Correction des messages manquants ou dupliqués et des titres, libellés de rôle et blocs de code supprimés dans ChatGPT, Kimi et d’autres discussions.",
   "schemaResourceChangelogV035Bullet4": "Progression et erreurs de sauvegarde plus précises. Si du contenu ou des images nécessaires manquent, la sauvegarde s’arrête avec une erreur explicite.",
-  "schemaResourceChangelogV035Bullet5": "Reprise et vérification des sauvegardes plus fiables en modes lecture et vidéo. Les sauvegardes vidéo éligibles peuvent reprendre après réouverture avec les captures, l’horodatage et les pièces jointes confirmées d’origine."
+  "schemaResourceChangelogV035Bullet5": "Reprise et vérification des sauvegardes plus fiables en modes lecture et vidéo. Les sauvegardes vidéo éligibles peuvent reprendre après réouverture avec les captures, l’horodatage et les pièces jointes confirmées d’origine.",
+  "schemaResourceChangelogV040Summary": "Modifiez vos notes de lecture et de vidéo en Markdown.",
+  "schemaResourceChangelogV040Bullet1": "Collez des images et corrigez vos annotations avant l’exportation."
 }

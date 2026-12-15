@@ -20,6 +20,11 @@ const AVAILABLE_HIGHLIGHT_THEMES: ReadonlyArray<ReaderHighlightTheme> = [
 ];
 
 export class ReaderSessionState {
+  flushNotebook: (() => Promise<boolean>) | undefined;
+  notebookMeta: import('@shared/sessionDrafts/notebook').NotebookMeta | undefined;
+  notebookFootnotes: string[] | undefined;
+  notebook = '';
+  notebookBase: string | undefined;
   highlights: ReaderHighlightRecord[] = [];
   exporting = false;
   ending = false;

@@ -66,3 +66,5 @@ export async function prepareSelectionClip(
   });
   return clip;
 }
+
+export { createClipperDialogPromptGateway } from '../clipper/presentation/clipperDialogPrompt';

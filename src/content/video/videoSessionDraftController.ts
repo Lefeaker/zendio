@@ -1,3 +1,5 @@
+import { applyRestoredVideoDraft } from './videoSessionDraftRestore';
+import { DraftPayloadRejected } from '../sessionDrafts/sessionDraftPersister';
 import { createFeatureTimer } from '../../shared/analytics';
 import {
   createSessionDraftPersister,
@@ -25,7 +27,6 @@ import {
 } from './captureStorage';
 import type { VideoHintState } from './videoHintManager';
 import {
-  applyVideoSessionCommentDrafts,
   bindVideoSessionDraftPersistence,
   buildVideoDraftEnvelopeFromRuntime,
   buildVideoDraftRestoreTelemetryParams,
@@ -94,6 +95,7 @@ export class VideoSessionDraftController implements VideoSessionDraftRuntimePort
     >({
       repository: this.draftRepository,
       buildEnvelope: () => this.buildDraftEnvelope(),
+      removeEmpty: () => this.remove(),
       onPersistedEnvelope: (envelope) => this.acceptPersistedEnvelope(envelope)
     });
   }
@@ -181,23 +183,10 @@ export class VideoSessionDraftController implements VideoSessionDraftRuntimePort
     }
     let telemetryCaptures = readVideoDraftRestoreTelemetryCaptures(draft);
     try {
-      const hydrated = hydrateVideoSessionDraft(
-        draft.payload as VideoSessionDraftPayloadShape,
-        this.options.doc.location.href
-      );
+      const payload = draft.payload as VideoSessionDraftPayloadShape;
+      const hydrated = hydrateVideoSessionDraft(payload, this.options.doc.location.href);
       telemetryCaptures = hydrated.captures;
-      this.options.state.captures = hydrated.captures;
-      this.options.state.exportAttempt = hydrated.exportAttempt;
-      applyVideoSessionCommentDrafts(this.options.state, hydrated.commentDrafts, {
-        hydrateDom: true,
-        dom: this.options.dom
-      });
-      this.options.state.platform = hydrated.platform;
-      this.options.state.videoId = hydrated.videoId;
-      this.options.state.videoUrl = hydrated.videoUrl || this.options.doc.location.href;
-      this.options.state.canonicalUrl = hydrated.canonicalUrl || this.options.state.videoUrl;
-      this.options.state.videoTitle =
-        hydrated.videoTitle || this.options.state.videoTitle || this.options.doc.title;
+      applyRestoredVideoDraft(this.options, payload, hydrated);
       this.options.destinationState.applyMetadata(hydrated.destination);
       this.restoredDraftKey = createVideoSessionDraftStorageKey(draft.pageUrl, draft.draftId);
       if (!hasPersistedSessionDraftRevision(draft)) {
@@ -209,6 +198,7 @@ export class VideoSessionDraftController implements VideoSessionDraftRuntimePort
       const generation = ++this.screenshotHydrationGeneration;
       const captures = this.options.state.captures;
       scheduleVideoDraftScreenshotHydration({
+        preserveRefs: Boolean(hydrated.exportAttempt),
         captures,
         restoreTimer,
         options: this.options,
@@ -237,7 +227,7 @@ export class VideoSessionDraftController implements VideoSessionDraftRuntimePort
   async scheduleSave(): Promise<void> {
     if (this.terminalState.targets !== null) throw new Error('SESSION_DRAFT_TERMINAL_PENDING');
     if (!this.buildDraftEnvelope()) {
-      await this.remove();
+      await this.flushEmptyDraft();
       return;
     }
     if (this.legacyMigration) {
@@ -254,7 +244,10 @@ export class VideoSessionDraftController implements VideoSessionDraftRuntimePort
     }
   }
 
-  async flushNow(status: SessionDraftStatus = 'active'): Promise<VideoHintState | null> {
+  async flushNow(
+    status: SessionDraftStatus = 'active',
+    discard = false
+  ): Promise<VideoHintState | null> {
     if (this.terminalState.targets !== null) return 'failure';
     this.pendingDraftStatus = status;
     const cleanupState = this.options.readCleanupState();
@@ -264,7 +257,7 @@ export class VideoSessionDraftController implements VideoSessionDraftRuntimePort
         isCleaningUp: cleanupState.isCleaningUp,
         syncCommentDrafts: () => this.syncCommentDrafts(),
         buildDraftEnvelope: () => this.buildDraftEnvelope(),
-        removeDraft: () => this.remove(),
+        removeDraft: () => this.flushEmptyDraft(),
         draftPersister: this.draftPersister,
         persistDraft: () =>
           status === 'restorable'
@@ -278,11 +271,18 @@ export class VideoSessionDraftController implements VideoSessionDraftRuntimePort
         onPostSaveCleanupError: (error) => this.logSupersededDurableCleanupError(error)
       });
       return result;
-    } catch {
+    } catch (error) {
+      if (discard && error instanceof DraftPayloadRejected) throw error;
       return 'failure';
     } finally {
       this.pendingDraftStatus = 'active';
     }
+  }
+
+  private flushEmptyDraft(): Promise<void> {
+    return this.legacyMigration
+      ? this.remove()
+      : flushVideoSessionDraftPersister(this.draftPersister);
   }
 
   async remove(): Promise<void> {
@@ -300,9 +300,10 @@ export class VideoSessionDraftController implements VideoSessionDraftRuntimePort
     this.screenshotHydrationGeneration += 1;
   }
 
-  async finalizeTerminal(status: SessionDraftTerminalStatus): Promise<boolean> {
+  async finalizeTerminal(status: SessionDraftTerminalStatus, source?: 'button'): Promise<boolean> {
     this.syncCommentDrafts();
     const hasTerminalTarget =
+      Boolean(this.options.state.notebook || this.options.state.notebookMeta?.pasteFailed) ||
       this.options.state.captures.length > 0 ||
       Object.keys(this.options.state.commentDrafts).length > 0 ||
       this.options.destinationState.metadata !== undefined ||
@@ -317,12 +318,16 @@ export class VideoSessionDraftController implements VideoSessionDraftRuntimePort
       repository: this.draftRepository,
       state: this.terminalState,
       flushPendingDraft: async () => {
-        const result = await this.flushNow('active');
+        const result = await this.flushNow(
+          'active',
+          source === 'button' && status === 'discarded' && !this.legacyMigration
+        );
         if (result === 'failure') {
           throw new Error('SESSION_DRAFT_TERMINAL_FLUSH_FAILED');
         }
       },
       restoredDraftKey: this.restoredDraftKey,
+      ownsCurrent: () => this.leaseLifecycle.current?.draftId === this.draftId,
       buildEnvelope: (options) => this.buildDraftEnvelope(options),
       cleanupTerminalDrafts: () =>
         cleanupVideoDraftTerminalArtifacts({

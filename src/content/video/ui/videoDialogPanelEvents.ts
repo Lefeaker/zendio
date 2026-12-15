@@ -17,7 +17,7 @@ export interface VideoDialogPanelEventHandlers {
   expandCollapsedPanel(): void;
   addCapture(source: 'button' | 'note-input'): void;
   finish(): void;
-  cancel(): void;
+  cancel(source?: 'button'): void;
   toggleCollapse(): void;
   selectDestination(id: string): void;
   deleteCapture(id: string): void;
@@ -47,9 +47,9 @@ export function createVideoDialogPanelEventHandlers(options: {
     finish: () => {
       void options.drafts.runAfterFlush(() => options.callbacks.onFinish());
     },
-    cancel: () => {
+    cancel: (source) => {
       options.cancelActiveEditor();
-      options.callbacks.onCancel();
+      options.callbacks.onCancel(source);
     },
     toggleCollapse: () => options.collapse.toggle({ persist: true }),
     selectDestination: (id) => {
@@ -206,7 +206,7 @@ function routeAction(target: HTMLElement, handlers: VideoDialogPanelEventHandler
       handlers.finish();
       return;
     case 'video:cancel':
-      handlers.cancel();
+      handlers.cancel('button');
       return;
     case 'session:toggleCollapse':
       handlers.toggleCollapse();

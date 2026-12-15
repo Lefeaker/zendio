@@ -9,6 +9,7 @@ import {
 } from './videoScreenshotPreparationHiddenRetry';
 import { approximatelyEqualVideoTime } from './videoTimeMath';
 import {
+  hasUsableVideoFrame,
   configureHiddenDuplicateVideo,
   createAbortableVideoScope,
   resolveDuplicableVideoSource,
@@ -17,10 +18,7 @@ import {
   type AbortableVideoScope
 } from './videoAbortableWait';
 import { captureVideoFrameScreenshotAsync } from './videoFrameScreenshot';
-import type {
-  CreateVideoScreenshotPreparationQueueArgs,
-  VideoScreenshotFrameCapture
-} from './videoScreenshotPreparationQueueTypes';
+import type { CreateVideoScreenshotPreparationQueueArgs } from './videoScreenshotPreparationQueueTypes';
 
 const DEFAULT_TOLERANCE_SEC = 0.25;
 const DEFAULT_EXPLICIT_VISIBLE_TOLERANCE_SEC = 2;
@@ -64,9 +62,7 @@ class BackgroundVideoScreenshotPreparationQueue implements VideoScreenshotPrepar
   private readonly handleVisibleFrameReady = () => void this.captureFromVisibleVideo('ready');
   constructor(private readonly args: CreateVideoScreenshotPreparationQueueArgs) {}
   request(captureId: string): void {
-    if (this.disposed) {
-      return;
-    }
+    if (this.disposed) return;
     const capture = this.captureIndex.findPending(captureId);
     if (!capture) {
       this.requestStore.clearTracked(captureId);
@@ -77,17 +73,13 @@ class BackgroundVideoScreenshotPreparationQueue implements VideoScreenshotPrepar
     this.processRequests();
   }
   requestAll(): void {
-    if (this.disposed) {
-      return;
-    }
+    if (this.disposed) return;
     this.requestStore.trackAll(this.captureIndex.listPending().map((capture) => capture.id));
     this.captureIndex.pruneTracked();
     this.processRequests();
   }
   handleVideoElementChange(video: HTMLVideoElement | null): void {
-    if (this.disposed) {
-      return;
-    }
+    if (this.disposed) return;
     if (this.visibleVideo !== video) {
       const previousVisibleVideo = this.visibleVideo;
       this.detachVisibleVideoListeners();
@@ -99,9 +91,7 @@ class BackgroundVideoScreenshotPreparationQueue implements VideoScreenshotPrepar
     this.processRequests();
   }
   dispose(): void {
-    if (this.disposed) {
-      return;
-    }
+    if (this.disposed) return;
     this.disposed = true;
     this.hiddenRetry.dispose();
     this.detachVisibleVideoListeners();
@@ -109,9 +99,7 @@ class BackgroundVideoScreenshotPreparationQueue implements VideoScreenshotPrepar
     this.visibleVideo = null;
   }
   private processRequests(): void {
-    if (this.disposed) {
-      return;
-    }
+    if (this.disposed) return;
     this.captureIndex.pruneTracked();
     if (this.requestStore.getTrackedIds().length === 0) {
       this.hiddenRetry.clear();
@@ -140,31 +128,23 @@ class BackgroundVideoScreenshotPreparationQueue implements VideoScreenshotPrepar
     this.hiddenRetry.schedule(operationTime);
   }
   private async captureFromVisibleVideo(reason: 'manual' | 'ready' | 'time'): Promise<void> {
-    if (this.disposed) {
-      return;
-    }
+    if (this.disposed) return;
     const visibleVideo = this.resolveVisibleVideo();
     if (!visibleVideo) {
       return;
     }
     let didUpdate = false;
     for (const capture of this.captureIndex.listTrackedPending()) {
+      // New timestamps are floored to seconds; the paused frame can be up to 999 ms later.
+      const now = visibleVideo.currentTime;
+      const sameSecond =
+        Math.floor(now) === capture.timeSec && this.requestStore.hasExplicitVisible(capture.id);
       if (
-        !approximatelyEqualVideoTime(
-          visibleVideo.currentTime,
-          capture.timeSec,
-          this.getToleranceSec()
-        )
+        !sameSecond &&
+        !approximatelyEqualVideoTime(now, capture.timeSec, this.getToleranceSec())
       ) {
-        const explicitTolerance = this.getExplicitVisibleTolerance(
-          capture.id,
-          reason,
-          visibleVideo
-        );
-        if (
-          explicitTolerance === null ||
-          !approximatelyEqualVideoTime(visibleVideo.currentTime, capture.timeSec, explicitTolerance)
-        ) {
+        const tolerance = this.getExplicitVisibleTolerance(capture.id, reason, visibleVideo);
+        if (tolerance === null || !approximatelyEqualVideoTime(now, capture.timeSec, tolerance)) {
           this.requestStore.clearVisibleAttempted(capture.id);
           continue;
         }
@@ -181,9 +161,18 @@ class BackgroundVideoScreenshotPreparationQueue implements VideoScreenshotPrepar
       this.requestStore.markVisibleInFlight(capture.id);
       let shouldReprocess = false;
       try {
-        const screenshot =
-          (await this.getCaptureFrame()(visibleVideo, capture.timeSec)) ??
-          (await this.getVisibleFrameCapture()(visibleVideo, capture.timeSec));
+        const src = visibleVideo.currentSrc;
+        const ready = () =>
+          hasUsableVideoFrame(visibleVideo) &&
+          visibleVideo.currentSrc === src &&
+          this.resolveVisibleVideo() === visibleVideo &&
+          approximatelyEqualVideoTime(visibleVideo.currentTime, now, this.getToleranceSec());
+        let screenshot = await this.getCaptureFrame()(visibleVideo, capture.timeSec);
+        if (!screenshot && ready()) {
+          screenshot =
+            (await this.args.captureVisibleFrame?.(visibleVideo, capture.timeSec)) ?? null;
+          if (!ready()) screenshot = null;
+        }
         if (
           this.disposed ||
           this.resolveVisibleVideo() !== visibleVideo ||
@@ -347,9 +336,6 @@ class BackgroundVideoScreenshotPreparationQueue implements VideoScreenshotPrepar
   }
   private getCaptureFrame() {
     return this.args.captureFrame ?? captureVideoFrameScreenshotAsync;
-  }
-  private getVisibleFrameCapture(): VideoScreenshotFrameCapture {
-    return this.args.captureVisibleFrame ?? (() => null);
   }
   private getToleranceSec(): number {
     return this.args.toleranceSec ?? DEFAULT_TOLERANCE_SEC;

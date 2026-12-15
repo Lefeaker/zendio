@@ -8,7 +8,7 @@
 
 [Website](https://zendio.sxnian.com/en/) · [GitHub Releases](https://github.com/Lefeaker/zendio/releases) · [Report an issue](https://github.com/Lefeaker/zendio/issues)
 
-**Source version: v0.3.5.** Use the official store pages below to check the currently published version.
+**Source candidate v0.4.0** Use the official store pages below to check the currently published version.
 
 | Browser         | Store                                                                                                                              | Current version     |
 | --------------- | ---------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
@@ -17,6 +17,16 @@
 | Microsoft Edge  | [Microsoft Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/zendioall-in-obsidian/oogaldhpamhgeeloehndhcgjkijkbocm) | See the store page. |
 
 For browser-specific packages, see the [latest GitHub Release](https://github.com/Lefeaker/zendio/releases/latest). Choose the asset for your browser: a ZIP for Chrome or Edge, or a signed XPI for Firefox.
+
+**Vivaldi, Opera, Perplexity Comet and Brave (desktop)** use the same [Chrome Web Store listing](https://chromewebstore.google.com/detail/eoohmbhdepgknfemajanfaejmonckgmo). For a manual install, extract the Chrome ZIP and load the folder from the browser’s extensions manager in developer mode.
+
+Open Storage and check the first vault row. If **Choose Local Folder** is available, grant access to the vault root and test the connection. If the picker is unavailable (including on Brave with default settings in our macOS test), configure [Obsidian Local REST API](https://github.com/coddingtonbear/obsidian-local-rest-api) or save to Downloads. Test on a normal web page with site access enabled. Browser-internal pages and Comet’s built-in assistant panel are outside the scope of web clipping.
+
+## What’s new in v0.4.0
+
+- Switch between clippings and the Markdown notebook in Reader and Video. Edit the text, paste images, and review annotations before export. Handwritten footnotes keep their numbers.
+- When you reopen a draft, timestamps and screenshots stay with their video. If a draft exceeds 512 KiB, copy the text and save images separately before closing the page.
+- The interface now supports 57 language choices, including right-to-left layouts. On desktop Chromium browsers, check Storage to see which vault connections are available.
 
 ## What's New in v0.3.5
 
@@ -32,7 +42,7 @@ More complete AI chat saves, with images included.
 
 Hello to everyone who's new here.
 
-- Practice a real save when connecting your first vault and see the saved file path. Chromium browsers can use a bound local folder without a REST address or API key.
+- Practice a real save when connecting your first vault and see the saved file path. Chromium browsers with directory access can use a bound local folder without a REST address or API key.
 - Reader and Video keep drafts when saving fails or the result is uncertain. After reopening, check the destination and choose a recovery action; continuing a partial save keeps attachments already confirmed.
 - Validate attachments before saving to prevent incomplete exports from missing or invalid data. Attachment examples in ordinary links, titles, reference definitions and code stay literal, while special filenames and browser renaming are handled correctly.
 - Destination previews match actual routing. Connection tests check the service and authentication, stop waiting at the deadline and discard old results after settings change.
@@ -54,6 +64,7 @@ Hello to everyone who's new here.
 - Chrome and Edge can save directly to a folder you select. A local folder alone is a valid vault target; no REST URL or API key is required. Firefox uses the Obsidian Local REST API for direct vault writes.
 - Markdown downloads are available when you do not want to connect a vault.
 - Video mode supports YouTube and Bilibili timestamp notes, captured text fragments, screenshot status dots, and screenshot attachments on export.
+- In a reading or video session, use ⇄ next to the collapse button to switch between clippings and a full-panel Markdown notebook. The editor renders the export body, including highlights, comments, timestamps and screenshots. Edit in place or paste images at the cursor. Drafts retain your edits. Export preserves their order and adds the configured YAML header and image files. In a video notebook, press Delete twice to remove a timestamp link. Delete a selected screenshot to hide it and click the orange dot to restore it.
 - Recent unsaved reader and video drafts can be restored for the latest 48 hours, up to the latest 5 pages and 20 recoverable items per page.
 - Article, video, fragment, reading-session, and AI-chat notes each have dedicated path templates and YAML preview behavior.
 - Support, feedback, contact, changelog, Terms of Use, and Privacy Policy resources are available from Options and first-run setup.

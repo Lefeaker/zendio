@@ -224,7 +224,7 @@ export async function toggleVideoSessionCaptureScreenshot(
         return;
       }
       context.syncPanel();
-      if (result.shouldPrepareScreenshot) {
+      if (result.shouldPrepareScreenshot && !result.target.screenshot) {
         requestRequestedScreenshotPreparation(context, result.target.id);
       }
     },

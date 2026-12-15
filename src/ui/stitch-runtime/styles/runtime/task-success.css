@@ -1,24 +1,138 @@
 /* Neutral task-success surface */
 
-.task-success-body {
-  gap: 0;
-  padding: 0 var(--space-7) 0;
+.task-success-window {
+  --glass-light-opacity: 83%;
+  --glass-dark-opacity: 86%;
+  --feedback-hit-size: var(--control-height-xl);
+  width: max-content;
+  height: auto;
+  min-width: min(336px, calc(100vw - 44px));
+  max-width: min(520px, calc(100vw - 44px));
+  border-radius: var(--runtime-feedback-radius);
 }
 
 .task-success-header {
-  align-items: center;
+  align-items: flex-start;
+  border: 0;
+  background: transparent;
+}
+
+.task-status-copy {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .task-header-status {
-  color: var(--runtime-muted);
-  font-size: var(--font-size-sm);
+  color: var(--text);
+  font-size: var(--font-size-base);
   font-weight: 600;
 }
 
+.task-status-detail {
+  color: var(--text-dim);
+  font-size: var(--font-size-sm);
+}
+
+.task-success-body {
+  padding: 0;
+}
+
+.task-feedback-row,
+.task-feedback-row .surface-action-row,
+.task-support-strip {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: var(--space-1-5);
+}
+
+.task-feedback-row {
+  justify-content: space-between;
+  padding: var(--space-3) var(--space-4);
+}
+
+.task-feedback-row :is(.surface-icon-action, .task-support-link) {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: var(--feedback-hit-size);
+  height: var(--feedback-hit-size);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-dim);
+  cursor: pointer;
+}
+
+.task-feedback-row :is(button, a):is(:hover, :focus-visible) {
+  color: var(--accent);
+  background: var(--runtime-chip);
+}
+
+.task-feedback-row :is(button, a):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.task-feedback-row :is(button, a):is(:hover, :focus-visible)::after {
+  content: attr(aria-label);
+  position: absolute;
+  z-index: 1;
+  bottom: 100%;
+  inset-inline-start: 0;
+  width: max-content;
+  max-width: min(210px, calc(100vw - 124px));
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  color: var(--text);
+  background: var(--panel-strong);
+  box-shadow: var(--shadow-md);
+  font: 500 var(--font-size-sm) / 1.4 var(--font-ui);
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+
+.task-feedback-row .task-support-strip :is(button, a):is(:hover, :focus-visible)::after {
+  inset-inline-start: auto;
+  inset-inline-end: 0;
+}
+
+.task-feedback-row .surface-icon-action svg,
+.task-support-logo {
+  display: block;
+  width: var(--runtime-feedback-icon-size);
+  height: var(--runtime-feedback-icon-size);
+  object-fit: contain;
+  filter: none;
+}
+
+:is(html[data-preview-theme='dark'], .stitch-runtime-surface[data-preview-theme='dark'])
+  .task-support-logo[src$='.svg'] {
+  filter: brightness(0) invert(1);
+  opacity: 0.92;
+}
+
+.task-feedback-dismiss,
+.task-support-logo + .task-support-copy {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (pointer: coarse) {
+  .task-success-window {
+    --feedback-hit-size: 44px;
+  }
+}
+
 .task-progress-shell {
-  margin-inline: calc(var(--space-7) * -1);
-  padding: 0 var(--space-7);
-  background: var(--runtime-panel);
+  margin-inline: var(--space-7);
 }
 
 .task-progress-track {
@@ -44,115 +158,6 @@
 
 .task-progress-track.is-warning .task-progress-fill {
   background: var(--warning);
-}
-
-.task-support-strip {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0;
-  margin-inline: calc(var(--space-7) * -1);
-  border-block: 1px solid var(--runtime-line);
-  background: var(--runtime-linked);
-}
-
-.task-support-link {
-  display: flex;
-  align-items: center;
-  gap: var(--space-4);
-  min-width: 0;
-  width: 100%;
-  padding: var(--space-5) var(--space-7);
-  border: 0;
-  background: transparent;
-  color: var(--text);
-  font: inherit;
-  text-align: left;
-}
-
-.task-support-link + .task-support-link {
-  border-left: 1px solid var(--runtime-line);
-}
-
-.task-support-link[href]:hover,
-.task-support-link.is-expandable:hover {
-  background: rgba(255, 255, 255, 0.035);
-}
-
-.task-support-link.is-expandable {
-  cursor: pointer;
-}
-
-.task-support-link.is-expandable:focus-visible {
-  outline: var(--focus-outline-width) solid var(--accent-soft-strong);
-  outline-offset: -2px;
-}
-
-.task-support-logo {
-  width: 28px;
-  height: 28px;
-  flex: none;
-  object-fit: contain;
-  filter: none;
-}
-
-:is(html[data-preview-theme='dark'], .stitch-runtime-surface[data-preview-theme='dark'])
-  .task-support-logo[src$='.svg'] {
-  filter: brightness(0) invert(1);
-  opacity: 0.92;
-}
-
-.task-support-copy {
-  display: grid;
-  gap: var(--space-1);
-  min-width: 0;
-}
-
-.task-support-copy strong {
-  font-size: var(--font-size-md);
-}
-
-.task-support-copy span {
-  color: var(--runtime-subtle);
-  font-size: var(--font-size-xs);
-}
-
-.task-feedback-card {
-  display: grid;
-  gap: var(--space-4);
-  margin-inline: calc(var(--space-7) * -1);
-  padding: var(--space-5) var(--space-7);
-  border-block: 1px solid var(--runtime-line);
-  background: var(--runtime-panel);
-}
-
-.task-feedback-row {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: var(--space-5);
-}
-
-.task-feedback-row .surface-action-row {
-  flex: 0 1 auto;
-}
-
-.task-feedback-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-5);
-}
-
-.task-feedback-label {
-  color: var(--text-dim);
-  font-size: var(--font-size-sm);
-  font-weight: 600;
-}
-
-.task-feedback-dismiss {
-  color: var(--text-dim);
-  font-size: var(--font-size-xs);
-  line-height: var(--line-height-body);
 }
 
 /* Support-prompt toast surface */

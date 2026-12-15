@@ -1,22 +1,13 @@
-# 概述
+# 改动与影响
 
-- 请简要说明本次改动的动机、范围与影响。
+说明用户可观察的变化、涉及的模块和主要风险。
 
 # 验证
 
-- [ ] `npm run quality`
-- [ ] `npm run verify:preflight`
-- [ ] 相关单元 / e2e / visual / i18n 测试已按改动范围执行
-- [ ] 其他：`__________________________________________________`
+参考[工程入口](../docs/engineering-entrypoints.md)。列出检查对象、结果和未覆盖项，标明不适用的原因。
 
-# Options 模块 Checklist（涉及 Options 开发时必须勾选）
-
-- [ ] 涉及 Options/Stitch/runtime UI 时已运行 `npm run verify:stitch-secondary`
-- [ ] 涉及 build / manifest / release chain 时已运行 `npm run build` 与 `npm run build:firefox`
-- [ ] 已更新或验证无需更新 `src/options/README.md`、`src/options/components/README.md` 与相关 source-of-truth 文档
-- [ ] 未恢复 Options Tailwind、Clipper/Video Tailwind bridge、DaisyUI 迁移流程或旧 preview runtime
-- [ ] Tailwind / DaisyUI 仅作为历史迁移材料出现；若要恢复为生产路径，必须同步更新 source-of-truth 文档并说明原因
-
-# 备注
-
-- 额外说明、截图或链接（可选）。
+- [ ] 质量与预检通过（`node scripts/quality-check.mjs`、`node scripts/verify-preflight.mjs`）
+- [ ] 相关单元、集成、浏览器、视觉及多语言检查覆盖实际改动
+- [ ] 涉及 Options / Stitch / runtime UI 时通过 `node scripts/run-bounded-command.mjs --profile stitch-secondary-v1`，核对相关 Options 文档、共享控件和现有样式体系
+- [ ] 涉及构建、manifest 或发布链路时完成 Chrome 和 Firefox 构建、受影响的包与发布检查
+- [ ] 对照当前 CI 和任务要求，说明尚未完成的验证或交付步骤

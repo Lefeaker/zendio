@@ -463,5 +463,7 @@
   "schemaResourceChangelogV035Bullet2": "Simpan gambar yang diunggah dan dihasilkan halaman dapat mengakses sebagai lampiran lokal. Dalam setiap menyimpan, file identik disimpan sekali, dengan setiap posisi gambar diawetkan.",
   "schemaResourceChangelogV035Bullet3": "Perbaiki pesan hilang atau duplikat dan judul hilang, teks role- label dan kode dalam ChatGPT, Kimi dan obrolan lainnya.",
   "schemaResourceChangelogV035Bullet4": "Clearer menyimpan kemajuan dan pesan kegagalan. Hilang isi atau gambar yang diperlukan menghentikan menyimpan dengan galat eksplisit.",
-  "schemaResourceChangelogV035Bullet5": "Lebih aman kelanjutan dan hasil pemeriksaan untuk Reader dan Video menyimpan. Video Save yang dapat diwujudkan dapat dilanjutkan setelah membuka kembali dengan cuplikan layar asli, waktu dan konfirmasi lampiran."
+  "schemaResourceChangelogV035Bullet5": "Lebih aman kelanjutan dan hasil pemeriksaan untuk Reader dan Video menyimpan. Video Save yang dapat diwujudkan dapat dilanjutkan setelah membuka kembali dengan cuplikan layar asli, waktu dan konfirmasi lampiran.",
+  "schemaResourceChangelogV040Summary": "Edit catatan bacaan dan video dalam Markdown.",
+  "schemaResourceChangelogV040Bullet1": "Tempel gambar dan perbaiki anotasi sebelum mengekspor."
 }

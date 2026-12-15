@@ -1,6 +1,7 @@
 /* @vitest-environment jsdom */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createHighlightWrappers } from '@content/reader/services/highlightRangeWrapping';
 import { ReaderHighlightManager } from '@content/reader/services/highlightManager';
 
 function createRangeForWholeNode(node: Node): Range {
@@ -17,6 +18,26 @@ describe('ReaderHighlightManager', () => {
     document.body.removeAttribute('data-aiobReaderHighlight');
     document.body.removeAttribute('data-aiobReaderHighlightTheme');
     manager = new ReaderHighlightManager(document);
+  });
+
+  it('visits only the selected paragraphs and accepts element boundaries', () => {
+    document.body.innerHTML = '<p>ab</p>'.repeat(500);
+    const range = document.createRange();
+    const first = document.body.children[210].firstChild;
+    const second = document.body.children[211].firstChild;
+    if (!first || !second) throw new Error('Paragraphs missing');
+    range.setStart(first, 1);
+    range.setEnd(second, 1);
+    const checks = vi.spyOn(range, 'intersectsNode');
+    expect(
+      createHighlightWrappers(document, range, 'test').map((mark) => mark.textContent)
+    ).toEqual(['b', 'a']);
+    expect(checks.mock.calls.length).toBeLessThan(4);
+    range.setStart(document.body, 300);
+    range.setEnd(document.body, 302);
+    expect(
+      createHighlightWrappers(document, range, 'next').map((mark) => mark.textContent)
+    ).toEqual(['ab', 'ab']);
   });
 
   it('applies highlight theme onto body dataset', () => {

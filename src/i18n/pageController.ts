@@ -113,7 +113,8 @@ export function createPageI18nController(deps: PageI18nControllerDependencies): 
 
   const loadResource = async (
     language: Language,
-    generation: number
+    generation: number,
+    persist = false
   ): Promise<Language | undefined> => {
     const chain = getLanguageFallbackChain(language);
     const resolvedLanguage = chain[0] ?? defaultLanguage;
@@ -141,6 +142,8 @@ export function createPageI18nController(deps: PageI18nControllerDependencies): 
       messages: resolvedMessages,
       fallbackChain
     });
+    if (persist) await persistLanguage?.(resolvedLanguage);
+    if (generation !== loadGeneration) return;
     currentResource = resource;
     refreshBindings();
     return resolvedLanguage;
@@ -174,11 +177,9 @@ export function createPageI18nController(deps: PageI18nControllerDependencies): 
       if (language === currentResource.language) {
         return;
       }
-      const resolvedLanguage = await loadResource(language, generation);
+      const resolvedLanguage = await loadResource(language, generation, true);
       if (!resolvedLanguage || generation !== loadGeneration) return;
-      if (persistLanguage) {
-        await persistLanguage(resolvedLanguage);
-      }
+
       if (generation === loadGeneration) updateDynamicMessages(resolvedLanguage);
     },
     dispose() {

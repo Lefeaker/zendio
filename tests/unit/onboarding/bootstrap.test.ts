@@ -340,6 +340,30 @@ describe('onboarding bootstrap', () => {
     expect(step1Text).not.toMatch(/Required|必须配置/u);
   });
 
+  it('offers REST without Firefox branding when Chromium blocks the picker', async () => {
+    currentResourceMock.value = {
+      language: 'en',
+      messages: {
+        step1Title: 'REST setup',
+        settingsVaultRest: 'Use the plugin',
+        step1Description: 'Firefox only',
+        step1ChromeTitle: 'Choose a folder'
+      }
+    };
+    getServiceMock.mockReturnValueOnce({
+      fileSystemAccess: { isSupported: () => false },
+      runtime: { getBrowserTarget: () => 'chrome', getURL: (path: string) => path },
+      storage: { local: createMemoryStorageArea() },
+      tabs: {}
+    });
+    const { bootstrapOnboardingApp } = await import('../../../src/onboarding/bootstrap');
+    await bootstrapOnboardingApp();
+    const copy = document.getElementById('step1')?.textContent;
+    expect(copy).toContain('REST setup');
+    expect(copy).toContain('Use the plugin');
+    expect(copy).not.toMatch(/Firefox only|Choose a folder/);
+  });
+
   it('renders Firefox onboarding connection copy as REST API setup', async () => {
     currentResourceMock.value = {
       language: 'zh-CN',
@@ -362,6 +386,7 @@ describe('onboarding bootstrap', () => {
       openExternalLink: vi.fn(() => Promise.resolve(undefined))
     });
     getServiceMock.mockReturnValue({
+      fileSystemAccess: { isSupported: () => false },
       storage: { local: { set: vi.fn(() => Promise.resolve(undefined)) } },
       runtime: {
         getURL: vi.fn((path: string) => `moz-extension://test/${path}`),
@@ -602,6 +627,77 @@ describe('onboarding bootstrap', () => {
       'Privacy Policy Sentinel'
     );
     expect(window.open).not.toHaveBeenCalled();
+  });
+
+  it.each(['notification', 'focus'])(
+    'recovers from an initial consent read failure on %s',
+    async (event) => {
+      const { OnboardingController } = await import('../../../src/onboarding/bootstrap');
+      const snapshot = {
+        privacyPreferences: { analytics: true, errorReporting: false, debugMode: false }
+      };
+      let notify: (value: typeof snapshot) => void = () => {
+        throw new Error('Missing subscription');
+      };
+      const onChange = vi.fn((listener: typeof notify) => {
+        notify = listener;
+        return () => {};
+      });
+      const get = vi.fn().mockRejectedValueOnce(new Error('transient')).mockResolvedValue(snapshot);
+      const controller = new OnboardingController(
+        createNavigationRepoMock(),
+        createOnboardingDependencies({ optionsRepository: { get, patch: vi.fn(), onChange } })
+      );
+      controller.initialize();
+      const input = getInputById('onboardingAnalyticsConsent');
+      await vi.waitFor(() => expect(input?.indeterminate).toBe(true));
+      if (event === 'notification') notify(snapshot);
+      else window.dispatchEvent(new Event('focus'));
+      await vi.waitFor(() => expect(input?.indeterminate).toBe(false));
+      expect(onChange).toHaveBeenCalledOnce();
+      expect(input?.checked).toBe(true);
+      controller.dispose();
+    }
+  );
+  it('ignores late privacy replies and detaches on dispose', async () => {
+    const { OnboardingController } = await import('../../../src/onboarding/bootstrap');
+    const snapshot = (analytics: boolean, errorReporting: boolean) => ({
+      privacyPreferences: { analytics, errorReporting, debugMode: false }
+    });
+    function pending() {
+      let resolve!: (value: ReturnType<typeof snapshot>) => void;
+      const promise = new Promise<ReturnType<typeof snapshot>>((done) => {
+        resolve = done;
+      });
+      return { promise, resolve };
+    }
+    const first = pending();
+    const second = pending();
+    const stop = vi.fn();
+    const optionsRepository = {
+      get: () => Promise.resolve(snapshot(true, true)),
+      patch: vi.fn().mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise),
+      onChange: vi.fn(() => stop)
+    };
+    const controller = new OnboardingController(
+      createNavigationRepoMock(),
+      createOnboardingDependencies({ optionsRepository })
+    );
+    controller.initialize();
+    const x = getInputById('onboardingAnalyticsConsent'),
+      y = getInputById('onboardingErrorReportingConsent');
+    await vi.waitFor(() => expect(y?.checked && x?.checked).toBe(true));
+    x?.click();
+    y?.click();
+    second.resolve(snapshot(false, false));
+    await second.promise;
+    first.resolve(snapshot(false, true));
+    await first.promise;
+    expect(y?.checked).toBe(false);
+    controller.dispose();
+    x?.click();
+    expect(stop).toHaveBeenCalledOnce();
+    expect(optionsRepository.patch).toHaveBeenCalledTimes(2);
   });
 
   it('syncs first-run analytics and error diagnostic toggles with Options privacy preferences', async () => {
@@ -967,6 +1063,7 @@ describe('onboarding bootstrap', () => {
     };
     resolveRepositoryMock.mockReturnValue(navigationRepo);
     getServiceMock.mockReturnValue({
+      fileSystemAccess: { isSupported: () => false },
       storage: { local: { set: vi.fn(() => Promise.resolve(undefined)) } },
       tabs: {
         getCurrent: vi.fn(() => Promise.resolve(undefined)),
@@ -996,6 +1093,7 @@ describe('onboarding bootstrap', () => {
     };
     resolveRepositoryMock.mockReturnValueOnce(optionsRepo).mockReturnValue(navigationRepo);
     getServiceMock.mockReturnValue({
+      fileSystemAccess: { isSupported: () => false },
       storage: { local: { set: vi.fn(() => Promise.resolve(undefined)) } },
       tabs: {
         getCurrent: vi.fn(() => Promise.resolve(undefined)),

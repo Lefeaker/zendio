@@ -242,6 +242,8 @@
   "schemaResourceChangelogV035Bullet4": "Tydligare spara framsteg och felmeddelanden. Missing krävs innehåll eller bilder stoppar spara med ett explicit fel.",
   "schemaResourceChangelogV035Bullet5": "Säker fortsättning och resultatkontroller för Reader och Video sparar. Berättigade video sparar kan återupptas efter att ha öppnat med ursprungliga skärmdumpar, tid och bekräftade bilagor.",
   "schemaResourceChangelogV035Summary": "Mer kompletta AI-konversationer, med bilder som sparas tillsammans med dem.",
+  "schemaResourceChangelogV040Bullet1": "Klistra in bilder och ändra kommentarer före export.",
+  "schemaResourceChangelogV040Summary": "Redigera läs- och videoanteckningar i Markdown.",
   "schemaResourceContactChannelsGroupTitle": "Kontakta länkar",
   "schemaResourceContactDescription": "Om du uppskattar detta projekt eller vill ansluta, besök <a href=\"https://sxnian.com\" target=\"_blank\" rel=\"noopener noreferrer\">Författarens hemsida</a>, <a href=\"https://www.reddit.com/user/sxnian/\" target=\"_blank\" rel=\"noopener noreferrer\">Reddit</a>, <a href=\"https://github.com/Lefeaker\" target=\"_blank\" rel=\"noopener noreferrer\">Github</a>eller <a href=\"mailto:zendio@sxnian.com\">e-post e-postmeddelande e-post</a>.",
   "schemaResourceContactEmailDescription": "zendio@sxnian.com",

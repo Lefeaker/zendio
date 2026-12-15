@@ -7,7 +7,7 @@ import {
   chatGPTIsGenerating,
   findChatGPTScrollOwner,
   moveChatGPTScroll,
-  readChatGPTTurns,
+  readChatGPTTurnPositions,
   restoreChatGPTViewport,
   settleChatGPTWindow,
   waitForChatGPTPaint,
@@ -26,7 +26,7 @@ const inFlight = new WeakMap<
   }
 >();
 
-type StoredTurn = { element: HTMLElement; signature: string };
+type StoredTurn = { index: number; element: HTMLElement; signature: string };
 
 function incomplete(doc: Document, turns: Map<string, StoredTurn>, diagnostic: string): never {
   throw extractionErrors.aiChatPreparationIncomplete({
@@ -54,14 +54,13 @@ function mergeWindow(
   ) {
     incomplete(doc, collected, 'chatgpt_history_turn_unresolved');
   }
-  const keys = Array.from(collected.keys());
-  const start = keys.indexOf(turns[0]?.key ?? '');
+  const start = collected.get(turns[0]?.key ?? '')?.index ?? -1;
   if (
-    keys.length > 0 &&
+    collected.size > 0 &&
     (start < 0 ||
       turns.some((turn, offset) => {
-        const expected = keys[start + offset];
-        return expected !== undefined && expected !== turn.key;
+        const index = collected.get(turn.key)?.index;
+        return start + offset < collected.size ? index !== start + offset : index !== undefined;
       }))
   )
     incomplete(doc, collected, 'chatgpt_history_window_gap');
@@ -72,6 +71,7 @@ function mergeWindow(
     }
     if (!previous)
       collected.set(turn.key, {
+        index: collected.size,
         element: images?.clone(turn.element, turn.key) ?? doc.importNode(turn.element, true),
         signature: turn.signature
       });
@@ -102,7 +102,7 @@ async function collectChatGPTHistory(
   images?: AIChatImagePreparation
 ): Promise<Document> {
   const viewport = captureChatGPTViewport(owner);
-  const initialKeys = readChatGPTTurns(owner).map((turn) => turn.key);
+  const initialKeys = readChatGPTTurnPositions(owner).map((turn) => turn.key);
   const stillCurrent = () =>
     doc.URL === url && owner.isConnected && findChatGPTScrollOwner(doc) === owner;
   const deadline = performance.now() + MAX_DURATION_MS;

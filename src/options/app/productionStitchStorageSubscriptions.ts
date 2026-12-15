@@ -1,13 +1,8 @@
 import type { Messages } from '@i18n';
 import { resolveSchemaMessage } from '@options/stitch/schema/i18n';
-import { getService } from '@shared/di';
-import { TOKENS } from '@shared/di/tokens';
-import type { PlatformServices } from '@platform/types';
-import {
-  OptionsMutationError,
-  createOptionsMutationRequest,
-  isOptionsMutationResponse
-} from '@shared/types/optionsMutationMessages';
+import { createVaultFolderBinding } from './localVaultFolderActions';
+import { hasRestWriteTarget, resolveVaultRestOptions } from '@shared/vaultConnection';
+import type { VaultConfig } from '@shared/types/vault';
 import type {
   ProductionStitchStorageControllerOptions,
   ProductionStitchStorageLoad
@@ -29,7 +24,7 @@ export function createProductionStitchStorageSubscriptions(
   load: ProductionStitchStorageLoad
 ): ProductionStitchStorageSubscriptions {
   let folderGeneration = 0;
-  let mutationSequence = 0;
+  const binding = createVaultFolderBinding(options, load);
   function resolveCurrentMessages(): Messages | null {
     return options.getMessages?.() ?? null;
   }
@@ -42,57 +37,36 @@ export function createProductionStitchStorageSubscriptions(
     return resolveSchemaMessage(messages, key, values);
   }
 
-  async function persistVaultRouter(
-    router: ReturnType<ProductionStitchStorageLoad['ensureVaultRouter']>,
-    persistence: { requireWrite?: boolean } = {}
-  ): Promise<void> {
-    mutationSequence += 1;
-    const requestId = `options-vault-${Date.now().toString(36)}-${mutationSequence.toString(36)}`;
-    const request = createOptionsMutationRequest(requestId, {
-      kind: 'patch',
-      patches: [{ path: ['vaultRouter'], value: structuredClone(router) }]
+  function permissionHelp(vault: VaultConfig) {
+    const messages = resolveCurrentMessages();
+    const current =
+      options.getDraft().vaultRouter?.vaults.find((row) => row.id === vault.id) ?? vault;
+    const unavailable = getMessage(messages, 'connectionLocalFolderUnavailable', {
+      folderName: current.localFolderName || current.name
     });
-    const response = await options
-      .getMessagingRepository()
-      .send<Parameters<typeof isOptionsMutationResponse>[0]>(request as never);
-    if (!isOptionsMutationResponse(response) || response.requestId !== requestId) {
-      throw new OptionsMutationError('INVALID_OPTIONS_MUTATION');
-    }
-    if (response.success === false) throw new OptionsMutationError(response.errorCode);
-    if (persistence.requireWrite && response.result.didWrite !== true) {
-      throw new OptionsMutationError('INVALID_OPTIONS_MUTATION');
-    }
+    const next = hasRestWriteTarget(resolveVaultRestOptions(current))
+      ? getMessage(messages, 'schemaStorageTestConnectionButton')
+      : getMessage(messages, 'settingsVaultRest');
+    return [unavailable, next].join(' ');
   }
 
   async function chooseVaultLocalFolder(index: number): Promise<void> {
-    const draft = options.getDraft();
-    const state = options.getState();
-    const router = load.ensureVaultRouter();
-    const vault = router.vaults[index];
-    if (!vault) {
-      return;
-    }
+    const row = load.ensureVaultRouter().vaults[index];
+    if (!row || !options.isActive()) return;
+    const vault = { ...row };
     const generation = ++folderGeneration;
     const isCurrent = () => options.isActive() && generation === folderGeneration;
+    let picked = false;
     try {
+      if (!options.fileSystemAccess) throw new Error('No directory picker');
       emitLocalVaultPermissionPrompted(options.getMessagingRepository(), 'options');
-      const selection = await getService<PlatformServices>(
-        TOKENS.platformServices
-      ).fileSystemAccess.chooseDirectory({
+      const selection = await options.fileSystemAccess.chooseDirectory({
         suggestedName: vault.name || vault.vault
       });
-      if (!isCurrent()) return;
-      emitLocalVaultPermissionResolved(options.getMessagingRepository(), 'completed');
-      state.activeLocalFolderVaultIndex = null;
-      vault.localFolderId = selection.id;
-      vault.localFolderName = selection.name;
-      if (vault.isDefault || vault.id === router.defaultVaultId || index === 0) {
-        load.syncDefaultRestFromVault(vault);
-      }
-      draft.vaultRouter = router;
-      options.refreshAppData();
-      options.render('storage');
-      await persistVaultRouter(router);
+      picked = true;
+      await binding.commit(vault, selection, isCurrent);
+      if (isCurrent())
+        emitLocalVaultPermissionResolved(options.getMessagingRepository(), 'completed');
     } catch (error) {
       if (!isCurrent()) return;
       const messages = resolveCurrentMessages();
@@ -100,10 +74,9 @@ export function createProductionStitchStorageSubscriptions(
         options.getMessagingRepository(),
         classifyPermissionPromptErrorOutcome(error)
       );
-      console.warn('[Options] Failed to choose local vault folder:', error);
       options.setConnectionNotice({
         title: getMessage(messages, 'schemaStorageLocalFolderAuthorizeWarningTitle'),
-        body: getMessage(messages, 'schemaStorageLocalFolderAuthorizeWarningBody'),
+        body: picked ? getMessage(messages, 'saveFailed') : permissionHelp(vault),
         variant: 'warning'
       });
       options.refreshAppData();
@@ -112,43 +85,14 @@ export function createProductionStitchStorageSubscriptions(
   }
 
   async function clearVaultLocalFolder(index: number): Promise<void> {
+    const row = load.ensureVaultRouter().vaults[index];
+    if (!row?.localFolderId) return;
     const generation = ++folderGeneration;
-    const draft = options.getDraft();
-    const state = options.getState();
-    const router = load.ensureVaultRouter();
-    const vault = router.vaults[index];
-    if (!vault) {
-      return;
-    }
-    const previous = {
-      activeLocalFolderVaultIndex: state.activeLocalFolderVaultIndex ?? null,
-      localFolderId: vault.localFolderId,
-      localFolderName: vault.localFolderName
-    };
-    state.activeLocalFolderVaultIndex = null;
-    vault.localFolderId = undefined;
-    vault.localFolderName = undefined;
-    if (vault.isDefault || vault.id === router.defaultVaultId || index === 0) {
-      load.syncDefaultRestFromVault(vault);
-    }
-    draft.vaultRouter = router;
-    options.refreshAppData();
-    options.render('storage');
-    try {
-      await persistVaultRouter(router, { requireWrite: true });
-    } catch (error) {
-      if (generation === folderGeneration) {
-        state.activeLocalFolderVaultIndex = previous.activeLocalFolderVaultIndex;
-        vault.localFolderId = previous.localFolderId;
-        vault.localFolderName = previous.localFolderName;
-        if (vault.isDefault || vault.id === router.defaultVaultId || index === 0) {
-          load.syncDefaultRestFromVault(vault);
-        }
-        draft.vaultRouter = router;
-        options.refreshAppData();
-      }
-      throw error;
-    }
+    await binding.commit(
+      { ...row },
+      undefined,
+      () => options.isActive() && generation === folderGeneration
+    );
   }
 
   async function activateVaultLocalFolder(index: number): Promise<void> {
@@ -159,20 +103,27 @@ export function createProductionStitchStorageSubscriptions(
       return;
     }
     if (!vault.localFolderId) {
-      void chooseVaultLocalFolder(index);
+      await chooseVaultLocalFolder(index);
       return;
     }
     const generation = ++folderGeneration;
-    const isCurrent = () => options.isActive() && generation === folderGeneration;
+    const folderId = vault.localFolderId;
+    const isCurrent = () => {
+      const current = options.getDraft().vaultRouter?.vaults[index];
+      return (
+        options.isActive() &&
+        generation === folderGeneration &&
+        current?.id === vault.id &&
+        current.localFolderId === folderId
+      );
+    };
 
     state.activeLocalFolderVaultIndex = state.activeLocalFolderVaultIndex === index ? null : index;
     options.render('storage');
 
     try {
       emitLocalVaultPermissionPrompted(options.getMessagingRepository(), 'options');
-      const permission = await getService<PlatformServices>(
-        TOKENS.platformServices
-      ).fileSystemAccess.ensurePermission(vault.localFolderId);
+      const permission = await options.fileSystemAccess?.ensurePermission(vault.localFolderId);
       if (!isCurrent()) return;
       const messages = resolveCurrentMessages();
       emitLocalVaultPermissionResolved(
@@ -182,9 +133,7 @@ export function createProductionStitchStorageSubscriptions(
       if (permission !== 'granted') {
         options.setConnectionNotice({
           title: getMessage(messages, 'schemaStorageLocalFolderReauthorizeTitle'),
-          body: getMessage(messages, 'schemaStorageLocalFolderReauthorizeBody', {
-            vaultName: vault.localFolderName ?? vault.name ?? vault.vault
-          }),
+          body: permissionHelp(vault),
           variant: 'warning'
         });
         options.refreshAppData();
@@ -208,7 +157,7 @@ export function createProductionStitchStorageSubscriptions(
       console.warn('[Options] Failed to refresh local vault folder permission:', error);
       options.setConnectionNotice({
         title: getMessage(messages, 'schemaStorageLocalFolderReauthorizeTitle'),
-        body: getMessage(messages, 'schemaStorageLocalFolderReauthorizeFallbackBody'),
+        body: permissionHelp(vault),
         variant: 'warning'
       });
       options.refreshAppData();

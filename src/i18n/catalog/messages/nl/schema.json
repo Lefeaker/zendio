@@ -463,5 +463,7 @@
   "schemaResourceChangelogV035Bullet2": "Geüploade en gegenereerde afbeeldingen opslaan die de pagina kan openen als lokale bijlagen. Binnen elke opslag worden identieke bestanden eenmaal opgeslagen, waarbij elke beeldpositie behouden blijft.",
   "schemaResourceChangelogV035Bullet3": "Fix ontbrekende of dupliceren berichten en verloren rubrieken, role-label tekst en code in ChatGPT, Kimi en andere chats.",
   "schemaResourceChangelogV035Bullet4": "Duidelijker om voortgang en foutmeldingen op te slaan. Ontbrekende vereiste inhoud of afbeeldingen stopt de opslag met een expliciete fout.",
-  "schemaResourceChangelogV035Bullet5": "Veiliger vervolg en resultaat controles voor Reader en Video slaat. In aanmerking komende video-spaart kan hervatten na heropening met originele screenshots, tijd en bevestigde bijlagen."
+  "schemaResourceChangelogV035Bullet5": "Veiliger vervolg en resultaat controles voor Reader en Video slaat. In aanmerking komende video-spaart kan hervatten na heropening met originele screenshots, tijd en bevestigde bijlagen.",
+  "schemaResourceChangelogV040Summary": "Bewerk lees- en videonotities in Markdown.",
+  "schemaResourceChangelogV040Bullet1": "Plak afbeeldingen en pas annotaties aan voordat je exporteert."
 }

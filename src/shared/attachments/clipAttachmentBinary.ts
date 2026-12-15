@@ -57,7 +57,9 @@ export function isLegacyDataUrlForMimeType(value: unknown, mimeType: string): va
 
 const BASE64_CHUNK_SIZE = 0x8000;
 
-function encodeBytesToBase64(bytes: Uint8Array): string {
+export function encodeBytesToBase64(bytes: Uint8Array): string {
+  const view: Uint8Array & { toBase64?: () => string } = bytes;
+  if (typeof view.toBase64 === 'function') return view.toBase64();
   if (typeof globalThis.btoa !== 'function') {
     throw new Error('Base64 encoding is unavailable in this runtime.');
   }
@@ -65,11 +67,7 @@ function encodeBytesToBase64(bytes: Uint8Array): string {
   const binaryChunks: string[] = [];
   for (let offset = 0; offset < bytes.length; offset += BASE64_CHUNK_SIZE) {
     const chunk = bytes.subarray(offset, offset + BASE64_CHUNK_SIZE);
-    let binary = '';
-    for (let index = 0; index < chunk.length; index += 1) {
-      binary += String.fromCharCode(chunk[index]);
-    }
-    binaryChunks.push(binary);
+    binaryChunks.push(String.fromCharCode(...chunk));
   }
 
   return globalThis.btoa(binaryChunks.join(''));
@@ -78,9 +76,9 @@ function encodeBytesToBase64(bytes: Uint8Array): string {
 export async function serializeBlobAttachmentContent(
   blob: Blob
 ): Promise<SerializedClipAttachmentBinaryContent> {
-  const buffer = await blob.arrayBuffer();
-  const bytes = new Uint8Array(buffer);
-
+  return serializeAttachmentBytes(new Uint8Array(await blob.arrayBuffer()));
+}
+export function serializeAttachmentBytes(bytes: Uint8Array): SerializedClipAttachmentBinaryContent {
   return {
     encoding: 'base64',
     data: encodeBytesToBase64(bytes),
@@ -88,7 +86,7 @@ export async function serializeBlobAttachmentContent(
   };
 }
 
-function decodeBase64ToBytes(base64: string): Uint8Array {
+export function decodeBase64ToBytes(base64: string): Uint8Array {
   if (typeof globalThis.atob !== 'function') {
     throw new Error('Base64 decoding is unavailable in this runtime.');
   }

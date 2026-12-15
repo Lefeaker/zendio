@@ -1,3 +1,4 @@
+import type { FileSystemAccessService } from '@platform/interfaces/fileSystemAccess';
 import type { AnalyticsRuntimeEventPayload } from '@shared/types/analytics';
 import type { IMessagingRepository, IOptionsRepository } from '@shared/repositories';
 import type { ConnectionTestResult } from '@shared/types/connection';
@@ -45,6 +46,10 @@ export interface ProductionStitchPersistence {
 }
 
 export interface ProductionStitchStorageControllerOptions {
+  fileSystemAccess?: FileSystemAccessService;
+  readOptions?(): Promise<CompleteOptions>;
+  flushDraft?(): Promise<void>;
+  recoveryPending?(): Promise<boolean>;
   getConnectionNotice(): PreviewContent['storage']['connectionNotice'] | undefined;
   getDraft(): CompleteOptions;
   getMessagingRepository(): Pick<IMessagingRepository, 'send' | 'onMessage'>;

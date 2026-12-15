@@ -1,3 +1,5 @@
+import { flushVideoSessionDraftPersister } from './captureStorage';
+import { notebookFields } from '@content/shared/panels/notebookDocument';
 import { bucketCount, type FeatureTimer } from '../../shared/analytics';
 import { VIDEO_TITLE_FALLBACK } from '../../i18n/catalog/runtimeFallbackMessages';
 import type { SessionDraftPersister } from '../sessionDrafts';
@@ -23,7 +25,7 @@ export type VideoDraftRestoreTelemetryParams = Parameters<
 
 function countRequestedDraftScreenshots(captures: readonly VideoCapture[]): number {
   return captures.filter(
-    (capture): capture is Extract<VideoCapture, { kind: 'timestamp' }> =>
+    (capture) =>
       capture.kind === 'timestamp' &&
       (hasRequestedTimestampScreenshot(capture) ||
         capture.screenshot !== undefined ||
@@ -59,13 +61,14 @@ export function trackVideoDraftRestoreEvent(
   track: VideoSessionDraftControllerOptions['trackDraftRestoreEvent'],
   params: VideoDraftRestoreTelemetryParams
 ): void {
-  if (!track) return;
-  void Promise.resolve(track(params)).catch((error) => {
-    console.debug('[VideoSession] Failed to send draft restore analytics event:', error);
-  });
+  if (track)
+    void Promise.resolve(track(params)).catch((error) =>
+      console.debug('[VideoSession] Failed to send draft restore analytics event:', error)
+    );
 }
 
 export function scheduleVideoDraftScreenshotHydration(args: {
+  preserveRefs?: boolean;
   captures: VideoCapture[];
   restoreTimer: FeatureTimer;
   options: Pick<
@@ -80,6 +83,7 @@ export function scheduleVideoDraftScreenshotHydration(args: {
   scheduleSave: () => Promise<void>;
 }): void {
   scheduleRestoredVideoDraftScreenshotHydration({
+    preserveRefs: args.preserveRefs ?? false,
     captures: args.captures,
     screenshotCache: args.options.screenshotCache,
     isCurrent: args.isCurrent,
@@ -117,6 +121,8 @@ export function buildVideoDraftEnvelopeFromRuntime(
 ): VideoSessionDraftEnvelope | null {
   if (
     !options.allowEmpty &&
+    !runtime.state.notebook &&
+    !runtime.state.notebookMeta?.pasteFailed &&
     runtime.state.captures.length === 0 &&
     Object.keys(runtime.state.commentDrafts).length === 0 &&
     runtime.destinationState.metadata === undefined
@@ -131,6 +137,7 @@ export function buildVideoDraftEnvelopeFromRuntime(
     updatedAt: Date.now(),
     status: options.status ?? identity.pendingStatus,
     payload: buildVideoSessionDraftPayload({
+      ...notebookFields(runtime.state),
       captures: runtime.state.captures,
       ...(runtime.state.exportAttempt ? { exportAttempt: runtime.state.exportAttempt } : {}),
       commentDrafts: runtime.state.commentDrafts,
@@ -156,9 +163,7 @@ export function applyVideoSessionCommentDrafts(
   } = {}
 ): void {
   state.commentDrafts = { ...drafts };
-  if (options.hydrateDom) {
-    options.dom?.setCommentDrafts(state.commentDrafts);
-  }
+  if (options.hydrateDom) options.dom?.setCommentDrafts(state.commentDrafts);
 }
 
 export function syncVideoSessionCommentDraftsFromDom(
@@ -227,14 +232,7 @@ export async function flushVideoSessionDraftNow(options: {
     if (options.persistDraft) {
       await options.persistDraft();
     } else {
-      const pending = options.draftPersister.scheduleSave();
-      try {
-        await options.draftPersister.flushNow();
-        await pending;
-      } catch (error) {
-        await pending.catch(() => undefined);
-        throw error;
-      }
+      await flushVideoSessionDraftPersister(options.draftPersister);
     }
   } finally {
     if (options.trackSavingState) {

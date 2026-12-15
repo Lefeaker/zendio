@@ -1,3 +1,5 @@
+import { notebookPayloadSchema } from '@shared/sessionDrafts/notebook';
+import { restoreNotebook } from '@content/shared/panels/notebookStorage';
 import { readSessionExportAttempt } from '../../shared/sessionDrafts/exportAttempt';
 import { z } from 'zod';
 import {
@@ -19,6 +21,7 @@ import type { ReaderHighlightManager, ReaderHighlightRecord } from './services/h
 import { createDetachedReaderHighlight } from './sessionOperationSelection';
 import { createExactTextRangeResolver } from './sessionDraftTextResolver';
 import {
+  ReaderDraftHighlightSchema,
   buildReaderSessionDraftEnvelope,
   countStoredReaderDraftHighlights,
   createReaderSessionDraftId
@@ -50,16 +53,7 @@ export async function discardReaderSessionDraftCandidate(
   }
 }
 
-const ReaderDraftHighlightSchema = z.object({
-  id: z.string().min(1),
-  selectedHtml: z.string(),
-  selectedText: z.string(),
-  comment: z.string(),
-  fragmentUrl: z.string(),
-  createdAt: z.number().int().nonnegative().finite()
-});
-
-const ReaderDraftPayloadSchema = z.object({
+const ReaderDraftPayloadSchema = notebookPayloadSchema.extend({
   exportAttempt: z.unknown().optional(),
   mode: z.literal('reader'),
   url: z.string().url(),
@@ -202,6 +196,7 @@ async function loadReaderDraftCandidate(
     ...(readSessionExportAttempt(parsed.data.exportAttempt)
       ? { exportAttempt: readSessionExportAttempt(parsed.data.exportAttempt)! }
       : {}),
+    ...restoreNotebook(stored.payload),
     url: parsed.data.url,
     title: parsed.data.title,
     highlights: parsed.data.highlights,

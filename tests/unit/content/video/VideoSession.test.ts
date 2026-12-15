@@ -432,9 +432,7 @@ describe('VideoSession', () => {
     expect(RecordingMutationObserver.instances).toHaveLength(1);
 
     deferredSave.resolve();
-    await flushMutationWork();
-    await vi.advanceTimersByTimeAsync(200);
-    await flushMutationWork();
+    await sessionApi.mutationCoordinator.waitForIdle();
 
     expect(sessionApi.state.captures).toEqual([]);
     expect(document.getElementById(wrapperId)).toBeNull();
@@ -900,9 +898,7 @@ describe('VideoSession', () => {
     expect(trackUsageEvent).not.toHaveBeenCalled();
 
     secondSave.resolve('ready');
-    await flushMutationWork();
-    await vi.advanceTimersByTimeAsync(200);
-    await flushMutationWork();
+    await sessionApi.mutationCoordinator.waitForIdle();
 
     expect(trackUsageEvent).toHaveBeenCalledWith('video_fragment_added', {
       capture_count_bucket: 'two_to_five'
@@ -957,20 +953,14 @@ describe('VideoSession', () => {
     expect(saveEvents).toEqual(['save-1:start']);
 
     firstSave.resolve('ready');
-    for (let index = 0; index < 10 && !saveEvents.includes('save-2:start'); index += 1) {
-      await flushMutationWork();
-    }
+    await vi.waitFor(() => expect(saveEvents).toContain('save-2:start'));
 
     expect(sessionApi.state.captures.map((capture) => capture.id)).toEqual(['timestamp-3']);
     expect(saveEvents).toEqual(['save-1:start', 'save-1:end', 'save-2:start']);
 
     secondSave.resolve('ready');
-    for (let index = 0; index < 10 && !saveEvents.includes('save-2:end'); index += 1) {
-      await flushMutationWork();
-    }
-    for (let index = 0; index < 10 && sessionApi.state.saving; index += 1) {
-      await flushMutationWork();
-    }
+    await sessionApi.mutationCoordinator.waitForIdle();
+    expect(saveEvents).toContain('save-2:end');
 
     expect(sessionApi.state.captures.map((capture) => capture.id)).toEqual(['timestamp-3']);
     expect(sessionApi.state.saving).toBe(false);
@@ -1007,9 +997,7 @@ describe('VideoSession', () => {
     range.setEnd(textNode, 'Selected text'.length);
 
     session.ingestTextCapture('<p>Selected text</p>', 'Selected text', 'fragment note', range);
-    await flushMutationWork();
-    await vi.advanceTimersByTimeAsync(200);
-    await flushMutationWork();
+    await sessionApi.mutationCoordinator.waitForIdle();
 
     const fragmentId = sessionApi.state.captures.find((capture) => capture.kind === 'fragment')?.id;
     if (!fragmentId) {
@@ -1018,9 +1006,7 @@ describe('VideoSession', () => {
     expect(RecordingMutationObserver.instances).toHaveLength(1);
 
     requireMountedPanelCallbacks(mountedCallbacks).onDeleteCapture(fragmentId);
-    await flushMutationWork();
-    await vi.advanceTimersByTimeAsync(200);
-    await flushMutationWork();
+    await sessionApi.mutationCoordinator.waitForIdle();
 
     expect(sessionApi.state.captures).toEqual([]);
     expect(RecordingMutationObserver.instances[0]?.disconnect).not.toHaveBeenCalled();

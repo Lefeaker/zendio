@@ -463,5 +463,7 @@
   "schemaResourceChangelogV035Bullet2": "페이지에서 가져올 수 있는 업로드·생성 이미지를 로컬 첨부 파일로 저장합니다. 한 번의 저장 안에서는 같은 파일을 한 번만 저장하고 이미지의 모든 위치를 유지합니다.",
   "schemaResourceChangelogV035Bullet3": "ChatGPT, Kimi 등에서 본문 제목·역할 표시 문구·코드가 잘못 삭제되거나 메시지가 누락·중복되는 문제를 수정했습니다.",
   "schemaResourceChangelogV035Bullet4": "저장 진행 상태와 실패 안내가 더 정확해졌습니다. 필요한 본문이나 이미지가 없으면 명확한 오류를 표시하고 저장을 중단합니다.",
-  "schemaResourceChangelogV035Bullet5": "읽기·동영상 저장의 계속 진행과 결과 확인을 더 안전하게 처리합니다. 조건을 충족하는 동영상 저장은 다시 연 뒤 원래 스크린샷·시간과 확인된 첨부 파일을 유지하며 이어서 진행할 수 있습니다."
+  "schemaResourceChangelogV035Bullet5": "읽기·동영상 저장의 계속 진행과 결과 확인을 더 안전하게 처리합니다. 조건을 충족하는 동영상 저장은 다시 연 뒤 원래 스크린샷·시간과 확인된 첨부 파일을 유지하며 이어서 진행할 수 있습니다.",
+  "schemaResourceChangelogV040Summary": "독서 노트와 동영상 노트를 Markdown으로 편집하세요.",
+  "schemaResourceChangelogV040Bullet1": "내보내기 전에 이미지를 붙여넣고 주석을 수정할 수 있습니다."
 }

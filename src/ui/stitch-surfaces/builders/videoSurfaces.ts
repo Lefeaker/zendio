@@ -1,19 +1,7 @@
-import type {
-  ExportDestinationSurfacePreview,
-  NodeSchema,
-  RuntimeSessionLabels,
-  SurfaceAction,
-  VideoSurfaceCapture
-} from '@ui/stitch-runtime';
-import { buttonNode, div, element } from './primitives';
+import type { NodeSchema, RuntimeSessionLabels, VideoSurfaceCapture } from '@ui/stitch-runtime';
+import { div, element } from './primitives';
 import { runtimeClassNames as classNames } from './classNames';
-import {
-  sessionItemCard,
-  sessionItemCloseButton,
-  sessionItemMarker,
-  videoTimestampMarker
-} from './surfaceSessionItems';
-import { exportDestinationRow, surfaceFooter } from './surfaceChrome';
+import { sessionItemCard, videoTimestampMarker } from './surfaceSessionItems';
 
 export function videoCaptureItem(
   capture: VideoSurfaceCapture,
@@ -24,55 +12,24 @@ export function videoCaptureItem(
   }
 ): NodeSchema {
   if (capture.kind === 'fragment') {
-    const selectionText = capture.fullText ?? capture.summary;
-    return element(
-      'article',
-      {
-        className: [
-          classNames.session.item,
-          classNames.session.readerItem,
-          'video-fragment-session-item-card'
-        ].join(' '),
-        dataset: { captureId: capture.id, captureKind: 'fragment', role: 'capture-item' }
-      },
-      [
-        sessionItemMarker(String(capture.index), 'index'),
-        div(classNames.session.readerContent, [
-          element('p', {
-            className: classNames.session.readerSelection,
-            text: selectionText
-          }),
-          {
-            kind: 'input',
-            className: [classNames.session.commentInput, classNames.session.readerNoteInput].join(
-              ' '
-            ),
-            type: 'text',
-            value: capture.draft ?? capture.comment ?? capture.commentPreview ?? '',
-            placeholder: labels.fragmentNotePlaceholder ?? labels.notePlaceholder,
-            dataset: { captureInput: capture.id }
-          }
-        ]),
-        sessionItemCloseButton(labels.deleteLabel, 'video:delete', { captureId: capture.id })
-      ]
-    );
+    return sessionItemCard({
+      kind: 'fragment',
+      id: capture.id,
+      index: capture.index,
+      selection: capture.fullText ?? capture.summary,
+      value: capture.draft ?? capture.comment ?? capture.commentPreview ?? '',
+      placeholder: labels.fragmentNotePlaceholder ?? labels.notePlaceholder,
+      deleteLabel: labels.deleteLabel
+    });
   }
-
-  const inputValue = capture.draft ?? capture.comment ?? '';
-
-  return sessionItemCard(
-    videoTimestampMarker(capture, screenshotLabels),
-    '',
-    undefined,
-    inputValue,
-    capture.editing,
-    inputValue,
-    labels.notePlaceholder,
-    { captureId: capture.id, captureKind: 'timestamp', role: 'capture-item' },
-    undefined,
-    'input',
-    sessionItemCloseButton(labels.deleteLabel, 'video:delete', { captureId: capture.id })
-  );
+  return sessionItemCard({
+    kind: 'timestamp',
+    id: capture.id,
+    marker: videoTimestampMarker(capture, screenshotLabels),
+    value: capture.draft ?? capture.comment ?? '',
+    placeholder: labels.notePlaceholder,
+    deleteLabel: labels.deleteLabel
+  });
 }
 
 export function videoAddCaptureItem(label: string, placeholder: string): NodeSchema {
@@ -104,49 +61,4 @@ export function videoAddCaptureItem(label: string, placeholder: string): NodeSch
       ])
     ]
   );
-}
-
-function videoFooterActionRole(actionId?: string): string | undefined {
-  switch (actionId) {
-    case 'video:finish':
-      return 'finish-btn';
-    case 'video:cancel':
-      return 'close-btn';
-    default:
-      return undefined;
-  }
-}
-
-function videoFooterActionButton(action: SurfaceAction): NodeSchema {
-  const role = videoFooterActionRole(action.id);
-  return buttonNode(
-    action.label,
-    action.variant ?? 'ghost',
-    action.id,
-    undefined,
-    role ? { role } : undefined
-  );
-}
-
-export function videoFooterBar(
-  counter: string,
-  actions: SurfaceAction[],
-  linked?: NodeSchema | null,
-  destination?: ExportDestinationSurfacePreview,
-  destinationLabels?: {
-    saveToLabel: string;
-    configureVaultLabel: string;
-  }
-): NodeSchema {
-  return div(classNames.session.footerBar, [
-    linked ?? null,
-    exportDestinationRow(destination, destinationLabels),
-    surfaceFooter([
-      div(classNames.session.footerCounter, [counter]),
-      div(
-        classNames.session.footerActions,
-        actions.map((action) => videoFooterActionButton(action))
-      )
-    ])
-  ]);
 }

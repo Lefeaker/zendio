@@ -1,3 +1,4 @@
+import { createVideoNotebook } from './videoNotebookModel';
 import { assertSessionDraftRestorePage } from '../sessionDrafts/sessionDraftClientState';
 import { showVideoExportRecovery } from './sessionOperations';
 import { createSessionEndingCoordinator } from '../sessionMutations/sessionEndingCoordinator';
@@ -279,9 +280,14 @@ export class VideoSession {
         fragmentHighlightCoordinator: this.fragmentHighlightCoordinator,
         assertRestorePage,
         panelCallbacks: {
+          notebook: createVideoNotebook(
+            () => this.operationContext,
+            (id) => void this.toggleCaptureScreenshot(id),
+            () => this.mutationCoordinator.waitForIdle()
+          ),
           onAddCapture: (source) => this.handleAddCapture(source),
           onFinish: () => this.finish(),
-          onCancel: () => this.cancel(),
+          onCancel: (source) => this.cancel(source),
           onSelectDestination: (id) => this.selectDestination(id),
           onDeleteCapture: (id) => removeVideoSessionCapture(this.operationContext, id),
           onSubmitCaptureEdit: (id, comment) =>
@@ -545,11 +551,14 @@ export class VideoSession {
 
   private readonly cleanupAfterEnding = (): void => void this.cleanup();
   private async finish(): Promise<void> {
+    if (this.state.flushNotebook && !(await this.state.flushNotebook())) return;
     await this.runEnding(() => finishVideoSession(this.operationContext, this.cleanupAfterEnding));
   }
 
-  private cancel(): void {
-    void this.runEnding(() => cancelVideoSession(this.operationContext, this.cleanupAfterEnding));
+  private cancel(source?: 'button'): void {
+    void this.runEnding(() =>
+      cancelVideoSession(this.operationContext, this.cleanupAfterEnding, source)
+    );
   }
 
   private cleanup(): Promise<void> | undefined {

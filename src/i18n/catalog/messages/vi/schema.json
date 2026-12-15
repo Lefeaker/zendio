@@ -463,5 +463,7 @@
   "schemaResourceChangelogV035Bullet2": "Lưu những hình ảnh đã tải lên và tạo ra trang web này có thể truy cập với tư cách đính kèm cục bộ. Trong mỗi lưu, các tập tin giống hệt nhau được lưu một lần, với mỗi vị trí được bảo tồn.",
   "schemaResourceChangelogV035Bullet3": "Sửa lỗi mất tích hoặc sao chép tin nhắn và bị mất hướng, nhãn vai và mã hóa trong ChatGPT, Kimi và các cuộc trò chuyện khác.",
   "schemaResourceChangelogV035Bullet4": "Dễ dàng lưu thông điệp tiến hành và thất bại. Thiếu nội dung hay ảnh cần thiết sẽ dừng lưu với lỗi rõ ràng.",
-  "schemaResourceChangelogV035Bullet5": "An toàn hơn để tiếp tục và kiểm tra kết quả cho chương trình Reading and Video tiết kiệm. Đoạn phim có thể được lưu giữ lại sau khi mở lại bằng ảnh chụp màn hình gốc, thời gian và đính kèm xác nhận."
+  "schemaResourceChangelogV035Bullet5": "An toàn hơn để tiếp tục và kiểm tra kết quả cho chương trình Reading and Video tiết kiệm. Đoạn phim có thể được lưu giữ lại sau khi mở lại bằng ảnh chụp màn hình gốc, thời gian và đính kèm xác nhận.",
+  "schemaResourceChangelogV040Summary": "Chỉnh sửa ghi chú khi đọc và xem video bằng Markdown.",
+  "schemaResourceChangelogV040Bullet1": "Dán hình ảnh và sửa chú thích trước khi xuất."
 }

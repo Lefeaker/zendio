@@ -463,5 +463,7 @@
   "schemaResourceChangelogV035Bullet2": "Saglabāt augšupielādētus un ģenerētus attēlus, kuriem lapa var piekļūt kā lokāli pielikumi. Katrā saglabāšanas reizē vienreiz tiek glabāti identiski faili ar katru saglabāto attēla pozīciju.",
   "schemaResourceChangelogV035Bullet3": "Fix trūkst vai dublēt ziņojumus un zaudēja virsrakstus, lomu etiķetes tekstu un kodu ChatGPT, Kimi un citas tērzēšanas.",
   "schemaResourceChangelogV035Bullet4": "Skaidrāks saglabāt progresu un neveiksmes ziņojumus. Trūkstošā nepieciešamā satura vai attēlu saglabāšanas kļūda izslēdz saglabāšanas iespēju.",
-  "schemaResourceChangelogV035Bullet5": "Drošāka turpināšana un rezultātu pārbaudes lasītājam un video ietaupījumiem. Atbilstošie videoietaupījumi var atsākt pēc atsākšanas ar oriģināliem ekrānšāviņiem, laiku un apstiprinātiem pielikumiem."
+  "schemaResourceChangelogV035Bullet5": "Drošāka turpināšana un rezultātu pārbaudes lasītājam un video ietaupījumiem. Atbilstošie videoietaupījumi var atsākt pēc atsākšanas ar oriģināliem ekrānšāviņiem, laiku un apstiprinātiem pielikumiem.",
+  "schemaResourceChangelogV040Summary": "Rediģējiet lasīšanas un video piezīmes Markdown formātā.",
+  "schemaResourceChangelogV040Bullet1": "Pirms eksportēšanas ielīmējiet attēlus un labojiet komentārus."
 }
