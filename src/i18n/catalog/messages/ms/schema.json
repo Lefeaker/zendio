@@ -465,5 +465,8 @@
   "schemaResourceChangelogV035Bullet4": "Clearer mengelabui kemajuan dan pesan kegagalan. Hilangnya kandungan atau gambar yang diperlukan oleh KNN untuk menghentikan simpan dengan kesalahan eksplisit.",
   "schemaResourceChangelogV035Bullet5": "Kesinambungan yang lebih aman dan hasil pemeriksaan untuk Reader dan Video saves. Video yang Eligoble dapat dilanjutkan kembali setelah dibuka kembali dengan cuplikan asli, waktu dan lampiran yang dikonfirmasi.",
   "schemaResourceChangelogV040Summary": "Edit nota bacaan dan video dalam Markdown.",
-  "schemaResourceChangelogV040Bullet1": "Tampal imej dan semak anotasi sebelum mengeksport."
+  "schemaResourceChangelogV040Bullet1": "Tampal imej dan semak anotasi sebelum mengeksport.",
+  "schemaResourceChangelogV040Panels": "Beralih antara senarai dan buku nota dalam panel bacaan dan video tanpa mengubah nombor nota kaki yang dimasukkan secara manual.",
+  "schemaResourceChangelogV040Recovery": "Anotasi dan tangkap layar dalam draf dipulihkan dengan lebih baik. Nota pada saat video yang sama disimpan secara berasingan.",
+  "schemaResourceChangelogV040Browsers": "Brave, Opera, Vivaldi dan Comet kini disokong pada desktop."
 }

@@ -465,5 +465,8 @@
   "schemaResourceChangelogV035Bullet4": "Jasnejšie ukladanie pokroku a správ o zlyhaní. Chýbajúci požadovaný obsah alebo obrázky zastavia uloženie s explicitnou chybou.",
   "schemaResourceChangelogV035Bullet5": "Bezpečnejšie pokračovanie a výsledky kontroly pre Reader a Video šetrí. Oprávnené Video ukladá môže pokračovať po opätovnom otvorení s originálnymi snímkami obrazovky, čas a potvrdené prílohy.",
   "schemaResourceChangelogV040Summary": "Upravujte poznámky z čítania a videí v Markdowne.",
-  "schemaResourceChangelogV040Bullet1": "Pred exportom vložte obrázky a upravte komentáre."
+  "schemaResourceChangelogV040Bullet1": "Pred exportom vložte obrázky a upravte komentáre.",
+  "schemaResourceChangelogV040Panels": "Na paneloch čítania a videa môžete prepínať medzi zoznamom a zápisníkom. Ručne zadané čísla poznámok pod čiarou sa zachovajú.",
+  "schemaResourceChangelogV040Recovery": "Koncepty spoľahlivejšie obnovujú komentáre a snímky obrazovky. Poznámky z rovnakej sekundy videa sa ukladajú samostatne.",
+  "schemaResourceChangelogV040Browsers": "Pribudla podpora prehliadačov Brave, Opera, Vivaldi a Comet v počítači."
 }

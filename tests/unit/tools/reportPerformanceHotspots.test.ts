@@ -88,10 +88,10 @@ describe('report-performance-hotspots', () => {
 
   it('keeps the exact normalized budget transitions and every other budget unchanged', () => {
     const registeredBudgets = readRegisteredBudgets();
-    // The v0.4.0 summary and bullet each add one generated declaration.
-    expect(registeredBudgets.get('src/i18n/generated/schemaCore.generated.ts')).toBe(485);
+    // The v0.4.0 summary and four bullets each add one generated declaration.
+    expect(registeredBudgets.get('src/i18n/generated/schemaCore.generated.ts')).toBe(488);
     registeredBudgets.set('src/i18n/generated/schemaCore.generated.ts', 483);
-    expect(registeredBudgets.get('src/i18n/generated/messages.generated.ts')).toBe(1383);
+    expect(registeredBudgets.get('src/i18n/generated/messages.generated.ts')).toBe(1386);
     registeredBudgets.set('src/i18n/generated/messages.generated.ts', 1381);
     const notebookChanges: Array<[string, number | null, number]> = [
       ['src/content/video/videoSessionCaptureMutations.ts', null, 261],

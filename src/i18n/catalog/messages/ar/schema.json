@@ -465,5 +465,8 @@
   "schemaResourceChangelogV035Bullet4": "التطهير ينقذ التقدم ورسائل الفشل فقدان المحتوى المطلوب أو الصور يتوقف عن الادخار بخطأ واضح",
   "schemaResourceChangelogV035Bullet5": "الاستمرار الأكثر أماناً وفحص النتائج للقراء والفيديو الفيديو المؤهل يمكن أن يستأنف بعد إعادة فتحه مع الشاشات الأصلية، والوقت والملحقات المؤكدة.",
   "schemaResourceChangelogV040Summary": "حرّر ملاحظات القراءة والفيديو بصيغة Markdown.",
-  "schemaResourceChangelogV040Bullet1": "ألصق الصور وعدّل التعليقات قبل التصدير."
+  "schemaResourceChangelogV040Bullet1": "ألصق الصور وعدّل التعليقات قبل التصدير.",
+  "schemaResourceChangelogV040Panels": "تنقّل بين القائمة والدفتر في لوحتي القراءة والفيديو مع الاحتفاظ بأرقام الحواشي التي أدخلتها يدويًا.",
+  "schemaResourceChangelogV040Recovery": "تحسّن استرجاع التعليقات ولقطات الشاشة في المسودات. تُحفظ ملاحظات الفيديو المسجّلة في الثانية نفسها كلٌّ على حدة.",
+  "schemaResourceChangelogV040Browsers": "أصبح Brave وOpera وVivaldi وComet مدعومًا على أجهزة الكمبيوتر."
 }

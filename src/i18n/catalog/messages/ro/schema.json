@@ -465,5 +465,8 @@
   "schemaResourceChangelogV035Bullet4": "Mai clar salva progrese și mesaje de eșec. Lipsește conținutul necesar sau imaginile oprește salvarea cu o eroare explicită.",
   "schemaResourceChangelogV035Bullet5": "Continuarea mai sigură și verificarea rezultatelor pentru Reader și Video salvează. Salvările video eligibile pot fi reluate după redeschidere cu capturi de ecran originale, timp și atașamente confirmate.",
   "schemaResourceChangelogV040Summary": "Editează notițele de lectură și cele video în Markdown.",
-  "schemaResourceChangelogV040Bullet1": "Lipește imagini și revizuiește adnotările înainte de export."
+  "schemaResourceChangelogV040Bullet1": "Lipește imagini și revizuiește adnotările înainte de export.",
+  "schemaResourceChangelogV040Panels": "Comută între listă și caiet în panourile de lectură și video fără a schimba numerotarea manuală a notelor de subsol.",
+  "schemaResourceChangelogV040Recovery": "Adnotările și capturile de ecran se restabilesc mai sigur din schițe. Notițele din aceeași secundă a videoclipului se salvează separat.",
+  "schemaResourceChangelogV040Browsers": "Acum poți folosi Brave, Opera, Vivaldi și Comet pe computer."
 }

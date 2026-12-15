@@ -272,9 +272,12 @@ test('persists segmented selection and export choices and presents the v0.4.0 ch
   await expect(latest.locator('.release-summary')).toHaveText(
     '在 Markdown 笔记本里编辑阅读和视频笔记。'
   );
-  await expect(latest.locator('li').first()).toHaveText(
-    '导出前可以粘贴图片、修改批注，切回列表继续摘录。'
-  );
+  await expect(latest.locator('li')).toHaveText([
+    '导出前可以直接编辑正文、修改批注和粘贴图片。',
+    '在阅读和视频面板中切换摘录列表与笔记本，手写脚注保留原编号。',
+    '重新打开草稿时，批注和截图恢复更可靠。同一秒的多条视频笔记也能分别保存。',
+    '新增对 Brave、Opera、Vivaldi 和 Comet 桌面版的支持。'
+  ]);
   const current = page.locator('.release-card').nth(1);
   await expect(current).toContainText('v0.3.5');
   await expect(current).toContainText('2026-11-01');
