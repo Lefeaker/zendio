@@ -1,5 +1,5 @@
 import { defineConfig } from 'vitest/config';
-import { createVitestAliases } from './vitest.shared';
+import { ciReporters, createVitestAliases } from './vitest.shared';
 
 export default defineConfig({
   resolve: {
@@ -7,6 +7,7 @@ export default defineConfig({
   },
   test: {
     name: 'e2e',
+    ...ciReporters('e2e'),
     globals: true,
     environment: 'node',
     include: ['tests/e2e/**/*.test.ts'],

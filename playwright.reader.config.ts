@@ -20,7 +20,9 @@ export default defineConfig({
   retries: process.env.CI ? 1 : 0,
   workers: 1,
   fullyParallel: false,
-  reporter: process.env.CI ? [['list'], ['github']] : 'list',
+  reporter: process.env.CI
+    ? [['list'], ['github'], ['./tests/utils/playwrightMetrics.ts', { suite: 'interaction' }]]
+    : 'list',
   webServer: {
     command: `PLAYWRIGHT_WEB_SERVER_PORT=${playwrightReaderPort} node scripts/start-playwright-web-server.mjs`,
     url: `${playwrightReaderBaseUrl}/options/index.html`,

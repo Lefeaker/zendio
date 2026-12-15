@@ -41,7 +41,8 @@ export default defineConfig({
     ? [
         ['list'],
         ['github'],
-        ['html', { open: 'never', outputFolder: playwrightHtmlReportDir }]
+        ['html', { open: 'never', outputFolder: playwrightHtmlReportDir }],
+        ['./tests/utils/playwrightMetrics.ts', { suite: 'visual' }]
       ]
     : 'list',
   use: {
