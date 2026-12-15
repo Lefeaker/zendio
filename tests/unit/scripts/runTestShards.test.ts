@@ -1,7 +1,11 @@
+import { globSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { createTestShardTaskGraph, main } from '../../../scripts/run-test-shards.mjs';
 import type { TestShardTask } from '../../../scripts/run-test-shards.mjs';
-import { resolveCommandProfile } from '../../../scripts/config/commandBoundaryProfiles.mjs';
+import {
+  resolveCommandProfile,
+  validateProfileArguments
+} from '../../../scripts/config/commandBoundaryProfiles.mjs';
 import { startBoundedCommand } from '../../../scripts/utils/boundedCommand.mjs';
 import type { BoundedCommandResult } from '../../../scripts/utils/boundedCommand.mjs';
 
@@ -30,31 +34,48 @@ describe('Vitest shard command graph', () => {
           profile: 'vitest-v1',
           dependsOn: ['verify-runtime']
         });
-        expect(task.args.slice(0, 3)).toEqual(['run', '--config', config]);
-        expect(task.args.length, `${suite}:${shardId}`).toBeGreaterThan(3);
-        expect(task.args.slice(3)).toEqual([...task.args.slice(3)].sort());
+        expect(task.args.slice(0, 4)).toEqual(['run', '--config', config, '--no-cache']);
+        expect(validateProfileArguments(task.profile, task.args)).toEqual(task.args);
+        expect(task.args.length, `${suite}:${shardId}`).toBeGreaterThan(4);
+        expect(task.args.slice(4)).toEqual([...task.args.slice(4)].sort());
       }
     };
 
     verifySuite(
       'unit',
-      ['background', 'content', 'options', 'shared', 'tools'],
+      ['tools-scripts', 'shared', 'options', 'content-1', 'content-2', 'tools-other', 'background'],
       'vitest.unit.config.ts'
     );
     verifySuite('e2e', ['ai-chat', 'content', 'options', 'video'], 'vitest.e2e.config.ts');
   });
 
   it('rejects cross-suite and unknown shard identifiers before command start', () => {
+    expect(() => createTestShardTaskGraph('unit', 'content-1')).toThrow(
+      'Unknown unit shard: content-1'
+    );
     expect(() => createTestShardTaskGraph('unit', 'video')).toThrow('Unknown unit shard: video');
     expect(() => createTestShardTaskGraph('e2e', 'tools')).toThrow('Unknown e2e shard: tools');
   });
 
-  it('builds an explicit shard without admitting sibling shards', () => {
-    const graph = createTestShardTaskGraph('unit', 'tools');
-
-    expect(graph.tasks).toHaveLength(2);
-    expect(graph.tasks[1]?.id).toBe('shard:tools');
-    expect(graph.tasks[1]?.profile).toBe('vitest-v1');
+  it('partitions each named unit group exactly once across scheduled batches', () => {
+    const batches = createTestShardTaskGraph('unit').tasks.slice(1);
+    const scheduledFiles = batches.flatMap((task) => task.args.slice(4));
+    expect(scheduledFiles.sort()).toEqual(
+      globSync('tests/unit/**/*.test.ts')
+        .map((file) => file.replaceAll('\\', '/'))
+        .sort()
+    );
+    for (const id of ['background', 'content', 'options', 'shared', 'tools']) {
+      const selected = createTestShardTaskGraph('unit', id).tasks.slice(1);
+      expect(selected).toHaveLength(1);
+      expect(selected[0]).toMatchObject({ id: `shard:${id}`, profile: 'vitest-v1' });
+      expect(selected[0]?.args.slice(0, 3)).toEqual(['run', '--config', 'vitest.unit.config.ts']);
+      const expected = selected[0]?.args.slice(3);
+      const scheduled = batches
+        .filter((task) => task.id === `shard:${id}` || task.id.startsWith(`shard:${id}-`))
+        .flatMap((task) => task.args.slice(4));
+      expect(scheduled.sort()).toEqual(expected);
+    }
   });
 
   it('cancels real active Vitest composites on first shard failure without a late wave', async () => {
@@ -70,7 +91,7 @@ describe('Vitest shard command graph', () => {
     const observed = new Map<string, BoundedCommandResult>();
     const startCommand = (task: TestShardTask) => {
       started.push(task.id);
-      const leafSpec = task.id === 'shard:background' ? failedSpec : liveSpec;
+      const leafSpec = task.id === 'shard:tools-scripts' ? failedSpec : liveSpec;
       const handle = startBoundedCommand(
         { profileId: task.profile, arguments: task.args },
         {
@@ -93,15 +114,15 @@ describe('Vitest shard command graph', () => {
     expect(result.ok).toBe(false);
     expect(started).toEqual([
       'verify-runtime',
-      'shard:background',
-      'shard:content',
+      'shard:tools-scripts',
+      'shard:shared',
       'shard:options'
     ]);
-    expect(observed.get('shard:background')).toMatchObject({
+    expect(observed.get('shard:tools-scripts')).toMatchObject({
       terminalReason: 'nonzero',
       exitCode: 7
     });
-    for (const id of ['shard:content', 'shard:options']) {
+    for (const id of ['shard:shared', 'shard:options']) {
       expect(observed.get(id)).toMatchObject({
         ok: false,
         terminalReason: 'nonzero',
@@ -110,7 +131,8 @@ describe('Vitest shard command graph', () => {
         pipeDrainObserved: true
       });
     }
-    expect(started).not.toContain('shard:shared');
-    expect(started).not.toContain('shard:tools');
+    expect(result.failed).toEqual([
+      expect.objectContaining({ id: 'shard:tools-scripts', code: 7 })
+    ]);
   });
 });

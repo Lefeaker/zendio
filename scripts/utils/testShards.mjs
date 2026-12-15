@@ -50,6 +50,39 @@ export function createUnitTestShards() {
   ];
 }
 
+// Keep named CLI selections and ownership intact. For full runs, start the slow
+// process tests early and stripe sorted content files across two serial workers.
+export function scheduleUnitTestShards(groups) {
+  const order = [
+    'tools-scripts',
+    'shared',
+    'options',
+    'content-1',
+    'content-2',
+    'tools-other',
+    'background'
+  ];
+  const batches = groups.flatMap(({ id, files }) => {
+    if (id === 'tools') {
+      const isScript = (file) => file.startsWith('tests/unit/scripts/');
+      return [
+        { id: 'tools-scripts', files: files.filter(isScript) },
+        { id: 'tools-other', files: files.filter((file) => !isScript(file)) }
+      ];
+    }
+    if (id === 'content') {
+      return [0, 1].map((part) => ({
+        id: `content-${part + 1}`,
+        files: files.filter((_, index) => index % 2 === part)
+      }));
+    }
+    return [{ id, files }];
+  });
+  return batches
+    .filter(({ files }) => files.length > 0)
+    .sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+}
+
 export function createE2eTestShards() {
   return [
     {
