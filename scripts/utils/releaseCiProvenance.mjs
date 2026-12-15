@@ -5,6 +5,7 @@ import { dirname, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { RELEASE_REQUIRED_CI_JOBS } from '../config/releaseRequiredCiJobs.mjs';
 import {
+  parseCanonicalActionArtifactId,
   parseCanonicalRestArtifactId,
   parseRestArtifactDigest
 } from './releaseArtifactManifest.mjs';
@@ -436,7 +437,10 @@ async function assertReleaseContext(expectedSha, environment, dependencies = {})
   });
 }
 
-async function assertReleaseArtifactMetadata(options, dependencies = {}) {
+export async function assertReleaseArtifactMetadata(options, dependencies = {}) {
+  parseCanonicalActionArtifactId(options.artifactId);
+  parseRestArtifactDigest(options.artifactDigest);
+  exactSha(options.expectedSha);
   const encodedRepository = options.repositoryFullName
     .split('/')
     .map((part) => encodeURIComponent(part))

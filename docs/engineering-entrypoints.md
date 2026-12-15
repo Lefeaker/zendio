@@ -122,6 +122,15 @@ before running the Firefox audit; do not reuse a Firefox build for Chrome audit 
 a Chrome build for Firefox audit. `build:fast` / `build:firefox:fast` are only
 acceptable when a surrounding standalone quality gate has already passed.
 
+The three public store workflows build the standalone host. A tag or manual
+dispatch must also match the exact lowercase main commit recorded in the
+repository variable `ZENDIO_HOST_ONLY_RELEASE_SHA`. Leave this unset for
+composed distributions. The workflows then fail before building or accessing
+store credentials. Only set it when the standalone package itself has been
+approved for **all three** store channels. Clear it after that release. Previous
+tags may still contain older workflow definitions. Keep inactive store credentials
+out of those environments.
+
 Local `release:chrome*` aliases are build/dry-run diagnostics; they are not the
 authoritative live-delivery path. `.github/workflows/release-chrome-webstore.yml`
 owns Chrome Web Store delivery. It accepts only a fresh first workflow attempt,

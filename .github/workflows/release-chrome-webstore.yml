@@ -30,12 +30,17 @@ jobs:
         id: policy
         shell: bash
         env:
+          HOST_ONLY_SHA: ${{ vars.ZENDIO_HOST_ONLY_RELEASE_SHA }}
           RAW_EXPECTED_SHA: ${{ github.event_name == 'workflow_dispatch' && inputs.expected_sha || github.sha }}
         run: |
           set -euo pipefail
-          [[ "${{ github.run_attempt }}" == 1 ]]
-          [[ $RAW_EXPECTED_SHA =~ ^[0-9A-Fa-f]{40}$ ]]
-          release_sha=${RAW_EXPECTED_SHA,,}
+          [[ "${{ github.run_attempt }}" == 1 ]] || exit 1
+          [[ $RAW_EXPECTED_SHA =~ ^[0-9A-Fa-f]{40}$ ]] || exit 1
+          release_sha=$(printf '%s' "$RAW_EXPECTED_SHA" | tr 'A-F' 'a-f')
+          if [[ "$HOST_ONLY_SHA" != "$release_sha" ]]; then
+            echo "::error::Host-only distribution has not been approved for this commit."
+            exit 1
+          fi
           printf 'release_sha=%s\n' "$release_sha" >> "$GITHUB_OUTPUT"
 
   prepare:
