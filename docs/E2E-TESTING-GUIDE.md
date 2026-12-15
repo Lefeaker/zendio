@@ -64,6 +64,12 @@ node scripts/run-bounded-command.mjs --profile npm-script-build-v1 -- build:fast
 node scripts/run-bounded-command.mjs --profile playwright-v1 -- test --config=tests/e2e/performance/installedRecovery.config.ts
 ```
 
+The production selection uses stable `@recovery/` tags on the shared tests.
+Keep tags unchanged when editing titles. The [recovery reporter](../tests/e2e/performance/installedRecoveryReporter.ts)
+checks each required file and tag, including each interruption destination.
+Listing checks membership. Execution also requires one passing result per case.
+Keep the reporter enabled when adding other reporters.
+
 A Chromium service worker target can outlive its execution context. For the
 first install, read the extension ID from the running worker before checking
 that exactly one onboarding page opened automatically. For interrupted writes,

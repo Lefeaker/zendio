@@ -45,6 +45,8 @@ macOS 的全量单元分片用 Vitest 的 `forks` 进程池隔离执行。旧调
 
 质量与预检分别执行 `node scripts/quality-check.mjs`、`node scripts/verify-preflight.mjs`。Options / Stitch 的专项检查用 `node scripts/run-bounded-command.mjs --profile stitch-secondary-v1`。分片使用已有 runner。先处理首个失败，区分取消、未启动和断言失败。
 
+CI 的 Static style and locale audits 通过 `lint:type-any:ratchet` 核对类型债务预算。Static release surface 在自己的检出里先生成生产构建图，再执行 `audit:non-production-source:check`。更改 CI 时用 `audit:ci-workflow:check` 核对所有必跑步骤和复合安装操作。架构报告、PR 评论与制品上传各自保留原有执行条件。
+
 CI 的 Static preflight 在预检内部通过 `i18n:catalog:check` 核对生成资产。前五项成功后才运行这一步，失败时检查预检输出中的 `i18n-catalog-check`。单独诊断可用 `node scripts/run-bounded-command.mjs --profile npm-script-standard-v1 -- i18n:catalog:check`。Quality 独立运行时保留目录核对。开发和生产构建的产物审计不能互相替代。
 
 预览冻结检查由 `scripts/preview-freeze-check.mjs` 核对本次生成的 HTML、CSS、JavaScript 和独立预览页面的 SHA-256，并逐字比较 Options 源入口与构建入口。全新检出可直接执行。工作区有 `future/options-component-preview 2` 时还会核对原始参考文件，缺失或改动均会失败。报告写入当前仓库的 `.tmp/preview-freeze-current/report.json`。更新摘要前先审阅产物差异并独立复建，保留原始参考摘要。
@@ -58,6 +60,8 @@ node scripts/run-bounded-command.mjs --profile playwright-v1 -- test --config=te
 ```
 
 ### 视觉回归
+
+[生产恢复配置](../tests/e2e/performance/installedRecovery.config.ts)按稳定标签收集。加 `--list` 可检查清单。正式运行还会核对每条结果，缺失、重复、意外增加或跳过都会使任务失败。若看到 `Installed recovery contract failed`，按诊断中的文件和标签检查相应注册与[场景清单](../tests/e2e/performance/installedRecoveryReporter.ts)，不要覆盖配置中的报告器。
 
 [CI 视觉配置](../playwright.visual-ci.config.ts)只用于 GitHub Actions 的三个 visual 任务。独立的 YAML 任务已覆盖三个设备，Browser smoke flow 已覆盖桌面迁移。CI 视觉矩阵继续运行平板与手机迁移。复现某个 CI 任务时用下列命令，将项目名按需替换为 `chromium-tablet` 或 `chromium-mobile`。单独执行这条命令不会补跑专用任务。
 
