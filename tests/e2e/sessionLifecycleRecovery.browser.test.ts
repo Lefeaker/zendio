@@ -1600,6 +1600,7 @@ const installedTest = test.extend({
 for (const destination of ['downloads', 'local', 'rest'] as const) {
   installedTest(
     'worker interruption after durable attachment before acknowledgement in ' + destination,
+    { tag: `@recovery/interruption/${destination}` },
     async ({ context, extensionPage }, testInfo) => {
       let configured: Awaited<ReturnType<typeof configureSink>> | undefined;
       try {
@@ -2527,6 +2528,7 @@ async function addSecondAnnotation(
 
 installedTest(
   'installed notebook typing, caret placement, undo and reopen preserve the complete Markdown',
+  { tag: '@recovery/notebook/undo-reopen' },
   async ({ context, extensionPage }) => {
     const { editor, page, tabId, toggle, finish, current } = await openEditedArticle(
       context,
@@ -2572,6 +2574,7 @@ installedTest(
 
 installedTest(
   'installed notebook keeps manual citations separate through list edits and reload',
+  { tag: '@recovery/notebook/manual-citations' },
   async ({ context, extensionPage }) => {
     const { page, tabId, editor, toggle, input, finish, current } = await openEditedArticle(
       context,
@@ -2610,6 +2613,7 @@ installedTest(
 
 installedTest(
   'installed notebook reserves authored numbers when a new selection is added',
+  { tag: '@recovery/notebook/authored-numbers' },
   async ({ context, extensionPage }) => {
     const { editor, toggle, panel, page, tabId, current, finish } = await openEditedArticle(
       context,
@@ -2636,6 +2640,7 @@ installedTest(
 
 installedTest(
   'installed notebook keeps a locally edited mark linked to its annotation',
+  { tag: '@recovery/notebook/linked-mark' },
   async ({ context, extensionPage }) => {
     const { page, input, toggle, editor, finish } = await openEditedArticle(
       context,
@@ -2665,6 +2670,7 @@ installedTest(
 
 installedTest(
   'installed notebook leaves fenced image and annotation examples literal',
+  { tag: '@recovery/notebook/fenced-examples' },
   async ({ context, extensionPage }) => {
     const { editor, toggle, input, finish } = await openEditedArticle(
       context,
@@ -2689,6 +2695,7 @@ installedTest(
 
 installedTest(
   'installed notebook blocks edits while waiting for a delayed list submission',
+  { tag: '@recovery/notebook/pending-list' },
   async ({ context, extensionPage }) => {
     const { editor, page, input, toggle, tabId } = await openEditedArticle(
       context,
@@ -2715,6 +2722,7 @@ installedTest(
 
 installedTest(
   'installed notebook clears and replaces the last clipping while a save reply is pending',
+  { tag: '@recovery/notebook/pending-save' },
   async ({ context, extensionPage }) => {
     const { editor, toggle, panel, page, current, tabId, finish } = await openEditedArticle(
       context,
@@ -2743,6 +2751,7 @@ installedTest(
 
 installedTest(
   'installed notebook late timestamp acknowledgement leaves the user-selected editor focused',
+  { tag: '@recovery/notebook/timestamp-focus' },
   async ({ context, extensionPage }) => {
     const { page, panel, tabId, toggle, input, current } = await openEditableTimestamp(
       context,
@@ -2780,6 +2789,7 @@ installedTest(
 
 installedTest(
   'installed notebook serializes replacement text behind a delayed deletion acknowledgement',
+  { tag: '@recovery/notebook/pending-deletion' },
   async ({ context, extensionPage }) => {
     const { editor, toggle, panel, page, current, tabId, finish } = await openEditedArticle(
       context,

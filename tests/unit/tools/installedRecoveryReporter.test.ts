@@ -1,0 +1,101 @@
+import { describe, expect, it, vi } from 'vitest';
+import InstalledRecoveryReporter, {
+  recoveryErrors,
+  type RecoveryCase
+} from '../../e2e/performance/installedRecoveryReporter';
+
+function scenario(id: string): RecoveryCase {
+  const suite = /^(continuation|downloads)\//.test(id)
+    ? 'attachmentOutputIntegrity'
+    : 'sessionLifecycleRecovery';
+  return {
+    location: { file: `/tests/e2e/${suite}.browser.test.ts` },
+    tags: [`@recovery/${id}`],
+    expectedStatus: 'passed',
+    results: [{ status: 'passed' }]
+  };
+}
+
+const cases = [
+  'interruption/local',
+  'interruption/rest',
+  'interruption/downloads',
+  'downloads/unique-path',
+  'continuation/local/intact',
+  'continuation/local/missing',
+  'continuation/local/changed',
+  'continuation/rest/intact',
+  'continuation/rest/missing',
+  'continuation/rest/changed',
+  'notebook/undo-reopen',
+  'notebook/manual-citations',
+  'notebook/authored-numbers',
+  'notebook/linked-mark',
+  'notebook/fenced-examples',
+  'notebook/pending-list',
+  'notebook/pending-save',
+  'notebook/timestamp-focus',
+  'notebook/pending-deletion'
+].map(scenario);
+
+describe('Chrome installed recovery', () => {
+  it('wires the mandatory matrix into the CI production config', async () => {
+    vi.stubEnv('CI', 'true');
+    // Tooling runs before a build. Only the config import sees this synthetic Chrome manifest.
+    vi.doMock('node:fs', () => ({
+      readFileSync: () => JSON.stringify({ background: { service_worker: 'worker.js' } }),
+      existsSync: () => false
+    }));
+    try {
+      const { default: config } = await import('../../e2e/performance/installedRecovery.config');
+      expect(config.forbidOnly).toBe(true);
+      expect(config.retries).toBe(0);
+      expect(config.webServer).toBeUndefined();
+      expect(config.reporter).toContainEqual(['./installedRecoveryReporter.ts']);
+      if (!(config.grep instanceof RegExp)) throw new Error('Missing recovery tag selector');
+      for (const test of cases) expect(`Renamed ${test.tags[0]}`).toMatch(config.grep);
+      expect('installed notebook without a tag').not.toMatch(config.grep);
+    } finally {
+      vi.doUnmock('node:fs');
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('turns an empty green run into a failed command and preserves interruptions', async () => {
+    const reporter = new InstalledRecoveryReporter();
+    const timing = { startTime: new Date(), duration: 0 };
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      expect(await reporter.onEnd({ ...timing, status: 'interrupted' })).toBeUndefined();
+      expect(await reporter.onEnd({ ...timing, status: 'passed' })).toEqual({ status: 'failed' });
+      expect(error).toHaveBeenCalledWith(expect.stringContaining('Missing:'));
+    } finally {
+      error.mockRestore();
+    }
+  });
+
+  it('accepts the complete collection and requires results only for execution', () => {
+    const collected = cases.map((test) => ({ ...test, results: [] }));
+    expect(recoveryErrors(collected, true)).toEqual([]);
+    expect(recoveryErrors(collected, false)).toHaveLength(19);
+    expect(recoveryErrors(cases, false)).toEqual([]);
+  });
+
+  it('rejects an empty collection and an equal-count destination substitution', () => {
+    expect(recoveryErrors([], true)).toHaveLength(19);
+    expect(recoveryErrors([cases[1], ...cases.slice(1)], true)).toEqual([
+      expect.stringMatching(/duplicate: .*interruption\/rest/),
+      expect.stringMatching(/Missing: .*interruption\/local/)
+    ]);
+  });
+
+  it('rejects both declared and runtime skips', () => {
+    const remaining = cases.slice(1);
+    expect(
+      recoveryErrors([{ ...cases[0], expectedStatus: 'skipped' }, ...remaining], true)
+    ).toEqual([expect.stringContaining('Expected skipped')]);
+    expect(
+      recoveryErrors([{ ...cases[0], results: [{ status: 'skipped' }] }, ...remaining], false)
+    ).toEqual([expect.stringContaining('Did not pass exactly once')]);
+  });
+});

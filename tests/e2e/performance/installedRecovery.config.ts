@@ -19,10 +19,10 @@ export default defineConfig({
     '**/sessionLifecycleRecovery.browser.test.ts',
     '**/attachmentOutputIntegrity.browser.test.ts'
   ],
-  grep: /installed notebook|worker interruption after durable attachment|continuation rechecks|installed download output/,
+  grep: /(?:^|\s)@recovery\//,
   outputDir: '../../../test-results/installed-recovery',
   timeout: 60000,
   retries: 0,
   workers: 1,
-  reporter: 'list'
+  reporter: [['list'], ['./installedRecoveryReporter.ts']]
 });

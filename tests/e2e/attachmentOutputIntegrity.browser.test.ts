@@ -85,71 +85,76 @@ test.beforeEach(async ({ extensionPage, context }, testInfo) => {
   });
 });
 
-test('installed download output resolves exact attachment IDs and encoded paths after native uniquification', async ({
-  extensionPage,
-  context
-}, testInfo) => {
-  const backgroundLogs: string[] = [];
-  context.serviceWorkers()[0]?.on('console', (message) => backgroundLogs.push(message.text()));
-  const downloads = testInfo.outputPath('downloads');
-  // A real existing file forces the browser to choose a different physical leaf name.
-  const existing = path.join(downloads, title.replaceAll('%', '_'), imageName.replaceAll('%', '_'));
-  await mkdir(path.dirname(existing), { recursive: true });
-  await writeFile(existing, 'protected existing file');
-  const response: ClipResultResponse = await extensionPage.evaluate(
-    (clip) => chrome.runtime.sendMessage({ type: 'CLIP_RESULT', payload: clip }),
-    payload()
-  );
-  const diagnosticPath = testInfo.outputPath('clip-result.json');
-  await writeFile(
-    diagnosticPath,
-    JSON.stringify({
-      response,
-      backgroundLogs,
-      downloads: await extensionPage.evaluate(() => chrome.downloads.search({}))
-    })
-  );
-  await testInfo.attach('clip-result', { contentType: 'application/json', path: diagnosticPath });
-  expect(response.success).toBe(true);
-  if (!response.success) throw new Error('Installed clip failed');
-  const files = await extensionPage.evaluate(() => chrome.downloads.search({}));
-  expect(files).toHaveLength(3);
-  expect(files.every((file) => file.filename.startsWith(`${downloads}${path.sep}`))).toBe(true);
-  expect(files.every((file) => file.state === 'complete')).toBe(true);
-  expect(await readFile(existing, 'utf8')).toBe('protected existing file');
-  const markdown = await readFile(response.filePath, 'utf8');
-  expect(markdown).not.toContain('aiob-attachment:');
-  const references = [...markdown.matchAll(/!\[[^\]]*\]\(([^)]+)\)/gu)].map((match) => match[1]);
-  expect(references).toHaveLength(2);
-  expect(new Set(references).size).toBe(2);
-  const resolvedPaths: string[] = [];
-  for (const reference of references) {
-    const url = new URL(reference, pathToFileURL(response.filePath));
-    expect(url.hash).toBe('');
-    expect(url.search).toBe('');
-    const resolved = fileURLToPath(url);
-    expect(files.some((file) => file.filename === resolved)).toBe(true);
-    expect(await readFile(resolved)).toEqual(Buffer.from(imageData, 'base64'));
-    resolvedPaths.push(resolved);
+test(
+  'installed download output resolves exact attachment IDs and encoded paths after native uniquification',
+  { tag: '@recovery/downloads/unique-path' },
+  async ({ extensionPage, context }, testInfo) => {
+    const backgroundLogs: string[] = [];
+    context.serviceWorkers()[0]?.on('console', (message) => backgroundLogs.push(message.text()));
+    const downloads = testInfo.outputPath('downloads');
+    // A real existing file forces the browser to choose a different physical leaf name.
+    const existing = path.join(
+      downloads,
+      title.replaceAll('%', '_'),
+      imageName.replaceAll('%', '_')
+    );
+    await mkdir(path.dirname(existing), { recursive: true });
+    await writeFile(existing, 'protected existing file');
+    const response: ClipResultResponse = await extensionPage.evaluate(
+      (clip) => chrome.runtime.sendMessage({ type: 'CLIP_RESULT', payload: clip }),
+      payload()
+    );
+    const diagnosticPath = testInfo.outputPath('clip-result.json');
+    await writeFile(
+      diagnosticPath,
+      JSON.stringify({
+        response,
+        backgroundLogs,
+        downloads: await extensionPage.evaluate(() => chrome.downloads.search({}))
+      })
+    );
+    await testInfo.attach('clip-result', { contentType: 'application/json', path: diagnosticPath });
+    expect(response.success).toBe(true);
+    if (!response.success) throw new Error('Installed clip failed');
+    const files = await extensionPage.evaluate(() => chrome.downloads.search({}));
+    expect(files).toHaveLength(3);
+    expect(files.every((file) => file.filename.startsWith(`${downloads}${path.sep}`))).toBe(true);
+    expect(files.every((file) => file.state === 'complete')).toBe(true);
+    expect(await readFile(existing, 'utf8')).toBe('protected existing file');
+    const markdown = await readFile(response.filePath, 'utf8');
+    expect(markdown).not.toContain('aiob-attachment:');
+    const references = [...markdown.matchAll(/!\[[^\]]*\]\(([^)]+)\)/gu)].map((match) => match[1]);
+    expect(references).toHaveLength(2);
+    expect(new Set(references).size).toBe(2);
+    const resolvedPaths: string[] = [];
+    for (const reference of references) {
+      const url = new URL(reference, pathToFileURL(response.filePath));
+      expect(url.hash).toBe('');
+      expect(url.search).toBe('');
+      const resolved = fileURLToPath(url);
+      expect(files.some((file) => file.filename === resolved)).toBe(true);
+      expect(await readFile(resolved)).toEqual(Buffer.from(imageData, 'base64'));
+      resolvedPaths.push(resolved);
+    }
+    const identity = await extensionPage.evaluate(() => ({
+      id: chrome.runtime.id,
+      version: chrome.runtime.getManifest().version
+    }));
+    await testInfo.attach('actual-attachment-artifacts', {
+      contentType: 'application/json',
+      body: JSON.stringify({
+        ...identity,
+        fixture: 'installed Chromium extension; real native downloads; synthetic clip input',
+        manifestSha256: createHash('sha256')
+          .update(await readFile(path.join(EXTENSION_PATH, 'manifest.json')))
+          .digest('hex'),
+        markdown,
+        resolvedPaths,
+        files: files.map(({ filename, state }) => ({ filename, state }))
+      })
+    });
   }
-  const identity = await extensionPage.evaluate(() => ({
-    id: chrome.runtime.id,
-    version: chrome.runtime.getManifest().version
-  }));
-  await testInfo.attach('actual-attachment-artifacts', {
-    contentType: 'application/json',
-    body: JSON.stringify({
-      ...identity,
-      fixture: 'installed Chromium extension; real native downloads; synthetic clip input',
-      manifestSha256: createHash('sha256')
-        .update(await readFile(path.join(EXTENSION_PATH, 'manifest.json')))
-        .digest('hex'),
-      markdown,
-      resolvedPaths,
-      files: files.map(({ filename, state }) => ({ filename, state }))
-    })
-  });
-});
+);
 
 test('installed message boundary rejects a malformed second attachment before creating any download', async ({
   extensionPage
@@ -327,106 +332,108 @@ test('full article clipping preserves an attachment example in a website link ti
 const continuationDestinations: ('rest' | 'local')[] = ['rest', 'local'];
 for (const destination of continuationDestinations) {
   for (const change of ['intact', 'missing', 'changed']) {
-    test(`installed ${destination} continuation rechecks ${change} confirmed attachment bytes`, async ({
-      extensionPage
-    }, testInfo) => {
-      const sink = await configureSink(
-        extensionPage,
-        destination,
-        testInfo.outputPath('downloads')
-      );
-      try {
-        await patchSinkOptions(extensionPage, [
-          { path: ['templates', 'video'], value: 'Video/resume.md' },
-          {
-            path: ['video', 'screenshotAttachment'],
-            value: {
-              locationTemplate: './assets/resume',
-              fileNameTemplate: '${originalAttachmentFileName}',
-              markdownUrlFormat: ''
-            }
-          }
-        ]);
-        const clip: ClipPayload = {
-          title: 'Resume',
-          type: 'video',
-          markdown: '![A](aiob-attachment:a)\n![B](aiob-attachment:b)',
-          meta: {
-            operationId: 'op_readback1',
-            exportStartedAt: Date.now(),
-            exportDestination: { kind: 'vault', vaultId: 'default' },
-            attachments: ['a', 'b'].map((id) => ({
-              id,
-              fileName: `${id}.jpg`,
-              mimeType: 'image/png',
-              content: {
-                encoding: 'base64',
-                data: imageData,
-                byteLength: Buffer.from(imageData, 'base64').length
+    test(
+      `installed ${destination} continuation rechecks ${change} confirmed attachment bytes`,
+      { tag: `@recovery/continuation/${destination}/${change}` },
+      async ({ extensionPage }, testInfo) => {
+        const sink = await configureSink(
+          extensionPage,
+          destination,
+          testInfo.outputPath('downloads')
+        );
+        try {
+          await patchSinkOptions(extensionPage, [
+            { path: ['templates', 'video'], value: 'Video/resume.md' },
+            {
+              path: ['video', 'screenshotAttachment'],
+              value: {
+                locationTemplate: './assets/resume',
+                fileNameTemplate: '${originalAttachmentFileName}',
+                markdownUrlFormat: ''
               }
-            }))
-          }
-        };
-        const firstPath = 'Video/assets/resume/a.jpg';
-        const secondPath = 'Video/assets/resume/b.jpg';
-        if (destination === 'rest') sink.setWriteFailureAt(2);
-        else await sink.changeFile(secondPath, 'directory');
-        const send = async () =>
-          readClipSaveResult(
-            await extensionPage.evaluate<ClipResultResponse, ClipPayload>(
-              (input) =>
-                chrome.runtime.sendMessage<ClipResultMessage, ClipResultResponse>({
-                  type: 'CLIP_RESULT',
-                  payload: input
-                }),
-              clip
-            )
-          );
-        const first = await send();
-        expect(first).toMatchObject({
-          success: false,
-          outcome: 'unknown',
-          attachmentProgress: { confirmed: [{ id: 'a', outputPath: firstPath }] }
-        });
-        if (first.success || !first.attachmentProgress || !clip.meta)
-          throw new Error('Missing partial-save confirmation');
-        expect(first.attachmentProgress.confirmed).toHaveLength(1);
-        const bytes = [...Buffer.from(imageData, 'base64')];
-        expect(await sink.readBytes(firstPath)).toEqual(bytes);
-        expect(sink.readAttempts).toBe(0);
-        if (destination === 'rest') sink.setWriteFailureAt();
-        else await sink.changeFile(secondPath, null);
-        const changedBytes = [...bytes];
-        changedBytes[changedBytes.length - 1] = 0;
-        if (change !== 'intact')
-          await sink.changeFile(firstPath, change === 'missing' ? null : changedBytes);
-        const writesBefore = sink.writeAttempts;
-        clip.meta.attachmentProgress = first.attachmentProgress;
-        const resumed = await send();
-        if (change === 'intact') {
-          expect(resumed.success).toBe(true);
-          expect(await sink.readBytes(firstPath)).toEqual(bytes);
-          expect(await sink.readBytes(secondPath)).toEqual(bytes);
-          expect(await sink.read('Video/resume.md')).toContain('![A](assets/resume/a.jpg)');
-          if (destination === 'rest') expect(sink.writeAttempts - writesBefore).toBe(2);
-        } else {
-          expect(resumed).toMatchObject({
+            }
+          ]);
+          const clip: ClipPayload = {
+            title: 'Resume',
+            type: 'video',
+            markdown: '![A](aiob-attachment:a)\n![B](aiob-attachment:b)',
+            meta: {
+              operationId: 'op_readback1',
+              exportStartedAt: Date.now(),
+              exportDestination: { kind: 'vault', vaultId: 'default' },
+              attachments: ['a', 'b'].map((id) => ({
+                id,
+                fileName: `${id}.jpg`,
+                mimeType: 'image/png',
+                content: {
+                  encoding: 'base64',
+                  data: imageData,
+                  byteLength: Buffer.from(imageData, 'base64').length
+                }
+              }))
+            }
+          };
+          const firstPath = 'Video/assets/resume/a.jpg';
+          const secondPath = 'Video/assets/resume/b.jpg';
+          if (destination === 'rest') sink.setWriteFailureAt(2);
+          else await sink.changeFile(secondPath, 'directory');
+          const send = async () =>
+            readClipSaveResult(
+              await extensionPage.evaluate<ClipResultResponse, ClipPayload>(
+                (input) =>
+                  chrome.runtime.sendMessage<ClipResultMessage, ClipResultResponse>({
+                    type: 'CLIP_RESULT',
+                    payload: input
+                  }),
+                clip
+              )
+            );
+          const first = await send();
+          expect(first).toMatchObject({
             success: false,
             outcome: 'unknown',
-            attachmentProgress: { blocked: true, confirmed: first.attachmentProgress.confirmed }
+            attachmentProgress: { confirmed: [{ id: 'a', outputPath: firstPath }] }
           });
-          expect(await sink.readBytes(firstPath)).toEqual(
-            change === 'missing' ? null : changedBytes
-          );
-          expect(await sink.readBytes(secondPath)).toBeNull();
-          expect(await sink.readBytes('Video/resume.md')).toBeNull();
-          expect(sink.writeAttempts).toBe(writesBefore);
+          if (first.success || !first.attachmentProgress || !clip.meta)
+            throw new Error('Missing partial-save confirmation');
+          expect(first.attachmentProgress.confirmed).toHaveLength(1);
+          const bytes = [...Buffer.from(imageData, 'base64')];
+          expect(await sink.readBytes(firstPath)).toEqual(bytes);
+          expect(sink.readAttempts).toBe(0);
+          if (destination === 'rest') sink.setWriteFailureAt();
+          else await sink.changeFile(secondPath, null);
+          const changedBytes = [...bytes];
+          changedBytes[changedBytes.length - 1] = 0;
+          if (change !== 'intact')
+            await sink.changeFile(firstPath, change === 'missing' ? null : changedBytes);
+          const writesBefore = sink.writeAttempts;
+          clip.meta.attachmentProgress = first.attachmentProgress;
+          const resumed = await send();
+          if (change === 'intact') {
+            expect(resumed.success).toBe(true);
+            expect(await sink.readBytes(firstPath)).toEqual(bytes);
+            expect(await sink.readBytes(secondPath)).toEqual(bytes);
+            expect(await sink.read('Video/resume.md')).toContain('![A](assets/resume/a.jpg)');
+            if (destination === 'rest') expect(sink.writeAttempts - writesBefore).toBe(2);
+          } else {
+            expect(resumed).toMatchObject({
+              success: false,
+              outcome: 'unknown',
+              attachmentProgress: { blocked: true, confirmed: first.attachmentProgress.confirmed }
+            });
+            expect(await sink.readBytes(firstPath)).toEqual(
+              change === 'missing' ? null : changedBytes
+            );
+            expect(await sink.readBytes(secondPath)).toBeNull();
+            expect(await sink.readBytes('Video/resume.md')).toBeNull();
+            expect(sink.writeAttempts).toBe(writesBefore);
+          }
+          if (destination === 'rest') expect(sink.readAttempts).toBe(1);
+        } finally {
+          await sink.close();
         }
-        if (destination === 'rest') expect(sink.readAttempts).toBe(1);
-      } finally {
-        await sink.close();
       }
-    });
+    );
   }
 }
 
