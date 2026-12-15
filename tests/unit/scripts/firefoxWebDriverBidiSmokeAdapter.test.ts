@@ -660,6 +660,18 @@ describe('shared readonly Firefox BiDi input binding', () => {
     }
   );
 
+  it('removes the private application data when launching the driver throws', async () => {
+    const row = await fixture();
+    row.dependencies.spawnImpl.mockImplementationOnce(() => {
+      throw new Error('driver launch failed');
+    });
+    await expect(runVerifiedFirefoxXpiSmoke(row.options, row.dependencies)).rejects.toThrow(
+      'driver launch failed'
+    );
+    expect(row.harness.fetchImpl).not.toHaveBeenCalled();
+    await expect(lstat(row.options.profileRoot)).rejects.toMatchObject({ code: 'ENOENT' });
+  });
+
   it('rejects replacement during port allocation before driver spawn and removes the new profile', async () => {
     const row = await fixture();
     row.dependencies.allocatePortImpl

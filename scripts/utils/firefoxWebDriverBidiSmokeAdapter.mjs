@@ -596,11 +596,16 @@ export async function runVerifiedFirefoxXpiSmoke(options, dependencies = {}) {
   const killProcessGroupImpl = dependencies.killProcessGroupImpl ?? process.kill.bind(process);
   const snapshots = getVerifiedFirefoxArtifactSnapshots(binding);
   const deadline = createDeadline(dependencies);
-  const [driverPort, websocketPort] = await Promise.all([allocatePortImpl(), allocatePortImpl()]);
-  if (driverPort === websocketPort) fail('FIREFOX_SMOKE_PORT_ALIAS');
-  const driverUrl = new URL(`http://127.0.0.1:${driverPort}/`);
-  if (browserInput) {
-    try {
+  let child;
+  let driverUrl;
+  let websocketPort;
+  try {
+    const ports = await Promise.all([allocatePortImpl(), allocatePortImpl()]);
+    const driverPort = ports[0];
+    websocketPort = ports[1];
+    if (driverPort === websocketPort) fail('FIREFOX_SMOKE_PORT_ALIAS');
+    driverUrl = new URL(`http://127.0.0.1:${driverPort}/`);
+    if (browserInput) {
       resolveFirefoxBrowserInput(
         {
           attemptRoot: binding.attemptRoot,
@@ -611,37 +616,37 @@ export async function runVerifiedFirefoxXpiSmoke(options, dependencies = {}) {
         },
         dependencies.browserInputOperations
       );
-    } catch (error) {
-      await rm(profileRoot, { recursive: true });
-      throw error;
     }
+    child = spawnImpl(
+      geckodriverExecutable,
+      [
+        '--host',
+        '127.0.0.1',
+        '--port',
+        String(driverPort),
+        '--websocket-port',
+        String(websocketPort),
+        '--profile-root',
+        profileRoot,
+        '--allow-system-access',
+        '--log',
+        'error'
+      ],
+      {
+        cwd: binding.attemptRoot,
+        // The pinned desktop geckodriver does not forward moz:firefoxOptions.env.
+        env: { ...closedDriverEnvironment, ...createFirefoxAppData(profileRoot) },
+        detached: process.platform !== 'win32',
+        shell: false,
+        windowsHide: true,
+        stdio: ['ignore', 'pipe', 'pipe']
+      }
+    );
+    if (!Number.isSafeInteger(child?.pid) || child.pid <= 0) fail('FIREFOX_SMOKE_DRIVER_PROCESS');
+  } catch (error) {
+    await rm(profileRoot, { recursive: true, force: true });
+    throw error;
   }
-  const child = spawnImpl(
-    geckodriverExecutable,
-    [
-      '--host',
-      '127.0.0.1',
-      '--port',
-      String(driverPort),
-      '--websocket-port',
-      String(websocketPort),
-      '--profile-root',
-      profileRoot,
-      '--allow-system-access',
-      '--log',
-      'error'
-    ],
-    {
-      cwd: binding.attemptRoot,
-      // The pinned desktop geckodriver does not forward moz:firefoxOptions.env.
-      env: { ...closedDriverEnvironment, ...createFirefoxAppData(profileRoot) },
-      detached: process.platform !== 'win32',
-      shell: false,
-      windowsHide: true,
-      stdio: ['ignore', 'pipe', 'pipe']
-    }
-  );
-  if (!Number.isSafeInteger(child?.pid) || child.pid <= 0) fail('FIREFOX_SMOKE_DRIVER_PROCESS');
   const closeObserver = createCloseObserver(child);
   const readStdout = captureBounded(child.stdout);
   const readStderr = captureBounded(child.stderr);
