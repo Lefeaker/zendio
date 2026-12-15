@@ -46,7 +46,8 @@
 
 目标是让每个套件只支付实际需要的成本。当前单测按以下边界执行。
 
-- [单元初始化](../tests/setup/globalSetup.ts)在测试模块导入前检查当前文件。直属 `tests/unit/tools/`、`tests/unit/scripts/` 的目录树保留 Node 与公共国际化初始化，默认不安装扩展、UI 或测试仓库。其他路径与无法识别的路径加载[产品环境](../tests/setup/productSetup.ts)。显式使用平台测试对象的产品用例从产品环境导入。Vitest 集成测试继续使用[流程初始化](../tests/e2e/setup.ts)。
+- [单元初始化](../tests/setup/globalSetup.ts)在测试模块导入前检查当前文件。工程工具、脚本与[指定的纯规则目录](../tests/setup/unitEnvironment.ts)使用原生 Node 环境，不安装扩展、UI、国际化 fetch 或测试仓库。纯规则目录仅匹配直接子文件。其他路径与无法识别的路径加载[产品环境](../tests/setup/productSetup.ts)。显式使用平台测试对象的产品用例从产品环境导入。Vitest 集成测试继续使用[流程初始化](../tests/e2e/setup.ts)。
+- [仓库注册](../tests/setup/testRepositories.ts)供产品单测和 Vitest 集成测试共用，各自保留原有生命周期。导航仓库与集成初始数据由集成环境负责。Options 资产由实际挂载主界面的测试按需注入并清理。
 - 命令边界按规则、运行时、安装、发布与进程生命周期分开测试。[npm 规则矩阵](../tests/unit/scripts/boundedCommandNpmRules.test.ts)只在文件内替换探测输入。[真实准入测试](../tests/unit/scripts/boundedCommandNpmRuntime.test.ts)验证实际安装和后续输入变化。修改识别、身份或拒绝条件时，两条路径都要覆盖。
 - [截图缓存内存实现](../tests/unit/content/video/videoScreenshotCacheMemory.ts)由客户端和仓库测试共同使用。每个用例创建新实例，客户端仍验证消息与后台串行写，仓库仍验证持久化策略和数据迁移。
 

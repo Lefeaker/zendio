@@ -37,13 +37,15 @@ node scripts/run-bounded-command.mjs --profile playwright-v1 -- test tests/e2e/o
 
 默认入口 `node scripts/run-bounded-command.mjs --profile vitest-v1 -- run` 同时运行 unit 和 e2e 两个具名项目，分别复用 CI 的初始化、别名和收集规则。可以在 `run` 后同时指定两类文件。覆盖率使用上面的单元测试命令并追加 `--coverage`。Playwright 单独执行。`test:ci` 仅涵盖部分任务，完整范围以 [CI 工作流](../.github/workflows/ci.yml) 为准。CI 拒绝 `test.only` 和 `test.describe.only`。视觉和浏览器交互任务保留一次重试，GitHub 注解与日志会标出重试后通过的用例。
 
-在 `tests/unit/tools/` 与 `tests/unit/scripts/` 下只加载轻量测试环境。其他单元测试保留产品初始化。在多个目录间移动文件时复核环境和分片归属。改变运行时政策时，既要验证规则表，也要单独运行真实准入用例。
+[环境分流](../tests/setup/unitEnvironment.ts)让工程脚本、工具及指定的纯规则文件直接使用 Node，不预装模拟平台、仓库和国际化 fetch。其他单元测试保留产品初始化。挂载 Options 主界面时在每次测试的准备阶段调用 [setupProductionStitchShellTest](../tests/unit/options/productionStitchShell.helpers.ts)，由它安装并清理页面资产。在多个目录间移动文件时复核环境和分片归属。改变运行时政策时，既要验证规则表，也要单独运行真实准入用例。
 
 全量单元分片用 `node scripts/run-test-shards.mjs unit`，具名分组仍可单跑，例如 `node scripts/run-test-shards.mjs unit content`。完整运行先按业务归属收集文件，再拆成七个调度批次。脚本与其他工具分开，排序后的内容与组件测试交替进入两个批次。内部批次名不能作为命令参数。单元与集成的多批次运行关闭 Vitest 结果缓存，避免并发写入同一路径。显式单组、默认运行和单元覆盖率沿用原缓存行为。
 
 macOS 的全量单元分片用 Vitest 的 `forks` 进程池隔离执行。旧调度和新调度都曾在 Node 24 的工作线程中触发 V8 标记阶段崩溃。每批同一时间只运行一个测试工作进程，同时最多三批，失败时由原协调器取消其余批次。具名单组、默认全量、覆盖率、集成和其他平台的进程池设置保持不变。
 
 质量与预检分别执行 `node scripts/quality-check.mjs`、`node scripts/verify-preflight.mjs`。Options / Stitch 的专项检查用 `node scripts/run-bounded-command.mjs --profile stitch-secondary-v1`。分片使用已有 runner。先处理首个失败，区分取消、未启动和断言失败。
+
+预检先确认运行时，再运行应用、测试和严格模式三项类型检查，最多两项并行。三项都通过后，才按原顺序执行元数据、文案、lint、构建和审计。任何类型检查失败都会阻止下游启动。独立执行构建图测试时，在测试私有目录内验证默认报告未被改写以及指定输出正确生成，不需要备份或还原当前构建报告。
 
 CI 的 Static style and locale audits 通过 `lint:type-any:ratchet` 核对类型债务预算。Static release surface 在自己的检出里先生成生产构建图，再执行 `audit:non-production-source:check`。更改 CI 时用 `audit:ci-workflow:check` 核对所有必跑步骤和复合安装操作。架构报告、PR 评论与制品上传各自保留原有执行条件。
 
@@ -76,6 +78,18 @@ node scripts/run-bounded-command.mjs --profile playwright-v1 -- test tests/visua
 ```
 
 基准图在 [`tests/visual/__snapshots__`](../tests/visual/__snapshots__/)。失败时先看 `tests/visual/__output__` 下的 expected、actual、diff。确认设计调整后才在本地给上面的命令追加 `--update-snapshots`，逐张审查变更并在不带更新参数时复测。CI 禁止自动补图。
+
+## 读 CI 测试结果
+
+在原任务日志中查找 `zendio-test-run`。每行前缀之后是 JSON，按 `run` 关联同一次测试进程。CI 的单元覆盖率、Vitest 集成与 Playwright 项目保留原报告，并补充以下信息。
+
+| 记录    | 如何解读                                                                                                                                                                                                              |
+| ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `start` | 初始状态为 `incomplete`。若日志中没有对应的 `end`，先排查任务终止、进程崩溃和日志缺失                                                                                                                                 |
+| `case`  | 记录失败、跳过、重试等异常路径。用例 ID 是摘要，重命名或移动文件后可能变化。排查具体错误时仍看同组的原生报告                                                                                                          |
+| `end`   | 结合退出码与运行器状态检查结果。`passed`、`failed`、`skipped`、`interrupted`、`notStarted` 按终态计数。`firstFailed`、`retries`、`recovered` 分别是首次失败的用例数、额外尝试次数、重试恢复的用例数，不能再加到总数里 |
+
+比较相同任务、套件与设备时，同时看首次失败和最终失败。`durationMs` 从报告器建立计至运行器退出，`runnerMaxRssKiB` 只计运行器自身的进程峰值。任务排队、安装、构建、其他进程和整机资源应另行核对。运行器启动前的失败、整个作业取消以及独立的 Firefox XPI 冒烟仍需查看 CI 状态和专用结果文件。
 
 ## 推荐运行环境
 

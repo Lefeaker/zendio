@@ -47,6 +47,12 @@ unit group and the default, coverage and E2E commands keep their configured pool
 node scripts/run-bounded-command.mjs --profile npm-script-browser-v1 -- test:e2e:browser
 ```
 
+The State and Architecture npm routes each run at most two Playwright workers
+against one development build. Distinct profiles, download locations and per-test
+outputs keep workers independent. Architecture can schedule languages separately,
+while both themes for one language share its test context. The standalone reader
+configuration defaults to one worker. Do not rebuild the same dist during a run.
+
 The fixed browser shard coordinator owns the YAML, reader-panel and smoke
 descriptors, uses at most two live leaves, and allocates separate result and
 HTML-report directories:
