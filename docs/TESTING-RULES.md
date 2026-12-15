@@ -41,6 +41,8 @@ git grep -n 'yaml-config.interaction.spec.ts' -- package.json scripts tests .git
 | 生产恢复、性能、跨浏览器专项           | 分别核对[安装恢复](../tests/e2e/performance/installedRecovery.config.ts)、[真实负载](../tests/e2e/performance/playwright.config.ts)、[桌面浏览器](../playwright.chromium-desktop.config.ts)等实际选择器。重命名标题也可能改变 `grep` 收集 |
 | 共用准备、样本、注册函数               | 局部辅助代码就近放置，跨模块复用再放 `tests/utils` 或 `tests/fixtures`。普通辅助文件不使用测试后缀。已有注册函数需验证被实际入口调用                                                                                                      |
 
+工程工具和脚本测试先确认在没有 Chrome 与页面资源的 Node 环境下也能独立运行。新增实际平台集成时，显式准备需要的隔离环境，避免为了单个消费者向工程组引入整套产品初始化。产品测试需要共享平台对象时，使用 [productSetup](../tests/setup/productSetup.ts) 已有导出。变更命令准入时，参数矩阵和真实安装身份各自保留测试，不能在公共初始化中替换身份探测。
+
 文件已被正确收集时无需重复登记。变更显式列表时同步真实调用者及其契约测试。只有确需纳入本地 bundled 套件的用例才调整 [bundled 配置](../playwright.bundled-chromium.config.ts)。新入口使用已有命令边界与协调器，并检查 [CI](../.github/workflows/ci.yml) 和[发布必需任务](../scripts/config/releaseRequiredCiJobs.mjs)的消费者。
 
 ## 3. 写出能失败、可独立运行的测试

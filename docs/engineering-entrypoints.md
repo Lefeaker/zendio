@@ -37,6 +37,8 @@ node scripts/run-bounded-command.mjs --profile playwright-v1 -- test tests/e2e/o
 
 默认入口 `node scripts/run-bounded-command.mjs --profile vitest-v1 -- run` 同时运行 unit 和 e2e 两个具名项目，分别复用 CI 的初始化、别名和收集规则。可以在 `run` 后同时指定两类文件。覆盖率使用上面的单元测试命令并追加 `--coverage`。Playwright 单独执行。`test:ci` 仅涵盖部分任务，完整范围以 [CI 工作流](../.github/workflows/ci.yml) 为准。CI 拒绝 `test.only` 和 `test.describe.only`。视觉和浏览器交互任务保留一次重试，GitHub 注解与日志会标出重试后通过的用例。
 
+在 `tests/unit/tools/` 与 `tests/unit/scripts/` 下只加载轻量测试环境。其他单元测试保留产品初始化。在多个目录间移动文件时复核环境和分片归属。改变运行时政策时，既要验证规则表，也要单独运行真实准入用例。
+
 质量与预检分别执行 `node scripts/quality-check.mjs`、`node scripts/verify-preflight.mjs`。Options / Stitch 的专项检查用 `node scripts/run-bounded-command.mjs --profile stitch-secondary-v1`。分片使用已有 runner。先处理首个失败，区分取消、未启动和断言失败。
 
 预览冻结检查由 `scripts/preview-freeze-check.mjs` 核对本次生成的 HTML、CSS、JavaScript 和独立预览页面的 SHA-256，并逐字比较 Options 源入口与构建入口。全新检出可直接执行。工作区有 `future/options-component-preview 2` 时还会核对原始参考文件，缺失或改动均会失败。报告写入当前仓库的 `.tmp/preview-freeze-current/report.json`。更新摘要前先审阅产物差异并独立复建，保留原始参考摘要。

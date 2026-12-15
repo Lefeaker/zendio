@@ -44,7 +44,13 @@
 
 ## 依赖与运行隔离
 
-目标是让每个套件只支付实际需要的成本。
+目标是让每个套件只支付实际需要的成本。当前单测按以下边界执行。
+
+- [单元初始化](../tests/setup/globalSetup.ts)在测试模块导入前检查当前文件。直属 `tests/unit/tools/`、`tests/unit/scripts/` 的目录树保留 Node 与公共国际化初始化，默认不安装扩展、UI 或测试仓库。其他路径与无法识别的路径加载[产品环境](../tests/setup/productSetup.ts)。显式使用平台测试对象的产品用例从产品环境导入。Vitest 集成测试继续使用[流程初始化](../tests/e2e/setup.ts)。
+- 命令边界按规则、运行时、安装、发布与进程生命周期分开测试。[npm 规则矩阵](../tests/unit/scripts/boundedCommandNpmRules.test.ts)只在文件内替换探测输入。[真实准入测试](../tests/unit/scripts/boundedCommandNpmRuntime.test.ts)验证实际安装和后续输入变化。修改识别、身份或拒绝条件时，两条路径都要覆盖。
+- [截图缓存内存实现](../tests/unit/content/video/videoScreenshotCacheMemory.ts)由客户端和仓库测试共同使用。每个用例创建新实例，客户端仍验证消息与后台串行写，仓库仍验证持久化策略和数据迁移。
+
+以下原则适用于后续套件调整。
 
 - **基础环境**只提供运行器和显式输入。平台服务、仓库、国际化资源、DOM 和 Options 页面资产分别按需启用。每条用例拥有可变状态，公共工厂返回新实例。
 - **测试替身**位于外部边界。测试仓库实现时使用真实仓库，允许替换底层存储。测试消费者时可以替换仓库。不得用被测实现生成期望值。
