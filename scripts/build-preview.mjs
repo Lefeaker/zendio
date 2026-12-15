@@ -125,7 +125,12 @@ async function writeRuntimePreview() {
     bundle: true
   });
   const html = await readFile(path.join(outputRoot, 'index.html'), 'utf8');
-  await writeFile(path.join(outputRoot, 'runtime.html'), html.replace('./styles.css', './runtime.css'));
+  // The standalone preview has no extension navigation controller. Keep its sidebar
+  // reachable on narrow screens using the existing responsive fallback.
+  const runtimeHtml = html
+    .replace('./styles.css', './runtime.css')
+    .replace('<div id="app">', '<div id="app" data-mobile-navigation-fallback>');
+  await writeFile(path.join(outputRoot, 'runtime.html'), runtimeHtml);
 }
 
 async function buildEntries() {

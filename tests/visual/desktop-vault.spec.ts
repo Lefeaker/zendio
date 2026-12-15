@@ -1,3 +1,4 @@
+import { openOptionsNavigation } from './utils/optionsNavigation';
 import {
   chromium,
   expect,
@@ -21,6 +22,7 @@ async function settings(context: BrowserContext) {
     context.serviceWorkers().find(match) ?? (await context.waitForEvent('serviceworker', match));
   const page = await context.newPage();
   await page.goto(new URL('/options/index.html', worker.url()).href);
+  await openOptionsNavigation(page);
   await page.locator('[data-nav-panel="storage"]').click();
   return page;
 }
@@ -107,6 +109,7 @@ async function verifyVault(route: 'local' | 'rest', info: TestInfo) {
     if (route === 'local') {
       // Only the OS picker is substituted. Use a native, persistent OPFS handle.
       await page.reload();
+      await openOptionsNavigation(page);
       await page.locator('[data-nav-panel="storage"]').click();
       await page.evaluate((name) => {
         Object.defineProperty(window, 'showDirectoryPicker', {

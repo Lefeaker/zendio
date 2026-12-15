@@ -1,3 +1,4 @@
+import { openOptionsNavigation } from './utils/optionsNavigation';
 import { chromium, expect, test, type Page } from '@playwright/test';
 import { createServer } from 'node:http';
 import { readFile, mkdtemp, rm, cp, writeFile, mkdir, realpath } from 'node:fs/promises';
@@ -229,11 +230,7 @@ test('bundled practice uses the real Shift selection dialog and reader', async (
     const settings = await context.newPage();
     await settings.goto('chrome-extension://' + extensionId + '/options/index.html');
     await expect(settings.locator('.app')).toBeVisible();
-    const navigation = settings.locator('[data-mobile-navigation-trigger]');
-    if (await navigation.isVisible()) {
-      await navigation.click();
-      await expect(navigation).toHaveAttribute('aria-expanded', 'true');
-    }
+    await openOptionsNavigation(settings);
     const guideOpened = context.waitForEvent('page');
     await settings.locator('[data-footer-panel="onboarding"]').click();
     const guide = await guideOpened;
@@ -522,6 +519,7 @@ test('installed onboarding learns from a real selection export and keeps progres
         return false;
       }
     });
+    await openOptionsNavigation(settings);
     await settings.locator('[data-nav-panel="storage"]').click();
     const panel = settings.locator('[data-panel-id="storage"]');
     await expect(panel.locator('input[type="password"]').first()).toBeVisible();
@@ -951,6 +949,7 @@ test('settings topics stay in sync, remain readable in short windows and end wit
         async () => (await chrome.storage.sync.get<{ options: CompleteOptions }>('options')).options
       );
     const initial = await readOptions();
+    await openOptionsNavigation(page);
     await page.locator('.sidebar button').filter({ hasText: '输出与元数据' }).first().click();
     await expect(topics).toHaveValue('output');
     await expect(page.locator('#section-output .settings-tour-target')).toBeVisible();
@@ -1202,6 +1201,7 @@ test('version upgrade invites all capture panels to tutorials and remembers dism
     const openedSettings = context.waitForEvent('page');
     await reader.locator('.learning-update-reminder a').click();
     const settingsFromReminder = await openedSettings;
+    await openOptionsNavigation(settingsFromReminder);
     await expect(settingsFromReminder.locator('[data-footer-panel="onboarding"]')).toBeVisible();
     await settingsFromReminder.close();
 

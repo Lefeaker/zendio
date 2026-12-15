@@ -45,11 +45,24 @@ test.beforeEach(async ({ extensionPage, context }) => {
   await extensionPage.evaluate(() => chrome.storage.sync.set({ language: 'en' }));
 });
 
+// The storage write resolves before the background worker finishes registering the
+// document_end script. A registration cannot affect a navigation already in progress.
+async function expectSelectionScript(extensionPage: Page) {
+  await expect
+    .poll(() =>
+      extensionPage.evaluate(() =>
+        chrome.scripting.getRegisteredContentScripts({ ids: ['zendio-selection-trigger'] })
+      )
+    )
+    .toMatchObject([{ js: ['content/index.js'], runAt: 'document_end', allFrames: true }]);
+}
+
 test('starts the configured selection runtime at DOMContentLoaded while an image is still loading', async ({
   page,
   context,
   extensionPage
 }) => {
+  await expectSelectionScript(extensionPage);
   const url = 'https://session-readiness.test/article';
   let releaseImage = () => {};
   const held = new Promise<void>((resolve) => {
@@ -138,6 +151,10 @@ test('shows the selected text before a delayed draft reply and removes all highl
   await page.goto(url);
   const tabId = await findCurrentTabId(extensionPage, url);
   await injectContentRuntime(extensionPage, tabId);
+  // executeScript can return while the content entry point is still importing its listener.
+  await expect(page.locator('html')).toHaveAttribute('data-aiob-content-runtime', 'true', {
+    timeout: 3000
+  });
   await page.evaluate(() => {
     const paragraph = document.getElementById('selection');
     if (!paragraph) throw new Error('Selection fixture missing');
@@ -181,18 +198,7 @@ test('stops future automatic injection when selection triggering is disabled', a
   page,
   extensionPage
 }) => {
-  await expect
-    .poll(() =>
-      extensionPage.evaluate(
-        async () =>
-          (
-            await chrome.scripting.getRegisteredContentScripts({
-              ids: ['zendio-selection-trigger']
-            })
-          ).length
-      )
-    )
-    .toBe(1);
+  await expectSelectionScript(extensionPage);
   await extensionPage.evaluate(
     (options) => chrome.storage.sync.set({ options }),
     createOptionsFixture({ selectionTriggerMode: 'disabled', selectionModifierKeys: [] })
