@@ -931,8 +931,7 @@ test('lazy invalidation rejection recovers without an unhandled page error', asy
 });
 
 test('Options serializes a durable reversal behind the held first transport', async () => {
-  const userDataDir = await mkdtemp(join(tmpdir(), 'zendio-b07-options-'));
-  const context = await chromium.launchPersistentContext(userDataDir, {
+  const context = await chromium.launchPersistentContext('', {
     headless: false,
     args: [
       '--headless=new',
@@ -1077,8 +1076,7 @@ test('Options serializes a durable reversal behind the held first transport', as
 });
 
 test('Options hands pending edits off across immediate reload and close', async () => {
-  const userDataDir = await mkdtemp(join(tmpdir(), 'zendio-b08-options-'));
-  const context = await chromium.launchPersistentContext(userDataDir, {
+  const context = await chromium.launchPersistentContext('', {
     headless: false,
     args: [
       '--headless=new',

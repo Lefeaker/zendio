@@ -103,17 +103,14 @@ declare global {
 }
 
 test('Reader and Video session panels retain stable incremental shells', async () => {
-  const context = await chromium.launchPersistentContext(
-    `/tmp/u04a-session-panels-${Date.now()}-${Math.random()}`,
-    {
-      headless: false,
-      args: [
-        '--headless=new',
-        `--disable-extensions-except=${extensionPath}`,
-        `--load-extension=${extensionPath}`
-      ]
-    }
-  );
+  const context = await chromium.launchPersistentContext('', {
+    headless: false,
+    args: [
+      '--headless=new',
+      `--disable-extensions-except=${extensionPath}`,
+      `--load-extension=${extensionPath}`
+    ]
+  });
   try {
     let worker = context.serviceWorkers()[0];
     if (!worker) worker = await context.waitForEvent('serviceworker');
