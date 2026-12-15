@@ -465,5 +465,8 @@
   "schemaResourceChangelogV035Bullet4": "Rydder gemme fremskridt og fejlmeddelelser. Mangler det ønskede indhold eller billeder stopper gemningen med en eksplicit fejl.",
   "schemaResourceChangelogV035Bullet5": "Sikker fortsættelse og resultatkontrol for Reader og Video gemmer. Støtteberettigede videogemmesteder kan genoptages efter genåbning med originale skærmbilleder, tid og bekræftede vedhæftede filer.",
   "schemaResourceChangelogV040Summary": "Rediger læse- og videonoter i Markdown.",
-  "schemaResourceChangelogV040Bullet1": "Indsæt billeder, og ret kommentarer før eksport."
+  "schemaResourceChangelogV040Bullet1": "Indsæt billeder, og ret kommentarer før eksport.",
+  "schemaResourceChangelogV040Panels": "Skift mellem listen og notesbogen i læse- og videopanelerne uden at ændre dine egne fodnotenumre.",
+  "schemaResourceChangelogV040Recovery": "Kladder gendanner kommentarer og skærmbilleder mere pålideligt. Videonoter fra samme sekund gemmes hver for sig.",
+  "schemaResourceChangelogV040Browsers": "Brave, Opera, Vivaldi og Comet understøttes nu på computeren."
 }

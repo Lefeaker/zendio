@@ -465,5 +465,8 @@
   "schemaResourceChangelogV035Bullet4": "Selvempi tallenna edistymisen ja epäonnistumisviestit. Tarvittavan sisällön tai kuvien puuttuminen pysäyttää tallennuksen nimenomaisella virheellä.",
   "schemaResourceChangelogV035Bullet5": "Turvallisempi jatkuvuus ja tulokset tarkistaa Reader ja Video säästää. Oikeutetut videon tallennukset voivat jatkua, kun alkuperäiset kuvakaappaukset, aika ja vahvistetut liitteet on avattu uudelleen.",
   "schemaResourceChangelogV040Summary": "Muokkaa luku- ja videomuistiinpanoja Markdownilla.",
-  "schemaResourceChangelogV040Bullet1": "Liitä kuvia ja muokkaa kommentteja ennen vientiä."
+  "schemaResourceChangelogV040Bullet1": "Liitä kuvia ja muokkaa kommentteja ennen vientiä.",
+  "schemaResourceChangelogV040Panels": "Vaihda luettelon ja muistikirjan välillä luku- ja videopaneeleissa. Itse antamasi alaviitteiden numerot säilyvät.",
+  "schemaResourceChangelogV040Recovery": "Luonnosten huomautukset ja kuvakaappaukset palautuvat luotettavammin. Videon saman sekunnin muistiinpanot tallentuvat erikseen.",
+  "schemaResourceChangelogV040Browsers": "Työpöydällä tuetaan nyt selaimia Brave, Opera, Vivaldi ja Comet."
 }

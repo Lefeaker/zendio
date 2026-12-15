@@ -465,5 +465,8 @@
   "schemaResourceChangelogV035Bullet4": "Kuokoa maendeleo na ujumbe wa kushindwa. Kukosekana kwa maudhui au picha zinazohitajika huacha kuhifadhi kwa kosa la wazi.",
   "schemaResourceChangelogV035Bullet5": "Uendelezaji salama na ukaguzi wa matokeo kwa ajili ya kuokoa msomaji na video. Hifadhi za Video zinazofaa zinaweza kuanza tena baada ya kufungua tena na viwambo vya awali, wakati na vifungo vilivyothibitishwa.",
   "schemaResourceChangelogV040Summary": "Hariri madokezo ya usomaji na video katika Markdown.",
-  "schemaResourceChangelogV040Bullet1": "Bandika picha na urekebishe maoni kabla ya kuhamisha faili."
+  "schemaResourceChangelogV040Bullet1": "Bandika picha na urekebishe maoni kabla ya kuhamisha faili.",
+  "schemaResourceChangelogV040Panels": "Badili kati ya orodha na daftari kwenye vidirisha vya kusoma na video bila kubadilisha nambari za tanbihi ulizoweka mwenyewe.",
+  "schemaResourceChangelogV040Recovery": "Maoni na picha za skrini kwenye rasimu hurejeshwa kwa uhakika zaidi. Madokezo ya sekunde moja ya video huhifadhiwa kando.",
+  "schemaResourceChangelogV040Browsers": "Brave, Opera, Vivaldi na Comet sasa zinatumika kwenye kompyuta."
 }

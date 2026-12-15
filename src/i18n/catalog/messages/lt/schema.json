@@ -465,5 +465,8 @@
   "schemaResourceChangelogV035Bullet4": "Aiškiau įrašyti pažangos ir gedimo pranešimus. Trūksta reikiamo turinio arba vaizdų, todėl įrašymas sustabdomas akivaizdžia klaida.",
   "schemaResourceChangelogV035Bullet5": "Skaitytojo ir vaizdo įrašų įrašų apsaugos ir rezultatų patikros. Tinkamas vaizdo įrašymas gali būti atnaujintas atnaujinus originalius ekrano kadrus, laiką ir patvirtintus priedus.",
   "schemaResourceChangelogV040Summary": "Redaguokite skaitymo ir vaizdo įrašų pastabas naudodami Markdown.",
-  "schemaResourceChangelogV040Bullet1": "Prieš eksportuodami įklijuokite vaizdus ir pataisykite komentarus."
+  "schemaResourceChangelogV040Bullet1": "Prieš eksportuodami įklijuokite vaizdus ir pataisykite komentarus.",
+  "schemaResourceChangelogV040Panels": "Skaitymo ir vaizdo įrašo skydeliuose perjungiant sąrašą ir užrašinę išlieka ranka įvesti išnašų numeriai.",
+  "schemaResourceChangelogV040Recovery": "Juodraščiuose patikimiau atkuriami komentarai ir ekrano kopijos. Tos pačios vaizdo įrašo sekundės pastabos saugomos atskirai.",
+  "schemaResourceChangelogV040Browsers": "Dabar palaikomos kompiuteriams skirtos „Brave“, „Opera“, „Vivaldi“ ir „Comet“ versijos."
 }

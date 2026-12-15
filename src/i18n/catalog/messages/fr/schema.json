@@ -465,5 +465,8 @@
   "schemaResourceChangelogV035Bullet4": "Progression et erreurs de sauvegarde plus précises. Si du contenu ou des images nécessaires manquent, la sauvegarde s’arrête avec une erreur explicite.",
   "schemaResourceChangelogV035Bullet5": "Reprise et vérification des sauvegardes plus fiables en modes lecture et vidéo. Les sauvegardes vidéo éligibles peuvent reprendre après réouverture avec les captures, l’horodatage et les pièces jointes confirmées d’origine.",
   "schemaResourceChangelogV040Summary": "Modifiez vos notes de lecture et de vidéo en Markdown.",
-  "schemaResourceChangelogV040Bullet1": "Collez des images et corrigez vos annotations avant l’exportation."
+  "schemaResourceChangelogV040Bullet1": "Collez des images et corrigez vos annotations avant l’exportation.",
+  "schemaResourceChangelogV040Panels": "Passez de la liste au carnet dans les panneaux de lecture et de vidéo sans renuméroter vos notes de bas de page.",
+  "schemaResourceChangelogV040Recovery": "Les brouillons restaurent mieux les annotations et les captures d’écran. Les notes vidéo prises à la même seconde restent distinctes.",
+  "schemaResourceChangelogV040Browsers": "Prise en charge de Brave, Opera, Vivaldi et Comet sur ordinateur."
 }

@@ -465,5 +465,8 @@
   "schemaResourceChangelogV035Bullet4": "Skaidrāks saglabāt progresu un neveiksmes ziņojumus. Trūkstošā nepieciešamā satura vai attēlu saglabāšanas kļūda izslēdz saglabāšanas iespēju.",
   "schemaResourceChangelogV035Bullet5": "Drošāka turpināšana un rezultātu pārbaudes lasītājam un video ietaupījumiem. Atbilstošie videoietaupījumi var atsākt pēc atsākšanas ar oriģināliem ekrānšāviņiem, laiku un apstiprinātiem pielikumiem.",
   "schemaResourceChangelogV040Summary": "Rediģējiet lasīšanas un video piezīmes Markdown formātā.",
-  "schemaResourceChangelogV040Bullet1": "Pirms eksportēšanas ielīmējiet attēlus un labojiet komentārus."
+  "schemaResourceChangelogV040Bullet1": "Pirms eksportēšanas ielīmējiet attēlus un labojiet komentārus.",
+  "schemaResourceChangelogV040Panels": "Lasīšanas un video paneļos varat pārslēgties starp sarakstu un piezīmju grāmatiņu, saglabājot manuāli ievadītos zemsvītras piezīmju numurus.",
+  "schemaResourceChangelogV040Recovery": "Melnrakstos drošāk atjaunojas komentāri un ekrānuzņēmumi. Vienā video sekundē veiktās piezīmes tiek saglabātas atsevišķi.",
+  "schemaResourceChangelogV040Browsers": "Tagad tiek atbalstītas Brave, Opera, Vivaldi un Comet datoru versijas."
 }

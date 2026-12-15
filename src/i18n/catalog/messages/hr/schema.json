@@ -465,5 +465,8 @@
   "schemaResourceChangelogV035Bullet4": "Jasnije spašava poruke o napretku i neuspjehu. Nedostatak potrebnog sadržaja ili slika zaustavlja spašavanje izričito pogreškom.",
   "schemaResourceChangelogV035Bullet5": "Sigurniji nastavak i provjere rezultata za čitatelj i video sačuvaju. Prihvatljivi video snimci mogu se ponovno pojaviti nakon ponovnog otvaranja s originalnim snimkama zaslona, vremenom i potvrđenim prilogama.",
   "schemaResourceChangelogV040Summary": "Uređujte bilješke uz čitanje i videozapise u Markdownu.",
-  "schemaResourceChangelogV040Bullet1": "Zalijepite slike i uredite komentare prije izvoza."
+  "schemaResourceChangelogV040Bullet1": "Zalijepite slike i uredite komentare prije izvoza.",
+  "schemaResourceChangelogV040Panels": "Prebacujte se između popisa i bilježnice u oknima za čitanje i videozapise. Ručno unijeti brojevi fusnota ostaju isti.",
+  "schemaResourceChangelogV040Recovery": "Bilješke i snimke zaslona pouzdanije se vraćaju u skicama. Bilješke iz iste sekunde videozapisa spremaju se odvojeno.",
+  "schemaResourceChangelogV040Browsers": "Dodana je podrška za Brave, Opera, Vivaldi i Comet na računalu."
 }

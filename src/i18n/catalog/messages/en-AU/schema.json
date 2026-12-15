@@ -465,5 +465,8 @@
   "schemaResourceChangelogV035Bullet4": "Clearer save progress and failure messages. Missing required content or images stops the save with an explicit error.",
   "schemaResourceChangelogV035Bullet5": "Safer continuation and result checks for Reader and Video saves. Eligible Video saves can resume after reopening with original screenshots, time and confirmed attachments.",
   "schemaResourceChangelogV040Summary": "Edit reading and video notes in Markdown.",
-  "schemaResourceChangelogV040Bullet1": "Paste images and revise annotations before exporting."
+  "schemaResourceChangelogV040Bullet1": "Paste images and revise annotations before exporting.",
+  "schemaResourceChangelogV040Panels": "Switch between the list and notebook in the reading and video panels without renumbering your footnotes.",
+  "schemaResourceChangelogV040Recovery": "Drafts restore annotations and screenshots more reliably. Video notes made in the same second stay separate.",
+  "schemaResourceChangelogV040Browsers": "Added support for Brave, Opera, Vivaldi and Comet on desktop."
 }
