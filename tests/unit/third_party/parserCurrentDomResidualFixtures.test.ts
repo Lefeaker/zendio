@@ -5,11 +5,10 @@ import { join } from 'node:path';
 import { JSDOM } from 'jsdom';
 import { describe, expect, it } from 'vitest';
 
-import { parseChatDOM } from '../../../src/third_party/ai-chat-exporter/parse';
 import { resolveAIChatPlatformByUrl } from '../../../src/third_party/ai-chat-exporter/platformIdentity';
 import {
   AI_CHAT_FIXTURE_MANIFEST,
-  type AIChatFixtureMetadata
+  CURRENT_DOM_AI_CHAT_FIXTURES
 } from '../../fixtures/ai-chat/fixtureManifest';
 
 const fixtureRoot = join(process.cwd(), 'tests/fixtures/ai-chat');
@@ -39,64 +38,29 @@ function countAll(doc: Document, selectors: readonly string[]): number {
   return selectors.reduce((total, selector) => total + count(doc, selector), 0);
 }
 
-function getManifestRow(file: string): AIChatFixtureMetadata {
-  const row = AI_CHAT_FIXTURE_MANIFEST.find((fixture) => fixture.file === file);
-  expect(row, file).toBeDefined();
-  return row as AIChatFixtureMetadata;
-}
-
-function assertResidualParse(
-  platform: AIChatFixtureMetadata['platform'],
-  file: string,
-  url = 'https://example.com'
-) {
-  const fixture = getManifestRow(file);
-  const result = parseChatDOM(platform, loadFixture(file, url), {
-    fallbackTitle: 'Catalog Qianwen Title'
-  });
-
-  expect(fixture.status).toBe('active');
-  if (fixture.expectedTitle) {
-    expect(result.title).toBe(fixture.expectedTitle);
-  }
-
-  const expectedMessageCount = fixture.expectedMessageCount;
-  const expectedRoles = fixture.expectedRoles;
-  expect(expectedMessageCount, fixture.file).toBeDefined();
-  expect(expectedRoles, fixture.file).toBeDefined();
-  if (expectedMessageCount === undefined || expectedRoles === undefined) {
-    throw new Error(`Missing residual fixture parser expectations for ${fixture.file}`);
-  }
-
-  expect(result.messages).toHaveLength(expectedMessageCount);
-  expect(result.messages.map((message) => message.role)).toEqual(expectedRoles);
-
-  const markdown = result.messages.map((message) => message.md ?? '').join('\n\n');
-  for (const sentinel of fixture.sentinels) {
-    expect(markdown).toContain(sentinel);
-  }
-  for (const sentinel of fixture.absentSentinels ?? []) {
-    expect(markdown).not.toContain(sentinel);
-  }
-}
-
 describe('AI chat current-DOM residual fixture shapes', () => {
-  it('tracks residual fixture metadata as active sanitized 2026-06-25 evidence', () => {
-    const residualFiles: readonly string[] = Object.values(residualFixtures).sort();
-    const manifestRows = AI_CHAT_FIXTURE_MANIFEST.filter((fixture) =>
-      residualFiles.includes(fixture.file)
-    ).sort((left, right) => left.file.localeCompare(right.file));
-
-    expect(manifestRows.map((fixture) => fixture.file)).toEqual(residualFiles);
-
-    for (const fixture of manifestRows) {
-      expect(fixture.status, fixture.file).toBe('active');
-      expect(fixture.sourceCaptureDate, fixture.file).toBe('2026-06-25');
-      expect(fixture.captureKind, fixture.file).toBe('current-dom-sanitized');
-      expect(fixture.privacyStatus, fixture.file).toBe('sanitized');
-      expect(fixture.ownerMilestone, fixture.file).toMatch(/^P10\/P1[23]$/u);
-      expect(fixture.expectedMessageCount, fixture.file).toBeGreaterThan(0);
-      expect(fixture.expectedRoles?.length, fixture.file).toBe(fixture.expectedMessageCount);
+  it('keeps all six sanitized residual fixtures active with required parser expectations', () => {
+    for (const [platform, file] of [
+      ...Object.entries(residualFixtures),
+      ...Object.entries(p14ResidualFixtures)
+    ]) {
+      const rows = AI_CHAT_FIXTURE_MANIFEST.filter((fixture) => fixture.file === file);
+      expect(rows, file).toHaveLength(1);
+      const [fixture] = rows;
+      expect(CURRENT_DOM_AI_CHAT_FIXTURES, file).toContain(fixture);
+      expect(fixture.platform, file).toBe(platform);
+      expect(fixture.captureKind, file).toBe('current-dom-sanitized');
+      expect(fixture.privacyStatus, file).toBe('sanitized');
+      expect(fixture.expectedTitle, file).toBeTruthy();
+      expect(fixture.expectedMessageCount, file).toBeGreaterThan(0);
+      expect(fixture.expectedRoles?.length, file).toBe(fixture.expectedMessageCount);
+      if (file.includes('2026-06-25')) {
+        expect(fixture.sourceCaptureDate, file).toBe('2026-06-25');
+        expect(fixture.ownerMilestone, file).toMatch(/^P10\/P1[23]$/u);
+      } else {
+        expect(fixture.sourceCaptureDate, file).toBe('2026-06-27');
+        expect(fixture.ownerMilestone, file).toBe('P14');
+      }
     }
   });
 
@@ -214,11 +178,7 @@ describe('AI chat current-DOM residual fixture shapes', () => {
     expect(doc.body.textContent).toContain('Copy');
   });
 
-  it('parses DeepSeek residual output with user then assistant roles', () => {
-    assertResidualParse('deepseek', residualFixtures.deepseek);
-  });
-
-  it('parses DeepSeek shared-thread residual output without text-token role drift', () => {
+  it('preserves DeepSeek shared-thread role tokens without explicit user text', () => {
     const doc = loadFixture(p14ResidualFixtures.deepseek);
 
     expect(count(doc, '[class~="ds-message"]')).toBe(5);
@@ -226,19 +186,9 @@ describe('AI chat current-DOM residual fixture shapes', () => {
     expect(count(doc, '[class~="fbb737a4"]')).toBe(2);
     expect(doc.body.textContent).toContain('DeepSeek and Qwen');
     expect(doc.body.textContent).not.toMatch(/\buser\b/u);
-
-    assertResidualParse('deepseek', p14ResidualFixtures.deepseek);
   });
 
-  it('parses Qianwen/Tongyi residual output through the Tongyi parser with both roles', () => {
-    assertResidualParse(
-      'tongyi',
-      residualFixtures.tongyi,
-      'https://www.qianwen.com/chat/sanitized-residual'
-    );
-  });
-
-  it('parses Qianwen/Tongyi residual output when empty share-selection nodes precede content', () => {
+  it('preserves Qianwen/Tongyi empty share-selection nodes before content', () => {
     const url = 'https://www.qianwen.com/chat/sanitized-residual';
     const doc = loadFixture(p14ResidualFixtures.tongyi, url);
 
@@ -248,15 +198,5 @@ describe('AI chat current-DOM residual fixture shapes', () => {
     expect(count(doc, '[class*="share-selection-"]')).toBeGreaterThan(0);
     expect(count(doc, '[class~="last-message-item"]')).toBe(1);
     expect(count(doc, '[class~="qk-md-text"]')).toBeGreaterThan(0);
-
-    assertResidualParse('tongyi', p14ResidualFixtures.tongyi, url);
-  });
-
-  it('parses Doubao residual output while excluding sidebar, thinking, and suggestion noise', () => {
-    assertResidualParse('doubao', residualFixtures.doubao);
-  });
-
-  it('parses Perplexity residual output with user and assistant roles', () => {
-    assertResidualParse('perplexity', residualFixtures.perplexity);
   });
 });

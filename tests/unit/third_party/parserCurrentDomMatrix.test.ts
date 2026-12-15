@@ -15,12 +15,16 @@ import {
   PENDING_CURRENT_DOM_AI_CHAT_FIXTURES
 } from '../../fixtures/ai-chat/fixtureManifest';
 
+function qianwenFixtureUrl(file: string): string {
+  return file.includes('live-residual')
+    ? 'https://www.qianwen.com/chat/sanitized-residual'
+    : 'https://www.qianwen.com/chat/sanitized-session';
+}
+
 function loadCurrentDomFixture(file: string): Document {
   const filePath = join(process.cwd(), 'tests/fixtures/ai-chat', file);
   const html = readFileSync(filePath, 'utf8');
-  const url = file.includes('tongyi-qianwen')
-    ? 'https://www.qianwen.com/chat/sanitized-session'
-    : 'https://example.com';
+  const url = file.includes('tongyi-qianwen') ? qianwenFixtureUrl(file) : 'https://example.com';
   const dom = new JSDOM(html, { url });
   return dom.window.document;
 }
@@ -33,7 +37,7 @@ function validateParsedFixture(
     validateAIChatExtraction({
       platform: fixture.platform,
       url: fixture.file.includes('tongyi-qianwen')
-        ? 'https://www.qianwen.com/chat/sanitized-session'
+        ? qianwenFixtureUrl(fixture.file)
         : `https://example.com/${fixture.platform}`,
       title: result.title,
       messages: result.messages.map((message) => ({
@@ -68,7 +72,7 @@ describe('AI chat current-DOM fixture matrix', () => {
   });
 
   it.each(CURRENT_DOM_AI_CHAT_FIXTURES)(
-    'parses current-DOM fixture $file with $platform parser',
+    'parses current-DOM fixture $file ($sourceCaptureDate) with $platform parser',
     (fixture) => {
       const parser = resolveParser(fixture.platform);
       const result = parseChatDOM(fixture.platform, loadCurrentDomFixture(fixture.file), {
