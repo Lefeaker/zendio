@@ -1287,7 +1287,11 @@ test.describe('Options cross-context mutation authority', () => {
   });
 
   test.afterEach(async () => {
-    await context.close();
+    try {
+      await context.close();
+    } finally {
+      await rm(userDataDir, { recursive: true, force: true });
+    }
   });
 
   test('preserves independently mounted screenshot attachment leaves in both page orders', async () => {
@@ -2283,8 +2287,7 @@ test.describe('Options cross-context mutation authority', () => {
       second.locator('.local-folder-trigger').filter({ hasText: 'Primary Folder' })
     ).toHaveCount(1);
 
-    const freshUserDataDir = await mkdtemp(path.join(tmpdir(), 'zendio-b06-fresh-profile-'));
-    const freshContext = await chromium.launchPersistentContext(freshUserDataDir, {
+    const freshContext = await chromium.launchPersistentContext('', {
       headless: false,
       args: [
         '--headless=new',
@@ -2750,8 +2753,7 @@ test.describe('Options cross-context mutation authority', () => {
         .locator('input[type="checkbox"]')
     ).not.toBeChecked();
 
-    const freshUserDataDir = await mkdtemp(path.join(tmpdir(), 'zendio-b06-failed-profile-'));
-    const freshContext = await chromium.launchPersistentContext(freshUserDataDir, {
+    const freshContext = await chromium.launchPersistentContext('', {
       headless: false,
       args: [
         '--headless=new',

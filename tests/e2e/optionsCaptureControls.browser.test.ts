@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { z } from 'zod';
-import { RELEASE_LANGUAGE_ORDER } from '../../src/i18n/catalog/languages';
+import { RELEASE_LANGUAGE_ORDER, type ReleaseLangCode } from '../../src/i18n/catalog/languages';
 import { expect, type Locator, type Page } from '@playwright/test';
 import type { StoredOptions } from '../../src/shared/types/options';
 import { testWithExtension as test } from './utils/videoListenerScopeHarness';
@@ -378,7 +378,15 @@ const triggerLabels = z.object({
   fragmentSelectionTriggerModeModifier: z.string().min(1)
 });
 
-for (const language of RELEASE_LANGUAGE_ORDER) {
+test.describe(() => {
+  // Each language owns its profile and screenshots. Keep both themes in the same context.
+  if (process.env.npm_lifecycle_event === 'test:e2e:browser:architecture') {
+    test.describe.configure({ mode: 'parallel' });
+  }
+  for (const language of RELEASE_LANGUAGE_ORDER) registerLanguageLayout(language);
+});
+
+function registerLanguageLayout(language: ReleaseLangCode) {
   test(`keeps segmented controls readable in both themes and on narrow screens (${language})`, async ({
     extensionPage,
     context

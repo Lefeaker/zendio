@@ -33,6 +33,32 @@ it('rejects focused browser tests in CI, including the bundled and standalone ru
   for (const config of configs) expect(config.default.forbidOnly).toBe(true);
 });
 
+it('uses two workers only for the State and Architecture browser scripts', async () => {
+  vi.stubEnv('CI', 'true');
+  for (const [script, workers] of [
+    ['test:e2e:browser:state', 2],
+    ['test:e2e:browser:architecture', 2],
+    ['test:e2e:browser:video', 1],
+    ['test:e2e:browser:reader-panel', 1],
+    ['test:e2e:browser:state:partial', 1],
+    [undefined, 1]
+  ] satisfies [string | undefined, number][]) {
+    vi.stubEnv('npm_lifecycle_event', script);
+    vi.resetModules();
+    const { default: config } = await import('../../../playwright.reader.config');
+    expect(config, script).toMatchObject({
+      workers,
+      fullyParallel: false,
+      retries: 1,
+      timeout: 60000,
+      webServer: {
+        command: expect.stringContaining('node scripts/start-playwright-web-server.mjs'),
+        reuseExistingServer: false
+      }
+    });
+  }
+});
+
 it('partitions only CI visual runs and leaves the complete local and Firefox routes intact', async () => {
   vi.stubEnv('CI', 'true');
   vi.stubEnv('PLAYWRIGHT_INCLUDE_FIREFOX', '1');
