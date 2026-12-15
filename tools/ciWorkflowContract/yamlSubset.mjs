@@ -1,9 +1,25 @@
 import { isMap, parseDocument } from 'yaml';
 
-export function parseCiWorkflowJobs(workflow) {
+function checkedDocument(workflow) {
   const document = parseDocument(workflow, { merge: true });
   const issue = document.errors[0] ?? document.warnings[0];
   if (issue) throw issue;
+  return document;
+}
+
+export function parseCompositeSteps(action) {
+  const document = checkedDocument(action);
+  const runs = document.toJS().runs;
+  if (runs?.using !== 'composite' || !Array.isArray(runs.steps)) {
+    throw new Error('Expected a composite action with steps.');
+  }
+  return runs.steps.map((step, index) =>
+    parseStep(step, document.getIn(['runs', 'steps', index, 'uses'], true)?.comment)
+  );
+}
+
+export function parseCiWorkflowJobs(workflow) {
+  const document = checkedDocument(workflow);
   if (!isMap(document.get('jobs'))) {
     throw new Error('CI workflow has no top-level jobs mapping.');
   }

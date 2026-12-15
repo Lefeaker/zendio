@@ -155,12 +155,7 @@ describe('bounded CI workflow contract', () => {
   it('rejects execution overrides on required jobs and steps using decoded YAML keys', async () => {
     const contract = await loadContract();
     const workflow = read('.github/workflows/ci.yml');
-    const targets: Array<[string, string]> = [
-      ['static-preflight', 'Verify preflight baseline'],
-      ['visual', 'Run visual regression tests'],
-      ['browser-yaml', 'Run browser YAML tests'],
-      ['browser-smoke', 'Run browser smoke tests']
-    ];
+    const { order } = contract.parseCiWorkflowJobs(workflow);
     const overrides: Array<['step' | 'job', string, string]> = [
       ['step', 'if : false', 'cannot set if'],
       ['step', 'continue-on-error : true', 'continue-on-error'],
@@ -174,17 +169,105 @@ describe('bounded CI workflow contract', () => {
     ];
     for (const [scope, field, diagnostic] of overrides) {
       let mutated = workflow;
-      for (const [id, step] of targets) {
-        const marker = scope === 'job' ? `  ${id}:\n` : `      - name: ${step}\n`;
-        const indent = scope === 'job' ? '    ' : '        ';
-        mutated = mutated.replace(marker, marker + indent + field + '\n');
+      for (const id of order) {
+        const block = jobBlock(workflow, id);
+        const job =
+          id === 'package' && field.startsWith('needs:')
+            ? block.replace('    needs: [static-preflight]', '')
+            : block;
+        // The architecture reports are intentionally advisory. Exercise their setup instead.
+        let marker = '        run: node';
+        if (id === 'static-reporting-audits') marker = '        id: node';
+        if (id === 'static-preflight') marker = '        run: node scripts/verify-preflight.mjs';
+        const replacement =
+          scope === 'job'
+            ? job.replace('    runs-on:', '    ' + field + '\n    runs-on:')
+            : job.replace(marker, '        ' + field + '\n' + marker);
+        mutated = mutated.replace(block, () => replacement);
       }
       const { failures } = contract.checkCiWorkflowContract({ workflow: mutated });
-      for (const [id] of targets) {
+      for (const id of order) {
         const failure = failures.find((message) => message.startsWith(`job:${id}:`));
         expect(failure ?? '', `${id} ${scope} ${field}`).toContain(diagnostic);
       }
     }
+  });
+
+  it('keeps setup mandatory, advisory reports visible and conditional uploads after tests', async () => {
+    const contract = await loadContract();
+    const workflow = read('.github/workflows/ci.yml');
+    const cases = [
+      ['browser-video', 'id: playwright', 'id: playwright\n        if: false'],
+      ['browser-reader-panel', 'if: failure()', 'if: success()'],
+      ['browser-video', 'if: failure()', 'if: false'],
+      ['browser-video', 'test-results/', 'wrong-output/'],
+      ['browser-firefox', 'shell: bash', 'shell: sh'],
+      [
+        'coverage',
+        'name: Print coverage summary',
+        'name: Print coverage summary\n        if: false'
+      ],
+      ['coverage', "github.event_name == 'pull_request'", 'always()'],
+      ['coverage', 'continue-on-error: true', 'continue-on-error: false'],
+      ['coverage', 'coverage/lcov.info', 'wrong-output/'],
+      [
+        'coverage',
+        'name: Upload coverage reports',
+        'name: Upload coverage reports\n        if: false'
+      ],
+      [
+        'package',
+        'name: Package extension artifacts',
+        'name: Package extension artifacts\n        if: false'
+      ],
+      ['package', 'needs: [static-preflight]', '# needs: [static-preflight]'],
+      ['package', 'build/reports/release-summary.json', 'wrong-output/'],
+      ['static-reporting-audits', 'id: platform', 'id: platform\n        if: false'],
+      ['static-reporting-audits', 'continue-on-error: true', 'continue-on-error: false'],
+      ['static-reporting-audits', 'if: always()', 'if: false']
+    ];
+    for (const [id, needle, replacement] of cases) {
+      const block = jobBlock(workflow, id);
+      const mutated = workflow.replace(block, () => block.replace(needle, replacement));
+      const { failures } = contract.checkCiWorkflowContract({ workflow: mutated });
+      expect(failures, id + ' ' + needle).toContainEqual(
+        expect.stringContaining('job:' + id + ':')
+      );
+    }
+    const block = jobBlock(workflow, 'browser-video');
+    const start = block.indexOf('      - name: Run browser video tests');
+    const upload = block.indexOf('      - name: Upload browser video reports');
+    const reordered = block.slice(0, start) + block.slice(upload) + block.slice(start, upload);
+    const { failures } = contract.checkCiWorkflowContract({
+      workflow: workflow.replace(block, () => reordered)
+    });
+    expect(failures).toContainEqual(expect.stringContaining('job:browser-video:'));
+  });
+
+  it('prevents execution overrides inside both setup composites', async () => {
+    const contract = await loadContract();
+    const nodeAction = read('.github/actions/setup-node-deps/action.yml');
+    const playwrightAction = read('.github/actions/setup-playwright/action.yml');
+    for (const field of [
+      '"if": false',
+      'continue-on-error: true',
+      'working-directory: elsewhere'
+    ]) {
+      const result = contract.checkCiWorkflowContract({
+        nodeAction: nodeAction.replace('      run:', '      ' + field + '\n      run:'),
+        playwrightAction: playwrightAction.replace(
+          '      uses:',
+          '      ' + field + '\n      uses:'
+        )
+      });
+      expect(result.failures).toContainEqual(expect.stringContaining('setup-node-deps:'));
+      expect(result.failures).toContainEqual(expect.stringContaining('setup-playwright:'));
+    }
+    expect(
+      contract.checkCiWorkflowContract({
+        playwrightAction: playwrightAction.replace('shell: bash', 'shell: true {0}')
+      }).ok
+    ).toBe(false);
   });
 
   it('reads actual YAML commands and rejects inherited defaults and duplicate keys', async () => {
@@ -193,6 +276,7 @@ describe('bounded CI workflow contract', () => {
     const command = '        run: node scripts/verify-preflight.mjs';
     const equivalent = workflow
       .replace('  static-preflight:', '  "static-preflight" :')
+      .replace('needs: [static-preflight]', '"needs": ["static-preflight"]')
       .replace(command, '        "run" : node scripts/verify-preflight.mjs # required');
     expect(contract.checkCiWorkflowContract({ workflow: equivalent })).toEqual({
       ok: true,
@@ -440,6 +524,33 @@ describe('bounded CI workflow contract', () => {
     );
   });
 
+  it('requires the type budget and a fresh production graph before checking source ownership', async () => {
+    const contract = await loadContract();
+    const workflow = read('.github/workflows/ci.yml');
+    const graph = 'audit:build-graph:report';
+    const source = 'audit:non-production-source:check';
+    const budget = 'lint:type-any:ratchet';
+    const release = jobBlock(workflow, 'static-release-surface');
+    expect(release.indexOf(graph)).toBeGreaterThan(-1);
+    expect(release.indexOf(source)).toBeGreaterThan(release.indexOf(graph));
+    expect(jobBlock(workflow, 'static-style-and-locale')).toContain(budget);
+    for (const command of [graph, source, budget]) {
+      const mutated = workflow.replace(/^( +)run: node .*$/gmu, (line, indent: string) =>
+        line.endsWith(' -- ' + command) ? indent + 'continue-on-error: true\n' + line : line
+      );
+      expect(contract.checkCiWorkflowContract({ workflow: mutated }).failures).toContainEqual(
+        expect.stringContaining('continue-on-error')
+      );
+    }
+    const reordered = workflow.replace(
+      /audit:(?:build-graph:report|non-production-source:check)/gu,
+      (match) => (match === graph ? source : graph)
+    );
+    expect(contract.checkCiWorkflowContract({ workflow: reordered }).failures).toContainEqual(
+      expect.stringContaining('job:static-release-surface: managed command sequence changed')
+    );
+  });
+
   it('requires a single unmasked static preflight for catalog drift', async () => {
     const contract = await loadContract();
     const workflow = read('.github/workflows/ci.yml');
@@ -581,6 +692,7 @@ describe('bounded CI workflow contract', () => {
         )
       },
       { workflow: workflow.replace('name: Browser state flow', 'name: Browser state aggregate') },
+      { workflow: workflow.replace('name: E2E Vitest', 'name: Optional integration tests') },
       {
         workflow: workflow.replace('test:e2e:browser:state', 'test:e2e:browser:architecture')
       },
