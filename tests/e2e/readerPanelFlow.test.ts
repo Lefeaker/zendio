@@ -6,6 +6,8 @@ import {
   type Page,
   type TestInfo
 } from '@playwright/test';
+import fs from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import {
@@ -73,22 +75,26 @@ const testWithExtension = test.extend<{
 }>({
   context: async ({ browserName: _browserName }, use, testInfo) => {
     void _browserName;
-    const userDataDir = `/tmp/test-user-data-dir-${Date.now()}-${Math.random()}`;
-    const context = await runStage(testInfo, 'launch context', () =>
-      chromium.launchPersistentContext(userDataDir, {
-        headless: false,
-        args: [
-          '--headless=new',
-          `--disable-extensions-except=${EXTENSION_PATH}`,
-          `--load-extension=${EXTENSION_PATH}`
-        ]
-      })
-    );
-
+    const userDataDir = await fs.mkdtemp(path.join(tmpdir(), 'zendio-reader-panel-'));
     try {
-      await use(context);
+      const context = await runStage(testInfo, 'launch context', () =>
+        chromium.launchPersistentContext(userDataDir, {
+          headless: false,
+          args: [
+            '--headless=new',
+            `--disable-extensions-except=${EXTENSION_PATH}`,
+            `--load-extension=${EXTENSION_PATH}`
+          ]
+        })
+      );
+
+      try {
+        await use(context);
+      } finally {
+        await runStage(testInfo, 'close context', () => context.close());
+      }
     } finally {
-      await runStage(testInfo, 'close context', () => context.close());
+      await fs.rm(userDataDir, { recursive: true, force: true });
     }
   },
   background: async ({ context }, use, testInfo) => {

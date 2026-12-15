@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test';
 import type { MessageListenerResult } from '../../../src/platform/interfaces/messaging';
-import { findCurrentTabId, injectContentRuntime } from './videoListenerScopeHarness';
+import { findCurrentTabId, injectContentRuntime } from './contentRuntime';
 
 export type RecoveryDraft = {
   key: string;

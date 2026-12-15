@@ -1,19 +1,18 @@
 import { expect } from '@playwright/test';
+import { openFixtureWithRuntime, selectFixtureText } from './utils/contentRuntime';
+import { testWithExtension } from './utils/extensionFixture';
+import { createOptionsFixture } from './utils/extensionOptions';
 import {
-  createOptionsFixture,
   dispatchSyntheticVideoPlay,
   expandVideoPanel,
   expectHorizontallyCenteredUnlessClamped,
   expectPxWithin,
   installPlaybackFixture,
-  openFixtureWithRuntime,
   openVideoPanelFromControlBar,
   readControlBarGeometry,
   readHostShortcutCounters,
   readPlaybackCounters,
-  selectFixtureText,
   submitControlBarNote,
-  testWithExtension,
   YOUTUBE_PAUSED_URL,
   YOUTUBE_URL,
   youtubeFixtureHtml

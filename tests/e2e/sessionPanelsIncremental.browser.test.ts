@@ -11,14 +11,13 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  createOptionsFixture,
-  expandVideoPanel,
   findCurrentTabId,
   openFixtureWithRuntime,
-  openVideoPanelFromControlBar,
-  selectFixtureText,
-  testWithExtension
-} from './utils/videoListenerScopeHarness';
+  selectFixtureText
+} from './utils/contentRuntime';
+import { testWithExtension } from './utils/extensionFixture';
+import { createOptionsFixture } from './utils/extensionOptions';
+import { expandVideoPanel, openVideoPanelFromControlBar } from './utils/videoListenerScopeHarness';
 
 type PlainStorageValue =
   | string

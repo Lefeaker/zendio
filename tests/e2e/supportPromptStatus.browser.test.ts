@@ -2,13 +2,9 @@ import { createServer, type ServerResponse } from 'node:http';
 import { expect } from '@playwright/test';
 import englishMessages from '../../src/i18n/catalog/messages/en/runtime.json' with { type: 'json' };
 import chineseMessages from '../../src/i18n/catalog/messages/zh-CN/runtime.json' with { type: 'json' };
-import {
-  testWithExtension,
-  openFixtureWithRuntime,
-  injectContentRuntime,
-  createOptionsFixture,
-  type StoredOptionsFixture
-} from './utils/videoListenerScopeHarness';
+import { openFixtureWithRuntime, injectContentRuntime } from './utils/contentRuntime';
+import { testWithExtension } from './utils/extensionFixture';
+import { createOptionsFixture, type StoredOptionsFixture } from './utils/extensionOptions';
 
 const test = testWithExtension.extend({
   extensionPage: async ({ context }, use) => {

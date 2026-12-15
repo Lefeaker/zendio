@@ -1,8 +1,8 @@
 import { expect, type Locator, type Page } from '@playwright/test';
+import { openFixtureWithRuntime } from './utils/contentRuntime';
+import { testWithExtension as test } from './utils/extensionFixture';
+import { createOptionsFixture } from './utils/extensionOptions';
 import {
-  testWithExtension as test,
-  createOptionsFixture,
-  openFixtureWithRuntime,
   openVideoPanelFromControlBar,
   expandVideoPanel,
   youtubeFixtureHtml,

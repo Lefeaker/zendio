@@ -1,9 +1,10 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { defineConfig } from '@playwright/test';
+import { requireInstalledDist } from '../utils/extensionContext';
 
 // This suite must exercise the Chrome bundle used by the installed extension fixtures.
-const dist = resolve('build/dist');
+const dist = requireInstalledDist();
 const manifest: chrome.runtime.ManifestV3 = JSON.parse(readFileSync(resolve(dist, 'manifest.json'), 'utf8'));
 if (
   !manifest.background?.service_worker ||

@@ -3,7 +3,8 @@ import path from 'node:path';
 import { expect, type Worker } from '@playwright/test';
 import type { Options } from '../../src/background/store';
 import type { ClipPayload, ClipResultResponse } from '../../src/shared/types';
-import { configureSink, test } from './utils/exportTitleSinks';
+import { testWithDownloads as test } from './utils/extensionFixture';
+import { configureSink } from './utils/exportTitleSinks';
 
 type DeadlineProbe = {
   starts: Array<{ id: number; filename: string; at: number }>;

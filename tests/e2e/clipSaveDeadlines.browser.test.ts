@@ -3,17 +3,18 @@ import { createHash } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { expect } from '@playwright/test';
+import { injectContentRuntime, openFixtureWithRuntime } from './utils/contentRuntime';
+import { EXTENSION_PATH } from './utils/extensionContext';
+import { testWithExtension as test } from './utils/extensionFixture';
 import {
-  testWithExtension as test,
   createOptionsFixture,
   seedOptions,
-  injectContentRuntime,
-  EXTENSION_PATH,
-  openFixtureWithRuntime,
+  type StoredOptionsFixture
+} from './utils/extensionOptions';
+import {
   youtubeFixtureHtml,
   openVideoPanelFromControlBar,
-  expandVideoPanel,
-  type StoredOptionsFixture
+  expandVideoPanel
 } from './utils/videoListenerScopeHarness';
 import { durableNote, openRecoveryReader, recoveryDrafts } from './utils/sessionRecoveryHarness';
 

@@ -1,11 +1,12 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type TestInfo } from '@playwright/test';
 import path from 'node:path';
 import type { SessionDraftIndex } from '../../src/shared/sessionDrafts/types';
 import { configureSink } from './utils/exportTitleSinks';
+import { longArticle } from './utils/readerArticle';
+import { findCurrentTabId, foreground, openControlledPage } from './utils/contentRuntime';
 import {
   bilibiliFixtureHtml,
   expandVideoPanel,
-  findCurrentTabId,
   startVideoMode
 } from './utils/videoListenerScopeHarness';
 import { readVideoScreenshotCacheIndexedDbSummary } from './utils/videoScreenshotCacheIndexedDb';
@@ -19,10 +20,7 @@ import {
   distribution,
   downloadIds,
   dragParagraph,
-  foreground,
   launchWorkloadBrowser,
-  longArticle,
-  openControlledPage,
   readCompletedDownloads,
   readerDraftRecords,
   observeReaderDraft,
@@ -79,12 +77,31 @@ test('cold process startup and first usable video control, ten fresh profiles', 
   });
 });
 
+async function launchDownloadWorkload(testInfo: TestInfo, name: string) {
+  const session = await launchWorkloadBrowser(testInfo, name);
+  try {
+    const sink = await configureSink(session.extensionPage, 'downloads', session.downloads);
+    return {
+      ...session,
+      async close() {
+        try {
+          await sink.close();
+        } finally {
+          await session.close();
+        }
+      }
+    };
+  } catch (error) {
+    await session.close();
+    throw error;
+  }
+}
+
 test('long article, one hundred real highlight gestures and full export', async ({
   browserName
 }, testInfo) => {
   expect(browserName).toBe('chromium');
-  const session = await launchWorkloadBrowser(testInfo, 'reader');
-  const sink = await configureSink(session.extensionPage, 'downloads', session.downloads);
+  const session = await launchDownloadWorkload(testInfo, 'reader');
   const html = longArticle('Performance Long Reader');
   const samples: Array<{
     highlightCount: number;
@@ -233,7 +250,6 @@ test('long article, one hundred real highlight gestures and full export', async 
       throw error;
     }
   } finally {
-    await sink.close();
     await session.close();
   }
 });
@@ -242,8 +258,7 @@ test('twenty native 1080p screenshot captures, JPEG encoding and attachment expo
   browserName
 }, testInfo) => {
   expect(browserName).toBe('chromium');
-  const session = await launchWorkloadBrowser(testInfo, 'screenshots');
-  const sink = await configureSink(session.extensionPage, 'downloads', session.downloads);
+  const session = await launchDownloadWorkload(testInfo, 'screenshots');
   try {
     const page = await openControlledPage(
       session.context,
@@ -344,7 +359,6 @@ test('twenty native 1080p screenshot captures, JPEG encoding and attachment expo
       throw error;
     }
   } finally {
-    await sink.close();
     await session.close();
   }
 });
@@ -353,8 +367,7 @@ test('four retained tabs, twenty sequential full-article native Downloads', asyn
   browserName
 }, testInfo) => {
   expect(browserName).toBe('chromium');
-  const session = await launchWorkloadBrowser(testInfo, 'multi-tab');
-  const sink = await configureSink(session.extensionPage, 'downloads', session.downloads);
+  const session = await launchDownloadWorkload(testInfo, 'multi-tab');
   try {
     const pages = [];
     for (let index = 0; index < 4; index += 1)
@@ -406,7 +419,6 @@ test('four retained tabs, twenty sequential full-article native Downloads', asyn
       samples
     });
   } finally {
-    await sink.close();
     await session.close();
   }
 });

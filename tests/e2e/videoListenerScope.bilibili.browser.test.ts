@@ -1,4 +1,7 @@
 import { expect, type BrowserContext, type Page } from '@playwright/test';
+import { openFixtureWithRuntime } from './utils/contentRuntime';
+import { testWithExtension } from './utils/extensionFixture';
+import { createOptionsFixture } from './utils/extensionOptions';
 import {
   BILIBILI_MAIN_COMMENT_TEXT,
   BILIBILI_REPLY_COMMENT_TEXT,
@@ -7,7 +10,6 @@ import {
   churnBilibiliRuntime,
   closeVideoPanel,
   countBilibiliRichTextHighlights,
-  createOptionsFixture,
   dispatchSyntheticVideoPlay,
   dragSelectBilibiliRichText,
   expandVideoPanel,
@@ -15,7 +17,6 @@ import {
   installPlaybackFixture,
   installVideoScreenshotProbe,
   isBilibiliRichTextHighlightVisible,
-  openFixtureWithRuntime,
   openVideoPanelFromControlBar,
   readControlBarGeometry,
   readPlaybackCounters,
@@ -25,7 +26,6 @@ import {
   releasePendingVideoScreenshotBlobs,
   resetPlaybackCounters,
   startVideoMode,
-  testWithExtension,
   waitForPanelCaptureInputReady
 } from './utils/videoListenerScopeHarness';
 

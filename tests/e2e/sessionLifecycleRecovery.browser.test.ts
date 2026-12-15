@@ -7,19 +7,18 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import {
-  testWithExtension as test,
-  createOptionsFixture,
-  seedOptions,
   injectContentRuntime,
   openFixtureWithRuntime,
+  selectFixtureText,
+  findCurrentTabId
+} from './utils/contentRuntime';
+import { installedTest, testWithExtension as test } from './utils/extensionFixture';
+import { createOptionsFixture, seedOptions } from './utils/extensionOptions';
+import {
   openVideoPanelFromControlBar,
   expandVideoPanel,
-  selectFixtureText,
-  findCurrentTabId,
   youtubeFixtureHtml,
-  YOUTUBE_URL
-} from './utils/videoListenerScopeHarness';
-import {
+  YOUTUBE_URL,
   installVideoScreenshotProbe,
   readVideoScreenshotProbe,
   readVideoStorageSummary,
@@ -1584,19 +1583,6 @@ test('reader notebook replaces the full article body in place and preserves gene
   expect(saved.match(/never highlighted/gu)).toHaveLength(1);
 });
 
-// Use the installed Options page so this interruption suite also runs on production builds.
-const installedTest = test.extend({
-  extensionPage: async ({ context }, use) => {
-    const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'));
-    const page = await context.newPage();
-    await page.goto(new URL('/options/index.html', worker.url()).href);
-    try {
-      await use(page);
-    } finally {
-      await page.close();
-    }
-  }
-});
 for (const destination of ['downloads', 'local', 'rest'] as const) {
   installedTest(
     'worker interruption after durable attachment before acknowledgement in ' + destination,

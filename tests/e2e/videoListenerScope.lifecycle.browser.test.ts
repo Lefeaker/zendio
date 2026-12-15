@@ -1,21 +1,23 @@
 import { expect, type Page } from '@playwright/test';
 import {
+  findCurrentTabId,
+  injectContentRuntime,
+  openFixtureWithRuntime
+} from './utils/contentRuntime';
+import { testWithExtension } from './utils/extensionFixture';
+import { createOptionsFixture } from './utils/extensionOptions';
+import {
   captureFixtureSelectionWithShift,
   clearVideoScreenshotCacheStorage,
   closeVideoPanel,
-  createOptionsFixture,
   expandVideoPanel,
-  findCurrentTabId,
-  injectContentRuntime,
   installVideoScreenshotProbe,
-  openFixtureWithRuntime,
   openVideoPanelFromControlBar,
   readVideoScreenshotProbe,
   readVideoStorageSummary,
   releasePendingVideoScreenshotBlobs,
   removeDraftScreenshotRefs,
   startVideoMode,
-  testWithExtension,
   YOUTUBE_URL,
   youtubeFixtureHtml
 } from './utils/videoListenerScopeHarness';
