@@ -1,187 +1,87 @@
-# Testing Strategy
+# Zendio 测试体系目标架构
 
-## Goals
+这份策略定义什么样的测试体系适合 Zendio。日常修改测试时查阅[测试变更规则](./TESTING-RULES.md)，实施迁移时查阅[重构计划](./TESTING-MIGRATION.md)，可执行命令查阅[工程入口](./engineering-entrypoints.md)。
 
-- Keep `src/` changes behind fast unit feedback.
-- Enforce a minimum unit coverage gate in CI.
-- Preserve flow-level confidence for Options, Reader, Video, and Support Prompt.
-- Separate unit, flow, and browser-visual checks so failures are easier to triage.
+**目标是让开发者用最小的可靠测试复现故障，让发布者知道实际交付的扩展能否保护用户的数据。** 对一次导出，用户真正关心的是目标库、文件数量、正文、链接和附件字节。单元测试可以覆盖路径规则的边界，只有实际输出才能证明扩展把文件写对了。
 
-## Test Layers
+## 设计原则
 
-### Unit
+1. **按故障分工。** 先写出一个会被用户或下游调用者发现的错误，再选择能稳定触发并观察该错误的最低成本环境。一个测试可以断言同一结果的多个相关属性。
+2. **区分行为、环境和执行。** 一个行为有主要验证位置。跨环境重复验证必须说明额外能发现的故障。分片只调度测试，不定义产品边界。
+3. **让依赖可见。** 纯计算不依赖扩展全局对象。组件按需使用 DOM。涉及浏览器权限、消息序列化、重启或原生 I/O 的结论由相应环境证明。
+4. **以可复核的结果判定成功。** 成功回调、Mock 调用次数和截图可以辅助定位。数据正确性需要从实际消费者回读。失败要能区分产品、测试、环境和证据缺失。
+5. **控制反馈成本。** 快速反馈、完整验证和发布验证共享测试定义。每次增加昂贵组合都应能说清其独有价值。优化不能削弱安全、隐私、恢复或发布保证。
 
-- Command: `npm run test:unit`
-- Coverage command: `npm run test:coverage`
-- Config: `vitest.unit.config.ts`
-- Scope: `tests/unit/**/*.test.ts`
+## 目标分层
 
-Use unit tests for:
+下面按测试要回答的问题分层。表中给出当前代码位置，便于在迁移期间继续开发。无需预先创建新目录或为每一行建立独立项目。
 
-- repository behavior and error wrapping
-- options store / merger normalization
-- schema-derived privacy consent、typed Options mutation client 与 background coordinator behavior
-- section controllers and view-model logic
-- content helpers, presenters, prompt state, dialog orchestration
+| 要回答的问题                         | 最小可信环境和主要证据                                                                               | 当前落点                                                                                                                                        |
+| ------------------------------------ | ---------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| 输入、转换、校验、状态转移是否正确   | Node 中调用真实函数。用表格覆盖合法、非法、边界、兼容和脱敏输出                                      | `tests/unit` 对应业务目录                                                                                                                       |
+| 控件在编辑、撤销或重绘时是否保持语义 | jsdom 挂载实际组件，触发事件，检查状态、可访问名称和提交值。真实几何、输入法和焦点转移另由浏览器验证 | `tests/unit/content`、`tests/unit/options`                                                                                                      |
+| 几个模块连起来是否正确               | Vitest 集成测试运行真实业务链，仅替换外部接口。断言消息、生成的 Markdown 和仓库回读                  | `tests/e2e` 中由 Vitest 收集的文件                                                                                                              |
+| 用户能否在扩展中完成任务             | Playwright 真实操作。区分普通页面测试工具与已加载扩展，观察 Shadow DOM、跨页同步、权限、下载与重启   | `tests/e2e/*.browser.test.ts`、面板流程及部分 `tests/visual`                                                                                    |
+| 页面是否保持可用和一致               | 几何与交互断言覆盖遮挡、窄屏、键盘和长译文。稳定的局部像素基准捕获颜色、图标、描边变化               | `tests/visual` 与[已审基准图](../tests/visual/__snapshots__/)                                                                                   |
+| 构建及工程规则能否发现错误           | 纯规则检查正反样本。文件身份、子进程退出、超时、取消与发布来源使用真实隔离环境                       | `tests/unit/scripts`、`tests/unit/tools` 和现有审计脚本                                                                                         |
+| 将交给用户的产物是否符合预期         | 使用指定浏览器、构建模式与可追溯产物，检查安装、恢复、写入及升级。另核对实际归档与发布授权           | [Chrome 生产包恢复](../tests/e2e/performance/installedRecovery.config.ts)、[Firefox XPI 冒烟](../scripts/run-firefox-xpi-smoke.mjs)与发布工作流 |
+| 真实负载是否退化                     | 固定输入、版本、设备和采样条件。先验证输出正确，再比较分布与资源占用                                 | [性能基线与手动采样](./performance-baseline.md)                                                                                                 |
 
-### Built output contracts
+产品测试和工程测试分别计时、分别定位失败。工程契约仍属于整体验收。对外报告覆盖率时注明采集范围，浏览器和发布证据单独列示。
 
-`audit:build:report` owns the actual AI parser chunk assertions: extractor static dependency
-closure must exclude parser implementations, and the sole runtime registry must dynamically
-import the sole platform parser chunk. Missing or inconsistent output fails. Fixture unit tests
-exercise the checker without a local build; unit collection never conditionally skips these checks.
-The existing dev build in preflight and production build in quality / CI Static preflight feed
-this same audit. No extra build is introduced for it.
+## 关键风险由谁证明
 
-### Flow / E2E
+| 故障                           | 低成本测试负责                                                                                            | 需要额外环境的原因与验收结果                                                                                                                                                                            |
+| ------------------------------ | --------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Options 的旧保存回复覆盖新输入 | 控制回复顺序，检查版本、已提交值和未提交编辑                                                              | 在[两个设置页](../tests/e2e/optionsCrossContextMutation.browser.test.ts)操作真实表单，验证另一页和重载后的值                                                                                            |
+| Reader 或 Video 重绘丢失编辑   | 覆盖选区、中文组合输入、异步图片插入与撤销历史                                                            | 在实际面板验证光标、键盘、草稿恢复和最终导出正文。jsdom 模拟事件不能证明原生编辑体验                                                                                                                    |
+| 附件已落盘但后台在确认前退出   | 覆盖重试判定、已确认字节变化、错误分类                                                                    | [中断恢复](../tests/e2e/sessionLifecycleRecovery.browser.test.ts)要证明故障确实发生在写入与确认之间，重启后[核对目标文件和引用](../tests/e2e/attachmentOutputIntegrity.browser.test.ts)，防止丢失或重复 |
+| AI 站点 DOM 漂移导致内容截断   | 用[脱敏页面样本](../tests/fixtures/ai-chat/README.md)覆盖缺页、虚拟列表、角色和代码块，断言正文及失败行为 | 浏览器检验动态加载和交互。离线样本只能证明已记录的结构，真实站点巡检要单列日期和适用范围                                                                                                                |
+| 隐私设置或配置导出泄露敏感值   | 用合成标记验证默认值、拒绝同意、撤销及脱敏                                                                | 检查实际导出内容和可观察的发送边界，确认未出现标记。遵循[隐私与统计契约](./privacy-settings-usage.md)                                                                                                   |
+| 打包或发布配置漂移             | 用错误 manifest、依赖图、工作流或输入验证检查器会拒绝                                                     | 对实际构建与归档执行原有检查。合成测试包、生产构建和可提交商店的授权工件分别记录                                                                                                                        |
 
-- Command: `npm run test:e2e`
-- Config: `vitest.e2e.config.ts`
-- Scope: `tests/e2e/**/*.test.ts`
+例如，图片存储期间又输入了文字，[编辑器单测](../tests/unit/content/shared/notebookEditor.test.ts)可以在指定时刻释放保存结果，证明新文本没有被覆盖。只有当故障涉及浏览器剪贴板、持久化或恢复时，才需要追加相应浏览器路径。把同一组选区排列复制到所有浏览器上无法增加这项证明。
 
-Use flow tests for:
+## 依赖与运行隔离
 
-- autosave and sync flows in Options
-- Support Prompt and repository-backed user journeys that run in Vitest
-- repository-backed content script integration
+目标是让每个套件只支付实际需要的成本。
 
-Reader and Video browser files are excluded from `vitest.e2e.config.ts`; they are owned by the
-browser routes below rather than presented as Vitest E2E coverage.
+- **基础环境**只提供运行器和显式输入。平台服务、仓库、国际化资源、DOM 和 Options 页面资产分别按需启用。每条用例拥有可变状态，公共工厂返回新实例。
+- **测试替身**位于外部边界。测试仓库实现时使用真实仓库，允许替换底层存储。测试消费者时可以替换仓库。不得用被测实现生成期望值。
+- **真实资源**由创建者清理。浏览器配置目录、临时库、端口、时钟、监听器和对象 URL 都有明确生命周期。并发任务使用隔离输出，禁止覆盖正在验证的构建。
+- **调度**以实际耗时和共享资源约束为依据。保留现有命令边界、分片协调器、首错取消和未启动状态。只有输入、执行环境、参数、产物和结论要求等价的检查才可能复用。
+- **信任边界**在每次真实命令准入时重新校验。只在同一次同步校验内复用相同发现结果，禁止跨调用缓存准入决定。真实身份变化和否定样本必须持续受测。
 
-### Browser Visual / Interaction
+## 从编辑到发布
 
-- Canonical YAML/Reader/smoke collection: `node scripts/run-browser-test-shards.mjs e2e`
-- Complete Video owner: `node scripts/run-bounded-command.mjs --profile npm-script-browser-v1 -- test:e2e:browser:video`
-- State/concurrency owner: `node scripts/run-bounded-command.mjs --profile npm-script-browser-v1 -- test:e2e:browser:state`
-- Architecture/incremental-render owner: `node scripts/run-bounded-command.mjs --profile npm-script-browser-v1 -- test:e2e:browser:architecture`
-- Local Vault owner: `node scripts/run-bounded-command.mjs --profile npm-script-browser-v1 -- test:e2e:browser:local-vault`
-- Firefox compatibility owner: `node scripts/run-bounded-command.mjs --profile npm-script-browser-v1 -- test:e2e:browser:firefox`
-- Visual collection: `node scripts/run-browser-test-shards.mjs visual`
+| 时机      | 期望反馈                                       | 完成依据                                                                                        |
+| --------- | ---------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| 修改期间  | 单个故障或相关模块在本机尽快给出结果           | 修复前能命中目标故障，修复后通过，邻近正常路径仍成立                                            |
+| 提交与 PR | 相关分层测试、静态检查、完整必要 CI 和构建验证 | 收集范围明确，失败、跳过、取消、重试分别可见。提交钩子不能替代 CI                               |
+| 发布候选  | 对应提交、浏览器、构建与归档逐一对应           | 所有[发布必需任务](../scripts/config/releaseRequiredCiJobs.mjs)和各商店既有授权、工件校验均满足 |
+| 专项巡检  | 大负载、站点变化、真实桌面浏览器和用户路径     | 保留环境、样本、产物与未验证项。重复出现的故障沉淀为稳定回归                                    |
 
-Use browser-based checks for:
+### 当前必须保留的契约
 
-- Shadow DOM rendering regressions
-- YAML config interaction harness
-- locale layout / visual regressions
+- [默认 Vitest 配置](../vitest.config.ts)复用 [unit](../vitest.unit.config.ts) 和 [e2e](../vitest.e2e.config.ts) 的独立初始化。Playwright 单独执行。文件归属审计只证明收集关系，不能证明用例实际执行、没有语义重复或不会被过滤。
+- CI 按单元配置采集 V8 覆盖率并生成摘要，PR 通过评论展示结果。阈值、分母和排除项以该配置为准。分层迁移必须对照原有源码集合和关键分支，不能靠移出低覆盖文件达标。
+- `audit:build:report` 检查真实 AI 解析器分块。提取入口的静态依赖闭包必须排除解析器实现，运行时注册表动态加载唯一对应分块。检查器的夹具测试与开发、生产构建审计都要保留。缺失或不一致的产物要失败。
+- 开发构建中的测试页面和生产包有不同用途。CI 的 Browser smoke flow 会先执行迁移冒烟，再重建 Chrome 生产包执行安装恢复。Firefox 的 YAML 交互和精确 XPI 安装、保存与重装验证分别提供证据。
+- 改动按[工程入口](./engineering-entrypoints.md)选择检查。保留应用、测试和严格类型检查、lint、组件入口、交互契约、平台服务、警告基线、测试归属、单元覆盖率和集成测试要求。区分报告与硬门禁，实际任务以 [CI 工作流](../.github/workflows/ci.yml)为准。
 
-## Quality Gates
+## 怎么判断体系变好了
 
-### Local baseline
+同时观察四组指标。每次优化要说明改善了哪一项、其余项是否受损。
 
-Run before merging substantial changes:
+| 维度     | 度量                                                              | 不能接受的结果                                 |
+| -------- | ----------------------------------------------------------------- | ---------------------------------------------- |
+| 故障检出 | 关键负样本是否仍在预期断言失败，真实输出是否可回读                | 用例变绿，但错误数据或错误产物照样通过         |
+| 反馈速度 | 定向反馈时间、完整运行墙钟时间、最慢分片、CI 关键路径与总执行分钟 | 只看并行用例耗时之和，或把排队时间算作测试执行 |
+| 稳定性   | 首次失败后重试通过次数、跳过与取消原因、跨顺序与并行表现          | 依靠增加重试、超时或放宽像素阈值恢复绿色       |
+| 可维护性 | 同一行为需要修改几处、重复执行的环境组合、共享夹具的消费者        | 一次规则变化迫使多套测试各自更新同一份模拟实现 |
 
-```bash
-npm run typecheck
-npm run lint
-npm run audit:components:report
-npm run audit:interaction-contract:report
-npm run audit:platform-services:report
-npm run lint:warnings-guard
-npm run audit:test-suite-ownership:check
-npm run test:coverage
-npm run test:e2e
-```
+## 历史口径
 
-`npm run audit:test-suite-ownership:check` is a standalone ownership gate in R01. A generic full
-test or coverage invocation is verification evidence, not a second canonical collection owner.
+2026-06-16 的迁移记录显示，Vitest 3.2.6 在当时的 origin/main 样本上通过了旧门槛（语句、行、函数 80%，分支 75%）。语句与行覆盖率为 81.22%，函数为 86.5%，分支为 78.5%。同一源码与测试切换到 Vitest 与 V8 provider 4.1.9 后分别为 76.71%、77.03%、77.93%、66.86%。采集口径变化需要单独对照，不能直接比较比例。
 
-### Coverage thresholds
-
-`vitest.unit.config.ts` enforces these minimum thresholds:
-
-- Lines: `77`
-- Statements: `76.5`
-- Functions: `77.5`
-- Branches: `66.5`
-
-The thresholds are evaluated in CI through `npm run test:coverage`.
-
-2026-06-16 Vitest 4 / Vite 8 migration note: a detached `origin/main` check on
-Vitest `3.2.6` passed the old `80/80/80/75` thresholds with statements/lines
-`81.22%`, functions `86.5%`, branches `78.5%`. After upgrading to Vitest
-`4.1.9` and `@vitest/coverage-v8` `4.1.9`, the same source/test set reports
-statements `76.71%`, lines `77.03%`, functions `77.93%`, branches `66.86%` with
-non-comparable provider totals. The gate remains enabled and tracks the Vitest
-4 measured floor; do not treat the old thresholds as current truth under the new
-provider.
-
-The coverage denominator still contains retired Options glob exclusions so old
-compatibility paths cannot distort coverage if they are inspected from history or
-temporarily restored during an audit. Current source truth is that the old
-widgets tree is absent:
-
-- `src/options/widgets/shared/**`
-
-Any reintroduced path under that tree must re-enter Non-Production Code 3.0
-classification and satisfy six-owner proof before deletion. Production Stitch
-behavior remains covered by the production Stitch tests.
-
-## Recommended author workflow
-
-Prepare the pinned runtime and private command environment described in
-[`engineering-entrypoints.md`](./engineering-entrypoints.md) before running these commands.
-During implementation, start with the existing bounded owner for the changed behavior:
-
-```bash
-node scripts/run-bounded-command.mjs --profile vitest-v1 -- run --config vitest.unit.config.ts tests/unit/content/reader/ReaderSession.recovery.test.ts
-```
-
-Use the relevant existing test file instead of running the full coverage suite after every edit.
-For changes spanning an area, `node scripts/run-test-shards.mjs unit content` runs its registered
-unit shard. These focused runs give early feedback; complete the applicable checks below and
-the local baseline before integration. They do not replace coverage, browser or release gates.
-
-### Small refactor
-
-```bash
-npm run typecheck
-npm run lint
-npm run test:unit -- tests/unit/path/to/file.test.ts
-```
-
-### Repository / options boundary change
-
-```bash
-npm run typecheck
-npm run lint
-npm run test:coverage
-npm run test:e2e -- yamlOverridesFlow.test.ts
-```
-
-### Content UI change
-
-```bash
-npm run typecheck
-npm run lint
-npm run test:unit -- tests/unit/content/
-npm run test:e2e -- supportPromptFlow.test.ts
-node scripts/run-browser-test-shards.mjs e2e
-node scripts/run-bounded-command.mjs --profile npm-script-browser-v1 -- test:e2e:browser:video
-```
-
-## CI expectations
-
-`.github/workflows/ci.yml` owns the current split topology; do not duplicate its job inventory here.
-The authoritative required-check names live in `scripts/config/releaseRequiredCiJobs.mjs`, while
-`audit:test-suite-ownership:check` validates each Vitest/browser/visual file has one canonical
-collection owner. The ownership gate is already wired into the standard engineering path; new test
-files must update the existing registry/route instead of adding an ad-hoc CI command.
-
-Pull requests also receive a coverage summary comment based on `coverage/coverage-summary.json`.
-
-When investigating slow CI, compare the command step timestamps and the test runner's duration
-breakdown before changing tests. The job's completion timestamp can include platform delay after
-all steps have finished. For unit coverage, separate setup, environment and test-body costs, then
-inspect the slowest files. Keep input identity checks fresh for every command admission; reuse
-data only within the same synchronous validation when it avoids repeating identical discovery.
-Do not cache an admission result across calls or remove negative cases to reduce elapsed time.
-
-## Current Baseline
-
-The current handoff baseline is documented in:
-
-- [`README.md`](./README.md)
-- [`engineering-entrypoints.md`](./engineering-entrypoints.md)
-- [`runtime-observability-and-regression.md`](./runtime-observability-and-regression.md)
-- [`privacy-settings-usage.md`](./privacy-settings-usage.md)
-- [`performance-baseline.md`](./performance-baseline.md)
+历史 Options 目录 `src/options/widgets/shared/**` 的覆盖率排除项仍由单元配置管理。若恢复该目录，遵守[非生产代码归属要求](./non-production-code-ownership.md)，删除前补齐原有六方证据。运行时与性能的历史依据见[回归与可观测性](./runtime-observability-and-regression.md)和[性能基线](./performance-baseline.md)。

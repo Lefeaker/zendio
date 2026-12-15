@@ -132,14 +132,18 @@ Representative files:
 
 ## Adding a flow test
 
+Follow the [test change rules](./TESTING-RULES.md) for duplicate checks,
+fixture reuse, collection and evidence. The [testing strategy](./TESTING-STRATEGY.md)
+explains which failures require an installed browser.
+
 Use `tests/unit` for isolated logic, `tests/e2e` for repository wiring or
 cross-module interaction, and Playwright when browser rendering or layout is
 part of acceptance. Keep each flow narrow and assert stable repository state,
 messages, accessible DOM roles/labels or visible status.
 
-Every non-browser test file must have exactly one registered shard owner.
-Browser additions must update the fixed browser descriptor registry and its
-contract test; do not add a second spawn or queue implementation.
+Every runnable Vitest file must have exactly one registered shard owner.
+For browser additions, verify the actual collection and update explicit
+descriptors and their contract tests where needed. Reuse the existing runner.
 
 ## Failure behavior
 
@@ -148,6 +152,6 @@ sibling and waits for all child closes and stdout/stderr/FD4/FD5 drains.
 Never-started leaves are reported as cancelled. A successful late event cannot
 clear the first failure.
 
-CI runs Vitest E2E and each browser/visual surface as independent jobs. A failed
-flow is fixed in product code unless the product contract intentionally changed;
-snapshot or fixture changes require that explicit contract decision.
+CI runs Vitest E2E and browser checks in separate jobs. Identify whether the
+failure is in the product, test, environment or evidence before changing code.
+Review snapshot and fixture changes against the expected behavior.

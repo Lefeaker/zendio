@@ -1,10 +1,11 @@
 # 工程文档入口
 
-最后更新：2026-10-15
+最后更新：2026-12-15
 
 ## 当前真值入口
 
 - 工程命令、类型与门禁：[`engineering-entrypoints.md`](./engineering-entrypoints.md)
+- 测试体系 · [目标架构](./TESTING-STRATEGY.md) · [重构计划](./TESTING-MIGRATION.md) · [测试变更规则](./TESTING-RULES.md)
 - 文档状态与维护：[`document-status-governance.md`](./document-status-governance.md)
 - [`i18n-production-copy-governance.md`](./i18n-production-copy-governance.md)
 - [`ga4-telemetry-reference.md`](./ga4-telemetry-reference.md)

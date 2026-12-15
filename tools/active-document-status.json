@@ -50,6 +50,14 @@
       "status": "active"
     },
     {
+      "path": "docs/TESTING-MIGRATION.md",
+      "status": "active"
+    },
+    {
+      "path": "docs/TESTING-RULES.md",
+      "status": "active"
+    },
+    {
       "path": "docs/TESTING-STRATEGY.md",
       "status": "active"
     },
