@@ -5,31 +5,16 @@ import { createHash } from 'node:crypto';
 import { expect } from '@playwright/test';
 import type { ClipPayload, ClipResultResponse, ClipResultMessage } from '../../src/shared/types';
 import { readClipSaveResult } from '../../src/shared/types/clipResult';
-import { configureSink, patchSinkOptions, test as exportTest } from './utils/exportTitleSinks';
-import { longArticle, openControlledPage } from './performance/workloadEvidence';
+import { installedDownloadsTest as test } from './utils/extensionFixture';
+import { configureSink, patchSinkOptions } from './utils/exportTitleSinks';
+import { longArticle } from './utils/readerArticle';
+import { findCurrentTabId, openControlledPage } from './utils/contentRuntime';
+import { EXTENSION_PATH } from './utils/extensionContext';
 import {
   createOptionsFixture,
-  findCurrentTabId,
   seedOptions,
-  EXTENSION_PATH,
   type StoredOptionsFixture
-} from './utils/videoListenerScopeHarness';
-
-// Output assertions need an extension origin, not a development-only harness page.
-const test = exportTest.extend({
-  extensionPage: async ({ context }, use) => {
-    const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'));
-    const extensionId = worker.url().split('/')[2];
-    if (!extensionId) throw new Error('Missing installed extension identity');
-    const page = await context.newPage();
-    await page.goto(`chrome-extension://${extensionId}/options/index.html`);
-    try {
-      await use(page);
-    } finally {
-      await page.close();
-    }
-  }
-});
+} from './utils/extensionOptions';
 
 const imageData =
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jX1sAAAAASUVORK5CYII=';

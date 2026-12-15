@@ -1,15 +1,6 @@
-import { promises as fs } from 'node:fs';
-import { tmpdir } from 'node:os';
-import {
-  chromium,
-  expect,
-  test,
-  type BrowserContext,
-  type Locator,
-  type Page
-} from '@playwright/test';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { expect, type Locator, type Page } from '@playwright/test';
+import { SESSION_DRAFT_STORAGE_PREFIX, SESSION_DRAFT_INDEX_KEY } from './extensionOptions';
+import { selectFixtureText } from './contentRuntime';
 import {
   BILIBILI_MAIN_COMMENT_TEXT,
   BILIBILI_REPLY_COMMENT_TEXT,
@@ -24,17 +15,9 @@ import {
 } from './videoScreenshotCacheIndexedDb';
 import { readVideoControlBarGeometry } from '../../utils/videoControlBarGeometry';
 
-export const __filename = fileURLToPath(import.meta.url);
-export const __dirname = path.dirname(__filename);
-export const EXTENSION_PATH = path.resolve(__dirname, '../../../build/dist');
 export const YOUTUBE_URL = 'https://www.youtube.com/watch?v=browserListenerScope';
 export const YOUTUBE_PAUSED_URL = 'https://www.youtube.com/watch?v=browserListenerScopePaused';
 export const BILIBILI_URL = 'https://www.bilibili.com/video/BV1browser/';
-export const SESSION_DRAFT_STORAGE_PREFIX = 'aiob.sessionDraft';
-export const SESSION_DRAFT_INDEX_KEY = `${SESSION_DRAFT_STORAGE_PREFIX}.index.v1`;
-
-export type FragmentModifierKey = 'alt' | 'meta' | 'ctrl' | 'shift';
-
 export type VideoPromptDebugCounters = {
   evaluateCount: number;
   controlButtonSyncCount: number;
@@ -96,142 +79,6 @@ declare global {
   }
   // eslint-disable-next-line no-var
   var __delayedVideoCaptureStorageWritesForTests: DelayedVideoStorageWriteController | undefined;
-}
-
-export type StoredOptionsFixture = {
-  video: {
-    floatingPromptEnabled: boolean;
-    promptButtonLabel: string;
-    promptShortcut: string;
-    commentEditorAutoPause: boolean;
-    controlBarScreenshot?: boolean;
-  };
-  fragmentClipper: {
-    useFootnoteFormat: boolean;
-    captureContext: boolean;
-    contextLength: number;
-    contextMode: 'chars' | 'words';
-    selectionTriggerMode: 'disabled' | 'direct' | 'modifier';
-    selectionModifierKeys: FragmentModifierKey[];
-    keyboardShortcutsEnabled: boolean;
-  };
-  readingSession: {
-    exportMode: 'highlights' | 'full';
-    highlightTheme: string;
-  };
-};
-
-export const testWithExtension = test.extend<{
-  context: BrowserContext;
-  extensionPage: Page;
-}>({
-  context: async ({ browserName: _browserName }, use, testInfo) => {
-    void _browserName;
-    const userDataDir = await fs.mkdtemp(path.join(tmpdir(), 'video-listener-scope-'));
-    const downloads = testInfo.outputPath('downloads');
-    await fs.mkdir(path.join(userDataDir, 'Default'), { recursive: true });
-    await fs.mkdir(downloads, { recursive: true });
-    await fs.writeFile(
-      path.join(userDataDir, 'Default', 'Preferences'),
-      JSON.stringify({ download: { default_directory: downloads, prompt_for_download: false } })
-    );
-    const context = await chromium.launchPersistentContext(userDataDir, {
-      headless: true,
-      channel: 'chromium',
-      args: [`--disable-extensions-except=${EXTENSION_PATH}`, `--load-extension=${EXTENSION_PATH}`]
-    });
-
-    try {
-      await use(context);
-    } finally {
-      const openPages = context.pages().filter((page) => !page.isClosed());
-      await Promise.all(openPages.map((page) => page.close().catch(() => undefined)));
-      await context.close().catch(() => undefined);
-      await fs.rm(userDataDir, { recursive: true, force: true });
-    }
-  },
-  extensionPage: async ({ context }, use) => {
-    const background =
-      context.serviceWorkers()[0] ??
-      (await context.waitForEvent('serviceworker', { timeout: 15000 }));
-    const extensionId = background.url().split('/')[2];
-    if (!extensionId) {
-      throw new Error(`Unable to parse extension id from ${background.url()}`);
-    }
-    const page = await context.newPage();
-    await page.goto(`chrome-extension://${extensionId}/content-orchestrator-harness.html`, {
-      waitUntil: 'domcontentloaded'
-    });
-    await use(page);
-    await page.close();
-  }
-});
-
-export function createOptionsFixture(
-  fragment: Partial<StoredOptionsFixture['fragmentClipper']> = {},
-  reading: Partial<StoredOptionsFixture['readingSession']> = {}
-): StoredOptionsFixture {
-  return {
-    video: {
-      floatingPromptEnabled: true,
-      promptButtonLabel: 'Clip video',
-      promptShortcut: 'Alt+V',
-      commentEditorAutoPause: false
-    },
-    fragmentClipper: {
-      useFootnoteFormat: true,
-      captureContext: true,
-      contextLength: 200,
-      contextMode: 'chars',
-      selectionTriggerMode: 'direct',
-      selectionModifierKeys: [],
-      keyboardShortcutsEnabled: true,
-      ...fragment
-    },
-    readingSession: {
-      exportMode: 'highlights',
-      highlightTheme: 'gradient',
-      ...reading
-    }
-  };
-}
-
-export async function seedOptions(
-  extensionPage: Page,
-  options: StoredOptionsFixture = createOptionsFixture()
-): Promise<void> {
-  await extensionPage.evaluate(async (storageKeyPrefix) => {
-    const storage = await chrome.storage.local.get(null);
-    const keys = Object.keys(storage).filter((key) => key.startsWith(storageKeyPrefix));
-    if (keys.length > 0) {
-      await chrome.storage.local.remove(keys);
-    }
-  }, SESSION_DRAFT_STORAGE_PREFIX);
-  await extensionPage.evaluate(async (storedOptions) => {
-    await chrome.storage.sync.set({ options: storedOptions });
-  }, options);
-}
-
-export async function findCurrentTabId(extensionPage: Page, url: string): Promise<number> {
-  const tabId = await extensionPage.evaluate(async (targetUrl) => {
-    const tabs = await chrome.tabs.query({});
-    return tabs.find((tab) => tab.url === targetUrl)?.id ?? null;
-  }, url);
-
-  if (typeof tabId !== 'number') {
-    throw new Error(`Unable to resolve tab id for ${url}`);
-  }
-
-  return tabId;
-}
-
-export async function injectContentRuntime(extensionPage: Page, tabId: number): Promise<void> {
-  await extensionPage.evaluate(async (targetTabId) => {
-    await chrome.scripting.executeScript({
-      target: { tabId: targetTabId },
-      files: ['content/index.js']
-    });
-  }, tabId);
 }
 
 export async function readPromptCounters(
@@ -849,29 +696,6 @@ export async function churnBilibiliRuntime(page: Page): Promise<void> {
   });
 }
 
-export async function openFixtureWithRuntime(
-  context: BrowserContext,
-  extensionPage: Page,
-  url: string,
-  html: string,
-  options?: StoredOptionsFixture
-): Promise<{ page: Page; tabId: number }> {
-  await seedOptions(extensionPage, options);
-  await context.route(url, (route) =>
-    route.fulfill({
-      status: 200,
-      contentType: 'text/html; charset=utf-8',
-      body: html
-    })
-  );
-
-  const page = await context.newPage();
-  await page.goto(url, { waitUntil: 'domcontentloaded' });
-  const tabId = await findCurrentTabId(extensionPage, page.url());
-  await injectContentRuntime(extensionPage, tabId);
-  return { page, tabId };
-}
-
 export function youtubeFixtureHtml(): string {
   return `<!doctype html>
     <html>
@@ -917,21 +741,6 @@ export function bilibiliFixtureHtml(): string {
         </main>
       </body>
     </html>`;
-}
-
-export async function selectFixtureText(page: Page): Promise<void> {
-  await page.evaluate(() => {
-    const target = document.getElementById('selectable')?.firstChild;
-    if (!target) {
-      throw new Error('Missing selectable fixture text.');
-    }
-    const range = document.createRange();
-    range.setStart(target, 0);
-    range.setEnd(target, target.textContent?.length ?? 0);
-    const selection = window.getSelection();
-    selection?.removeAllRanges();
-    selection?.addRange(range);
-  });
 }
 
 export async function submitControlBarNote(

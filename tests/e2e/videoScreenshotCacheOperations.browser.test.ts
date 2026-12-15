@@ -2,7 +2,8 @@ import { expect } from '@playwright/test';
 import { promises as fs } from 'node:fs';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
-import { testWithExtension as test, EXTENSION_PATH } from './utils/videoListenerScopeHarness';
+import { EXTENSION_PATH } from './utils/extensionContext';
+import { testWithExtension as test } from './utils/extensionFixture';
 import type {
   VideoScreenshotCacheMessage,
   VideoScreenshotCacheResponse

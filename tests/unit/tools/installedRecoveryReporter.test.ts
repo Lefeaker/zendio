@@ -61,6 +61,21 @@ describe('Chrome installed recovery', () => {
     }
   });
 
+  it('rejects a launch directory that differs from the verified production bundle', async () => {
+    vi.resetModules();
+    vi.stubEnv('PLAYWRIGHT_DIST_DIR', 'build/dist-other');
+    try {
+      const diagnostic = 'must launch the verified build/dist directory';
+      await expect(import('../../e2e/performance/installedRecovery.config')).rejects.toThrow(
+        diagnostic
+      );
+      await expect(import('../../e2e/performance/playwright.config')).rejects.toThrow(diagnostic);
+    } finally {
+      vi.unstubAllEnvs();
+      vi.resetModules();
+    }
+  });
+
   it('turns an empty green run into a failed command and preserves interruptions', async () => {
     const reporter = new InstalledRecoveryReporter();
     const timing = { startTime: new Date(), duration: 0 };

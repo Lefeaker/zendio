@@ -1,7 +1,7 @@
 import { promises as fs } from 'node:fs';
 import { createServer } from 'node:http';
 import path from 'node:path';
-import { chromium, expect, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import type { StoredOptions } from '../../../src/shared/types/options';
 import {
   createOptionsMutationRequest,
@@ -9,40 +9,6 @@ import {
   type OptionsMutationRequest,
   type OptionsMutationResponse
 } from '../../../src/shared/types/optionsMutationMessages';
-import { testWithExtension, EXTENSION_PATH } from './videoListenerScopeHarness';
-
-// Native download preferences preserve chrome.downloads' supplied filename.
-// CDP's `allow` override replaces it with the data URL's generic download.md.
-export const test = testWithExtension.extend({
-  context: async ({ browserName }, use, testInfo) => {
-    void browserName;
-    const profile = testInfo.outputPath('profile');
-    const downloads = testInfo.outputPath('downloads');
-    await fs.mkdir(path.join(profile, 'Default'), { recursive: true });
-    await fs.mkdir(downloads, { recursive: true });
-    await fs.writeFile(
-      path.join(profile, 'Default', 'Preferences'),
-      JSON.stringify({ download: { default_directory: downloads, prompt_for_download: false } })
-    );
-    const context = await chromium.launchPersistentContext(profile, {
-      headless: true,
-      channel: 'chromium',
-      acceptDownloads: false,
-      args: [`--disable-extensions-except=${EXTENSION_PATH}`, `--load-extension=${EXTENSION_PATH}`]
-    });
-    try {
-      await context.tracing.start({ screenshots: true, snapshots: true });
-      await use(context);
-    } finally {
-      await context.tracing.stop({
-        path:
-          testInfo.status !== testInfo.expectedStatus ? testInfo.outputPath('trace.zip') : undefined
-      });
-      await context.close();
-      await fs.rm(profile, { recursive: true, force: true });
-    }
-  }
-});
 
 export type Destination = 'downloads' | 'local' | 'rest' | 'explicit-downloads';
 const folderId = 'title-test-folder';
@@ -88,91 +54,111 @@ export async function configureSink(page: Page, destination: Destination, output
       response.end('{}');
     });
   });
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-  const address = server.address();
-  if (!address || typeof address === 'string') throw new Error('Missing test REST address');
-  const endpoint = `http://127.0.0.1:${address.port}`;
-  if (destination === 'local') {
-    await page.evaluate(async (id) => {
-      const root = await navigator.storage.getDirectory();
-      const handle = await root.getDirectoryHandle(id, { create: true });
-      await new Promise<void>((resolve, reject) => {
-        const request = indexedDB.open('ai2ob-local-vault-folders', 1);
-        request.onupgradeneeded = () =>
-          request.result.createObjectStore('folders', { keyPath: 'id' });
-        request.onerror = () => reject(request.error);
-        request.onsuccess = () => {
-          const db = request.result;
-          const transaction = db.transaction('folders', 'readwrite');
-          transaction.objectStore('folders').put({ id, name: 'Title Test', handle });
-          transaction.oncomplete = () => {
-            db.close();
-            resolve();
-          };
-          transaction.onabort = () => reject(transaction.error);
-        };
-      });
-    }, folderId);
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      server.off('error', reject);
+      resolve();
+    });
+  });
+  async function close() {
+    if (holdReply) server.closeAllConnections();
+    await new Promise<void>((resolve, reject) =>
+      server.close((error) => (error ? reject(error) : resolve()))
+    );
   }
-  await page.evaluate(
-    async ({ endpoint, destination, folderId }) => {
-      const stored = await chrome.storage.sync.get<{ options: StoredOptions }>('options');
-      const response = await chrome.runtime.sendMessage<
-        OptionsMutationRequest,
-        OptionsMutationResponse
-      >({
-        type: 'ZENDIO_OPTIONS_MUTATION',
-        requestId: `sink-setup-${crypto.randomUUID()}`,
-        command: {
-          kind: 'replace',
-          replacement: {
-            ...stored.options,
-            rest: {
-              baseUrl: endpoint,
-              httpUrl: endpoint,
-              httpsUrl: '',
-              vault: 'TitleTest',
-              apiKey:
-                destination === 'rest' || destination === 'explicit-downloads' ? 'fixture-key' : ''
-            },
-            vaultRouter: {
-              defaultVaultId: 'default',
-              vaults: [
-                {
-                  id: 'default',
-                  name: 'Title Test',
-                  vault: 'TitleTest',
-                  ...(destination === 'local'
-                    ? { localFolderId: folderId, localFolderName: 'Title Test' }
-                    : {}),
-                  enabled: true,
-                  isDefault: true,
-                  httpUrl: endpoint,
-                  httpsUrl: '',
-                  apiKey:
-                    destination === 'rest' || destination === 'explicit-downloads'
-                      ? 'fixture-key'
-                      : '',
-                  rules: []
-                }
-              ],
-              rules: []
-            },
-            templates: {
-              video: 'Video/{slug}.md',
-              article: 'Articles/{slug}.md',
-              reading: 'Reading/{slug}.md',
-              fragment: 'Fragments/{slug}.md'
+  try {
+    const address = server.address();
+    if (!address || typeof address === 'string') throw new Error('Missing test REST address');
+    const endpoint = `http://127.0.0.1:${address.port}`;
+    if (destination === 'local') {
+      await page.evaluate(async (id) => {
+        const root = await navigator.storage.getDirectory();
+        const handle = await root.getDirectoryHandle(id, { create: true });
+        await new Promise<void>((resolve, reject) => {
+          const request = indexedDB.open('ai2ob-local-vault-folders', 1);
+          request.onupgradeneeded = () =>
+            request.result.createObjectStore('folders', { keyPath: 'id' });
+          request.onerror = () => reject(request.error);
+          request.onsuccess = () => {
+            const db = request.result;
+            const transaction = db.transaction('folders', 'readwrite');
+            transaction.objectStore('folders').put({ id, name: 'Title Test', handle });
+            transaction.oncomplete = () => {
+              db.close();
+              resolve();
+            };
+            transaction.onabort = () => reject(transaction.error);
+          };
+        });
+      }, folderId);
+    }
+    await page.evaluate(
+      async ({ endpoint, destination, folderId }) => {
+        const stored = await chrome.storage.sync.get<{ options: StoredOptions }>('options');
+        const response = await chrome.runtime.sendMessage<
+          OptionsMutationRequest,
+          OptionsMutationResponse
+        >({
+          type: 'ZENDIO_OPTIONS_MUTATION',
+          requestId: `sink-setup-${crypto.randomUUID()}`,
+          command: {
+            kind: 'replace',
+            replacement: {
+              ...stored.options,
+              rest: {
+                baseUrl: endpoint,
+                httpUrl: endpoint,
+                httpsUrl: '',
+                vault: 'TitleTest',
+                apiKey:
+                  destination === 'rest' || destination === 'explicit-downloads'
+                    ? 'fixture-key'
+                    : ''
+              },
+              vaultRouter: {
+                defaultVaultId: 'default',
+                vaults: [
+                  {
+                    id: 'default',
+                    name: 'Title Test',
+                    vault: 'TitleTest',
+                    ...(destination === 'local'
+                      ? { localFolderId: folderId, localFolderName: 'Title Test' }
+                      : {}),
+                    enabled: true,
+                    isDefault: true,
+                    httpUrl: endpoint,
+                    httpsUrl: '',
+                    apiKey:
+                      destination === 'rest' || destination === 'explicit-downloads'
+                        ? 'fixture-key'
+                        : '',
+                    rules: []
+                  }
+                ],
+                rules: []
+              },
+              templates: {
+                video: 'Video/{slug}.md',
+                article: 'Articles/{slug}.md',
+                reading: 'Reading/{slug}.md',
+                fragment: 'Fragments/{slug}.md'
+              }
             }
           }
-        }
-      });
-      if (!response.success) throw new Error(response.errorCode);
-    },
-    { endpoint, destination, folderId }
-  );
-  const cdp = await page.context().newCDPSession(page);
-  await cdp.send('Browser.setDownloadBehavior', { behavior: 'default' });
+        });
+        if (!response.success) throw new Error(response.errorCode);
+      },
+      { endpoint, destination, folderId }
+    );
+    // Keep the native Preferences directory and filename. CDP 'allow' renames data URLs.
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Browser.setDownloadBehavior', { behavior: 'default' });
+  } catch (error) {
+    await close();
+    throw error;
+  }
   const list = async (directory: string): Promise<string[]> => {
     if (destination === 'downloads') return fs.readdir(outputDirectory);
     if (destination === 'rest')
@@ -321,11 +307,6 @@ export async function configureSink(page: Page, destination: Destination, output
       expect(received.size).toBe(0);
       return fs.readFile(path.join(outputDirectory, filename), 'utf8');
     },
-    async close() {
-      if (holdReply) server.closeAllConnections();
-      await new Promise<void>((resolve, reject) =>
-        server.close((error) => (error ? reject(error) : resolve()))
-      );
-    }
+    close
   };
 }

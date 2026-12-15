@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { RELEASE_LANGUAGE_ORDER } from '../../src/i18n/catalog/languages';
 import { expect, type Locator, type Page } from '@playwright/test';
 import type { StoredOptions } from '../../src/shared/types/options';
-import { testWithExtension as test } from './utils/videoListenerScopeHarness';
+import { testWithExtension as test } from './utils/extensionFixture';
 
 async function readOptions(page: Page) {
   return page.evaluate(async () => {
