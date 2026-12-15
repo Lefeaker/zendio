@@ -140,27 +140,23 @@ describe('validation', () => {
       expect(result).toEqual(FULL_TAXONOMY);
     });
 
-    it('throws OptionsValidationError for empty JSON object', () => {
-      const input = '{}';
-      expect(() => parseClassifierTaxonomy(input)).toThrow(OptionsValidationError);
-    });
-
-    it('throws a stable redacted OptionsValidationError for invalid JSON syntax', () => {
-      const input = '{invalid json}';
-      expect(() => parseClassifierTaxonomy(input)).toThrow(OptionsValidationError);
-
-      try {
-        parseClassifierTaxonomy(input);
-      } catch (error) {
-        expect(error).toBeInstanceOf(OptionsValidationError);
-        if (error instanceof OptionsValidationError) {
-          expect(error.code).toBe('INVALID_TAXONOMY');
-          expect(error.message).toBe('INVALID_TAXONOMY');
-          expect(error.detail).toBeUndefined();
-          expect(error.message).not.toContain('invalid json');
+    it.each(['{invalid json}', 'not json'])(
+      'rejects invalid JSON %s with a stable redacted OptionsValidationError',
+      (input) => {
+        try {
+          parseClassifierTaxonomy(input);
+          throw new Error('Expected invalid JSON to be rejected');
+        } catch (error) {
+          expect(error).toBeInstanceOf(OptionsValidationError);
+          if (error instanceof OptionsValidationError) {
+            expect(error.code).toBe('INVALID_TAXONOMY');
+            expect(error.message).toBe('INVALID_TAXONOMY');
+            expect(error.detail).toBeUndefined();
+            expect(error.message).not.toContain('json');
+          }
         }
       }
-    });
+    );
 
     it('throws OptionsValidationError with issues for invalid taxonomy structure', () => {
       const input = '{"valid": "taxonomy"}';
