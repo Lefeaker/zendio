@@ -425,17 +425,17 @@ describe('bounded command ownership', () => {
   });
 
   it.each([
-    ['--proxy=loopback-7891'],
-    ['--proxy=http://127.0.0.1:7890'],
-    ['--proxy=http://user:password@127.0.0.1:7890'],
-    ['--proxy=https://127.0.0.1:7890'],
-    ['--proxy=socks5://127.0.0.1:7890'],
-    ['--proxy=localhost:7890'],
-    ['--proxy', 'loopback-7890'],
-    ['--proxy=loopback-7890', '--proxy=loopback-7890'],
-    ['--proxy=loopback-7890', '--registry=https://example.invalid'],
-    ['--proxy=loopback-7890', '--strict-ssl=false']
-  ])('rejects unsupported local proxy arguments before setup: %j', (...args) => {
+    ['wrong port', '--proxy=loopback-7891'],
+    ['HTTP URL', '--proxy=http://127.0.0.1:7890'],
+    ['embedded credentials', '--proxy=http://user:password@127.0.0.1:7890'],
+    ['HTTPS URL', '--proxy=https://127.0.0.1:7890'],
+    ['SOCKS URL', '--proxy=socks5://127.0.0.1:7890'],
+    ['hostname', '--proxy=localhost:7890'],
+    ['split flag', '--proxy', 'loopback-7890'],
+    ['duplicate flag', '--proxy=loopback-7890', '--proxy=loopback-7890'],
+    ['registry override', '--proxy=loopback-7890', '--registry=https://example.invalid'],
+    ['TLS override', '--proxy=loopback-7890', '--strict-ssl=false']
+  ])('rejects unsupported local proxy arguments before setup: %s', (_label, ...args) => {
     const root = realpathSync(temporaryRoot());
     expect(() =>
       parseManagedCommandInvocationArgv([

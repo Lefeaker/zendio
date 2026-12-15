@@ -93,7 +93,7 @@ describe('vault routing preview and background parity', () => {
     ['url-pattern', 'articles/\\d+$', 'unrelated.test', 'research'],
     ['url-pattern', '  \t ', 'unrelated.test', 'default'],
     ['url-pattern', '[', 'unrelated.test', 'default']
-  ] as const)('shares %s pattern %s semantics', (type, pattern, domain, expectedId) => {
+  ] as const)('shares %s pattern %s semantics for %s', (type, pattern, domain, expectedId) => {
     checkParity({ domain, rules: [rule({ type, pattern })], expectedId });
   });
 

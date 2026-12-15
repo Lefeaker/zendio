@@ -458,7 +458,7 @@ describe('bounded command ownership', () => {
     ['npm_config_https_proxy', ''],
     ['npm_config_proxy', ''],
     ['CUSTOM_PROXY_ROUTE', '']
-  ])('rejects direct or npm-lifecycle proxy authority %s', (key, value) => {
+  ])('rejects direct or npm-lifecycle proxy authority %s (case %#)', (key, value) => {
     expect(() =>
       buildClosedCommandEnvironment(verifiedNpmLifecycleEnvironment({ extra: { [key]: value } }))
     ).toThrow('ENVIRONMENT_FORBIDDEN');

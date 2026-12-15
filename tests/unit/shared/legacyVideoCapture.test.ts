@@ -51,7 +51,7 @@ describe('legacy video capture decoder', () => {
     { entries: [{ ...timestamp('x', 1), kind: 'unknown' }], updatedAt: 1 },
     { entries: [{ ...timestamp('x', Number.NaN) }], updatedAt: 1 },
     { entries: [{ ...timestamp('x', 1), extra: true }], updatedAt: 1 }
-  ])('rejects malformed roots and entries', (value) => {
+  ])('rejects malformed roots and entries (case %#)', (value) => {
     expect(decodeLegacyVideoCapture(value)).toEqual({ ok: false, issue: 'INVALID' });
   });
 
