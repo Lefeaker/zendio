@@ -5,7 +5,7 @@ import {
   resetGlobalState
 } from '@shared/state';
 import { STATE_KEYS } from '@shared/state/keys';
-import { testPlatformHarness } from '../../setup/globalSetup';
+import { testPlatformHarness } from '../../setup/productSetup';
 import { setupDIForTest, teardownDIAfterTest } from '../setup/diTestSetup';
 
 describe('globalStateManager', () => {
