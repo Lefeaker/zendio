@@ -14,7 +14,7 @@ import { VIDEO_MODE_PANEL_ICON_PATH } from '@shared/assets/iconPaths';
 import { panelStyleSheetManager } from '@content/shared/panels/styleSheetManager';
 import type { StyleAttachmentHandle } from '@ui/foundation/style-host';
 import type { ExportDestinationSurfacePreview } from '@ui/stitch-runtime';
-import { testPlatformHarness } from '../../../setup/globalSetup';
+import { testPlatformHarness } from '../../../setup/productSetup';
 
 const callbacks: VideoPanelCallbacks = {
   onAddCapture: vi.fn(),

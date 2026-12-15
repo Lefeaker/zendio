@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mergeOptions } from '@shared/config/optionsMerger';
 import { previewContent } from '@options/stitch/content';
-import { testPlatformHarness } from '../../../setup/globalSetup';
+import { testPlatformHarness } from '../../../setup/productSetup';
 import { createChromeRuntimeMock } from '../../../utils/browserMocks';
 import {
   applyOptionsToState,

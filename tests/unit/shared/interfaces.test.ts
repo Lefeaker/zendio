@@ -5,7 +5,7 @@ import {
   ChromeYamlRepository,
   createFetchRestClient
 } from '../../../src/infrastructure';
-import { testPlatformHarness } from '../../setup/globalSetup';
+import { testPlatformHarness } from '../../setup/productSetup';
 
 const resetHarnessStorage = (): void => {
   const syncStorage = testPlatformHarness.storage

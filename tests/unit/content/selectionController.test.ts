@@ -2,7 +2,7 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { selection as mkSelection } from '../../utils/typeHelpers';
-import { testPlatformHarness } from '../../setup/globalSetup';
+import { testPlatformHarness } from '../../setup/productSetup';
 import type { TestPlatformHarness } from '../../utils/platformTestHarness';
 import type {
   ClipPromptRequest,

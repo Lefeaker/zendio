@@ -14,6 +14,12 @@ it('uses the CI suite configurations as distinct projects for the default test c
   expect(integration.default.test?.setupFiles).toContain('tests/e2e/setup.ts');
 });
 
+it('runs tooling in Node without the extension or page fixtures', () => {
+  expect(globalThis.chrome).toBeUndefined();
+  expect(globalThis.HTMLElement).toBeUndefined();
+  expect(globalThis).not.toHaveProperty('__AIIINOB_TEST_STITCH_ASSETS__');
+});
+
 it('rejects focused browser tests in CI, including the bundled and standalone runners', async () => {
   vi.stubEnv('CI', 'true');
   const configs = await Promise.all([

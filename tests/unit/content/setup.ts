@@ -1,1 +1,1 @@
-export { testPlatformHarness } from '../../setup/globalSetup';
+export { testPlatformHarness } from '../../setup/productSetup';
