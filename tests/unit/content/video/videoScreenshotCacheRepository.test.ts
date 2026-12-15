@@ -1,16 +1,9 @@
 /* @vitest-environment node */
 
-import { matchesVideoScreenshotCacheRef } from '../../../../src/shared/videoScreenshotCache/policy';
 import { describe, expect, it } from 'vitest';
 import type { StorageAreaService } from '@platform/interfaces/storage';
 import { createVideoScreenshotCacheRepository } from '../../../../src/infrastructure/videoScreenshotCache/repository';
-import {
-  normalizeVideoScreenshotCacheBlobEntry,
-  pruneVideoScreenshotCacheBlobMetadataEntries,
-  sortVideoScreenshotCacheBlobMetadataNewestFirst,
-  type VideoScreenshotCacheBlobEntry,
-  type VideoScreenshotCacheBlobStore
-} from '../../../../src/shared/videoScreenshotCache/store';
+import type { VideoScreenshotCacheBlobStore } from '@shared/videoScreenshotCache/store';
 import {
   VIDEO_SCREENSHOT_CACHE_INDEX_KEY,
   normalizeVideoScreenshotCacheEntry,
@@ -18,197 +11,12 @@ import {
   type VideoScreenshotCacheRef
 } from '../../../../src/shared/videoScreenshotCache/types';
 import type { VideoCaptureScreenshot } from '@content/video/types';
-
-const BASE_TIME = 2_000_000_000_000;
-type StoredValue = unknown;
-
-function castStoredValue<T>(value: StoredValue): T | undefined {
-  return value as T | undefined;
-}
-
-class MemoryStorageArea implements StorageAreaService {
-  private readonly values = new Map<string, StoredValue>();
-
-  get<T = StoredValue>(key: string): Promise<T | undefined> {
-    return Promise.resolve(castStoredValue<T>(this.values.get(key)));
-  }
-
-  set<T = StoredValue>(key: string, value: T): Promise<void> {
-    this.values.set(key, value);
-    return Promise.resolve();
-  }
-
-  getMany<T = StoredValue>(keys: string[]): Promise<Record<string, T | undefined>> {
-    return Promise.resolve(
-      Object.fromEntries(keys.map((key) => [key, castStoredValue<T>(this.values.get(key))]))
-    );
-  }
-
-  setMany<T = StoredValue>(entries: Record<string, T>): Promise<void> {
-    for (const [key, value] of Object.entries(entries)) {
-      this.values.set(key, value);
-    }
-    return Promise.resolve();
-  }
-
-  remove(key: string | string[]): Promise<void> {
-    for (const currentKey of Array.isArray(key) ? key : [key]) {
-      this.values.delete(currentKey);
-    }
-    return Promise.resolve();
-  }
-
-  clear(): Promise<void> {
-    this.values.clear();
-    return Promise.resolve();
-  }
-
-  watchKey(): () => void {
-    return () => undefined;
-  }
-
-  watchAll(): () => void {
-    return () => undefined;
-  }
-
-  snapshotKeys(): string[] {
-    return [...this.values.keys()].sort();
-  }
-}
-
-class MemoryBlobStore implements VideoScreenshotCacheBlobStore {
-  private readonly values = new Map<string, VideoScreenshotCacheBlobEntry>();
-  private readonly delayPageReads: boolean;
-  private pendingPageReadResolvers: Array<() => void> = [];
-  private pageReadReleaseScheduled = false;
-
-  constructor(options: { delayPageReads?: boolean } = {}) {
-    this.delayPageReads = options.delayPageReads === true;
-  }
-
-  async save(
-    entry: VideoScreenshotCacheBlobEntry,
-    policy: Parameters<VideoScreenshotCacheBlobStore['prune']>[0]
-  ): Promise<string[]> {
-    const replaced = (await this.listByPageKey(entry.pageKey))
-      .filter((value) => value.captureId === entry.captureId && value.key !== entry.key)
-      .map((value) => value.key);
-    await this.put(entry);
-    await this.deleteMany(replaced);
-    const result = await this.prune(policy);
-    return [...replaced, ...result.removedKeys];
-  }
-
-  async deleteMatching(refs: readonly VideoScreenshotCacheRef[]) {
-    const keys = refs
-      .filter((ref) => {
-        const entry = this.values.get(ref.key);
-        return entry && matchesVideoScreenshotCacheRef(entry, ref);
-      })
-      .map((ref) => ref.key);
-    await this.deleteMany(keys);
-  }
-  put(entry: VideoScreenshotCacheBlobEntry, onlyIfAbsent = false): Promise<void> {
-    if (onlyIfAbsent && this.values.has(entry.key)) return Promise.resolve();
-    const normalizedEntry = normalizeVideoScreenshotCacheBlobEntry(entry);
-    if (normalizedEntry === null) {
-      throw new Error('MemoryBlobStore rejected an invalid blob entry.');
-    }
-    this.values.set(normalizedEntry.key, cloneBlobEntry(normalizedEntry));
-    return Promise.resolve();
-  }
-
-  get(key: string): Promise<VideoScreenshotCacheBlobEntry | null> {
-    const entry = this.values.get(key);
-    return Promise.resolve(entry ? cloneBlobEntry(entry) : null);
-  }
-
-  delete(key: string): Promise<void> {
-    this.values.delete(key);
-    return Promise.resolve();
-  }
-
-  deleteMany(keys: readonly string[]): Promise<void> {
-    for (const key of keys) {
-      this.values.delete(key);
-    }
-    return Promise.resolve();
-  }
-
-  async listByPageKey(pageKey: string): Promise<VideoScreenshotCacheBlobEntry[]> {
-    if (this.delayPageReads) {
-      await this.waitForPageReadTurn();
-    }
-    return this.sortedEntries().filter((entry) => entry.pageKey === pageKey);
-  }
-
-  listAllMetadata(): Promise<ReturnType<typeof toMetadata>[]> {
-    return Promise.resolve(this.sortedEntries().map(toMetadata));
-  }
-
-  async prune(options: Parameters<VideoScreenshotCacheBlobStore['prune']>[0]) {
-    const result = pruneVideoScreenshotCacheBlobMetadataEntries(
-      await this.listAllMetadata(),
-      options
-    );
-    await this.deleteMany(result.removedKeys);
-    return result;
-  }
-
-  peek(key: string): VideoScreenshotCacheBlobEntry | null {
-    const entry = this.values.get(key);
-    return entry ? cloneBlobEntry(entry) : null;
-  }
-
-  snapshotKeys(): string[] {
-    return [...this.values.keys()].sort();
-  }
-
-  snapshotMetadataIds(): string[] {
-    return this.sortedEntries().map((entry) => entry.id);
-  }
-
-  private sortedEntries(): VideoScreenshotCacheBlobEntry[] {
-    return sortVideoScreenshotCacheBlobMetadataNewestFirst(
-      [...this.values.values()].map(cloneBlobEntry)
-    );
-  }
-
-  private waitForPageReadTurn(): Promise<void> {
-    return new Promise((resolve) => {
-      this.pendingPageReadResolvers.push(resolve);
-      if (this.pendingPageReadResolvers.length >= 2) {
-        this.releasePendingPageReads();
-        return;
-      }
-      if (!this.pageReadReleaseScheduled) {
-        this.pageReadReleaseScheduled = true;
-        setTimeout(() => this.releasePendingPageReads(), 0);
-      }
-    });
-  }
-
-  private releasePendingPageReads(): void {
-    const resolvers = this.pendingPageReadResolvers.splice(0);
-    this.pageReadReleaseScheduled = false;
-    for (const resolve of resolvers) {
-      resolve();
-    }
-  }
-}
-
-function cloneBlobEntry(entry: VideoScreenshotCacheBlobEntry): VideoScreenshotCacheBlobEntry {
-  return {
-    ...entry,
-    blob: entry.blob.slice(0, entry.blob.size, entry.blob.type)
-  };
-}
-
-function toMetadata(entry: VideoScreenshotCacheBlobEntry) {
-  const { blob, ...metadata } = entry;
-  void blob;
-  return metadata;
-}
+import {
+  BASE_TIME,
+  createScreenshot,
+  MemoryBlobStore,
+  MemoryStorageArea
+} from './videoScreenshotCacheMemory';
 
 function createStructuredRepository(
   blobStore: VideoScreenshotCacheBlobStore,
@@ -232,25 +40,6 @@ function requireSaved(
     throw new Error(label);
   }
   return result.ref;
-}
-
-function createScreenshot(
-  id: string,
-  content: string,
-  capturedAt = BASE_TIME
-): VideoCaptureScreenshot {
-  const blob = new Blob([content], { type: 'image/jpeg' });
-  return {
-    id,
-    fileName: `${id}.jpg`,
-    mimeType: 'image/jpeg',
-    capturedAt,
-    content: {
-      kind: 'blob',
-      blob,
-      byteLength: blob.size
-    }
-  };
 }
 
 function createDataUrlOnlyScreenshot(id: string, capturedAt = BASE_TIME): VideoCaptureScreenshot {
