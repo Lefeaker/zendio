@@ -301,6 +301,7 @@ export type TestView = VideoSessionView & {
 };
 
 export type SessionTestApi = {
+  readonly mutationCoordinator: { waitForIdle(): Promise<void> };
   applyHint: (state: string) => void;
   cleanup: () => void;
   handleAddCapture: (source?: 'button' | 'note-input') => Promise<void>;
