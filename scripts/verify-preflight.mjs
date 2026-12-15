@@ -5,11 +5,13 @@ import {
   taskGraphExitCode
 } from './utils/taskGraphRunner.mjs';
 
-const LEAVES = [
-  ['verify-runtime', 'npm-script-quick-v1', ['verify:runtime']],
+const RUNTIME = ['verify-runtime', 'npm-script-quick-v1', ['verify:runtime']];
+const TYPE_CHECKS = [
   ['typecheck-app', 'npm-script-standard-v1', ['typecheck:app']],
   ['typecheck-tests', 'npm-script-standard-v1', ['typecheck:tests']],
-  ['typecheck-strict', 'npm-script-standard-v1', ['typecheck:strict']],
+  ['typecheck-strict', 'npm-script-standard-v1', ['typecheck:strict']]
+];
+const SERIAL_CHECKS = [
   ['release-metadata-check', 'npm-script-quick-v1', ['release:metadata:check']],
   ['i18n-catalog-check', 'npm-script-standard-v1', ['i18n:catalog:check']],
   [
@@ -36,17 +38,21 @@ const LEAVES = [
   ['audit-performance-report', 'npm-script-standard-v1', ['audit:performance:report']]
 ];
 
+function task([id, profile, args], dependsOn) {
+  return { id, name: id, profile, args, dependsOn };
+}
+
 export function createPreflightTaskGraph() {
-  return {
-    policyId: 'preflight-v1',
-    tasks: LEAVES.map(([id, profile, args], index) => ({
-      id,
-      name: id,
-      profile,
-      args,
-      dependsOn: index === 0 ? [] : [LEAVES[index - 1][0]]
-    }))
-  };
+  const runtime = task(RUNTIME, []);
+  const typeChecks = TYPE_CHECKS.map((leaf) => task(leaf, [runtime.id]));
+  const tasks = [runtime, ...typeChecks];
+  let dependencies = typeChecks.map(({ id }) => id);
+  for (const leaf of SERIAL_CHECKS) {
+    const check = task(leaf, dependencies);
+    tasks.push(check);
+    dependencies = [check.id];
+  }
+  return { policyId: 'preflight-v1', tasks };
 }
 
 export async function runPreflight(options = {}) {

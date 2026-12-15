@@ -1,4 +1,6 @@
+import { setImmediate } from 'node:timers/promises';
 import { describe, expect, it, vi } from 'vitest';
+import { TASK_GRAPH_POLICIES } from '../../../scripts/config/commandBoundaryProfiles.mjs';
 import { createPreflightTaskGraph, runPreflight } from '../../../scripts/verify-preflight.mjs';
 
 const expectedLeaves = [
@@ -32,41 +34,89 @@ const expectedLeaves = [
   ['audit-performance-report', 'npm-script-standard-v1', ['audit:performance:report']]
 ];
 
+const success = { ok: true, terminalReason: 'success', exitCode: 0, signal: null };
+
 describe('preflight command graph', () => {
-  it('preserves the exact 20-leaf order as a serial dependency chain', () => {
+  it('keeps all 20 commands and budgets, with only type checks eligible to overlap', () => {
     const graph = createPreflightTaskGraph();
 
     expect(graph.policyId).toBe('preflight-v1');
-    expect(graph.tasks.map((task) => [task.id, task.profile, task.args, task.dependsOn])).toEqual(
-      expectedLeaves.map(([id, profile, args], index) => [
-        id,
-        profile,
-        args,
-        index === 0 ? [] : [expectedLeaves[index - 1]?.[0]]
-      ])
-    );
+    expect(TASK_GRAPH_POLICIES[graph.policyId]).toEqual({
+      concurrency: 2,
+      fullMs: 640_000,
+      terminalReserveMs: 10_000
+    });
+    expect(graph.tasks.map(({ id, profile, args }) => [id, profile, args])).toEqual(expectedLeaves);
+    expect(graph.tasks.map((task) => task.dependsOn)).toEqual([
+      [],
+      ['verify-runtime'],
+      ['verify-runtime'],
+      ['verify-runtime'],
+      ['typecheck-app', 'typecheck-tests', 'typecheck-strict'],
+      ...expectedLeaves.slice(4, -1).map(([id]) => [id])
+    ]);
   });
 
-  it('admits each leaf only after its predecessor succeeds', async () => {
+  it('fills the second slot again but waits for the last type check before release metadata', async () => {
     const started: string[] = [];
-    const startCommand = vi.fn((task: { id: string }) => {
-      started.push(task.id);
-      return {
-        child: null,
-        cancel: () => true,
-        completion: Promise.resolve({
-          ok: true,
-          terminalReason: 'success',
-          exitCode: 0,
-          signal: null
-        })
-      };
+    let finishApp = () => {};
+    const app = new Promise<typeof success>((resolve) => {
+      finishApp = () => resolve(success);
+    });
+    const pending = runPreflight({
+      startCommand({ id }: { id: string }) {
+        started.push(id);
+        return {
+          cancel: () => true,
+          completion: id === 'typecheck-app' ? app : Promise.resolve(success)
+        };
+      }
     });
 
-    const result = await runPreflight({ startCommand });
-
+    // Let all immediately successful commands settle while the app check is still running.
+    await setImmediate();
+    const beforeAppFinished = [...started];
+    finishApp();
+    const result = await pending;
+    expect(beforeAppFinished).toEqual([
+      'verify-runtime',
+      'typecheck-app',
+      'typecheck-tests',
+      'typecheck-strict'
+    ]);
     expect(result.ok).toBe(true);
     expect(started).toEqual(expectedLeaves.map(([id]) => id));
-    expect(startCommand).toHaveBeenCalledTimes(20);
+  });
+
+  it('cancels the active sibling and stops admission on the first type error', async () => {
+    const started: string[] = [];
+    const cancel = vi.fn();
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const result = await runPreflight({
+        startCommand({ id }: { id: string }) {
+          started.push(id);
+          if (id === 'typecheck-tests') {
+            const completion = new Promise<void>((resolve) => {
+              cancel.mockImplementation(resolve);
+            }).then(() => ({ ok: false, terminalReason: 'cancelled', signal: 'SIGTERM' }));
+            return { cancel, completion };
+          }
+          const outcome =
+            id === 'typecheck-app'
+              ? { ok: false, terminalReason: 'nonzero', exitCode: 7 }
+              : success;
+          return { cancel: () => true, completion: Promise.resolve(outcome) };
+        }
+      });
+
+      expect(started).toEqual(['verify-runtime', 'typecheck-app', 'typecheck-tests']);
+      expect(cancel).toHaveBeenCalledWith('nonzero');
+      expect(result.ok).toBe(false);
+      expect(result.failed).toMatchObject([{ name: 'typecheck-app', code: 7 }]);
+      expect(error).toHaveBeenCalledWith(expect.stringContaining('Root failure: typecheck-app'));
+    } finally {
+      error.mockRestore();
+    }
   });
 });
