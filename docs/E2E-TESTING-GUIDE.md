@@ -83,6 +83,20 @@ reload the page after stopping the worker, then verify that its old marker is
 gone before timing the recovery notice. The recovered draft must retain its
 key and export operation, acquire a new lease and avoid a second write.
 
+### Extension fixtures
+
+Use [extensionFixture](../tests/e2e/utils/extensionFixture.ts) for the browser
+context and extension page. Development flows use the orchestrator harness.
+Installed flows open the extension's Options page. The downloads variants keep
+native download preferences and failure traces. [Context startup](../tests/e2e/utils/extensionContext.ts)
+removes its private profile even if launch throws, leaving downloads in the test output.
+The installed recovery and workload commands require the fixed `build/dist` path.
+
+Import [Options data](../tests/e2e/utils/extensionOptions.ts),
+[content runtime helpers](../tests/e2e/utils/contentRuntime.ts) or
+[Reader articles](../tests/e2e/utils/readerArticle.ts) directly. Reserve
+[video helpers](../tests/e2e/utils/videoListenerScopeHarness.ts) for video-specific operations.
+
 ### Visual regression suite
 
 ```bash
