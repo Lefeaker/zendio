@@ -32,6 +32,11 @@ afterEach(() => {
 });
 
 describe('offscreen write transport lifetime', () => {
+  it('returns the renamed path from the offscreen writer', async () => {
+    install(() => Promise.resolve({ ok: true, filePath: 'note (1).md' }));
+    await expect(writeLocalVaultFileInOffscreen(base)).resolves.toBe('note (1).md');
+  });
+
   it('does not dispatch a late serialized Blob after cancellation', async () => {
     const send = vi.fn<(message: object) => Promise<object>>().mockResolvedValue({ ok: true });
     install(send);

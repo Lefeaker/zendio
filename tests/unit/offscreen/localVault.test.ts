@@ -18,7 +18,7 @@ type LocalWriteOptions = Parameters<
   typeof import('../../../src/platform/chrome/localVaultCore').writeLocalVaultFile
 >[0];
 const writeLocalVaultFileMock = vi.hoisted(() =>
-  vi.fn<(options: LocalWriteOptions) => Promise<void>>(() => Promise.resolve(undefined))
+  vi.fn<(options: LocalWriteOptions) => Promise<string | void>>(() => Promise.resolve(undefined))
 );
 
 vi.mock('../../../src/platform/chrome/localVaultCore', () => ({
@@ -190,9 +190,18 @@ describe('local vault offscreen listener', () => {
     expect(writeLocalVaultFileMock).toHaveBeenCalledWith({
       folderId: 'folder-1',
       filePath: 'Inbox/test.md',
+      contentType: 'text/markdown; charset=utf-8',
       content: '# Test'
     });
     expect(sendResponse).toHaveBeenCalledWith({ ok: true });
+  });
+
+  it('acknowledges a renamed note with the actual local path', async () => {
+    const filePath = 'Inbox/test (1).md';
+    writeLocalVaultFileMock.mockResolvedValueOnce(filePath);
+    const { sendResponse } = await dispatchWrite({ id: extensionId });
+    expect(sendResponse).toHaveBeenCalledWith({ ok: true, filePath });
+    expect(writeLocalVaultFileMock).toHaveBeenCalledTimes(1);
   });
 
   it('accepts same-extension service worker sender with matching id and no tab', async () => {
