@@ -1262,7 +1262,9 @@ test('settles final navigation, usage reset, and canonical autosave Retry', asyn
     const background =
       context.serviceWorkers()[0] ??
       (await context.waitForEvent('serviceworker', { timeout: 15_000 }));
-    const extensionId = background.url().split('/')[2];
+    // Chromium reports the worker target before its startup script has run.
+    // Check storage initialization once the extension runtime is executable.
+    const extensionId = await background.evaluate(() => chrome.runtime.id);
     if (!extensionId) throw new Error('Unable to resolve extension id.');
     await expect
       .poll(() =>
