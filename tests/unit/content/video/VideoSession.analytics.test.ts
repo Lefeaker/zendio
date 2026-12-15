@@ -440,12 +440,7 @@ describe('VideoSession analytics', () => {
     const timestampId = sessionApi.state.captures.find(
       (capture) => capture.kind === 'timestamp'
     )?.id;
-    const fragmentId = (
-      sessionApi.state.captures as Array<{
-        kind: 'timestamp' | 'fragment';
-        id: string;
-      }>
-    ).find((capture) => capture.kind === 'fragment')?.id;
+    const fragmentId = sessionApi.state.captures.find((capture) => capture.kind === 'fragment')?.id;
     if (!timestampId || !fragmentId) {
       throw new Error('expected timestamp and fragment captures');
     }

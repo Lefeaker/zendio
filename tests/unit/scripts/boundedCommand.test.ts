@@ -2248,7 +2248,7 @@ describe('bounded command ownership', () => {
       ['npm_command', 'install'],
       ['npm_config_noproxy', '*'],
       ['HTTPS_PROXY', 'http://injected.invalid']
-    ] as const)('rejects a %s override', async (key, value) => {
+    ])('rejects a %s override', async (key, value) => {
       const { buildQualityCommandEnvironment } =
         await import('../../../scripts/utils/buildQualityCommandEnvironment.mjs');
       const input = { ...environment(), [key]: value };

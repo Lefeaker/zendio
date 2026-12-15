@@ -19,7 +19,7 @@ const FROZEN_ARTIFACTS = [
     originalSha256: '9020ccbd91acd691eccd3fdf568b9a90efbddf0a35d79f36ef1caba702fa0c07',
     currentSha256: 'd37f910fb42aa8f0795a4c55a9412b91d895c1e6003476abb3c30381a33e58ae'
   }
-] as const;
+];
 
 function createPassingComparisons(): Parameters<typeof validateFreezeComparisons>[0] {
   return [
@@ -51,24 +51,27 @@ describe('preview freeze check', () => {
   it('rejects an absent or repeated comparison', () => {
     const comparisons = createPassingComparisons();
     expect(() => validateFreezeComparisons(comparisons.slice(1))).toThrow('exactly one comparison');
-    expect(() => validateFreezeComparisons([...comparisons, comparisons[0]!])).toThrow(
+    expect(() => validateFreezeComparisons([...comparisons, ...comparisons.slice(0, 1)])).toThrow(
       'exactly one comparison'
     );
   });
 
   it.each([0, 1, 2])('rejects drift on either side of frozen pair %i', (index) => {
-    for (const field of ['leftSha256', 'rightSha256'] as const) {
-      const comparisons = createPassingComparisons();
-      comparisons[index]![field] = '0'.repeat(64);
+    for (const field of ['leftSha256', 'rightSha256']) {
+      const comparisons = createPassingComparisons().map((item, position) =>
+        position === index ? { ...item, [field]: '0'.repeat(64) } : item
+      );
       expect(() => validateFreezeComparisons(comparisons)).toThrow('drift');
     }
   });
 
   it('rejects partial external references, standalone drift and stale Options output', () => {
     const comparisons = createPassingComparisons();
-    comparisons[0]!.missing = ['index.html'];
-    comparisons[3]!.sha256 = '0'.repeat(64);
-    comparisons[4]!.equal = false;
+    const [html, , , standalone, production] = comparisons;
+    if (!html || !standalone || !production) throw new Error('Incomplete comparison fixture');
+    html.missing = ['index.html'];
+    standalone.sha256 = '0'.repeat(64);
+    production.equal = false;
     for (const error of [
       'missing index.html',
       'standalone digest mismatch',
