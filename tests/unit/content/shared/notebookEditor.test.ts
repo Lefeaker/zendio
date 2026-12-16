@@ -131,6 +131,13 @@ describe('notebook Markdown editing', () => {
       toggleScreenshot: vi.fn()
     };
     const { element, key, write, editor } = mount(link + hidden, video);
+    const writes: { body: string; hidden: boolean }[] = [];
+    let isHidden = false;
+    video.hideTimestamp.mockImplementation((id: string, value: boolean) => {
+      expect(id).toBe('x');
+      isHidden = value;
+    });
+    write.mockImplementation((body: string) => writes.push({ body, hidden: isHidden }));
     const owners = () =>
       Array.from(element.querySelectorAll('a'), (el) => el.dataset.notebookCaptureId);
     expect.soft(owners()).toEqual(['x', undefined]);
@@ -145,6 +152,11 @@ describe('notebook Markdown editing', () => {
     expect(owners()).toEqual(['x', undefined]);
     key('z', { metaKey: true, shiftKey: true });
     expect(owners()).toEqual([undefined]);
+    expect(writes).toEqual([
+      { body: hidden, hidden: true },
+      { body: link + hidden, hidden: false },
+      { body: hidden, hidden: true }
+    ]);
     editor.dispose();
   });
 

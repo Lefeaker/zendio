@@ -2374,7 +2374,7 @@ test('Notebook leaves a numbered same-URL link unowned when hiding and undoing a
   context,
   extensionPage
 }) => {
-  const { page, editor, toggle, link, input, finish, tabId } = await openEditableTimestamp(
+  const { page, editor, toggle, link, input, finish, tabId, current } = await openEditableTimestamp(
     context,
     extensionPage
   );
@@ -2414,6 +2414,10 @@ test('Notebook leaves a numbered same-URL link unowned when hiding and undoing a
   await toggle.click();
   await expect(links).toHaveCount(1);
   await expect(owned).toHaveCount(0);
+  const restored = (await current()) as VideoSessionDraftPayloadShape;
+  expect(restored.captures).toMatchObject([{ id, notebookTimestampHidden: true }]);
+  expect(restored.notebook).toContain(text);
+  expect(restored.notebookBase).toContain(text);
   expect((await finish()).split('\n\n').at(-1)).toBe(text);
 });
 

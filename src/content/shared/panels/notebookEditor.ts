@@ -67,6 +67,7 @@ export function createNotebookEditor(
     });
     if (history.length > 80) history.shift();
     redo.length = 0;
+    if (timestampId) video?.hideTimestamp(timestampId, true);
     apply(from, to, value, from + value.length);
   }
   function apply(from: number, to: number, value: string, at: number, restored?: TimestampSpans) {
@@ -92,7 +93,6 @@ export function createNotebookEditor(
       element instanceof HTMLAnchorElement ? element.dataset.notebookCaptureId : undefined;
     if (captureId && video) {
       replace(deletion.generatedRange(source, range), '', captureId);
-      video.hideTimestamp(captureId, true);
     } else replace(range, '');
   }
 
@@ -151,9 +151,9 @@ export function createNotebookEditor(
     (reverse ? history : redo).push(item);
     const { from, removed, inserted } = item;
     if (!reverse) item.restore?.();
+    if (item.timestampId) video?.hideTimestamp(item.timestampId, reverse);
     if (reverse) apply(from, from + removed.length, inserted, from + inserted.length);
     else apply(from, from + inserted.length, removed, from, item.timestamps);
-    if (item.timestampId) video?.hideTimestamp(item.timestampId, reverse);
   }
 
   editor.onpointerdown = () => {
