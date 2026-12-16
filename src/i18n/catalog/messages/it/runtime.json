@@ -893,6 +893,7 @@
   "saveFailureAttachmentCapacity": "Gli allegati sono troppi o troppo grandi. Rimuovi alcune schermate o suddividi l’esportazione.",
   "saveFailureClassification": "Classificazione non riuscita. Controlla le impostazioni e riprova.",
   "videoOriginalScreenshotUnavailable": "La schermata originale non è disponibile. Premi il punto per ometterla e premilo di nuovo per acquisire un nuovo fotogramma.",
+  "videoCacheReloadRequired": "Screenshot non disponibili. Copia le note, ricarica Zendio nella pagina delle estensioni, poi ricarica questa pagina.",
   "saveFailureExtraction": "Impossibile preparare il contenuto. Le modifiche sono conservate.",
   "saveFailureWrite": "Impossibile scrivere il file. Controlla la destinazione e riprova.",
   "saveFailureTimeout": "Tempo scaduto. Conserva le modifiche e controlla la destinazione.",

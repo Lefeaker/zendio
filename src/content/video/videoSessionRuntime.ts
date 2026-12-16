@@ -3,7 +3,10 @@ import { createVideoNotebook } from './videoNotebookModel';
 import { assertSessionDraftRestorePage } from '../sessionDrafts/sessionDraftClientState';
 import { createSessionEndingCoordinator } from '../sessionMutations/sessionEndingCoordinator';
 import { showMissingScreenshot, clearMissingScreenshotNotice } from './videoSessionExportRecovery';
-import { setSessionPanelRecovery } from '../shared/panels/sessionPanelRecovery';
+import {
+  setSessionPanelRecovery,
+  showSessionExportNotice
+} from '../shared/panels/sessionPanelRecovery';
 import { bucketCount } from '../../shared/analytics';
 import type { ReaderHighlightTheme } from '../../shared/types/options';
 import type { VideoAddCaptureSource } from './application/videoPanelModel';
@@ -428,6 +431,8 @@ export class VideoSession {
       return;
     }
     if (saveResult.status !== 'saved') {
+      if (this.dependencies.screenshotCacheRepository?.requiresReload && !this.state.exportAttempt)
+        showSessionExportNotice(this.doc, 'video', 'videoCacheReloadRequired');
       console.debug('[VideoSession] Skipped prepared screenshot cache persistence:', saveResult);
       return;
     }
@@ -473,6 +478,7 @@ export class VideoSession {
     if (this.state.ending || this.state.disconnected) return;
     this.screenshotPreparation.cacheRequestedScreenshot(id);
     const missing = this.getTimestampCaptures().some((c) => c.id === id && missingOriginal(c));
+    if (missing && this.dependencies.screenshotCacheRepository?.requiresReload) return;
     await toggleVideoSessionCaptureScreenshot(this.operationContext, id);
     if (missing) clearMissingScreenshotNotice(this.operationContext);
   }

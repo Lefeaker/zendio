@@ -788,6 +788,7 @@
     "vaultNamePlaceholder": "YourVault",
     "vaultRulesTitle": "قوانین مسیریابی",
     "versionNumber": "v0.4.0",
+    "videoCacheReloadRequired": "تصاویر در دسترس نیستند. یادداشت‌ها را کپی کنید، ابتدا Zendio را در صفحه افزونه‌ها و سپس این صفحه را بازخوانی کنید.",
     "videoCaptureCancelLabel": "لغو",
     "videoCaptureDeleteLabel": "حذف ثبت",
     "videoCaptureEditLabel": "یادداشت ویرایش",

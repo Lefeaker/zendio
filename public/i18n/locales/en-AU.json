@@ -788,6 +788,7 @@
     "vaultNamePlaceholder": "YourVault",
     "vaultRulesTitle": "Routing Rules",
     "versionNumber": "v0.4.0",
+    "videoCacheReloadRequired": "Screenshots unavailable. Copy your notes, reload Zendio on the Extensions page, then reload this page.",
     "videoCaptureCancelLabel": "Cancel",
     "videoCaptureDeleteLabel": "Remove capture",
     "videoCaptureEditLabel": "Edit note",

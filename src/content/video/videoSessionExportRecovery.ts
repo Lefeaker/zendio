@@ -107,10 +107,16 @@ export async function prepareVideoRecoveryCaptures(
 
 export function showMissingScreenshot(context: VideoSessionOperationContext): boolean {
   if (context.state.exportAttempt || !needsOriginalScreenshot(context)) return false;
-  showSessionExportNotice(context.doc, 'video', 'videoOriginalScreenshotUnavailable');
+  showSessionExportNotice(context.doc, 'video', screenshotRecoveryNotice(context));
   return true;
 }
 export function clearMissingScreenshotNotice(context: VideoSessionOperationContext) {
   if (!context.state.exportAttempt && !showMissingScreenshot(context))
     clearSessionExportNotice(context.doc, 'video');
+}
+
+export function screenshotRecoveryNotice(context: VideoSessionOperationContext) {
+  return context.dependencies.screenshotCacheRepository?.requiresReload
+    ? 'videoCacheReloadRequired'
+    : 'videoOriginalScreenshotUnavailable';
 }

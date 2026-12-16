@@ -788,6 +788,7 @@
     "vaultNamePlaceholder": "YourVault",
     "vaultRulesTitle": "Κανόνες διαδρομής",
     "versionNumber": "v0.4.0",
+    "videoCacheReloadRequired": "Τα στιγμιότυπα δεν είναι διαθέσιμα. Αντιγράψτε τις σημειώσεις, φορτώστε ξανά το Zendio στις επεκτάσεις και μετά αυτή τη σελίδα.",
     "videoCaptureCancelLabel": "Ακύρωση",
     "videoCaptureDeleteLabel": "Αφαίρεση σύλληψης",
     "videoCaptureEditLabel": "Επεξεργασία σημείωσης",

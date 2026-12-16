@@ -893,6 +893,7 @@
   "saveFailureAttachmentCapacity": "Çok fazla veya çok büyük ekler. Bazı ekran görüntüleri çıkarın veya bu ihracatı bölmek.",
   "saveFailureClassification": "İçerik sınıflandırması başarısız oldu. Sınıf sınıflandırma ayarlarını kontrol edin ve tekrar deneyin.",
   "videoOriginalScreenshotUnavailable": "Özgün ekran görüntüsü kullanılamıyor. Atlamak için noktaya, yeni görüntü almak için tekrar noktaya basın.",
+  "videoCacheReloadRequired": "Ekran görüntüleri kullanılamıyor. Notları kopyalayın, uzantılar sayfasında Zendio’yu ve ardından bu sayfayı yeniden yükleyin.",
   "saveFailureExtraction": "İçerik hazırlanamazdı. Düzenlemelerinizi tutun ve tekrar deneyin.",
   "saveFailureWrite": "Dosya yazılamazdı. Hedefi kontrol edin ve tekrar deneyin.",
   "saveFailureTimeout": "İstek süresi çıktı. Düzenlemelerinizi tutun ve varış noktasını kontrol edin.",

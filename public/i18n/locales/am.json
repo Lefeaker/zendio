@@ -788,6 +788,7 @@
     "vaultNamePlaceholder": "YourVault",
     "vaultRulesTitle": "የማስቀመጫ ምርጫ ደንቦች",
     "versionNumber": "v0.4.0",
+    "videoCacheReloadRequired": "የማያ ገጽ ቅጂዎች ለጊዜው አይገኙም። ማስታወሻዎችን ይቅዱ፣ በቅጥያዎች ገጽ Zendioን ከዚያ ይህን ገጽ እንደገና ይጫኑ።",
     "videoCaptureCancelLabel": "ያህር",
     "videoCaptureDeleteLabel": "አስወግድ",
     "videoCaptureEditLabel": "ማስታወሻውን ጠፍጣ",

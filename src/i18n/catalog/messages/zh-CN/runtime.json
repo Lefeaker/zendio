@@ -893,6 +893,7 @@
   "saveFailureAttachmentCapacity": "附件数量过多或体积过大。请减少截图，或分批导出。",
   "saveFailureClassification": "内容分类失败。请检查分类设置后重试。",
   "videoOriginalScreenshotUnavailable": "无法读取原截图。点击对应圆点可不附图，再点一次可重新截取当前画面。",
+  "videoCacheReloadRequired": "截图暂不可用。请复制笔记，在扩展管理页重新加载 Zendio，再刷新本页。",
   "saveFailureExtraction": "无法准备内容。已保留编辑，可重试。",
   "saveFailureWrite": "文件写入失败。请检查保存位置后重试。",
   "saveFailureTimeout": "请求超时。已保留编辑，请检查保存位置。",

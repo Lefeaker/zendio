@@ -788,6 +788,7 @@
     "vaultNamePlaceholder": "我的庫",
     "vaultRulesTitle": "路由規則",
     "versionNumber": "v0.4.0",
+    "videoCacheReloadRequired": "截圖暫時無法使用。請複製筆記，在擴充功能管理頁重新載入 Zendio，再重新整理此頁。",
     "videoCaptureCancelLabel": "取消",
     "videoCaptureDeleteLabel": "刪除擷取",
     "videoCaptureEditLabel": "編輯筆記",

@@ -3,6 +3,8 @@ import { snapshotVideoExportCaptures } from './videoSessionExporter';
 import {
   canContinueVideoExport,
   needsOriginalScreenshot,
+  screenshotRecoveryNotice,
+  showMissingScreenshot,
   prepareVideoRecoveryCaptures,
   videoExportSnapshotId
 } from './videoSessionExportRecovery';
@@ -337,14 +339,7 @@ export async function finishVideoSession(
       return;
     }
   }
-  if (
-    !context.state.exportAttempt &&
-    !context.state.exportDispatched &&
-    needsOriginalScreenshot(context)
-  ) {
-    showSessionExportNotice(context.doc, 'video', 'videoOriginalScreenshotUnavailable');
-    return;
-  }
+  if (!context.state.exportDispatched && showMissingScreenshot(context)) return;
   clearSessionExportNotice(context.doc, 'video');
   let writeRequested = false;
   context.state.exporting = true;
@@ -499,7 +494,7 @@ export async function finishVideoSession(
         context.doc,
         'video',
         !writeRequested && !previousAttempt && needsOriginalScreenshot(context)
-          ? 'videoOriginalScreenshotUnavailable'
+          ? screenshotRecoveryNotice(context)
           : error instanceof Error && error.message === 'CLIP_EXPORT_SNAPSHOT_UNAVAILABLE'
             ? 'saveContinuationUnavailable'
             : !writeRequested && failure.message.key === 'saveFailureGeneric'

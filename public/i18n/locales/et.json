@@ -788,6 +788,7 @@
     "vaultNamePlaceholder": "YourVault",
     "vaultRulesTitle": "Marsruudireeglid",
     "versionNumber": "v0.4.0",
+    "videoCacheReloadRequired": "Kuvatõmmised pole saadaval. Kopeeri märkmed, laadi laienduste lehel Zendio uuesti ja seejärel see leht.",
     "videoCaptureCancelLabel": "Tühistage",
     "videoCaptureDeleteLabel": "Eemaldage püüdmine",
     "videoCaptureEditLabel": "Märkuse muutmine",

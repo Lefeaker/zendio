@@ -788,6 +788,7 @@
     "vaultNamePlaceholder": "YourVault",
     "vaultRulesTitle": "Routingregler",
     "versionNumber": "v0.4.0",
+    "videoCacheReloadRequired": "Skjermbilder er ikke tilgjengelige. Kopier notatene, last inn Zendio på nytt under Utvidelser og så denne siden.",
     "videoCaptureCancelLabel": "Avbryt",
     "videoCaptureDeleteLabel": "Fjern fangst",
     "videoCaptureEditLabel": "Edit notat",

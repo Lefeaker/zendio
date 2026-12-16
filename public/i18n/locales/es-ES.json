@@ -788,6 +788,7 @@
     "vaultNamePlaceholder": "TuBóveda",
     "vaultRulesTitle": "Reglas de Enrutamiento",
     "versionNumber": "v0.4.0",
+    "videoCacheReloadRequired": "Capturas no disponibles. Copia tus notas, vuelve a cargar Zendio en Extensiones y luego recarga esta página.",
     "videoCaptureCancelLabel": "Cancelar",
     "videoCaptureDeleteLabel": "Eliminar captura",
     "videoCaptureEditLabel": "Editar nota",

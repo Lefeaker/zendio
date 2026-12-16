@@ -788,6 +788,7 @@
     "vaultNamePlaceholder": "YourVault",
     "vaultRulesTitle": "Mga Panuntunan sa Pag-routing",
     "versionNumber": "v0.4.0",
+    "videoCacheReloadRequired": "Hindi magamit ang mga screenshot. Kopyahin ang mga tala, i-reload ang Zendio sa Mga Extension, at i-reload ang pahinang ito.",
     "videoCaptureCancelLabel": "Kanselahin",
     "videoCaptureDeleteLabel": "Alisin ang pag-capture",
     "videoCaptureEditLabel": "I-edit ang tala",

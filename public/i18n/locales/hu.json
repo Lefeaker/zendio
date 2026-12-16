@@ -788,6 +788,7 @@
     "vaultNamePlaceholder": "YourVault",
     "vaultRulesTitle": "Átsorolási szabályok",
     "versionNumber": "v0.4.0",
+    "videoCacheReloadRequired": "A képernyőképek nem érhetők el. Másolja le a jegyzeteket, töltse újra a Zendiót a bővítményeknél, majd ezt az oldalt.",
     "videoCaptureCancelLabel": "Mégse",
     "videoCaptureDeleteLabel": "A rögzítés eltávolítása",
     "videoCaptureEditLabel": "Megjegyzés szerkesztése",

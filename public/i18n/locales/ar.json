@@ -788,6 +788,7 @@
     "vaultNamePlaceholder": "YourVault",
     "vaultRulesTitle": "قواعد المغادرة",
     "versionNumber": "v0.4.0",
+    "videoCacheReloadRequired": "لقطات الشاشة غير متاحة مؤقتًا. انسخ ملاحظاتك وأعد تحميل Zendio من صفحة الإضافات، ثم أعد تحميل هذه الصفحة.",
     "videoCaptureCancelLabel": "إلغاء",
     "videoCaptureDeleteLabel": "نقل الأسر",
     "videoCaptureEditLabel": "مذكرة إديت",

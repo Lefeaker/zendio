@@ -893,6 +893,7 @@
   "saveFailureAttachmentCapacity": "Príliš veľa alebo príliš veľké pripútanosti. Odstrániť niektoré screenshoty alebo rozdeliť tento export.",
   "saveFailureClassification": "Klasifikácia obsahu zlyhala. Skontrolujte nastavenia klasifikácie a skúste to znova.",
   "videoOriginalScreenshotUnavailable": "Pôvodná snímka nie je dostupná. Kliknutím na bodku ju vynecháte, ďalším vytvoríte novú.",
+  "videoCacheReloadRequired": "Snímky nie sú dostupné. Skopírujte poznámky, znova načítajte Zendio v rozšíreniach a potom túto stránku.",
   "saveFailureExtraction": "Obsah nemohol byť pripravený. Majte editácie a skúste to znova.",
   "saveFailureWrite": "Súbor sa nepodarilo napísať. Skontrolujte cieľ a skúste to znova.",
   "saveFailureTimeout": "Žiadosť vypršala. Udržujte úpravy a skontrolujte cieľ.",

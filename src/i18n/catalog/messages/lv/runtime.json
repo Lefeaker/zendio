@@ -893,6 +893,7 @@
   "saveFailureAttachmentCapacity": "Pārāk daudz vai pārāk lielas pieķeršanās. Noņemt dažus ekrānšāviņus vai sadalīt šo eksportu.",
   "saveFailureClassification": "Satura klasifikācija neizdevās. Pārbaudiet klasifikācijas iestatījumus un mēģiniet vēlreiz.",
   "videoOriginalScreenshotUnavailable": "Sākotnējais ekrānuzņēmums nav pieejams. Nospiediet punktu, lai to izlaistu, un vēlreiz, lai uzņemtu jaunu.",
+  "videoCacheReloadRequired": "Ekrānuzņēmumi nav pieejami. Kopējiet piezīmes, paplašinājumu lapā pārlādējiet Zendio un pēc tam šo lapu.",
   "saveFailureExtraction": "Neizdevās sagatavot saturu. Saglabājiet rediģēšanas un mēģiniet vēlreiz.",
   "saveFailureWrite": "Neizdevās ierakstīt šo failu. Pārbaudiet galamērķi un mēģiniet vēlreiz.",
   "saveFailureTimeout": "Pieprasījums noildzis. Saglabājiet rediģēšanas un pārbaudiet galamērķi.",

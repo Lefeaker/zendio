@@ -788,6 +788,7 @@
     "vaultNamePlaceholder": "YourVault",
     "vaultRulesTitle": "Aturan Routing",
     "versionNumber": "v0.4.0",
+    "videoCacheReloadRequired": "Tangkapan layar tidak tersedia. Salin catatan, muat ulang Zendio di halaman Ekstensi, lalu muat ulang halaman ini.",
     "videoCaptureCancelLabel": "Batal",
     "videoCaptureDeleteLabel": "Hapus penangkapan",
     "videoCaptureEditLabel": "Sunting catatan",

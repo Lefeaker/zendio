@@ -893,6 +893,7 @@
   "saveFailureAttachmentCapacity": "Hay demasiados archivos adjuntos o son demasiado grandes. Reduce las capturas o divide la exportación.",
   "saveFailureClassification": "La clasificación falló. Revisa sus ajustes e inténtalo de nuevo.",
   "videoOriginalScreenshotUnavailable": "La captura original no está disponible. Pulsa el punto para omitirla y vuelve a pulsarlo para tomar una nueva.",
+  "videoCacheReloadRequired": "Capturas no disponibles. Copia tus notas, vuelve a cargar Zendio en Extensiones y luego recarga esta página.",
   "saveFailureExtraction": "No se pudo preparar el contenido. Se conservan tus cambios.",
   "saveFailureWrite": "No se pudo escribir el archivo. Revisa el destino e inténtalo de nuevo.",
   "saveFailureTimeout": "La solicitud agotó el tiempo. Conserva tus cambios y revisa el destino.",

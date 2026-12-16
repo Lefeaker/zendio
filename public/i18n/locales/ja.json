@@ -788,6 +788,7 @@
     "vaultNamePlaceholder": "YourVault",
     "vaultRulesTitle": "ルーティングルール",
     "versionNumber": "v0.4.0",
+    "videoCacheReloadRequired": "スクリーンショットを利用できません。メモをコピーし、拡張機能の管理画面で Zendio を再読み込みしてから、このページを再読み込みしてください。",
     "videoCaptureCancelLabel": "キャンセル",
     "videoCaptureDeleteLabel": "タイムスタンプを削除",
     "videoCaptureEditLabel": "メモを編集",

@@ -788,6 +788,7 @@
     "vaultNamePlaceholder": "YourVault",
     "vaultRulesTitle": "Pravidla směrování",
     "versionNumber": "v0.4.0",
+    "videoCacheReloadRequired": "Snímky nejsou dostupné. Zkopírujte poznámky, znovu načtěte Zendio ve správě rozšíření a pak tuto stránku.",
     "videoCaptureCancelLabel": "Zrušit",
     "videoCaptureDeleteLabel": "Odstranit zachycení",
     "videoCaptureEditLabel": "Upravit poznámku",

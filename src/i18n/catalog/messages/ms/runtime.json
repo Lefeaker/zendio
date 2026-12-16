@@ -893,6 +893,7 @@
   "saveFailureAttachmentCapacity": "Terlalu banyak atau terlalu besar lampiran. Tangkap beberapa cekupanskrin atau pecahkan ekspor ini.",
   "saveFailureClassification": "Klasifikasi Konsumen bahasa Rumania gagal. Klasifikasi klasifikasi dan coba lagi.",
   "videoOriginalScreenshotUnavailable": "Tangkapan skrin asal tidak tersedia. Tekan titik untuk mengabaikannya. Tekan sekali lagi untuk mengambil gambar baharu.",
+  "videoCacheReloadRequired": "Tangkapan skrin tidak tersedia. Salin nota, muat semula Zendio di halaman Sambungan, kemudian halaman ini.",
   "saveFailureExtraction": "Kontennya tidak bisa disiapkan. ¡Simpan suntingan Anda dan coba lagi.",
   "saveFailureWrite": "Berkas itu tidak bisa ditulis. Periksa destinasi dan coba lagi.",
   "saveFailureTimeout": "Permintaan itu sudah habis waktu. Tidak ada pilihan lain. Pastikan suntingan dan periksa tujuan.",

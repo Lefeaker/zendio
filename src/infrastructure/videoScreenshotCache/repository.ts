@@ -337,7 +337,8 @@ export function createVideoScreenshotCacheRepository(
       const legacyLoaded = await loadLegacyVideoScreenshotCacheEntry(
         legacyArea,
         normalizedRef,
-        operationTime
+        operationTime,
+        protectedKeys?.has(normalizedRef.key)
       );
       if (!legacyLoaded) {
         return null;

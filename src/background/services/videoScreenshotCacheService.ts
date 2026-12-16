@@ -205,11 +205,9 @@ export function createBackgroundVideoScreenshotCacheHandler(
     }
 
     try {
-      return await enqueue(() =>
-        options.withScreenshotReferences
-          ? options.withScreenshotReferences((keys) => handleMessage(message, keys))
-          : handleMessage(message, new Set())
-      );
+      const guard = options.withScreenshotReferences;
+      if (!guard) return toMessageError('VIDEO_SCREENSHOT_CACHE_GUARD_UNAVAILABLE');
+      return await enqueue(() => guard((keys) => handleMessage(message, keys)));
     } catch (error) {
       return toMessageError(error instanceof Error ? error : String(error));
     }

@@ -788,6 +788,7 @@
     "vaultNamePlaceholder": "YourVault",
     "vaultRulesTitle": "Routing Kuralları",
     "versionNumber": "v0.4.0",
+    "videoCacheReloadRequired": "Ekran görüntüleri kullanılamıyor. Notları kopyalayın, uzantılar sayfasında Zendio’yu ve ardından bu sayfayı yeniden yükleyin.",
     "videoCaptureCancelLabel": "İptal",
     "videoCaptureDeleteLabel": "Kaldır yakalama",
     "videoCaptureEditLabel": "Videoyu düzenle",

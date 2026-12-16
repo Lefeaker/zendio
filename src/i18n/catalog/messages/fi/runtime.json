@@ -893,6 +893,7 @@
   "saveFailureAttachmentCapacity": "Liian monta tai liian suurta liitettä. Poista joitakin kuvakaappauksia tai jaa tämä vienti.",
   "saveFailureClassification": "Sisältöluokitus epäonnistui. Tarkista luokitteluasetukset ja yritä uudelleen.",
   "videoOriginalScreenshotUnavailable": "Alkuperäinen kuvakaappaus ei ole saatavilla. Ohita se painamalla pistettä. Ota uusi painamalla uudelleen.",
+  "videoCacheReloadRequired": "Kuvakaappaukset eivät ole käytettävissä. Kopioi muistiinpanot, lataa Zendio uudelleen laajennuksissa ja sitten tämä sivu.",
   "saveFailureExtraction": "Sisältöä ei voitu valmistaa. Pidä muokkauksesi ja yritä uudelleen.",
   "saveFailureWrite": "Tiedostoa ei voitu kirjoittaa. Tarkista kohde ja yritä uudelleen.",
   "saveFailureTimeout": "Pyyntö on peruttu. Pidä muokkaukset ja tarkista määränpää.",

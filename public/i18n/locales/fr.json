@@ -788,6 +788,7 @@
     "vaultNamePlaceholder": "VotreCoffre",
     "vaultRulesTitle": "Règles de routage",
     "versionNumber": "v0.4.0",
+    "videoCacheReloadRequired": "Captures indisponibles. Copiez vos notes, rechargez Zendio dans les extensions, puis cette page.",
     "videoCaptureCancelLabel": "Annuler",
     "videoCaptureDeleteLabel": "Supprimer la capture",
     "videoCaptureEditLabel": "Éditer la note",

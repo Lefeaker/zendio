@@ -788,6 +788,7 @@
     "vaultNamePlaceholder": "YourVault",
     "vaultRulesTitle": "Zasady dotyczące trasy",
     "versionNumber": "v0.4.0",
+    "videoCacheReloadRequired": "Zrzuty są niedostępne. Skopiuj notatki, załaduj ponownie Zendio na stronie rozszerzeń, a potem tę stronę.",
     "videoCaptureCancelLabel": "Anuluj",
     "videoCaptureDeleteLabel": "Usuń przechwytywanie",
     "videoCaptureEditLabel": "Edytuj notatkę",

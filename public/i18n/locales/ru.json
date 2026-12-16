@@ -788,6 +788,7 @@
     "vaultNamePlaceholder": "ВашеХранилище",
     "vaultRulesTitle": "Правила маршрутизации",
     "versionNumber": "v0.4.0",
+    "videoCacheReloadRequired": "Снимки недоступны. Скопируйте заметки, перезагрузите Zendio на странице расширений, затем обновите эту страницу.",
     "videoCaptureCancelLabel": "Отменить",
     "videoCaptureDeleteLabel": "Удалить захват",
     "videoCaptureEditLabel": "Редактировать заметку",
