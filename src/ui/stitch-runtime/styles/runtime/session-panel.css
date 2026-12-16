@@ -58,6 +58,11 @@
   text-overflow: ellipsis;
 }
 
+.resource-modal--session .surface-window-title {
+  flex: 0 0 auto;
+  max-width: 75%;
+}
+
 .resource-modal--session .surface-window-subtitle {
   flex: 1 2 auto;
   color: var(--runtime-subtle);
@@ -344,6 +349,12 @@
 
 .session-notebook-toggle:focus-visible {
   outline: 2px solid var(--accent);
+}
+
+.resource-modal--session.floating-bottom-right:not(.is-collapsed):has(
+    .reader-surface-window:not(.session-notebook-open)
+  ):not(:has(.session-item-list > :nth-child(3))) {
+  height: min(330px, var(--session-panel-default-max-height));
 }
 
 .resource-modal--session.floating-bottom-right:has(.session-notebook-open) {

@@ -1276,6 +1276,15 @@ for (const surface of PERSISTED_COLLAPSE_SURFACES) {
               : `Saved ${count} entries`;
         await expect(counter).toBeVisible();
         await expect(counter).toHaveText(expectedCounter(1));
+        const status = root.locator('[data-session-status]');
+        await expect(status).toHaveText('1');
+        const title = root.locator('.surface-window-title');
+        expect(await title.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+        const toggle = root.locator('.session-notebook-toggle');
+        await toggle.click();
+        await expect(status).toHaveText(language === 'zh-CN' ? '笔记本' : 'Notebook');
+        await toggle.click();
+        await expect(status).toHaveText('1');
         if (surface === 'reader') await waitForReaderCounterDraft(extensionPage, page.url(), 1);
         for (let count = 2; count <= 4; count += 1) {
           if (surface === 'reader') {

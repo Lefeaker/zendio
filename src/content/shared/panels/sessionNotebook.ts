@@ -190,7 +190,9 @@ export function bindSessionNotebook(
     toggle.setAttribute('aria-label', toggle.title);
     editor.setAttribute('aria-label', notebook);
     const key = mode === 'reader' ? 'readerPanelStatus' : 'videoPanelStatus';
-    const hint = getContentI18nResource()?.get(key);
+    if (status.dataset.sessionHint)
+      status.title = sheet.hidden ? status.dataset.sessionHint : notebook;
+    const hint = status.dataset.sessionCount ?? getContentI18nResource()?.get(key);
     if (!sheet.hidden && status.textContent === hint) status.textContent = notebook;
     else if (sheet.hidden && hint && status.textContent === notebook) status.textContent = hint;
   }
