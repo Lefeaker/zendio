@@ -333,3 +333,22 @@ it('fits high-entropy CJK comments and notebook mirrors into a draft without tru
     expect(await unpackLargeComments(stored)).toEqual(data);
   }
 });
+
+it('restores confirmed and pending edits independently after a large notebook mirror diverges', async () => {
+  const { packLargeComments, unpackLargeComments } =
+    await import('@content/sessionDrafts/largeComments');
+  let seed = 507;
+  const original = Array.from({ length: 185003 }, () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return String.fromCharCode(19968 + Math.floor((seed / 4294967296) * 20000));
+  }).join('');
+  const comment = '新开头' + original.slice(0, 95000) + '中间再改' + original.slice(95000) + '结束';
+  const data = {
+    notebook: 'Section\n' + original + '\n',
+    highlights: [{ id: 'a', comment }],
+    commentDrafts: { a: comment + '终' }
+  };
+  const packed = await packLargeComments(data);
+  expect(new TextEncoder().encode(JSON.stringify(packed)).length).toBeLessThan(512 * 1024 - 8192);
+  expect(await unpackLargeComments(packed)).toEqual(data);
+});

@@ -1,3 +1,4 @@
+import { textRangeEncoder, expandTextRanges } from './textRanges';
 import { z } from 'zod';
 import { measureSessionDraftValueBytes } from '@shared/sessionDrafts/retentionPolicy';
 import {
@@ -68,11 +69,18 @@ export async function packLargeComments(
   // Only use the new format when ordinary UTF-8 gzip would exceed the budget.
   // CJK needs two bytes per UTF-16 code unit. Mirror exact spans in the
   // notebook rather than storing a second copy of an edited annotation.
+  // A list edit can leave the notebook one revision behind. Keep the two
+  // versions independent without duplicating their common text.
+  let encode: ReturnType<typeof textRangeEncoder> | undefined;
   const compact = JSON.stringify({
     ...(includeNotebook ? { notebook } : {}),
     values: text.map((value) => {
-      const start = value.length >= 4096 ? (source.notebook?.indexOf(value) ?? -1) : -1;
-      return start < 0 ? value : [start, value.length];
+      if (!notebook || value.length < 4096) return value;
+      const start = notebook.indexOf(value);
+      if (start >= 0) return [start, value.length];
+      encode ??= textRangeEncoder(notebook);
+      const parts = encode(value);
+      return JSON.stringify(parts).length < value.length ? { parts } : value;
     })
   });
   if (compact.length * 2 > maxDecodedBytes) return legacy;
@@ -118,9 +126,13 @@ export async function unpackLargeComments<T extends Comments>(source: T): Promis
     await new Blob(chunks).arrayBuffer()
   );
   const span = z.tuple([z.number().int().nonnegative(), z.number().int().positive()]);
+  const delta = z.object({ parts: z.array(z.union([z.string(), span])) });
   const archive = compact
     ? z
-        .object({ values: z.array(z.union([z.string(), span])), notebook: z.string().optional() })
+        .object({
+          values: z.array(z.union([z.string(), span, delta])),
+          notebook: z.string().optional()
+        })
         .parse(JSON.parse(json))
     : { values: z.array(z.string()).parse(JSON.parse(json)) };
   const { values } = archive;
@@ -130,6 +142,13 @@ export async function unpackLargeComments<T extends Comments>(source: T): Promis
     if (!/^@\d+$/u.test(s)) return s;
     const value = values[Number(s.slice(1))];
     if (value === undefined) throw new Error('INVALID_COMMENT_REFERENCE');
+    if (typeof value !== 'string' && !Array.isArray(value)) {
+      const decoded =
+        notebook && expandTextRanges(value.parts, notebook, maxDecodedBytes - restored);
+      if (!decoded) throw new Error('INVALID_COMMENT_REFERENCE');
+      restored += decoded.length;
+      return decoded;
+    }
     restored += typeof value === 'string' ? value.length : value[1];
     if (restored > maxDecodedBytes) throw new Error('INVALID_COMMENT_ARCHIVE');
     if (typeof value === 'string') return value;
