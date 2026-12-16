@@ -313,3 +313,23 @@ it('round-trips large comments separately from screenshot metadata, notebook tex
   expect(packed.notebook).toBe('user markdown');
   expect(await unpackLargeComments(packed)).toEqual(data);
 });
+
+it('fits high-entropy CJK comments and notebook mirrors into a draft without truncation', async () => {
+  const { packLargeComments, unpackLargeComments } =
+    await import('@content/sessionDrafts/largeComments');
+  let seed = 7;
+  const text = Array.from({ length: 185000 }, () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return String.fromCharCode(0x4e00 + (seed % 20000));
+  }).join('');
+  for (const mirror of [90000, 185000, 0]) {
+    const comment = mirror ? text.slice(0, mirror) + '增补甲' : text;
+    const data = {
+      captures: [{ id: 'one', comment }],
+      ...(mirror ? { notebook: 'note\n' + comment } : {})
+    };
+    const stored = await packLargeComments(data);
+    expect(new TextEncoder().encode(JSON.stringify(stored)).length).toBeLessThan(512 * 1024 - 8192);
+    expect(await unpackLargeComments(stored)).toEqual(data);
+  }
+});

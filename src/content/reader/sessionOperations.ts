@@ -1,3 +1,4 @@
+import { isDraftTooLarge } from '../sessionDrafts/sessionDraftPersister';
 import { restoreHighlightWrappers, snapshotHighlightWrappers } from './sessionOperationSelection';
 import { selectionAnchor } from './sessionDraftTextResolver';
 import { notebookFields, notebookBody } from '@content/shared/panels/notebookDocument';
@@ -764,17 +765,18 @@ export async function submitReaderHighlightEdit(
     commit: () => {
       context.panelCoordinator.finishEditing();
     },
-    rollback: ({
-      draftSnapshot: nextDraftSnapshot,
-      editingSnapshot,
-      previousComment,
-      previousFootnoteIndex
-    }) => {
+    rollback: (
+      { draftSnapshot: nextDraftSnapshot, editingSnapshot, previousComment, previousFootnoteIndex },
+      failure
+    ) => {
       context.highlightManager.assignFootnote(highlight, previousComment, previousFootnoteIndex);
       syncReaderHighlightsUi(context);
       restoreCommentDraft(context, id, nextDraftSnapshot);
       context.panelCoordinator.restoreEditingState(editingSnapshot);
-      context.panelCoordinator.applyHint('failure', context.state.highlights.length);
+      context.panelCoordinator.applyHint(
+        failure?.reason === 'error' && isDraftTooLarge(failure.error) ? 'draftTooLarge' : 'failure',
+        context.state.highlights.length
+      );
     },
     onSaveError: (error) => {
       console.warn('[ReaderSession] Failed to save highlight edit:', error);

@@ -1,3 +1,4 @@
+import { isDraftTooLarge } from '../sessionDrafts/sessionDraftPersister';
 import { createVideoNotebook } from './videoNotebookModel';
 import { assertSessionDraftRestorePage } from '../sessionDrafts/sessionDraftClientState';
 import { showVideoExportRecovery } from './sessionOperations';
@@ -306,7 +307,11 @@ export class VideoSession {
             applyVideoSessionCommentDrafts(this.state, drafts);
             void this.draftController.scheduleSave().catch((error) => {
               console.warn('[VideoSession] Failed to save comment draft:', error);
-              this.applyHint('draftFailure');
+              this.applyHint(
+                isDraftTooLarge(error instanceof Error ? error : undefined)
+                  ? 'draftTooLarge'
+                  : 'draftFailure'
+              );
             });
           }
         },

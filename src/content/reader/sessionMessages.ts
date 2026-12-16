@@ -6,6 +6,7 @@ export type ReaderHintState =
   | 'noHighlights'
   | 'exporting'
   | 'draftFailure'
+  | 'draftTooLarge'
   | 'failure'
   | 'selectionFailure';
 

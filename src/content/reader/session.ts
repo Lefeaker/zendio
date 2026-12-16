@@ -1,3 +1,4 @@
+import { isDraftTooLarge } from '../sessionDrafts/sessionDraftPersister';
 import { createReaderNotebook, restoredReaderNotebook } from './readerNotebookModel';
 import { notebookFields } from '@content/shared/panels/notebookDocument';
 import { assertSessionDraftRestorePage } from '../sessionDrafts/sessionDraftClientState';
@@ -202,8 +203,11 @@ export class ReaderSession {
           getExportAttempt: () => this.state.exportAttempt,
           getCommentDrafts: () => this.panelCoordinator.snapshotCommentDrafts(),
           getDestinationMetadata: () => this.destinationState.metadata,
-          onPersistenceFailure: () =>
-            this.panelCoordinator.applyHint('draftFailure', this.state.highlights.length),
+          onPersistenceFailure: (error) =>
+            this.panelCoordinator.applyHint(
+              isDraftTooLarge(error) ? 'draftTooLarge' : 'draftFailure',
+              this.state.highlights.length
+            ),
           ...(this.dependencies.sessionDraftLeaseOwners
             ? { leaseOwnerRegistry: this.dependencies.sessionDraftLeaseOwners }
             : {}),

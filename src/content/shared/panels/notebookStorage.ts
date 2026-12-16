@@ -60,7 +60,10 @@ export function storedNotebook(
       : fields;
   // Never strand a small user replacement behind a large, non-overlapping
   // generated baseline. The edited body remains authoritative after restore.
-  if (new TextEncoder().encode(JSON.stringify(packed)).length > SESSION_DRAFT_MAX_ENVELOPE_BYTES)
+  if (
+    new TextEncoder().encode(JSON.stringify(packed)).length > SESSION_DRAFT_MAX_ENVELOPE_BYTES &&
+    new TextEncoder().encode(notebook).length < SESSION_DRAFT_MAX_ENVELOPE_BYTES
+  )
     return {
       notebook,
       notebookBase: '',

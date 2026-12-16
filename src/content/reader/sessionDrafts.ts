@@ -180,7 +180,8 @@ async function loadReaderDraftCandidate(
     pageKey: stored.pageKey,
     draftId: stored.draftId
   });
-  const parsed = ReaderDraftPayloadSchema.safeParse(await unpackLargeComments(stored.payload));
+  const unpacked = await unpackLargeComments(stored.payload);
+  const parsed = ReaderDraftPayloadSchema.safeParse(unpacked);
   if (!parsed.success) {
     const highlightCount = countStoredReaderDraftHighlights(stored.payload);
     try {
@@ -197,7 +198,7 @@ async function loadReaderDraftCandidate(
     ...(readSessionExportAttempt(parsed.data.exportAttempt)
       ? { exportAttempt: readSessionExportAttempt(parsed.data.exportAttempt)! }
       : {}),
-    ...restoreNotebook(stored.payload),
+    ...restoreNotebook(unpacked),
     url: parsed.data.url,
     title: parsed.data.title,
     highlights: parsed.data.highlights,

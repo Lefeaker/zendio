@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { measureSessionDraftValueBytes } from '@shared/sessionDrafts/retentionPolicy';
 import {
   SESSION_DRAFT_MAX_ENVELOPE_BYTES,
   type SessionDraftPayload
@@ -7,11 +8,13 @@ import { SessionDraftPayloadSchema } from '@shared/sessionDrafts/schemas';
 
 // Limit decompression work independently from the persisted envelope size.
 const maxDecodedBytes = 32 * 1024 * 1024;
+const targetBytes = SESSION_DRAFT_MAX_ENVELOPE_BYTES - 8192;
 type Row = { comment: string };
 type Comments = {
   highlights?: Row[];
   captures?: Row[];
   commentDrafts?: Record<string, string>;
+  notebook?: string;
   compressedComments?: string;
 };
 
@@ -40,11 +43,17 @@ export async function packLargeComments(
   const comments = [...(source.highlights ?? []), ...(source.captures ?? [])]
     .map((r) => r.comment)
     .concat(Object.values(source.commentDrafts ?? {}));
+  const notebook = source.notebook;
+  // The background image cache scans plaintext attachment links.
+  const includeNotebook =
+    typeof notebook === 'string' &&
+    notebook.length > targetBytes / 4 &&
+    !notebook.includes('aiob-attachment:') &&
+    measureSessionDraftValueBytes({ notebook }) >= targetBytes;
   if (
-    !comments.some((s) => typeof s === 'string' && s.length >= 4096) ||
+    (!includeNotebook && !comments.some((s) => typeof s === 'string' && s.length >= 4096)) ||
     typeof CompressionStream === 'undefined' ||
-    new TextEncoder().encode(JSON.stringify(payload)).length <
-      SESSION_DRAFT_MAX_ENVELOPE_BYTES - 8192 ||
+    measureSessionDraftValueBytes(payload) < targetBytes ||
     !SessionDraftPayloadSchema.safeParse(payload).success
   )
     return payload;
@@ -53,20 +62,44 @@ export async function packLargeComments(
   const body = JSON.stringify(text);
   const blob = new Blob([body]);
   if (blob.size > maxDecodedBytes) return payload;
+  const legacy = { ...payload, ...packed, compressedComments: await gzip(blob) };
+  if (measureSessionDraftValueBytes(legacy) < targetBytes) return legacy;
+
+  // Only use the new format when ordinary UTF-8 gzip would exceed the budget.
+  // CJK needs two bytes per UTF-16 code unit. Mirror exact spans in the
+  // notebook rather than storing a second copy of an edited annotation.
+  const compact = JSON.stringify({
+    ...(includeNotebook ? { notebook } : {}),
+    values: text.map((value) => {
+      const start = value.length >= 4096 ? (source.notebook?.indexOf(value) ?? -1) : -1;
+      return start < 0 ? value : [start, value.length];
+    })
+  });
+  if (compact.length * 2 > maxDecodedBytes) return legacy;
+  const bytes = new DataView(new ArrayBuffer(compact.length * 2));
+  for (let i = 0; i < compact.length; i++) bytes.setUint16(i * 2, compact.charCodeAt(i), true);
+  const encoded = 'u:' + (await gzip(new Blob([bytes])));
+  const candidate = { ...legacy, compressedComments: encoded };
+  if (includeNotebook) delete candidate.notebook;
+  return measureSessionDraftValueBytes(candidate) < measureSessionDraftValueBytes(legacy)
+    ? candidate
+    : legacy;
+}
+
+async function gzip(blob: Blob) {
   const stream = blob.stream().pipeThrough(new CompressionStream('gzip'));
   const data = new Uint8Array(await new Response(stream).arrayBuffer());
-  if (data.length > SESSION_DRAFT_MAX_ENVELOPE_BYTES) return payload;
   let binary = '';
   for (let i = 0; i < data.length; i += 8192)
     binary += String.fromCharCode(...data.subarray(i, i + 8192));
-  const encoded = btoa(binary);
-  return { ...payload, ...packed, compressedComments: encoded };
+  return btoa(binary);
 }
 
 export async function unpackLargeComments<T extends Comments>(source: T): Promise<T> {
   const packed = source.compressedComments;
   if (typeof packed !== 'string') return source;
-  const data = Uint8Array.from(atob(packed), (c) => c.charCodeAt(0));
+  const compact = packed.startsWith('u:');
+  const data = Uint8Array.from(atob(compact ? packed.slice(2) : packed), (c) => c.charCodeAt(0));
   const stream = new Blob([data]).stream().pipeThrough(new DecompressionStream('gzip'));
   const reader = stream.getReader();
   let size = 0;
@@ -81,13 +114,30 @@ export async function unpackLargeComments<T extends Comments>(source: T): Promis
     }
     chunks.push(new Uint8Array(part.value));
   }
-  const values = z.array(z.string()).parse(JSON.parse(await new Blob(chunks).text()));
+  const json = new TextDecoder(compact ? 'utf-16le' : 'utf-8', { fatal: true }).decode(
+    await new Blob(chunks).arrayBuffer()
+  );
+  const span = z.tuple([z.number().int().nonnegative(), z.number().int().positive()]);
+  const archive = compact
+    ? z
+        .object({ values: z.array(z.union([z.string(), span])), notebook: z.string().optional() })
+        .parse(JSON.parse(json))
+    : { values: z.array(z.string()).parse(JSON.parse(json)) };
+  const { values } = archive;
+  const notebook = archive.notebook ?? source.notebook;
+  let restored = 0;
   const expanded = mapText(source, (s) => {
     if (!/^@\d+$/u.test(s)) return s;
     const value = values[Number(s.slice(1))];
-    if (typeof value !== 'string') throw new Error('INVALID_COMMENT_REFERENCE');
-    return value;
+    if (value === undefined) throw new Error('INVALID_COMMENT_REFERENCE');
+    restored += typeof value === 'string' ? value.length : value[1];
+    if (restored > maxDecodedBytes) throw new Error('INVALID_COMMENT_ARCHIVE');
+    if (typeof value === 'string') return value;
+    const [at, length] = value;
+    if (!notebook || at + length > notebook.length) throw new Error('INVALID_COMMENT_REFERENCE');
+    return notebook.slice(at, at + length);
   });
+  if (archive.notebook !== undefined) expanded.notebook = archive.notebook;
   delete expanded.compressedComments;
   if (!SessionDraftPayloadSchema.safeParse(expanded).success)
     throw new Error('INVALID_COMMENT_PAYLOAD');

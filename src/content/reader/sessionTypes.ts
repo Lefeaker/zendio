@@ -45,7 +45,7 @@ export interface ReaderSessionDraftControllerOptions {
   getNotebook?: () => import('@content/shared/panels/notebookDocument').NotebookDraft;
   getCommentDrafts: () => SessionCommentDraftSnapshot;
   getDestinationMetadata: () => ExportDestinationMetadata | undefined;
-  onPersistenceFailure: () => void;
+  onPersistenceFailure: (error?: Error) => void;
   leaseOwnerRegistry?: SessionDraftLeaseOwnerRegistry;
   initialClaimedDraft?: ReaderSessionDraftEnvelope;
 }

@@ -5,6 +5,10 @@ import type {
 
 // Only a validated, definitive rejection may supersede an unacknowledged save.
 export class DraftPayloadRejected extends Error {}
+
+export function isDraftTooLarge(error: Error | undefined) {
+  return error instanceof DraftPayloadRejected && error.message === 'PAYLOAD_TOO_LARGE';
+}
 type MaybePromise<T> = T | Promise<T>;
 export interface SessionDraftPersisterOptions<
   TEnvelope extends SessionDraftClientEnvelope = SessionDraftClientEnvelope,
