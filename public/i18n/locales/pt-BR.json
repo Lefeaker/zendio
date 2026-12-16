@@ -811,6 +811,7 @@
     "videoHintNoVideo": "Aguardando elemento de vídeo ficar pronto...",
     "videoHintReady": "Clique em + para capturar o timestamp atual. Notas são salvas automaticamente.",
     "videoHintSaving": "Salvando captura...",
+    "videoOriginalScreenshotUnavailable": "A captura original não está disponível. Clique no ponto para a omitir e clique novamente para fazer uma nova captura.",
     "videoPanelAdd": "Capturar timestamp atual",
     "videoPanelCancel": "Cancelar",
     "videoPanelCounter": "Salvos {count} entradas",

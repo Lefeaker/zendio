@@ -811,6 +811,7 @@
     "videoHintNoVideo": "ለቪዲዮ ክፍል ዝግጁ መሆኑን እየተመታ...",
     "videoHintReady": "ወደ + ጠፍጥፍ ቅንባት ይሰጡ። ማስታወሪያዎች በራሳቸው ይጠበቃሉ።",
     "videoHintSaving": "ቅንባት ይጠበቃል...",
+    "videoOriginalScreenshotUnavailable": "የመጀመሪያው ቅጽበታዊ ገጽ እይታ አይገኝም። ለማስወገድ ነጥቡን ይጫኑ። አዲስ ለማንሳት እንደገና ይጫኑ።",
     "videoPanelAdd": "የአሁን ጊዜ ምልክት ይጠቀሙ",
     "videoPanelCancel": "ይቀርቡ",
     "videoPanelCounter": "{count} ጥቅሶች ተጠቁመዋል",

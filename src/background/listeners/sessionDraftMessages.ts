@@ -8,6 +8,7 @@ export type SessionDraftMessageResult =
   | Draft.SessionDraftPruneResult
   | Draft.SessionDraftSelectAndClaimResult;
 export interface SessionDraftMessageStore {
+  withScreenshotReferences?: import('../services/sessionDraftStore').SessionDraftStore['withScreenshotReferences'];
   readExact(
     request: Draft.SessionDraftReadExactRequest
   ): Promise<Draft.SessionDraftReadExactResult>;

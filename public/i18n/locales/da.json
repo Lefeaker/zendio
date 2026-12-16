@@ -811,6 +811,7 @@
     "videoHintNoVideo": "Venter på at videoelementet er klar...",
     "videoHintReady": "Klik + for at fange nuværende tidsstempel. Noterne gemmes automatisk.",
     "videoHintSaving": "Gemmer indfangning...",
+    "videoOriginalScreenshotUnavailable": "Det oprindelige skærmbillede er ikke tilgængeligt. Tryk på prikken for at udelade det og igen for at tage et nyt.",
     "videoPanelAdd": "Indtag nuværende tidsstempel",
     "videoPanelCancel": "Annuller",
     "videoPanelCounter": "Gemt {count} angivelser",

@@ -811,6 +811,7 @@
     "videoHintNoVideo": "等待视频加载中...",
     "videoHintReady": "点击 + 保存当前时间点，备注会自动保存。",
     "videoHintSaving": "正在保存...",
+    "videoOriginalScreenshotUnavailable": "无法读取原截图。点击对应圆点可不附图，再点一次可重新截取当前画面。",
     "videoPanelAdd": "捕捉当前时间点",
     "videoPanelCancel": "退出",
     "videoPanelCounter": "已保存 {count} 条记录",

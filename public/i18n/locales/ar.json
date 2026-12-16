@@ -811,6 +811,7 @@
     "videoHintNoVideo": "ننتظر أن يكون عنصر الفيديو جاهزاً...",
     "videoHintReady": "إضغطْ + لإسْتِقاط التأريخِ الحاليِ. وتُحفظ الملحوظات تلقائيا.",
     "videoHintSaving": "إنقاذ الأسر...",
+    "videoOriginalScreenshotUnavailable": "لقطة الشاشة الأصلية غير متاحة. اضغط على النقطة لاستبعادها، ثم اضغط مجددًا لالتقاط صورة جديدة.",
     "videoPanelAdd": "التقاط الزمان الحالي",
     "videoPanelCancel": "إلغاء",
     "videoPanelCounter": "منقذة {count} القيود",

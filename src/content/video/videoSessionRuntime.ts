@@ -2,7 +2,12 @@ import { isDraftTooLarge } from '../sessionDrafts/sessionDraftPersister';
 import { createVideoNotebook } from './videoNotebookModel';
 import { assertSessionDraftRestorePage } from '../sessionDrafts/sessionDraftClientState';
 import { createSessionEndingCoordinator } from '../sessionMutations/sessionEndingCoordinator';
-import { setSessionPanelRecovery } from '../shared/panels/sessionPanelRecovery';
+import { needsOriginalScreenshot } from './videoSessionExportRecovery';
+import {
+  setSessionPanelRecovery,
+  clearSessionExportNotice,
+  showSessionExportNotice
+} from '../shared/panels/sessionPanelRecovery';
 import { bucketCount } from '../../shared/analytics';
 import type { ReaderHighlightTheme } from '../../shared/types/options';
 import type { VideoAddCaptureSource } from './application/videoPanelModel';
@@ -70,7 +75,11 @@ import { VideoCommentEditorPlaybackController } from './videoCommentEditorPlayba
 import { VideoScreenshotPreparationCoordinator } from './videoScreenshotPreparationCoordinator';
 import { applyVideoSessionCommentDrafts } from './videoSessionDraftSync';
 import { createVideoSessionDestinationPayload } from './videoSessionDestinationPayload';
-import { hasRequestedTimestampScreenshot, setTimestampScreenshotRef } from './screenshotIntent';
+import {
+  hasRequestedTimestampScreenshot,
+  missingOriginal,
+  setTimestampScreenshotRef
+} from './screenshotIntent';
 import { VideoSessionMutationCoordinator } from './videoSessionMutationCoordinator';
 import { emitVideoUsageEvent } from './videoCaptureMutationTransaction';
 import { acquireDocumentMutationHub } from '../runtime/documentMutationHub';
@@ -185,7 +194,10 @@ export class VideoSession {
           onDraftScreenshotHydrated: () => syncHydratedVideoPanel(this.operationContext),
           onDraftScreenshotHydrationSettled: ({ isCurrent }) => {
             this.screenshotPreparation.resumePendingRequests();
-            if (isCurrent) this.screenshotPreparation.requestPendingScreenshots();
+            if (isCurrent) {
+              this.screenshotPreparation.requestPendingScreenshots();
+              this.showMissingScreenshot();
+            }
           },
           createPlatformContext: (sharedDocumentMutationHub) =>
             createVideoSessionPlatformContext({
@@ -327,6 +339,7 @@ export class VideoSession {
     }
 
     if (this.state.exportAttempt) showVideoExportRecovery(this.operationContext);
+    else this.showMissingScreenshot();
     beginVideoSessionAnalytics(this.operationContext);
   }
 
@@ -474,10 +487,19 @@ export class VideoSession {
     await this.handleAddCapture(source, options);
   }
 
+  private showMissingScreenshot(): boolean {
+    if (this.state.exportAttempt || !needsOriginalScreenshot(this.operationContext)) return false;
+    showSessionExportNotice(this.doc, 'video', 'videoOriginalScreenshotUnavailable');
+    return true;
+  }
+
   async toggleCaptureScreenshot(id: string): Promise<void> {
     if (this.state.ending || this.state.disconnected) return;
     this.screenshotPreparation.cacheRequestedScreenshot(id);
+    const missing = this.getTimestampCaptures().some((c) => c.id === id && missingOriginal(c));
     await toggleVideoSessionCaptureScreenshot(this.operationContext, id);
+    if (missing && !this.state.exportAttempt && !this.showMissingScreenshot())
+      clearSessionExportNotice(this.doc, 'video');
   }
 
   private async handleAddCapture(

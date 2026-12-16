@@ -811,6 +811,7 @@
     "videoHintNoVideo": "Ser frem til videoen er klar...",
     "videoHintReady": "Klikk + for å fange nåværende timestamp. Notatene lagres automatisk.",
     "videoHintSaving": "Sparing av fangst...",
+    "videoOriginalScreenshotUnavailable": "Det opprinnelige skjermbildet er utilgjengelig. Trykk på prikken for å utelate det og igjen for å ta et nytt.",
     "videoPanelAdd": "Fikk nåværende timestamp",
     "videoPanelCancel": "Avbryt",
     "videoPanelCounter": "Sparet {count} Innlegg",

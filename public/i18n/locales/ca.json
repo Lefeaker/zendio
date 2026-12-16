@@ -811,6 +811,7 @@
     "videoHintNoVideo": "S' està esperant que l' element de vídeo estigui preparat...",
     "videoHintReady": "Cliqueu + per capturar la marca de temps actual. Les notes es desen automàticament.",
     "videoHintSaving": "S' està desant la captura...",
+    "videoOriginalScreenshotUnavailable": "La captura original no està disponible. Prem el punt per excloure-la i torna-hi a prémer per fer-ne una de nova.",
     "videoPanelAdd": "Captura la marca de temps actual",
     "videoPanelCancel": "Cancel·lar",
     "videoPanelCounter": "Desat {count} entrades",

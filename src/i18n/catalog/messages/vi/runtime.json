@@ -892,6 +892,7 @@
   "saveFailureValidation": "Kiểm tra nội dung và lưu đích, rồi thử lại.",
   "saveFailureAttachmentCapacity": "Quá nhiều hoặc quá lớn đính kèm. Gỡ bỏ vài hình chụp màn hình hoặc tách xuất khẩu này ra.",
   "saveFailureClassification": "Việc phân loại nội dung bị lỗi. Kiểm tra thiết lập phân loại và thử lại.",
+  "videoOriginalScreenshotUnavailable": "Ảnh chụp gốc không có sẵn. Nhấn dấu chấm để bỏ qua và nhấn lại để chụp ảnh mới.",
   "saveFailureExtraction": "Nội dung không thể được chuẩn bị. Hãy tiếp tục chỉnh sửa và thử lại.",
   "saveFailureWrite": "Không thể ghi tập tin. Kiểm tra địa điểm và thử lại.",
   "saveFailureTimeout": "Yêu cầu đã hết giờ. Hãy tiếp tục chỉnh sửa và kiểm tra điểm đến.",

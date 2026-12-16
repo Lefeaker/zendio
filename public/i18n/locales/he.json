@@ -811,6 +811,7 @@
     "videoHintNoVideo": "מחכה לרכיב וידאו להיות מוכן...",
     "videoHintReady": "לחץ על + כדי ללכוד את הזמן הנוכחי. הערות נשמרות באופן אוטומטי.",
     "videoHintSaving": "חיסכון...",
+    "videoOriginalScreenshotUnavailable": "צילום המסך המקורי אינו זמין. לחיצה על הנקודה תדלג עליו. לחיצה נוספת תצלם תמונה חדשה.",
     "videoPanelAdd": "ללכוד את הזמן הנוכחי",
     "videoPanelCancel": "ביטול",
     "videoPanelCounter": "להציל {count} ערכים",

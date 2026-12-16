@@ -811,6 +811,7 @@
     "videoHintNoVideo": "Wachten op video-element klaar te zijn...",
     "videoHintReady": "Klik + om het huidige tijdstempel vast te leggen. Noten worden automatisch opgeslagen.",
     "videoHintSaving": "Opslaan van vangst...",
+    "videoOriginalScreenshotUnavailable": "De oorspronkelijke schermafbeelding is niet beschikbaar. Klik op de stip om deze weg te laten en nogmaals om een nieuwe te maken.",
     "videoPanelAdd": "Huidige tijdstempel vastleggen",
     "videoPanelCancel": "Annuleren",
     "videoPanelCounter": "Opgeslagen {count} items",

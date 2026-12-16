@@ -1282,6 +1282,7 @@ export const GENERATED_MESSAGE_KEYS = [
   'videoHintNoVideo',
   'videoHintReady',
   'videoHintSaving',
+  'videoOriginalScreenshotUnavailable',
   'videoPanelAdd',
   'videoPanelCancel',
   'videoPanelCounter',

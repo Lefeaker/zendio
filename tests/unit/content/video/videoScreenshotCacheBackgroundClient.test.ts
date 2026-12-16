@@ -605,3 +605,88 @@ describe('background-owned video screenshot cache client', () => {
     await expect(client.removeMany([createRef()])).resolves.toBeUndefined();
   });
 });
+
+it('serializes last-reference cleanup with active, released and unconfirmed video drafts', async () => {
+  const { createSessionDraftStore } =
+    await import('../../../../src/background/services/sessionDraftStore');
+  const { createSessionDraftPageKey, createSessionDraftStorageKey } =
+    await import('@shared/sessionDrafts');
+  const local = new MemoryStorageArea();
+  const blobStore = new MemoryBlobStore();
+  const created = createSessionDraftStore(
+    Object.assign(local, { getAll: () => local.getMany(local.snapshotKeys()) }),
+    {
+      ownerLivenessProbe: async () => 'inactive',
+      now: () => BASE_TIME,
+      createLeaseId: () => 'lease'
+    }
+  );
+  if (!created.ok) throw Error(created.code);
+  const store = created.store;
+  const client = createVideoScreenshotCacheClientRepository({
+    messaging: createClientMessaging(
+      createBackgroundVideoScreenshotCacheHandler(
+        { local },
+        { now: () => BASE_TIME, withScreenshotReferences: store.withScreenshotReferences },
+        { blobStore }
+      )
+    )
+  });
+  const pageUrl = 'https://example.org/watch?v=one';
+  const pageKey = createSessionDraftPageKey('video', pageUrl);
+  const captureId = 'timestamp';
+  const ref = requireSavedRef(
+    await client.save({
+      pageKey,
+      captureId,
+      screenshot: createScreenshot('shot-shared', 'original')
+    })
+  );
+  const owner = { tabId: 41, frameId: 0 };
+  const draftId = 'retained';
+  const key = createSessionDraftStorageKey({ mode: 'video', pageKey, draftId });
+  const draft = {
+    mode: 'video' as const,
+    pageUrl,
+    pageTitle: 'Slope',
+    draftId,
+    payload: {
+      captures: [{ kind: 'timestamp', id: captureId, screenshotRef: { ...ref } }],
+      exportAttempt: { status: 'unknown' }
+    }
+  };
+  const saved = await store.save(
+    { operation: 'save', draft, key, requestId: 'first', expectedRevision: null },
+    owner
+  );
+  expect(saved.outcome).toBe('saved');
+  await client.removeMany([ref]);
+  expect.soft(blobStore.peek(ref.key)?.id).toBe(ref.id);
+  const result = await store.releaseLease(
+    { operation: 'releaseLease', key, expectedRevision: 1, leaseId: 'lease', requestId: 'release' },
+    owner
+  );
+  expect(result.outcome).toBe('released');
+  await client.remove(ref);
+  expect.soft(blobStore.peek(ref.key)?.id).toBe(ref.id);
+  const claim = await store.selectAndClaim(
+    { operation: 'selectAndClaim', pageUrl, mode: 'video', requestId: 'claim' },
+    owner
+  );
+  expect(claim.outcome).toBe('claimed');
+  if (claim.outcome !== 'claimed' || !claim.envelope) throw Error('expected retained owner');
+  const updated = await store.save(
+    {
+      operation: 'save',
+      key,
+      expectedRevision: claim.envelope.revision,
+      leaseId: 'lease',
+      requestId: 'drop-reference',
+      draft: { ...draft, payload: { captures: [] } }
+    },
+    owner
+  );
+  expect(updated.outcome).toBe('saved');
+  await client.removeMany([ref]);
+  expect(blobStore.peek(ref.key)).toBeNull();
+});

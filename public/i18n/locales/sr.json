@@ -811,6 +811,7 @@
     "videoHintNoVideo": "Čekajući da video element bude spreman...",
     "videoHintReady": "Кликните + да бисте ухватили тренутну временску тачку. Ноте се сачувају аутоматски.",
     "videoHintSaving": "Спасавање заробљености...",
+    "videoOriginalScreenshotUnavailable": "Првобитни снимак није доступан. Притисните тачку да га изоставите, а затим поново за нови снимак.",
     "videoPanelAdd": "Снимање тренутне временске тачке",
     "videoPanelCancel": "Откажи",
     "videoPanelCounter": "Спасио {count} улазак",

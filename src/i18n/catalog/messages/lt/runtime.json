@@ -892,6 +892,7 @@
   "saveFailureValidation": "Patikrinkite turinį ir išsaugokite paskirties vietą, tada bandykite dar kartą.",
   "saveFailureAttachmentCapacity": "Per daug ar per daug priedų. Pašalinti keletą ekrano nuotraukų arba padalinti šį eksportą.",
   "saveFailureClassification": "Turinio klasifikavimas nepavyko. Patikrinkite klasifikavimo nustatymus ir bandykite dar kartą.",
+  "videoOriginalScreenshotUnavailable": "Pradinė ekrano kopija nepasiekiama. Paspauskite tašką, kad praleistumėte, ir dar kartą, kad padarytumėte naują.",
   "saveFailureExtraction": "Turinio paruošti nepavyko. Laikykite savo redagavimo ir bandykite dar kartą.",
   "saveFailureWrite": "Failo nepavyko įrašyti. Patikrinkite paskirties vietą ir bandykite dar kartą.",
   "saveFailureTimeout": "Prašymas baigėsi. Laikykite savo redagavimo ir patikrinkite paskirties vietą.",

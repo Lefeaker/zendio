@@ -592,6 +592,27 @@ describe('videoScreenshotCacheIndexedDbStore', () => {
     expect(await store.get(current.key)).toBeNull();
   });
 
+  it('pins referenced frames across replacement, expiry and capacity, then prunes after release', async () => {
+    const store = createVideoScreenshotCacheIndexedDbStore({
+      indexedDb: new FakeIndexedDbFactory()
+    });
+    const old = createEntry({ id: 'retained', expiresAt: BASE_TIME + 40 });
+    await store.put(old);
+    const next = createEntry({ id: 'next', updatedAt: BASE_TIME + 50 });
+    const policy = {
+      now: BASE_TIME + 60,
+      maxPageEntries: 1,
+      maxGlobalEntries: 1,
+      applyLimits: true
+    };
+    expect(await store.save(next, { ...policy, protectedKeys: new Set([old.key]) })).toEqual([
+      next.key
+    ]);
+    expect((await store.get(old.key))?.id).toBe(old.id);
+    expect((await store.prune(policy)).removedKeys).toEqual([old.key]);
+    expect(await store.get(old.key)).toBeNull();
+  });
+
   it('atomically replaces a capture and enforces expiry, page and global limits', async () => {
     const indexedDb = new FakeIndexedDbFactory();
     const store = createVideoScreenshotCacheIndexedDbStore({ indexedDb });

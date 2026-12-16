@@ -811,6 +811,7 @@
     "videoHintNoVideo": "Čekajući na video element da bude spreman...",
     "videoHintReady": "Kliknite + kako biste uhvatili trenutni vremenski vijek. Prijave se automatski čuvaju.",
     "videoHintSaving": "Ušteda uhićenja...",
+    "videoOriginalScreenshotUnavailable": "Izvorna snimka nije dostupna. Pritisnite točku za izostavljanje i ponovno za novu snimku.",
     "videoPanelAdd": "Uklanjanje trenutnog vremenskog vijeka",
     "videoPanelCancel": "Otkaži",
     "videoPanelCounter": "Sljedeći članakSavijeni {count} entri",

@@ -892,6 +892,7 @@
   "saveFailureValidation": "Provjerite sadržaj i sačuvajte destinaciju, a zatim pokušajte ponovno.",
   "saveFailureAttachmentCapacity": "Previše ili prevelika prijenosa. Uklonite neke snimke ili razdvojite ovaj izvoz.",
   "saveFailureClassification": "Klasifikacija sadržaja nije uspjela. Provjerite postavke klasifikacije i pokušajte ponovno.",
+  "videoOriginalScreenshotUnavailable": "Izvorna snimka nije dostupna. Pritisnite točku za izostavljanje i ponovno za novu snimku.",
   "saveFailureExtraction": "Sadržaj se ne može pripremiti. Držite svoje edite i pokušajte ponovno.",
   "saveFailureWrite": "Dosje se nije moglo napisati. Provjerite destinaciju i pokušajte ponovno.",
   "saveFailureTimeout": "Zahtjev je odgođen. Držite svoje edite i provjerite destinaciju.",

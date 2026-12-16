@@ -811,6 +811,7 @@
     "videoHintNoVideo": "Warten auf Video-Element...",
     "videoHintReady": "Klicken Sie auf +, um den aktuellen Zeitstempel zu erfassen. Notizen werden automatisch gespeichert.",
     "videoHintSaving": "Erfassung wird gespeichert...",
+    "videoOriginalScreenshotUnavailable": "Das ursprüngliche Bildschirmfoto ist nicht verfügbar. Zum Auslassen den Punkt anklicken, für eine neue Aufnahme erneut anklicken.",
     "videoPanelAdd": "Aktuellen Zeitstempel erfassen",
     "videoPanelCancel": "Abbrechen",
     "videoPanelCounter": "{count} Einträge gespeichert",

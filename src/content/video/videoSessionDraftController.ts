@@ -197,7 +197,7 @@ export class VideoSessionDraftController implements VideoSessionDraftRuntimePort
       const generation = ++this.screenshotHydrationGeneration;
       const captures = this.options.state.captures;
       scheduleVideoDraftScreenshotHydration({
-        preserveRefs: Boolean(hydrated.exportAttempt),
+        preserveRefs: true,
         captures,
         restoreTimer,
         options: this.options,

@@ -107,6 +107,7 @@ export async function restoreVideoDraftCachedScreenshots(
         unavailable(capture);
         result.staleRefCount += 1;
       } catch (error) {
+        if (options.preserveRefs) markTimestampScreenshotPreparationFailed(capture);
         result.failedCount += 1;
         console.warn(
           '[VideoSession] Failed to load cached screenshot during draft restore:',

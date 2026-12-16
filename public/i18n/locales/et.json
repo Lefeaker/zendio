@@ -811,6 +811,7 @@
     "videoHintNoVideo": "Ootan, et video element oleks valmis...",
     "videoHintReady": "Klõpsa + aktiivse ajatempli salvestamiseks. Märkmed salvestatakse automaatselt.",
     "videoHintSaving": "Päästke kinnivõtmine...",
+    "videoOriginalScreenshotUnavailable": "Algne kuvatõmmis pole saadaval. Väljajätmiseks vajuta punkti ja uue tegemiseks vajuta uuesti.",
     "videoPanelAdd": "Aktiivse ajatempli salvestamine",
     "videoPanelCancel": "Tühistage",
     "videoPanelCounter": "Salvestatud {count} kirjed",

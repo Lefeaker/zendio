@@ -892,6 +892,7 @@
   "saveFailureValidation": "Tingnan ang nilalaman at i-save ang destinasyon, pagkatapos ay subukan muli.",
   "saveFailureAttachmentCapacity": "Masyadong maraming o masyadong malaking mga attachment. Alisin ang ilang mga screenshot o hatiin ang export na ito.",
   "saveFailureClassification": "Ang pag-uuri ng nilalaman ay nabigo. Tingnan ang mga setting ng pag-uuri at subukan muli.",
+  "videoOriginalScreenshotUnavailable": "Hindi available ang orihinal na screenshot. Pindutin ang tuldok para laktawan ito at pindutin muli para kumuha ng bago.",
   "saveFailureExtraction": "Hindi nagawang maghanda ng nilalaman. Panatilihin ang iyong mga pagbabago at subukan muli.",
   "saveFailureWrite": "Ang file ay hindi maaaring nakasulat. Tingnan ang destinasyon at subukan muli.",
   "saveFailureTimeout": "Ang kahilingan ay na-timed out. Panatilihin ang iyong mga edit at suriin ang destinasyon.",

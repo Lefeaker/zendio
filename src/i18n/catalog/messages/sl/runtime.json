@@ -892,6 +892,7 @@
   "saveFailureValidation": "Preverite vsebino in shranite cilj, nato poskusite znova.",
   "saveFailureAttachmentCapacity": "Preveč ali prevelikih navezanosti. Odstrani nekaj posnetkov zaslona ali pa razdeli ta izvoz.",
   "saveFailureClassification": "Razvrstitev vsebine ni uspela. Preverite nastavitve razvrščanja in poskusite znova.",
+  "videoOriginalScreenshotUnavailable": "Prvotni posnetek ni na voljo. Pritisnite piko, da ga izpustite, in še enkrat za nov posnetek.",
   "saveFailureExtraction": "Vsebina ni bila pripravljena. Obdržite svoje urejanje in poskusite znova.",
   "saveFailureWrite": "Datoteke ni bilo moč napisati. Preverite destinacijo in poskusite znova.",
   "saveFailureTimeout": "Prošnja se je iztekla. Obdržite svoje urejanje in preverite destinacijo.",

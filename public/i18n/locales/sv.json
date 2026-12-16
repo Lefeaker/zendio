@@ -811,6 +811,7 @@
     "videoHintNoVideo": "Väntar på att videoelement ska vara redo...",
     "videoHintReady": "Klicka + för att fånga aktuell tidsstämpel. Anteckningar sparas automatiskt.",
     "videoHintSaving": "Spara fånga...",
+    "videoOriginalScreenshotUnavailable": "Den ursprungliga skärmbilden är inte tillgänglig. Tryck på punkten för att utelämna den och igen för att ta en ny.",
     "videoPanelAdd": "Fånga nuvarande timestamp",
     "videoPanelCancel": "Avbryt",
     "videoPanelCounter": "Saved {count} poster",

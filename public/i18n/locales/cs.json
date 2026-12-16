@@ -811,6 +811,7 @@
     "videoHintNoVideo": "Čekání na video element být připraven...",
     "videoHintReady": "Kliknutím + zachytíte aktuální časové razítko. Poznámky se automaticky ukládají.",
     "videoHintSaving": "Uložení zajetí...",
+    "videoOriginalScreenshotUnavailable": "Původní snímek není dostupný. Kliknutím na tečku jej vynecháte, dalším pořídíte nový.",
     "videoPanelAdd": "Zachytit aktuální časové razítko",
     "videoPanelCancel": "Zrušit",
     "videoPanelCounter": "Uložené položky {count}",

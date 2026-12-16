@@ -811,6 +811,7 @@
     "videoHintNoVideo": "Paghintay para sa video elemento upang maging handa...",
     "videoHintReady": "I-click ang + upang makuha ang kasalukuyang timestamp. Awtomatikong nai-save ang mga tala.",
     "videoHintSaving": "Pag-save ng pag-capture...",
+    "videoOriginalScreenshotUnavailable": "Hindi available ang orihinal na screenshot. Pindutin ang tuldok para laktawan ito at pindutin muli para kumuha ng bago.",
     "videoPanelAdd": "Mag-capture ng kasalukuyang timestamp",
     "videoPanelCancel": "Kanselahin",
     "videoPanelCounter": "I-save {count} mga entry",

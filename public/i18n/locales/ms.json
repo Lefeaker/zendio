@@ -811,6 +811,7 @@
     "videoHintNoVideo": "- Apa yang kau lakukan?",
     "videoHintReady": "Klik untuk menangkap timestamp saat ini. Nota-nota dokumen disimpan secara otomatis.",
     "videoHintSaving": "Menyimpan hasil tangkapan...",
+    "videoOriginalScreenshotUnavailable": "Tangkapan skrin asal tidak tersedia. Tekan titik untuk mengabaikannya. Tekan sekali lagi untuk mengambil gambar baharu.",
     "videoPanelAdd": "Cabut timestamp saat ini",
     "videoPanelCancel": "Batal",
     "videoPanelCounter": "Entri {count} tersimpan",

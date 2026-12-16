@@ -811,6 +811,7 @@
     "videoHintNoVideo": "動画の読み込みを待機中...",
     "videoHintReady": "＋を押して現在のタイムスタンプを保存。メモは自動で保存されます。",
     "videoHintSaving": "保存中...",
+    "videoOriginalScreenshotUnavailable": "元のスクリーンショットを取得できません。丸印を押すと画像を除外し、もう一度押すと新しく撮影します。",
     "videoPanelAdd": "現在のタイムスタンプを保存",
     "videoPanelCancel": "終了",
     "videoPanelCounter": "{count} 件のエントリを保存済み",

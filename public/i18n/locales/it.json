@@ -811,6 +811,7 @@
     "videoHintNoVideo": "In attesa che l'elemento video sia pronto...",
     "videoHintReady": "Clicca + per catturare il timestamp corrente. Le note vengono salvate automaticamente.",
     "videoHintSaving": "Salvataggio cattura...",
+    "videoOriginalScreenshotUnavailable": "La schermata originale non è disponibile. Premi il punto per ometterla e premilo di nuovo per acquisire un nuovo fotogramma.",
     "videoPanelAdd": "Cattura timestamp corrente",
     "videoPanelCancel": "Annulla",
     "videoPanelCounter": "{count} voci salvate",

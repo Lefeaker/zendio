@@ -811,6 +811,7 @@
     "videoHintNoVideo": "Čakanje, da bo video element pripravljen...",
     "videoHintReady": "Kliknite + za zajemanje trenutnega časovnega žiga. Opombe se shranijo samodejno.",
     "videoHintSaving": "Shranjevanje zajema...",
+    "videoOriginalScreenshotUnavailable": "Prvotni posnetek ni na voljo. Pritisnite piko, da ga izpustite, in še enkrat za nov posnetek.",
     "videoPanelAdd": "Zajemi trenutni časovni žig",
     "videoPanelCancel": "Prekliči",
     "videoPanelCounter": "Shranjeno {count} vnosi",

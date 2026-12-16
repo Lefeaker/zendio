@@ -1,3 +1,4 @@
+import { missingOriginal } from './screenshotIntent';
 import { notebookFields } from '@content/shared/panels/notebookDocument';
 import { snapshotVideoExportCaptures } from './videoSessionExporter';
 import { sessionExportSnapshotId } from '../../shared/sessionDrafts/exportAttempt';
@@ -56,6 +57,14 @@ function referencedScreenshots(context: SnapshotContext, captures: VideoCapture[
     state.videoTitle,
     state
   ).requestedScreenshotCaptures;
+}
+
+export function needsOriginalScreenshot(context: SnapshotContext): boolean {
+  const captures = context.state.captures;
+  return (
+    captures.some((c) => c.kind === 'timestamp' && c.screenshotRequested && missingOriginal(c)) &&
+    referencedScreenshots(context, captures).some(missingOriginal)
+  );
 }
 
 export function canContinueVideoExport(context: SnapshotContext): boolean {

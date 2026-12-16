@@ -1,6 +1,7 @@
 import type { VideoTimestampCapture } from './types';
 
 interface TimestampScreenshotStateSnapshot {
+  ref: VideoTimestampCapture['screenshotRef'];
   hasScreenshotRequested: boolean;
   screenshotRequested: VideoTimestampCapture['screenshotRequested'];
   hasScreenshot: boolean;
@@ -73,6 +74,7 @@ export function snapshotTimestampScreenshotState(
   capture: VideoTimestampCapture
 ): TimestampScreenshotStateSnapshot {
   return {
+    ref: capture.screenshotRef,
     hasScreenshotRequested: Object.prototype.hasOwnProperty.call(capture, 'screenshotRequested'),
     screenshotRequested: capture.screenshotRequested,
     hasScreenshot: Object.prototype.hasOwnProperty.call(capture, 'screenshot'),
@@ -89,6 +91,7 @@ export function restoreTimestampScreenshotState(
   capture: VideoTimestampCapture,
   snapshot: ReturnType<typeof snapshotTimestampScreenshotState>
 ): void {
+  if (snapshot.ref) capture.screenshotRef = snapshot.ref;
   restoreTimestampScreenshotRequestedProperty(capture, snapshot);
   restoreTimestampScreenshotProperty(capture, snapshot);
   restoreTimestampScreenshotPreparationFailureProperty(capture, snapshot);

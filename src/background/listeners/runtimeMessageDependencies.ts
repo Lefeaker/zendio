@@ -127,10 +127,12 @@ export function createRuntimeMessageListenerDependencies(
       });
     },
     clipPipeline: createClipPipelineDependencies(tabs),
-    handleVideoScreenshotCacheMessage: createBackgroundVideoScreenshotCacheHandler(
-      storage,
-      cacheOptions.ttlMs === undefined ? {} : { ttlMs: cacheOptions.ttlMs }
-    ),
+    handleVideoScreenshotCacheMessage: createBackgroundVideoScreenshotCacheHandler(storage, {
+      ...(cacheOptions.ttlMs === undefined ? {} : { ttlMs: cacheOptions.ttlMs }),
+      ...(sessionDrafts.sessionDraftStore.withScreenshotReferences
+        ? { withScreenshotReferences: sessionDrafts.sessionDraftStore.withScreenshotReferences }
+        : {})
+    }),
     handleOptionsMutationMessage: (message) =>
       handleOptionsMutationMessage(cacheOptions.optionsMutationCoordinator, message),
     handleUsageStatsMessage: createUsageStatsRequestHandler(),

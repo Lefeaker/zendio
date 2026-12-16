@@ -811,6 +811,7 @@
     "videoHintNoVideo": "รอวิดีโอองค์ประกอบพร้อม...",
     "videoHintReady": "คลิก + เพื่อจับเวลาปัจจุบัน บันทึกบันทึกช่วยจําโดยอัตโนมัติ",
     "videoHintSaving": "กําลังบันทึกการจับกุม...",
+    "videoOriginalScreenshotUnavailable": "ไม่พบภาพหน้าจอเดิม กดจุดเพื่อข้ามภาพนี้ กดอีกครั้งเพื่อจับภาพใหม่",
     "videoPanelAdd": "จับภาพเวลาปัจจุบัน",
     "videoPanelCancel": "ยกเลิก",
     "videoPanelCounter": "บันทึก {count} รายการ",

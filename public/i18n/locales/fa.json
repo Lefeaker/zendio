@@ -811,6 +811,7 @@
     "videoHintNoVideo": "انتظار برای آماده شدن عناصر ویدئویی",
     "videoHintReady": "Click + برای ضبط زمان های فعلی یادداشت ها به صورت خودکار ذخیره می شوند.",
     "videoHintSaving": "پس انداز ثبت ...",
+    "videoOriginalScreenshotUnavailable": "تصویر اصلی در دسترس نیست. برای صرف‌نظر از آن روی نقطه بزنید. برای ثبت تصویر جدید دوباره بزنید.",
     "videoPanelAdd": "ثبت زمان های فعلی",
     "videoPanelCancel": "لغو",
     "videoPanelCounter": "ذخیره شده {count} ورودی",

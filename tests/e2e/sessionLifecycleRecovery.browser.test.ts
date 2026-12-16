@@ -1,3 +1,7 @@
+import {
+  clearVideoScreenshotCacheIndexedDb,
+  readVideoScreenshotCacheIndexedDbSummary
+} from './utils/videoScreenshotCacheIndexedDb';
 import type { VideoSessionDraftPayloadShape } from '../../src/content/video/sessionDrafts';
 import { readSessionExportAttempt } from '../../src/shared/sessionDrafts/exportAttempt';
 import { configureSink, patchSinkOptions } from './utils/exportTitleSinks';
@@ -728,6 +732,51 @@ async function openTwoAttachmentRecoveryVideo(
   return { page, tabId, url };
 }
 
+test('missing original screenshots require explicit omission before a restored video can finish', async ({
+  context,
+  extensionPage
+}) => {
+  const { page, tabId, url } = await openTwoAttachmentRecoveryVideo(context, extensionPage, 9999);
+  const refs = async () => {
+    const draft = (await recoveryDrafts(extensionPage, url))[0]?.record.payload as
+      | VideoSessionDraftPayloadShape
+      | undefined;
+    return (
+      draft?.captures.flatMap((c) =>
+        c.kind === 'timestamp' && c.screenshotRef ? [c.screenshotRef.key] : []
+      ) ?? []
+    );
+  };
+  await expect.poll(refs).toHaveLength(2);
+  const prior = await refs();
+  await clearVideoScreenshotCacheIndexedDb(extensionPage);
+  await page.reload();
+  await injectContentRuntime(extensionPage, tabId);
+  await expandVideoPanel(page);
+  const notice = page.locator('[data-session-export-notice="video"]');
+  await expect(notice).toContainText('Original screenshot unavailable');
+  const finish = page.locator('[data-action-id="video:finish"]');
+  await finish.click();
+  await expect(notice).toContainText('Original screenshot unavailable');
+  expect(await refs()).toEqual(prior);
+  expect(await extensionPage.evaluate(() => chrome.downloads.search({}))).toHaveLength(0);
+  await expect(page.locator('#aiob-support-prompt')).toHaveCount(0);
+  const toggles = page.locator('[data-action-id="video:toggle-screenshot"]');
+  for (const item of [toggles.first(), toggles.last()]) {
+    await item.click();
+    await expect(item).toHaveAttribute('data-screenshot-state', 'off');
+  }
+  await expect(notice).toHaveCount(0);
+  await finish.click();
+  await expect(page.locator('#aiob-video-panel')).toHaveCount(0);
+  const files = await extensionPage.evaluate(() => chrome.downloads.search({ state: 'complete' }));
+  expect(files).toHaveLength(1);
+  const content = await readFile(files[0].filename, 'utf8');
+  expect(content).toContain('First attachment note');
+  expect(content).toContain('Second attachment note');
+  expect(content).not.toContain('![Screenshot]');
+});
+
 async function attachmentWriteAttempts(extensionPage: Page): Promise<string[]> {
   return extensionPage.evaluate(async () => {
     const value: unknown = (await chrome.storage.local.get('testAttachmentWriteAttempts'))
@@ -914,6 +963,13 @@ for (const scenario of [
           );
           if (!result.success) throw new Error('Cache fixture removal failed');
         }, refs);
+        // Normal cleanup must leave references in an unconfirmed export intact.
+        const cache = await readVideoScreenshotCacheIndexedDbSummary(extensionPage);
+        expect(cache.cacheKeys.sort()).toEqual(refs.map((ref) => ref.key).sort());
+        await clearVideoScreenshotCacheIndexedDb(extensionPage);
+        expect(
+          (await readVideoScreenshotCacheIndexedDbSummary(extensionPage)).cacheEntryCount
+        ).toBe(0);
       } else if (scenario === 'reload-destination-plan') {
         await extensionPage.evaluate((options) => chrome.storage.sync.set({ options }), {
           ...createOptionsFixture(),

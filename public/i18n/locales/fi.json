@@ -811,6 +811,7 @@
     "videoHintNoVideo": "Odotetaan, että video-elementti on valmis...",
     "videoHintReady": "Napsauta + kaapata nykyinen aikaleima. Muistiinpanot tallennetaan automaattisesti.",
     "videoHintSaving": "Säästän vangitsemista...",
+    "videoOriginalScreenshotUnavailable": "Alkuperäinen kuvakaappaus ei ole saatavilla. Ohita se painamalla pistettä. Ota uusi painamalla uudelleen.",
     "videoPanelAdd": "Ota nykyinen aikaleima",
     "videoPanelCancel": "Peruuta",
     "videoPanelCounter": "Tallennettu {count} kohdat",

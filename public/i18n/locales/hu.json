@@ -811,6 +811,7 @@
     "videoHintNoVideo": "Várom, hogy a videó elem készen álljon...",
     "videoHintReady": "Kattintson a + gombra az aktuális időbélyeg rögzítéséhez. A jegyzetek automatikusan elmenthetők.",
     "videoHintSaving": "Az elfogás megmentése...",
+    "videoOriginalScreenshotUnavailable": "Az eredeti képernyőkép nem érhető el. A kihagyáshoz kattintson a pontra, új kép készítéséhez kattintson ismét.",
     "videoPanelAdd": "Az aktuális időbélyegző rögzítése",
     "videoPanelCancel": "Mégse",
     "videoPanelCounter": "Mentett {count} bejegyzések",

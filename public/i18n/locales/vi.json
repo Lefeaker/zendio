@@ -811,6 +811,7 @@
     "videoHintNoVideo": "Đang đợi yếu tố video sẵn sàng...",
     "videoHintReady": "Nhấn + để lấy nhãn thời gian hiện tại. Ghi chú tự động lưu.",
     "videoHintSaving": "Đang lưu việc bắt giữ...",
+    "videoOriginalScreenshotUnavailable": "Ảnh chụp gốc không có sẵn. Nhấn dấu chấm để bỏ qua và nhấn lại để chụp ảnh mới.",
     "videoPanelAdd": "Chụp nhãn thời gian hiện tại",
     "videoPanelCancel": "Hủy",
     "videoPanelCounter": "Đã lưu {count} Mục",

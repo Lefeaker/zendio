@@ -811,6 +811,7 @@
     "videoHintNoVideo": "Menunggu elemen video siap...",
     "videoHintReady": "Klik + untuk menangkap timestamp saat ini. Catatan disimpan secara otomatis.",
     "videoHintSaving": "Menyimpan penangkapan...",
+    "videoOriginalScreenshotUnavailable": "Tangkapan layar asli tidak tersedia. Tekan titik untuk melewatinya. Tekan lagi untuk mengambil gambar baru.",
     "videoPanelAdd": "Menangkap timestamp saat ini",
     "videoPanelCancel": "Batal",
     "videoPanelCounter": "Entri {count} tersimpan",

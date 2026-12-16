@@ -811,6 +811,7 @@
     "videoHintNoVideo": "等待影片元素準備就緒...",
     "videoHintReady": "按一下 + 擷取目前時間戳。筆記會自動保存。",
     "videoHintSaving": "正在保存擷取...",
+    "videoOriginalScreenshotUnavailable": "無法讀取原始截圖。按一下對應圓點可略過附圖，再按一次可重新擷取目前畫面。",
     "videoPanelAdd": "擷取目前時間戳",
     "videoPanelCancel": "取消",
     "videoPanelCounter": "已保存 {count} 個項目",

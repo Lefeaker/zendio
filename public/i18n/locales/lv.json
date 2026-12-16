@@ -811,6 +811,7 @@
     "videoHintNoVideo": "Gaida, kad video elements būs gatavs...",
     "videoHintReady": "Noklikšķiniet+, lai notvertu pašreizējo laika zīmogu. Piezīmes tiek saglabātas automātiski.",
     "videoHintSaving": "Saglabā notveršanu...",
+    "videoOriginalScreenshotUnavailable": "Sākotnējais ekrānuzņēmums nav pieejams. Nospiediet punktu, lai to izlaistu, un vēlreiz, lai uzņemtu jaunu.",
     "videoPanelAdd": "Tvert pašreizējo laika zīmogu",
     "videoPanelCancel": "Atcelt",
     "videoPanelCounter": "Saglabāts {count} ieraksti",

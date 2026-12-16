@@ -811,6 +811,7 @@
     "videoHintNoVideo": "Esperando que el elemento de vídeo esté listo...",
     "videoHintReady": "Haz clic en + para capturar la marca de tiempo actual. Las notas se guardan automáticamente.",
     "videoHintSaving": "Guardando captura...",
+    "videoOriginalScreenshotUnavailable": "La captura original no está disponible. Pulsa el punto para omitirla y vuelve a pulsarlo para tomar una nueva.",
     "videoPanelAdd": "Capturar marca de tiempo actual",
     "videoPanelCancel": "Cancelar",
     "videoPanelCounter": "Guardadas {count} entradas",

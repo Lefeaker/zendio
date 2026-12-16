@@ -23,7 +23,11 @@ export function createFrame(
     capture.screenshotRequested && !capture.screenshotPreparationFailed
       ? (capture.screenshot?.content?.blob ?? capture.screenshot?.dataUrl)
       : undefined;
-  const labelKey = source
+  const selected = Boolean(
+    source ||
+    (capture.screenshotRequested && capture.screenshotPreparationFailed && capture.screenshotRef)
+  );
+  const labelKey = selected
     ? 'schemaRuntimeVideoRemoveScreenshotLabel'
     : 'schemaRuntimeVideoCaptureScreenshotLabel';
   const translate = createContentI18nTranslator(getContentI18nResource());
@@ -33,7 +37,7 @@ export function createFrame(
   dot.type = 'button';
   dot.title = label;
   dot.setAttribute('aria-label', label);
-  dot.setAttribute('aria-pressed', String(Boolean(source)));
+  dot.setAttribute('aria-pressed', String(selected));
   dot.onclick = () => model.toggleScreenshot(capture.id);
   slot.append(dot);
   if (source) {

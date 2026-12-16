@@ -2,6 +2,7 @@ import { notebookFields, notebookBody } from '@content/shared/panels/notebookDoc
 import { snapshotVideoExportCaptures } from './videoSessionExporter';
 import {
   canContinueVideoExport,
+  needsOriginalScreenshot,
   prepareVideoRecoveryCaptures,
   videoExportSnapshotId
 } from './videoSessionExportRecovery';
@@ -336,6 +337,14 @@ export async function finishVideoSession(
       return;
     }
   }
+  if (
+    !context.state.exportAttempt &&
+    !context.state.exportDispatched &&
+    needsOriginalScreenshot(context)
+  ) {
+    showSessionExportNotice(context.doc, 'video', 'videoOriginalScreenshotUnavailable');
+    return;
+  }
   clearSessionExportNotice(context.doc, 'video');
   let writeRequested = false;
   context.state.exporting = true;
@@ -482,11 +491,13 @@ export async function finishVideoSession(
       showSessionExportNotice(
         context.doc,
         'video',
-        error instanceof Error && error.message === 'CLIP_EXPORT_SNAPSHOT_UNAVAILABLE'
-          ? 'saveContinuationUnavailable'
-          : !writeRequested && failure.message.key === 'saveFailureGeneric'
-            ? 'saveFailureWrite'
-            : failure.message.key,
+        !writeRequested && !previousAttempt && needsOriginalScreenshot(context)
+          ? 'videoOriginalScreenshotUnavailable'
+          : error instanceof Error && error.message === 'CLIP_EXPORT_SNAPSHOT_UNAVAILABLE'
+            ? 'saveContinuationUnavailable'
+            : !writeRequested && failure.message.key === 'saveFailureGeneric'
+              ? 'saveFailureWrite'
+              : failure.message.key,
         failure.outcome === 'unknown' ? context.resumeExport : undefined,
         context.state.exportAttempt,
         canContinueVideoExport(context)

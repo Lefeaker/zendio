@@ -811,6 +811,7 @@
     "videoHintNoVideo": "Video elemanının hazır olmasını bekleyin...",
     "videoHintReady": "Mevcut zamanları yakalamak için + tıklayın. Notlar otomatik olarak kaydedilir.",
     "videoHintSaving": "Tasarruf yakalama...",
+    "videoOriginalScreenshotUnavailable": "Özgün ekran görüntüsü kullanılamıyor. Atlamak için noktaya, yeni görüntü almak için tekrar noktaya basın.",
     "videoPanelAdd": "Şu anki zamanları yakalama",
     "videoPanelCancel": "İptal",
     "videoPanelCounter": "{count} kayıt kaydedildi",

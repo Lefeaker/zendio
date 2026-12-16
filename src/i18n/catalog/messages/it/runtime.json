@@ -892,6 +892,7 @@
   "saveFailureValidation": "Controlla il contenuto e la destinazione, poi riprova.",
   "saveFailureAttachmentCapacity": "Gli allegati sono troppi o troppo grandi. Rimuovi alcune schermate o suddividi l’esportazione.",
   "saveFailureClassification": "Classificazione non riuscita. Controlla le impostazioni e riprova.",
+  "videoOriginalScreenshotUnavailable": "La schermata originale non è disponibile. Premi il punto per ometterla e premilo di nuovo per acquisire un nuovo fotogramma.",
   "saveFailureExtraction": "Impossibile preparare il contenuto. Le modifiche sono conservate.",
   "saveFailureWrite": "Impossibile scrivere il file. Controlla la destinazione e riprova.",
   "saveFailureTimeout": "Tempo scaduto. Conserva le modifiche e controlla la destinazione.",

@@ -892,6 +892,7 @@
   "saveFailureValidation": "Kontroller indholdet og gemme destinationen, så prøv igen.",
   "saveFailureAttachmentCapacity": "For mange eller for store vedhæftede filer. Fjern nogle screenshots eller split denne eksport.",
   "saveFailureClassification": "Indholdsklassificering mislykkedes. Tjek klassificeringsindstillinger og prøv igen.",
+  "videoOriginalScreenshotUnavailable": "Det oprindelige skærmbillede er ikke tilgængeligt. Tryk på prikken for at udelade det og igen for at tage et nyt.",
   "saveFailureExtraction": "Indholdet kunne ikke forberedes. Behold dine tekster og prøv igen.",
   "saveFailureWrite": "Filen kunne ikke skrives. Tjek destinationen og prøv igen.",
   "saveFailureTimeout": "Anmodningen er aflyst. Behold dine redigeringer og tjek destinationen.",

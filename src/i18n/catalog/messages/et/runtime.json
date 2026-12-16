@@ -892,6 +892,7 @@
   "saveFailureValidation": "Kontrollige sisu ja salvestage sihtkoht, seejärel proovige uuesti.",
   "saveFailureAttachmentCapacity": "Liiga palju või liiga suuri manuseid. Eemaldage mõned ekraanipildid või jagage see eksport.",
   "saveFailureClassification": "Sisu klassifikatsioon nurjus. Kontrollige klassifikatsiooni seadeid ja proovige uuesti.",
+  "videoOriginalScreenshotUnavailable": "Algne kuvatõmmis pole saadaval. Väljajätmiseks vajuta punkti ja uue tegemiseks vajuta uuesti.",
   "saveFailureExtraction": "Sisu ei olnud võimalik ette valmistada. Hoia oma muudatused alles ja proovi uuesti.",
   "saveFailureWrite": "Faili kirjutamine nurjus. Kontrollige sihtpunkti ja proovige uuesti.",
   "saveFailureTimeout": "Taotlus aegus. Hoidke oma muudatused ja kontrollige sihtkohta.",

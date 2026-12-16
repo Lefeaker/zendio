@@ -811,6 +811,7 @@
     "videoHintNoVideo": "Laukiama, kol bus parengtas vaizdo elementas...",
     "videoHintReady": "Spustelėkite +, kad užfiksuotumėte dabartinę laiko žymą. Pastabos išsaugomos automatiškai.",
     "videoHintSaving": "Išsaugojama...",
+    "videoOriginalScreenshotUnavailable": "Pradinė ekrano kopija nepasiekiama. Paspauskite tašką, kad praleistumėte, ir dar kartą, kad padarytumėte naują.",
     "videoPanelAdd": "Užfiksuoti dabartinę laiko žymą",
     "videoPanelCancel": "Atšaukti",
     "videoPanelCounter": "Išsaugota {count} įrašai",

@@ -811,6 +811,7 @@
     "videoHintNoVideo": "Czekając, aż element wideo będzie gotowy...",
     "videoHintReady": "Kliknij +, aby uchwycić bieżący znacznik czasu. Notatki są zapisywane automatycznie.",
     "videoHintSaving": "Oszczędzanie przechwytywania...",
+    "videoOriginalScreenshotUnavailable": "Oryginalny zrzut jest niedostępny. Kliknij kropkę, aby go pominąć, a następnie ponownie, aby zrobić nowy.",
     "videoPanelAdd": "Pochwyć bieżący znacznik czasu",
     "videoPanelCancel": "Anuluj",
     "videoPanelCounter": "Zapisane wpisy {count}",

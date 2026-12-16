@@ -932,7 +932,7 @@ describe('VideoSessionDraftController', () => {
     }
   });
 
-  it('clears stale screenshot refs and keeps screenshot requests pending when cache entries are missing', async () => {
+  it('keeps the original screenshot reference and blocks silent recapture on a missing cache entry', async () => {
     const screenshotRef = createScreenshotCacheRef();
     const onScreenshotHydrationChange = vi.fn();
     const trackDraftRestoreEvent = vi.fn().mockResolvedValue(undefined);
@@ -982,7 +982,10 @@ describe('VideoSessionDraftController', () => {
       })
     ]);
     expect(harness.state.captures[0]).not.toHaveProperty('screenshot');
-    expect(harness.state.captures[0]).not.toHaveProperty('screenshotRef');
+    expect(harness.state.captures[0]).toMatchObject({
+      screenshotRef,
+      screenshotPreparationFailed: true
+    });
     expect(onScreenshotHydrationChange).toHaveBeenCalledTimes(1);
     expect(trackDraftRestoreEvent).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -1014,7 +1017,7 @@ describe('VideoSessionDraftController', () => {
         screenshotRequested: true
       })
     );
-    expect(payload.captures[0]).not.toHaveProperty('screenshotRef');
+    expect(payload.captures[0]).toMatchObject({ screenshotRef });
   });
 
   it('does not emit draft restore telemetry for stale async hydration generations', async () => {

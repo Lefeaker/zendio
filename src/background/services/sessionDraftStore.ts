@@ -1,3 +1,4 @@
+import { normalizeVideoScreenshotCacheRef } from '../../shared/videoScreenshotCache/types';
 import type * as Storage from '../../platform/interfaces/storage';
 import * as Draft from '../../shared/sessionDrafts';
 import { migrateLegacyVideoCapture } from './sessionDraftLegacyMigration';
@@ -204,6 +205,26 @@ function queuedStore(context: SessionDraftStoreTransactionContext) {
       : context;
   };
   return {
+    // Hold the draft mutation queue through the cache transaction. A
+    // release, claim or terminal removal must not race this liveness check.
+    withScreenshotReferences: <T>(run: (keys: ReadonlySet<string>) => Promise<T>) =>
+      queue.run(async () => {
+        const loaded = await context.storage.load();
+        if (!loaded.ok) throw new Error(loaded.code);
+        const keys = new Set<string>();
+        for (const { record } of loaded.snapshot.records) {
+          if (record.mode !== 'video' || !Draft.isRestorableSessionDraftStatus(record.status))
+            continue;
+          const captures = record.payload.captures;
+          if (!Array.isArray(captures)) continue;
+          for (const item of captures) {
+            if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
+            const ref = normalizeVideoScreenshotCacheRef(item.screenshotRef);
+            if (ref) keys.add(ref.key);
+          }
+        }
+        return run(keys);
+      }),
     readExact: (request: Draft.SessionDraftReadExactRequest) =>
       queue.run(() => read(context, request)),
     save: (request: Draft.SessionDraftSaveRequest, owner: OwnerInput, documentId?: string) =>

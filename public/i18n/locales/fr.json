@@ -811,6 +811,7 @@
     "videoHintNoVideo": "En attente que l'élément vidéo soit prêt...",
     "videoHintReady": "Cliquez sur + pour capturer l'horodatage actuel. Les notes sont sauvegardées automatiquement.",
     "videoHintSaving": "Sauvegarde de la capture...",
+    "videoOriginalScreenshotUnavailable": "La capture d’origine est indisponible. Cliquez sur le point pour l’omettre, puis à nouveau pour en prendre une autre.",
     "videoPanelAdd": "Capturer l'horodatage actuel",
     "videoPanelCancel": "Annuler",
     "videoPanelCounter": "{count} entrées sauvegardées",
