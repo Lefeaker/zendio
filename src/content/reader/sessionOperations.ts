@@ -1,6 +1,6 @@
 import { restoreHighlightWrappers, snapshotHighlightWrappers } from './sessionOperationSelection';
 import { selectionAnchor } from './sessionDraftTextResolver';
-import { notebookFields } from '@content/shared/panels/notebookDocument';
+import { notebookFields, notebookBody } from '@content/shared/panels/notebookDocument';
 import {
   createSessionExportAttempt,
   prepareSessionExportDispatch,
@@ -324,7 +324,7 @@ export async function finishReaderSession(
     context.panelCoordinator.showOriginalPage(context.url);
     return;
   }
-  if (!context.state.highlights.length && !context.state.notebook?.trim()) {
+  if (!context.state.highlights.length && !notebookBody('', context.state, []).trim()) {
     context.panelCoordinator.applyHint('noHighlights', 0);
     return;
   }

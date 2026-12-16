@@ -1,4 +1,4 @@
-import { notebookFields } from '@content/shared/panels/notebookDocument';
+import { notebookFields, notebookBody } from '@content/shared/panels/notebookDocument';
 import { snapshotVideoExportCaptures } from './videoSessionExporter';
 import {
   canContinueVideoExport,
@@ -275,7 +275,7 @@ export async function finishVideoSession(
   if (context.state.exporting || context.state.saving) {
     return;
   }
-  if (!context.state.captures.length && !context.state.notebook?.trim()) {
+  if (!context.state.captures.length && !notebookBody('', context.state, []).trim()) {
     context.applyHint('noCaptures');
     return;
   }
