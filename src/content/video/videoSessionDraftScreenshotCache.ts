@@ -50,9 +50,7 @@ export function createVideoSessionDraftScreenshotCacheMaintenance(
     },
     pruneToLimitsBestEffort() {
       const pruneToLimits = readMaintenanceMethod(screenshotCache, 'pruneToLimits');
-      if (!pruneToLimits) {
-        return;
-      }
+      if (!pruneToLimits) return;
       void pruneToLimits().catch((error) => {
         console.warn('[VideoSession] Failed to prune cached screenshots to limits:', error);
       });

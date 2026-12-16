@@ -1,10 +1,9 @@
+import { transitionDraftEnvelope } from './sessionDraftEnvelopeTransition';
 import type * as Draft from '../../shared/sessionDrafts';
 import * as Identity from '../../shared/sessionDrafts/keys';
 import {
   claimSessionDraftTransition,
   describeSessionDraftEnvelopeMutation,
-  mutateSessionDraftLeaseTransition,
-  saveSessionDraftTransition,
   validateSessionDraftRemoveTransition,
   type SessionDraftEnvelopeMutationRequest
 } from './sessionDraftStoreMutations';
@@ -77,37 +76,8 @@ export async function runReadySessionDraftEnvelopeMutation(
     state.snapshot.records,
     request
   );
-  const mutationContext = {
-    now: context.now(),
-    retentionMs: context.retention.retentionMs,
-    owner,
-    newLeaseId: context.leaseId(),
-    documentId: context.documentId
-  };
-  const transitioned =
-    request.operation === 'save'
-      ? saveSessionDraftTransition(current, request, mutationContext)
-      : mutateSessionDraftLeaseTransition(current, request, mutationContext);
+  const transitioned = transitionDraftEnvelope(current, request, owner, context, state.receipts);
   if (transitioned.outcome === 'conflict') return transitioned;
-  // The page may be gone before the previous save callback runs. Commit
-  // its successor in the release itself, under the exact lease validated
-  // above. Neither a guessed revision nor a receipt from another draft works.
-  if (request.operation === 'releaseLease' && request.afterSave) {
-    const handoff = request.afterSave;
-    if (
-      transitioned.envelope.mode !== 'video' ||
-      !state.receipts.some(
-        (receipt) =>
-          receipt.requestId === handoff.requestId &&
-          receipt.operation === 'save' &&
-          receipt.outcome === 'saved' &&
-          receipt.key === request.key &&
-          receipt.revision === request.expectedRevision
-      )
-    )
-      return conflict('REVISION_CONFLICT');
-    transitioned.envelope.payload = handoff.payload;
-  }
   const accepted = validateSessionDraftEnvelope(transitioned.envelope, context.maxBytes);
   if (accepted.outcome === 'conflict') return accepted;
   const descriptor = describeSessionDraftEnvelopeMutation(request);

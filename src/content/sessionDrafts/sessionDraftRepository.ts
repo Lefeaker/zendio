@@ -1,3 +1,10 @@
+import {
+  requestId,
+  compositeRequestId,
+  exactKey,
+  asLegacyEnvelope,
+  conflictError
+} from './sessionDraftRequestIdentity';
 import { saveActiveDraft, type PendingCompositeSave } from './saveActiveDraft';
 import { packLargeComments } from './largeComments';
 import { DraftPayloadRejected } from './sessionDraftPersister';
@@ -85,22 +92,6 @@ export interface SessionDraftMessageRepository extends LegacySessionDraftReposit
   ): Promise<Draft.SessionDraftSelectAndClaimResult>;
 }
 
-function requestId(operation: string): string {
-  const suffix =
-    typeof globalThis.crypto?.randomUUID === 'function'
-      ? globalThis.crypto.randomUUID()
-      : `${Date.now()}-${Math.random().toString(16).slice(2)}`;
-  return `${operation}-${suffix}`;
-}
-
-function compositeRequestId(operation: 'release' | 'finalize' | 'recreate', primary: string) {
-  const digestKey = Draft.createSessionDraftPageKey(
-    'reader',
-    `https://request-id.invalid/${encodeURIComponent(primary)}`
-  );
-  return `${operation}-${digestKey}`;
-}
-
 function resultSchema(request: Draft.SessionDraftRequest) {
   if (request.operation === 'readExact') return Draft.SessionDraftReadExactResultSchema;
   if (request.operation === 'list') return Draft.SessionDraftListResultSchema;
@@ -108,22 +99,6 @@ function resultSchema(request: Draft.SessionDraftRequest) {
   if (request.operation === 'prune') return Draft.SessionDraftPruneResultSchema;
   if (request.operation === 'selectAndClaim') return Draft.SessionDraftSelectAndClaimResultSchema;
   return Draft.SessionDraftEnvelopeMutationResultSchema;
-}
-
-function exactKey(envelope: LegacySessionDraftEnvelope): string {
-  return Draft.createSessionDraftStorageKey({
-    mode: envelope.mode,
-    pageKey: Draft.createSessionDraftPageKey(envelope.mode, envelope.pageUrl),
-    draftId: envelope.draftId
-  });
-}
-
-function asLegacyEnvelope(envelope: Draft.SessionDraftRecord): LegacySessionDraftEnvelope {
-  return envelope as unknown as LegacySessionDraftEnvelope;
-}
-
-function conflictError(result: { outcome: string; code?: string }): Error {
-  return new Error(result.code ?? `SESSION_DRAFT_${result.outcome.toUpperCase()}`);
 }
 
 export function createSessionDraftRepository(

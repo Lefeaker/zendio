@@ -2,8 +2,7 @@ import { z } from 'zod';
 import * as Schema from './schemas';
 import * as Key from './keys';
 import * as Type from './types';
-const RequestIdSchema = z.string().min(1).max(128);
-const LeaseIdSchema = z.string().min(1).max(128);
+const IdentifierSchema = z.string().min(1).max(128);
 const StorageKeySchema = z.string().min(1).max(1024);
 const ExactStorageKeySchema = StorageKeySchema.refine(Key.isExactSessionDraftStorageKey);
 const DigestSchema = z.string().regex(/^[0-9a-f]{64}$/);
@@ -18,27 +17,25 @@ const DraftInputSchema = strictObject({
   pageTitle: z.string().max(4096),
   payload: Schema.SessionDraftPayloadSchema
 });
-const ExactMutationFields = {
-  requestId: RequestIdSchema,
+const ExactMutationRequestSchema = strictObject({
+  requestId: IdentifierSchema,
   key: StorageKeySchema,
   expectedRevision: RevisionSchema,
-  leaseId: LeaseIdSchema
-};
+  leaseId: IdentifierSchema
+});
 const PageRequestFields = {
   mode: Schema.SessionDraftModeSchema,
   pageUrl: z.string().url().max(4096)
 };
-const ExactMutationRequestSchema = strictObject(ExactMutationFields);
 export const SessionDraftReadExactRequestSchema = strictObject({
   operation: z.literal('readExact'),
   key: StorageKeySchema
 });
 export const SessionDraftSaveRequestSchema = strictObject({
   operation: z.literal('save'),
-  requestId: RequestIdSchema,
-  key: StorageKeySchema,
+  ...ExactMutationRequestSchema.shape,
   expectedRevision: RevisionSchema.nullable(),
-  leaseId: LeaseIdSchema.optional(),
+  leaseId: IdentifierSchema.optional(),
   draft: DraftInputSchema
 });
 export const SessionDraftFinalizeExactRequestSchema = ExactMutationRequestSchema.extend({
@@ -54,13 +51,13 @@ export const SessionDraftRenewLeaseRequestSchema = ExactMutationRequestSchema.ex
 export const SessionDraftReleaseLeaseRequestSchema = ExactMutationRequestSchema.extend({
   operation: z.literal('releaseLease'),
   afterSave: strictObject({
-    requestId: RequestIdSchema,
+    requestId: IdentifierSchema,
     payload: Schema.SessionDraftPayloadSchema
   }).optional()
 });
 export const SessionDraftMigrateLegacyVideoCaptureRequestSchema = strictObject({
   operation: z.literal('migrateLegacyVideoCapture'),
-  requestId: RequestIdSchema,
+  requestId: IdentifierSchema,
   key: ExactStorageKeySchema,
   legacyKey: z.string().min(1).max(128),
   rawDigest: DigestSchema,
@@ -70,7 +67,7 @@ export const SessionDraftMigrateLegacyVideoCaptureRequestSchema = strictObject({
 });
 export const SessionDraftPruneRequestSchema = strictObject({
   operation: z.literal('prune'),
-  requestId: RequestIdSchema
+  requestId: IdentifierSchema
 });
 export const SessionDraftListRequestSchema = strictObject({
   operation: z.literal('list'),
@@ -78,7 +75,7 @@ export const SessionDraftListRequestSchema = strictObject({
 });
 export const SessionDraftSelectAndClaimRequestSchema = strictObject({
   operation: z.literal('selectAndClaim'),
-  requestId: RequestIdSchema,
+  requestId: IdentifierSchema,
   ...PageRequestFields
 });
 export const SessionDraftRequestSchema = z.discriminatedUnion('operation', [

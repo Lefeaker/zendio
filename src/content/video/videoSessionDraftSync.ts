@@ -21,7 +21,7 @@ export type VideoDraftRestoreTelemetryParams = Parameters<
   NonNullable<VideoSessionDraftControllerOptions['trackDraftRestoreEvent']>
 >[0];
 
-function countRequestedDraftScreenshots(captures: readonly VideoCapture[]): number {
+export function countRequestedDraftScreenshots(captures: readonly VideoCapture[]): number {
   return captures.filter(
     (capture) =>
       capture.kind === 'timestamp' &&

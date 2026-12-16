@@ -1,4 +1,3 @@
-import { sessionExportSnapshotId } from '@shared/sessionDrafts/exportAttempt';
 import { unpackLargeComments } from '../sessionDrafts/largeComments';
 import { applyRestoredVideoDraft } from './videoSessionDraftRestore';
 import { DraftPayloadRejected } from '../sessionDrafts/sessionDraftPersister';
@@ -42,7 +41,10 @@ import {
   cleanupVideoDraftTerminalArtifacts,
   createVideoSessionDraftScreenshotCacheMaintenance
 } from './videoSessionDraftScreenshotCache';
-import { finalizeVideoSessionTerminalDraft } from './videoSessionDraftTerminal';
+import {
+  finalizeVideoSessionTerminalDraft,
+  trackConfirmedVideoExport
+} from './videoSessionDraftTerminal';
 import {
   hasPersistedSessionDraftRevision,
   SessionDraftEnvelopeSchema,
@@ -54,11 +56,6 @@ import {
 } from '@shared/sessionDrafts';
 import { assertSessionDraftRestorePage } from '../sessionDrafts/sessionDraftClientState';
 import { createSessionDraftLeaseLifecycle } from '../sessionDrafts/sessionDraftTabContext';
-function confirmedExportKey(draft: VideoSessionDraftEnvelope | null) {
-  if (draft?.payload.exportAttempt?.outcome !== 'saved') return;
-  return sessionExportSnapshotId([draft.draftId, draft.pageUrl, draft.pageTitle, draft.payload]);
-}
-
 export class VideoSessionDraftController implements VideoSessionDraftRuntimePort {
   private readonly draftRepository = createSessionDraftRepository(this.options.storageArea, {
     retentionPolicy: this.options.sessionDraftStoragePolicy?.retentionPolicy
@@ -66,7 +63,7 @@ export class VideoSessionDraftController implements VideoSessionDraftRuntimePort
   private readonly terminalState = createSessionDraftTerminalState();
   private draftId = createVideoSessionDraftId();
   private readonly draftPersister: SessionDraftPersister;
-  private confirmedExport: { signature: string; revision: number } | undefined;
+  private readonly exportTracker = trackConfirmedVideoExport(this.draftRepository);
   private readonly screenshotCacheMaintenance = createVideoSessionDraftScreenshotCacheMaintenance(
     this.options.screenshotCache
   );
@@ -94,26 +91,16 @@ export class VideoSessionDraftController implements VideoSessionDraftRuntimePort
       const draft = SessionDraftEnvelopeSchema.parse(options.initialClaimedDraft);
       this.initialClaimedDraft = draft;
       this.draftRepository.adoptClaimed(draft);
-      this.acceptPersistedEnvelope(draft);
+      this.leaseLifecycle.accept(draft);
     }
     this.draftPersister = createSessionDraftPersister<
       VideoSessionDraftEnvelope,
       PersistedSessionDraftEnvelope
     >({
-      repository: {
-        save: async (draft, options) => {
-          const signature = confirmedExportKey(draft);
-          const saved = await this.draftRepository.save(draft, options);
-          this.confirmedExport =
-            signature && saved.status === 'active'
-              ? { signature, revision: saved.revision }
-              : undefined;
-          return saved;
-        }
-      },
+      repository: this.exportTracker,
       buildEnvelope: () => this.buildDraftEnvelope(),
       removeEmpty: () => this.remove(),
-      onPersistedEnvelope: (envelope) => this.acceptPersistedEnvelope(envelope)
+      onPersistedEnvelope: (envelope) => this.leaseLifecycle.accept(envelope)
     });
   }
   get isTerminalPending(): boolean {
@@ -138,9 +125,7 @@ export class VideoSessionDraftController implements VideoSessionDraftRuntimePort
     this.stopDraftPersistence?.();
     this.screenshotCacheMaintenance.pruneExpiredOnce();
     const view = this.options.doc.defaultView;
-    if (!view) {
-      return;
-    }
+    if (!view) return;
     const flushActive = () => void this.flushNow('active');
     const flushRestorable = () => void this.flushNow('restorable');
     const pruneToLimits = () => this.screenshotCacheMaintenance.pruneToLimitsBestEffort();
@@ -208,7 +193,7 @@ export class VideoSessionDraftController implements VideoSessionDraftRuntimePort
       if (!hasPersistedSessionDraftRevision(draft)) {
         throw new Error('SESSION_DRAFT_REVISION_INVALID');
       }
-      this.acceptPersistedEnvelope(draft);
+      this.leaseLifecycle.accept(draft);
       this.legacyMigration = null;
       this.legacyMigrationRequestId = null;
       const generation = ++this.screenshotHydrationGeneration;
@@ -260,8 +245,10 @@ export class VideoSessionDraftController implements VideoSessionDraftRuntimePort
     const cleanupState = this.options.readCleanupState();
     try {
       const previous = this.options.state.commentDrafts;
+      const canHandoff =
+        status === 'restorable' && !this.legacyMigration && !this.options.state.exportAttempt;
       let unscheduledInput = false;
-      const result = await flushVideoSessionDraftNow({
+      return await flushVideoSessionDraftNow({
         state: this.options.state,
         isCleaningUp: cleanupState.isCleaningUp,
         syncCommentDrafts: () => {
@@ -275,17 +262,13 @@ export class VideoSessionDraftController implements VideoSessionDraftRuntimePort
         buildDraftEnvelope: () => this.buildDraftEnvelope(),
         removeDraft: () => this.flushEmptyDraft(),
         persistDraft: () => {
-          if (
-            status === 'restorable' &&
-            !this.legacyMigration &&
-            !this.options.state.exportAttempt
-          ) {
+          if (canHandoff) {
             const transfer = this.draftPersister.handoffPending?.((id) => {
               const envelope = this.buildDraftEnvelope();
               if (!envelope) return;
               return this.draftRepository
                 .releaseAfterSave(id, envelope)
-                ?.then((saved) => this.acceptPersistedEnvelope(saved));
+                ?.then((saved) => void this.leaseLifecycle.accept(saved));
             }, unscheduledInput);
             if (transfer) return transfer.catch(() => this.persistDraftNow());
           }
@@ -298,7 +281,6 @@ export class VideoSessionDraftController implements VideoSessionDraftRuntimePort
         },
         trackSavingState: status === 'active' && cleanupState.shouldTrackSavingState
       });
-      return result;
     } catch (error) {
       if (discard && error instanceof DraftPayloadRejected) throw error;
       return 'failure';
@@ -339,15 +321,13 @@ export class VideoSessionDraftController implements VideoSessionDraftRuntimePort
       repository: this.draftRepository,
       state: this.terminalState,
       flushPendingDraft: async () => {
-        // The acknowledged saved marker already contains this exact body.
-        // Keep the terminal read, revision check, finalization and removal.
         if (
           status === 'exported' &&
           !this.legacyMigration &&
           !this.draftPersister.hasPending() &&
-          this.confirmedExport &&
-          this.leaseLifecycle.current?.revision === this.confirmedExport.revision &&
-          this.confirmedExport.signature === confirmedExportKey(this.buildDraftEnvelope())
+          this.exportTracker.matches(this.leaseLifecycle.current?.revision, () =>
+            this.buildDraftEnvelope()
+          )
         )
           return;
         const result = await this.flushNow(
@@ -373,9 +353,9 @@ export class VideoSessionDraftController implements VideoSessionDraftRuntimePort
       finalized.latestCommittedEnvelope?.lease &&
       finalized.latestCommittedEnvelope.mode === 'video'
     ) {
-      this.acceptPersistedEnvelope(finalized.latestCommittedEnvelope);
+      this.leaseLifecycle.accept(finalized.latestCommittedEnvelope);
     } else if (this.leaseLifecycle.current?.lease) {
-      this.acceptPersistedEnvelope(this.leaseLifecycle.current);
+      this.leaseLifecycle.accept(this.leaseLifecycle.current);
     }
     return finalized.outcome === 'completed';
   }
@@ -420,7 +400,7 @@ export class VideoSessionDraftController implements VideoSessionDraftRuntimePort
       requestId: (this.legacyMigrationRequestId ??= createLegacyVideoMigrationRequestId()),
       envelope
     });
-    this.acceptPersistedEnvelope(result.envelope);
+    this.leaseLifecycle.accept(result.envelope);
     if (!result.cleanupPending) {
       this.legacyMigration = null;
       this.legacyMigrationRequestId = null;
@@ -431,11 +411,5 @@ export class VideoSessionDraftController implements VideoSessionDraftRuntimePort
 
   private logSupersededDurableCleanupError(error: unknown): void {
     console.warn('[VideoSession] Failed to clear superseded durable draft sources:', error);
-  }
-
-  private acceptPersistedEnvelope(
-    envelope: Parameters<typeof this.leaseLifecycle.accept>[0]
-  ): void {
-    this.leaseLifecycle.accept(envelope);
   }
 }

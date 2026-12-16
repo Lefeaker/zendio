@@ -1,4 +1,5 @@
-import { blockContext, indexRecords } from './sessionDraftBlockContext';
+import { blockContext } from './sessionDraftLegacyBlock';
+import { indexRecords } from './sessionDraftBlockContext';
 import { sha256Hex } from '@shared/sessionDrafts/pageIdentity';
 import {
   type TextSegment,

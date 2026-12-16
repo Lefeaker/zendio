@@ -1,3 +1,7 @@
+import {
+  showSessionExportNotice,
+  clearSessionExportNotice
+} from '../shared/panels/sessionPanelRecovery';
 import { missingOriginal } from './screenshotIntent';
 import { notebookFields } from '@content/shared/panels/notebookDocument';
 import { snapshotVideoExportCaptures } from './videoSessionExporter';
@@ -99,4 +103,14 @@ export async function prepareVideoRecoveryCaptures(
   if (requested.some((capture) => !capture.screenshot) || !canContinueVideoExport(context))
     throw new Error('CLIP_EXPORT_SNAPSHOT_UNAVAILABLE');
   return captures;
+}
+
+export function showMissingScreenshot(context: VideoSessionOperationContext): boolean {
+  if (context.state.exportAttempt || !needsOriginalScreenshot(context)) return false;
+  showSessionExportNotice(context.doc, 'video', 'videoOriginalScreenshotUnavailable');
+  return true;
+}
+export function clearMissingScreenshotNotice(context: VideoSessionOperationContext) {
+  if (!context.state.exportAttempt && !showMissingScreenshot(context))
+    clearSessionExportNotice(context.doc, 'video');
 }

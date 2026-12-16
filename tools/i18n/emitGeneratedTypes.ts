@@ -31,7 +31,6 @@ export function emitGeneratedTypes(compiled: CompiledCatalog): string {
     '] as const;',
     '',
     'export type GeneratedMessageKey = (typeof GENERATED_MESSAGE_KEYS)[number];',
-    '',
     'export type GeneratedMessages = Record<GeneratedMessageKey, string>;',
     ''
   ].join('\n');

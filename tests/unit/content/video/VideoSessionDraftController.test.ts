@@ -398,7 +398,7 @@ describe('VideoSessionDraftController', () => {
       };
       await controller.flushNow('active');
       const [active] = await repository.listCandidates('video', document.location.href);
-      if (!active) throw Error('Missing active draft');
+      if (active?.mode !== 'video') throw Error('Missing active video draft');
       const key = getDraftStorageKey(active);
       const count = storage.setMany.mock.calls.length;
       expect(await controller.finalizeTerminal('exported')).toBe(true);

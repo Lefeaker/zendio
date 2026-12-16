@@ -1,4 +1,4 @@
-import { normalizeVideoScreenshotCacheRef } from '../../shared/videoScreenshotCache/types';
+import { createScreenshotReferenceGuard } from './sessionDraftScreenshotReferences';
 import type * as Storage from '../../platform/interfaces/storage';
 import * as Draft from '../../shared/sessionDrafts';
 import { migrateLegacyVideoCapture } from './sessionDraftLegacyMigration';
@@ -41,8 +41,7 @@ type MutationResult =
 type Failure = Extract<MutationResult, { outcome: 'conflict' | 'recovery_failed' }>;
 const conflict = (code: Draft.SessionDraftConflictCode): Failure => ({ outcome: 'conflict', code });
 function trustedOwner(value: OwnerInput): Draft.SessionDraftTrustedOwnerContext | undefined {
-  const parsed = Draft.SessionDraftTrustedOwnerContextSchema.safeParse(value);
-  return parsed.success ? parsed.data : undefined;
+  return Draft.SessionDraftTrustedOwnerContextSchema.safeParse(value).data;
 }
 async function replayResult(
   request: MutationRequest,
@@ -205,26 +204,7 @@ function queuedStore(context: SessionDraftStoreTransactionContext) {
       : context;
   };
   return {
-    // Hold the draft mutation queue through the cache transaction. A
-    // release, claim or terminal removal must not race this liveness check.
-    withScreenshotReferences: <T>(run: (keys: ReadonlySet<string>) => Promise<T>) =>
-      queue.run(async () => {
-        const loaded = await context.storage.load();
-        if (!loaded.ok) throw new Error(loaded.code);
-        const keys = new Set<string>();
-        for (const { record } of loaded.snapshot.records) {
-          if (record.mode !== 'video' || !Draft.isRestorableSessionDraftStatus(record.status))
-            continue;
-          const captures = record.payload.captures;
-          if (!Array.isArray(captures)) continue;
-          for (const item of captures) {
-            if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
-            const ref = normalizeVideoScreenshotCacheRef(item.screenshotRef);
-            if (ref) keys.add(ref.key);
-          }
-        }
-        return run(keys);
-      }),
+    withScreenshotReferences: createScreenshotReferenceGuard(queue, context.storage),
     readExact: (request: Draft.SessionDraftReadExactRequest) =>
       queue.run(() => read(context, request)),
     save: (request: Draft.SessionDraftSaveRequest, owner: OwnerInput, documentId?: string) =>
@@ -274,12 +254,11 @@ export function createSessionDraftStore(
 ): SessionDraftStoreCreationResult {
   if (!('getAll' in area) || typeof area.getAll !== 'function')
     return { ok: false, code: 'SESSION_DRAFT_STORAGE_ENUMERATION_UNAVAILABLE' };
-  const enumerableArea = area as Storage.EnumerableStorageAreaService;
   const now = options.now ?? Date.now;
   return {
     ok: true,
     store: queuedStore({
-      storage: createSessionDraftStoreStorage(enumerableArea, now),
+      storage: createSessionDraftStoreStorage(area as Storage.EnumerableStorageAreaService, now),
       now,
       leaseId: options.createLeaseId ?? (() => globalThis.crypto.randomUUID()),
       probe: options.ownerLivenessProbe,

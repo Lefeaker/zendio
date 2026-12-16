@@ -1,3 +1,4 @@
+import { sessionExportSnapshotId } from '@shared/sessionDrafts/exportAttempt';
 import { DraftPayloadRejected } from '../sessionDrafts/sessionDraftPersister';
 import type {
   SessionDraftStatus,
@@ -58,4 +59,33 @@ export async function finalizeVideoSessionTerminalDraft(args: {
       );
     }
   });
+}
+
+function confirmedExportKey(draft: VideoSessionDraftEnvelope | null) {
+  if (draft?.payload.exportAttempt?.outcome !== 'saved') return;
+  return sessionExportSnapshotId([draft.draftId, draft.pageUrl, draft.pageTitle, draft.payload]);
+}
+
+// Only the exact active revision acknowledging the exported body can
+// replace a redundant flush. Finalization still verifies the stored draft.
+export function trackConfirmedVideoExport(repository: Pick<SessionDraftMessageRepository, 'save'>) {
+  let confirmed: { signature: string; revision: number } | undefined;
+  return {
+    async save(draft: VideoSessionDraftEnvelope, options?: { requestId?: string }) {
+      const signature = confirmedExportKey(draft);
+      const saved = await repository.save(draft, options);
+      confirmed =
+        signature && saved.status === 'active'
+          ? { signature, revision: saved.revision }
+          : undefined;
+      return saved;
+    },
+    matches(revision: number | undefined, build: () => VideoSessionDraftEnvelope | null) {
+      return (
+        !!confirmed &&
+        confirmed.revision === revision &&
+        confirmed.signature === confirmedExportKey(build())
+      );
+    }
+  };
 }

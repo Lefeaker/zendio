@@ -1383,5 +1383,4 @@ export const GENERATED_MESSAGE_KEYS = [
 ] as const;
 
 export type GeneratedMessageKey = (typeof GENERATED_MESSAGE_KEYS)[number];
-
 export type GeneratedMessages = Record<GeneratedMessageKey, string>;

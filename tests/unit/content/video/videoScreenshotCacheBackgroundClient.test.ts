@@ -616,7 +616,7 @@ it('serializes last-reference cleanup with active, released and unconfirmed vide
   const created = createSessionDraftStore(
     Object.assign(local, { getAll: () => local.getMany(local.snapshotKeys()) }),
     {
-      ownerLivenessProbe: async () => 'inactive',
+      ownerLivenessProbe: () => Promise.resolve<'inactive'>('inactive'),
       now: () => BASE_TIME,
       createLeaseId: () => 'lease'
     }
