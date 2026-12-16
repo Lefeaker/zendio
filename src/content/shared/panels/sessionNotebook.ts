@@ -1,3 +1,4 @@
+import type { NotebookEdit } from './notebookFrames';
 import { SESSION_DRAFT_MAX_ENVELOPE_BYTES } from '@shared/sessionDrafts/types';
 import { readerAnnotations } from './readerAnnotations';
 import { createPrimitiveButtonElement } from '@ui/primitives/button';
@@ -25,7 +26,8 @@ export interface NotebookModel {
     markdown: string,
     base: string,
     ids?: string[],
-    inlineMarks?: InlineMarks
+    inlineMarks?: InlineMarks,
+    edit?: NotebookEdit
   ): void | Promise<void>;
   video?: NotebookVideoCaptures;
 }
@@ -102,7 +104,13 @@ export function bindSessionNotebook(
           projecting = true;
           let saving;
           try {
-            saving = model.write(text, base, ids, inlineMarks);
+            saving = model.write(
+              text,
+              base,
+              ids,
+              inlineMarks,
+              mode === 'video' ? { before, from, to, value } : undefined
+            );
           } finally {
             projecting = false;
           }

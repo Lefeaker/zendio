@@ -35,7 +35,7 @@ export function renderNotebook(editor: HTMLElement, markdown: string, options: R
   );
   // Each generated timestamp has its own frame slot, even without a screenshot.
   // Multiple entries can have the same URL, so bind the link when its slot arrives.
-  const pendingTimestamps: HTMLAnchorElement[] = [];
+  const pendingTimestamps: { element: HTMLAnchorElement; end: number }[] = [];
   function text(parent: HTMLElement, value: string, start: number) {
     const node = doc.createTextNode(value);
     map.add(node, start, start + value.length);
@@ -64,9 +64,17 @@ export function renderNotebook(editor: HTMLElement, markdown: string, options: R
     if (link[1]) {
       const frame = frameMap.get(url.slice('zendio-frame:'.length));
       if (url.startsWith('zendio-frame:') && frame && options.video) {
-        const timestamp = pendingTimestamps.find((a) => a.getAttribute('href') === frame.url);
+        const matching = pendingTimestamps.filter(
+          ({ element }) => element.getAttribute('href') === frame.url
+        );
+        const timestamp =
+          matching.length === 1
+            ? matching[0]
+            : matching.find(
+                ({ end }) => markdown.slice(end, range.from).trim() === frame.comment.trim()
+              );
         if (timestamp && !frame.notebookTimestampHidden)
-          timestamp.dataset.notebookCaptureId = frame.id;
+          timestamp.element.dataset.notebookCaptureId = frame.id;
         pendingTimestamps.length = 0;
         return createFrame(doc, frame, options.video, options.media.frame);
       }
@@ -169,7 +177,7 @@ export function renderNotebook(editor: HTMLElement, markdown: string, options: R
           match.index === 0 &&
           /^\d+\. /u.test(marker)
         ) {
-          pendingTimestamps.push(element);
+          pendingTimestamps.push({ element, end: to });
         }
         if (match.index > cursor) text(block, value.slice(cursor, match.index), offset + cursor);
         // Register the styled text only after the plain prefix. Caret lookup

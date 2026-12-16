@@ -1,5 +1,5 @@
 import { reconcileInlineMarks } from './notebookInlineMarks';
-import { notebookRows } from './notebookFrames';
+import { notebookRows, type NotebookEdit } from './notebookFrames';
 import type { NotebookMeta } from '@shared/sessionDrafts/notebook';
 import { numberClippings } from './notebookLabels';
 import { protectNotebookLines } from './notebookSyntax';
@@ -200,7 +200,7 @@ export function notebookModel(
   },
   source: () => Promise<NotebookSource>,
   changed: () => Promise<void>,
-  project?: (text: string, base: string, ids: string[]) => string
+  project?: (text: string, base: string, ids: string[], edit?: NotebookEdit) => string
 ) {
   return {
     bindFlush(flush: () => Promise<boolean>) {
@@ -218,7 +218,13 @@ export function notebookModel(
     },
     read: () => notebookFields(state),
     source,
-    write(notebook: string, notebookBase: string, ids?: string[], inlineMarks?: InlineMarks) {
+    write(
+      notebook: string,
+      notebookBase: string,
+      ids?: string[],
+      inlineMarks?: InlineMarks,
+      edit?: NotebookEdit
+    ) {
       if (inlineMarks) state.notebookMeta = { ...state.notebookMeta, inlineMarks };
       if (state.notebookMeta?.detached) {
         const meta = { ...state.notebookMeta };
@@ -227,7 +233,7 @@ export function notebookModel(
       }
       state.notebookFootnotes = ids;
       state.notebook = notebook;
-      state.notebookBase = project?.(notebook, notebookBase, ids ?? []) ?? notebookBase;
+      state.notebookBase = project?.(notebook, notebookBase, ids ?? [], edit) ?? notebookBase;
       return changed();
     }
   };

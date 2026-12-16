@@ -303,3 +303,54 @@ it('preserves a numbered link at the beginning of a hidden timestamp comment', a
   );
   expect(changes).toEqual([edited]);
 });
+
+it('preserves a generated timestamp when appended text ends with the original comment', async () => {
+  const { projectComments } = await import('@content/shared/panels/notebookComments');
+  const h = '## 视频时间点\n\n1. [0:00](https://example.org/t) ';
+  const slot = '\n\t' + frameToken('x');
+  const before = h + '结论待定' + slot;
+  const value = '结论待定复核\n结论待定';
+  const changes: string[][] = [];
+  projectComments(h + value + slot, before, [], (id, text) => changes.push([id, text]), true);
+  expect(changes).toEqual([['x', value]]);
+});
+
+it.each([false, true])(
+  'writes the same frame for grouped and split edits with a repeated suffix (hidden=%s)',
+  async (hidden) => {
+    const { projectComments } = await import('@content/shared/panels/notebookComments');
+    const link = '2. [0:02](https://example.org?t=2) ';
+    const header =
+      '## Video\n\n1. [0:02](https://example.org?t=2) first\n\t' + frameToken('a') + '\n\n';
+    const slot = '\n\t' + frameToken('b');
+    const prefix = hidden ? '' : link;
+    const authored = link + 'personal\n';
+    const row = (text: string) => prefix + text + slot;
+    const old = 'verdict';
+    const inserted = ' + 😀\n\n' + old;
+    for (const chunks of [[inserted], [' + 😀', '\n', '\n', old], Array.from(inserted)]) {
+      let base = header + row(old);
+      let notebook = header + authored + row(old);
+      const updates = new Map<string, string>();
+      for (const value of chunks) {
+        const from = notebook.length - slot.length;
+        const before = notebook;
+        notebook = before.slice(0, from) + value + slot;
+        base = projectComments(
+          notebook,
+          base,
+          [],
+          (id, v) => updates.set(id, v),
+          true,
+          new Set(hidden ? ['b'] : []),
+          { before, from, to: from, value }
+        );
+      }
+      expect([...updates]).toEqual([['b', old + inserted]]);
+      expect(base).toBe(header + row(old + inserted));
+      expect(notebookBody(header + row('replacement'), { notebook, notebookBase: base })).toBe(
+        header + authored + row('replacement')
+      );
+    }
+  }
+);

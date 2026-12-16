@@ -21,7 +21,7 @@ export function createVideoNotebook(
         return videoNotebookSource(state, context().messages);
       },
       () => context().drafts.scheduleSave(),
-      (text, base, ids) => {
+      (text, base, ids, edit) => {
         let updated = false;
         const aligned = projectComments(
           text,
@@ -39,7 +39,8 @@ export function createVideoNotebook(
             state.captures
               .filter((c) => c.kind === 'timestamp' && c.notebookTimestampHidden)
               .map((c) => c.id)
-          )
+          ),
+          edit
         );
         if (updated) {
           const ctx = context();

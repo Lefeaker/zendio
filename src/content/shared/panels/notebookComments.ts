@@ -1,4 +1,4 @@
-import { notebookRows, timestampPrefix as link } from './notebookFrames';
+import { type NotebookEdit, notebookRows, timestampPrefix as link } from './notebookFrames';
 import { linkedNotes, codeLines } from './notebookSyntax';
 import { noteBlocks } from './readerAnnotations';
 // Project edits only for generated, addressable annotations. Keep prose separate.
@@ -11,7 +11,8 @@ export function projectComments(
   ids: string[],
   update: (id: string, value: string) => void,
   video = false,
-  hiddenTimestamps?: ReadonlySet<string>
+  hiddenTimestamps?: ReadonlySet<string>,
+  edit?: NotebookEdit
 ) {
   let result = base;
   if (ids.length && text.includes('[^')) {
@@ -28,7 +29,7 @@ export function projectComments(
   if (!video) return result;
   const comments = new Map<string, string | null>();
   const original = notebookRows(result);
-  const rows = notebookRows(text, original);
+  const rows = notebookRows(text, original, edit);
   const code = codeLines(rows);
   for (const [i, line] of rows.entries()) {
     const slot = slotPattern.exec(line)?.[1];

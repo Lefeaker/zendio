@@ -2336,6 +2336,34 @@ async function openEditableTimestamp(context: BrowserContext, extensionPage: Pag
   const current = async () => (await recoveryDrafts(extensionPage, page.url()))[0]?.record.payload;
   return { page, tabId, panel, toggle, editor, input, current, finish, link };
 }
+test('Notebook appends a multiline repeated suffix to one visible timestamp through undo and export', async ({
+  context,
+  extensionPage
+}) => {
+  const { page, link, editor, current, toggle, input, finish } = await openEditableTimestamp(
+    context,
+    extensionPage
+  );
+  const value = 'Original message + review\nOriginal message';
+  await link.evaluate((el) => {
+    const text = el.nextSibling;
+    if (!text?.textContent) throw new Error('Missing comment');
+    el.ownerDocument.getSelection()?.collapse(text, text.textContent.length);
+  });
+  await page.keyboard.insertText(' + review\nOriginal message');
+  await expect.poll(current).toMatchObject({ captures: [{ comment: value }] });
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect.poll(current).toMatchObject({ captures: [{ comment: 'Original message' }] });
+  await page.keyboard.press('ControlOrMeta+Shift+z');
+  await expect.poll(current).toMatchObject({ captures: [{ comment: value }] });
+  await expect(editor.locator('.session-notebook-link')).toHaveCount(1);
+  await toggle.click();
+  await expect(input).toHaveValue(value);
+  const markdown = await finish();
+  expect(markdown.match(/\[\d+:\d{2}\]\(/gu)).toHaveLength(1);
+  expect(markdown.split(') ').at(-1)).toBe(value);
+});
+
 test('Notebook hidden timestamp comment list change', async ({ context, extensionPage }) => {
   const { page, editor, toggle, link, input, finish } = await openEditableTimestamp(
     context,
