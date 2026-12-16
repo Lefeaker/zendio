@@ -161,7 +161,7 @@ describe('readerSessionDrafts', () => {
     const unrelated = await loadLatestReaderSessionDraftResult(
       repository,
       'https://example.com/other',
-      saved
+      { ...envelope, revision: saved.revision }
     );
     expect(unrelated.status).toBe('none');
     const loadedDraft = await loadLatestReaderSessionDraft(
