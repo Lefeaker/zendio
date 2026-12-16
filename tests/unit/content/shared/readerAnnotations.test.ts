@@ -326,3 +326,15 @@ it('maps a pasted identical mark after an inline definition without transferring
     rebaseInlineMarks([['x', at]], original, original.replace('same==', 'same'), at + 6, at + 8, '')
   ).toEqual([]);
 });
+
+it('retains an unchanged unique marked line at its original offset on full replacement', async () => {
+  const { rebaseInlineMarks } = await import('@content/shared/panels/notebookInlineMarks');
+  const line = '==First highlight==';
+  const before = line + '\n\nArticle';
+  const after = line + '\n\nMy citation[^1]\n\n[^1]: My book';
+  const rewrite = (text: string) =>
+    rebaseInlineMarks([['a', 0]], before, text, 0, before.length, text);
+  expect(rewrite(after)).toEqual([['a', 0]]);
+  expect(rewrite(after + '\n' + line)).toEqual([]);
+  expect(rewrite('User meant ' + line)).toEqual([]);
+});

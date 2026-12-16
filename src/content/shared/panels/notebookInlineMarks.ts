@@ -23,6 +23,21 @@ export function rebaseInlineMarks(
   }
   const next: InlineMarks = [];
   for (const [id, start] of marks) {
+    // A whole-editor replacement can leave an entire owned line intact.
+    // Require the same line boundaries and unique token on both sides.
+    if (from === 0 && to === before.length && (start === 0 || before[start - 1] === '\n')) {
+      const end = before.indexOf('\n', start);
+      const line = before.slice(start, end < 0 ? undefined : end);
+      if (
+        /^==(?:(?!==).)+==$/u.test(line) &&
+        (start === 0 || after[start - 1] === '\n') &&
+        after.startsWith(line, start) &&
+        (after[start + line.length] ?? '\n') === '\n' &&
+        [before, after].every((text) => text.indexOf(line) === text.lastIndexOf(line))
+      )
+        next.push([id, start]);
+      continue;
+    }
     if (start >= to) next.push([id, start + delta]);
     else if (start + 2 <= from) {
       const close = before.indexOf('==', start + 2);
