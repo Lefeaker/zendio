@@ -645,8 +645,8 @@ it('serializes last-reference cleanup with active, released and unconfirmed vide
   const owner = { tabId: 41, frameId: 0 };
   const draftId = 'retained';
   const key = createSessionDraftStorageKey({ mode: 'video', pageKey, draftId });
-  const draft = {
-    mode: 'video' as const,
+  const draft: import('@shared/sessionDrafts').SessionDraftSaveRequest['draft'] = {
+    mode: 'video',
     pageUrl,
     pageTitle: 'Slope',
     draftId,

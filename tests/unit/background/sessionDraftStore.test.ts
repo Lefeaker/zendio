@@ -1459,8 +1459,8 @@ it('commits a video successor with release only against its precise saved predec
     pageKey: createSessionDraftPageKey('video', pageUrl),
     draftId
   });
-  const draft = {
-    mode: 'video' as const,
+  const draft: import('@shared/sessionDrafts').SessionDraftSaveRequest['draft'] = {
+    mode: 'video',
     pageUrl,
     pageTitle: 'Video',
     draftId,
@@ -1476,13 +1476,13 @@ it('commits a video successor with release only against its precise saved predec
   const leaseId = first.lease?.leaseId;
   if (!leaseId) throw Error('No lease');
   const next = {
-    operation: 'releaseLease' as const,
+    operation: 'releaseLease',
     key,
     expectedRevision: 1,
     requestId: 'leave-with-redo',
     leaseId,
     afterSave: { requestId: 'first', payload: { notebook: 'latest' } }
-  };
+  } satisfies SessionDraftReleaseLeaseRequest;
   expect(
     (
       await store.releaseLease(

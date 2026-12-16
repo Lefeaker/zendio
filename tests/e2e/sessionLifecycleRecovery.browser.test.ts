@@ -2989,7 +2989,17 @@ test('hands a redo to the same draft on reload before the committed undo save ca
     extensionPage
   );
   const owned = editor.locator('a[data-notebook-capture-id]');
-  const payload = async () => (await current()) as VideoSessionDraftPayloadShape;
+  const payload = async () => {
+    const draft = await current();
+    if (
+      !draft ||
+      !('captures' in draft) ||
+      !Array.isArray(draft.captures) ||
+      !('notebook' in draft)
+    )
+      throw Error('Missing persisted notebook');
+    return { captures: draft.captures, notebook: draft.notebook };
+  };
   const id = await link.getAttribute('data-notebook-capture-id');
   expect(id).toBeTruthy();
   await link.focus();
