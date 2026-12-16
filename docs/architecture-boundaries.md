@@ -77,6 +77,7 @@ AI 对话的文档准备阶段持有来源页面与快照。它在导出的克�
 
 - `src/content/sessionMutations/sessionMutationTransaction.ts` 是 reader / video 会话中“乐观 UI 变更 -> 持久化 -> commit/rollback”合同的共享边界；reader 通过 `ReaderSession.runDraftMutation` 进入该边界，video 通过 `runVideoCaptureMutationTransaction` 适配同一共享 runner。
 - Reader / video 的 draft-backed mutation 不得在 durable save 成功前发送成功 telemetry，也不得在 save 失败后保留已回滚的 UI / DOM / draft 状态。
+- 阅读恢复先核对页面身份。显式记录用首个独立字段和容器类型定位，再在记录中精确匹配唯一引文。锚点沿用 64 位 `block`，`r1:` 表示主体摘要，`s1:` 表示只能按未变快照恢复。旧摘要须覆盖可区分的主体。恢复和导出克隆在插入标记之前统一检查区间冲突，歧义项保留独立摘录和来源。
 - 阅读和视频的常规草稿清空与自动保存走同一写入队列。删除回执到达、旧身份清理完成后，才用最新内容构造下一次保存。重放未确认的写入时也要遵守这一顺序。
 - Notebook 的 `notebook` 保留用户编辑的完整 Markdown。`notebookFootnotes` 按生成的脚注编号记录高亮或视频片段 ID，空槽为手写引用保留编号，编辑视图和导出用同一映射。单独修改已关联的高亮文字时，关联随该次修改保留。整篇替换时不能只靠编号认领新正文。视频时间戳与截图按 capture ID 绑定。旧草稿缺少 ID 时使用高亮文本与定位链接匹配。不要按新增行数与删除行数配对媒体或批注。
 - `notebookStorage.ts` 只在持久化时压缩较长的基线。可选字段 `notebookBaseParts` 包含原文片段和指向同一条记录正文的 UTF-16 起点及长度，读取时还原 `notebookBase`，兼容完整基线及早期追加式笔记。导出快照继续使用展开的正文和基线。回退至不支持此字段的版本前，应先在支持版本恢复并导出新草稿。

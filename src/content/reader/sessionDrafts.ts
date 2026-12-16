@@ -1,3 +1,4 @@
+import { matchesSessionDraftRecordPageIdentity } from '@shared/sessionDrafts/pageIdentity';
 import { unpackLargeComments } from '../sessionDrafts/largeComments';
 import { notebookPayloadSchema } from '@shared/sessionDrafts/notebook';
 import { restoreNotebook } from '@content/shared/panels/notebookStorage';
@@ -20,7 +21,7 @@ import {
 import type { SessionDraftMessageRepository } from '../sessionDrafts/sessionDraftRepository';
 import type { ReaderHighlightManager, ReaderHighlightRecord } from './services/highlightManager';
 import { createDetachedReaderHighlight } from './sessionOperationSelection';
-import { createExactTextRangeResolver } from './sessionDraftTextResolver';
+import { resolveHighlightRanges } from './sessionDraftTextResolver';
 import {
   ReaderDraftHighlightSchema,
   buildReaderSessionDraftEnvelope,
@@ -140,6 +141,8 @@ async function loadReaderDraftCandidate(
     throw new Error('SESSION_DRAFT_REVISION_INVALID');
   }
   if (parsedInitial?.success) {
+    if (!matchesSessionDraftRecordPageIdentity(parsedInitial.data, { mode: 'reader', pageUrl }))
+      return { kind: 'none' };
     repository.adoptClaimed?.(parsedInitial.data);
   }
   const selected: SessionDraftSelectAndClaimResult = initialClaimedDraft
@@ -260,12 +263,11 @@ export function restoreReaderSessionDraftHighlights(args: {
   highlightManager: ReaderHighlightManager;
   highlights: ReaderSessionDraftHighlightPayload[];
 }): RestoredReaderHighlights {
-  const resolveRange = createExactTextRangeResolver(args.doc);
   const restored: ReaderHighlightRecord[] = [];
   const detachedHighlightIds: string[] = [];
 
   // Resolve live ranges before wrapping splits text nodes in the document.
-  const ranges = args.highlights.map((h) => resolveRange(h.selectedText, h.anchor));
+  const ranges = resolveHighlightRanges(args.doc, args.highlights);
   for (const [index, storedHighlight] of args.highlights.entries()) {
     const range = ranges[index];
     const createdHighlight =

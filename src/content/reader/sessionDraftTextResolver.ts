@@ -1,4 +1,4 @@
-import { blockContext } from './sessionDraftBlockContext';
+import { blockContext, indexRecords } from './sessionDraftBlockContext';
 import { sha256Hex } from '@shared/sessionDrafts/pageIdentity';
 type TextSegment = { node: Text; start: number; end: number };
 
@@ -23,11 +23,11 @@ function indexSections(segments: TextSegment[], length: number) {
   return sections;
 }
 
-function uniqueInSection(body: string, text: string, section: Section) {
+function uniqueInSection(body: string, text: string, section: Pick<Section, 'start' | 'end'>) {
   const first = body.indexOf(text, section.start);
   if (first < 0 || first + text.length > section.end) return null;
   const second = body.indexOf(text, first + 1);
-  return second < 0 || second >= section.end ? first : null;
+  return second < 0 || second + text.length > section.end ? first : null;
 }
 
 // Do not persist the unselected text surrounding an excerpt.
@@ -49,6 +49,21 @@ export function selectionAnchor(wrapper: HTMLElement, text: string): TextAnchor 
   if (offset < 0 || offset >= first.start + (wrapper.textContent?.length ?? 0)) return;
   const sections = indexSections(segments, fullText.length);
   const section = sections.find((s) => offset >= s.start && offset < s.end);
+  const records = indexRecords(segments, fullText);
+  const owner = records.at(first.node);
+  if (owner) {
+    const stable =
+      owner.label &&
+      owner.labelEnd <= offset &&
+      records.lookup(owner.key) === owner &&
+      uniqueInSection(fullText, text, owner) === offset;
+    return {
+      offset,
+      digest: contextDigest(fullText, offset, text.length),
+      ...(section ? { section: section.key } : {}),
+      block: stable ? owner.key : records.snapshot()
+    };
+  }
   const unique =
     section &&
     !sections.some((s) => s !== section && s.key === section.key) &&
@@ -63,10 +78,13 @@ export function selectionAnchor(wrapper: HTMLElement, text: string): TextAnchor 
 }
 
 export function createExactTextRangeResolver(
-  doc: Document
+  doc: Document,
+  spans?: Map<Range, { start: number; end: number }>
 ): (selectedText: string, anchor?: TextAnchor) => Range | null {
   const { fullText, segments } = collectTextSegments(doc);
   let sections: Section[] | undefined;
+  let records: ReturnType<typeof indexRecords> | undefined;
+  const recordIndex = () => (records ??= indexRecords(segments, fullText));
   const claimedSpans: Array<{ start: number; end: number }> = [];
 
   return (selectedText: string, anchor?: TextAnchor): Range | null => {
@@ -75,7 +93,30 @@ export function createExactTextRangeResolver(
     }
 
     let searchIndex = 0;
-    if (anchor?.section) {
+    if (anchor?.block?.startsWith('r1:')) {
+      const owner = recordIndex().lookup(anchor.block);
+      if (!owner?.label) return null;
+      const position = uniqueInSection(fullText, selectedText, owner);
+      if (position === null || position < owner.labelEnd) return null;
+      const node = locateTextPosition(segments, position, true)?.node;
+      if (!node || recordIndex().at(node) !== owner) return null;
+      if (anchor.section) {
+        sections ??= indexSections(segments, fullText.length);
+        if (
+          !sections.some((s) => s.key === anchor.section && s.start <= position && position < s.end)
+        )
+          return null;
+      }
+      searchIndex = position;
+    } else if (anchor?.block?.startsWith('s1:')) {
+      if (
+        recordIndex().snapshot() !== anchor.block ||
+        !fullText.startsWith(selectedText, anchor.offset) ||
+        contextDigest(fullText, anchor.offset, selectedText.length) !== anchor.digest
+      )
+        return null;
+      searchIndex = anchor.offset;
+    } else if (anchor?.section) {
       sections ??= indexSections(segments, fullText.length);
       const matching = sections.filter((section) => section.key === anchor.section);
       if (matching.length !== 1) return null;
@@ -108,6 +149,22 @@ export function createExactTextRangeResolver(
         searchIndex = found;
       }
     }
+    if (anchor && !anchor.block?.includes(':')) {
+      const node = locateTextPosition(segments, searchIndex, true)?.node;
+      const owner = node && recordIndex().at(node);
+      if (owner?.label && owner.labelEnd <= searchIndex) {
+        // The old tail might describe every station. Accept a digest only
+        // if it actually covers this unique leading field.
+        if (recordIndex().lookup(owner.key) !== owner) return null;
+        if (!anchor.block && searchIndex - owner.start > 48) return null;
+        if (anchor.block && searchIndex - owner.start > 80) {
+          const fieldEnd = owner.labelEnd;
+          const within = fullText.slice(Math.max(fieldEnd, searchIndex - 80), searchIndex).trim();
+          if (sha256Hex(JSON.stringify(['record', owner.label, within])) !== anchor.block)
+            return null;
+        }
+      }
+    }
     while (searchIndex <= fullText.length) {
       const start = fullText.indexOf(selectedText, searchIndex);
       if (start === -1) {
@@ -116,8 +173,7 @@ export function createExactTextRangeResolver(
       const end = start + selectedText.length;
       searchIndex = start + Math.max(selectedText.length, 1);
 
-      if (claimedSpans.some((span) => start < span.end && end > span.start)) {
-        if (anchor) return null;
+      if (!anchor && claimedSpans.some((span) => start < span.end && end > span.start)) {
         continue;
       }
 
@@ -133,6 +189,7 @@ export function createExactTextRangeResolver(
       }
 
       claimedSpans.push({ start, end });
+      spans?.set(range, { start, end });
       return range;
     }
 
@@ -203,20 +260,35 @@ export function locateTextPosition(
     return null;
   }
 
-  for (const segment of segments) {
-    if (absoluteOffset < segment.end) {
-      return {
-        node: segment.node,
-        offset: absoluteOffset - segment.start
-      };
-    }
-    if (!preferNext && absoluteOffset === segment.end) {
-      return {
-        node: segment.node,
-        offset: segment.node.data.length
-      };
-    }
+  let low = 0;
+  let high = segments.length;
+  while (low < high) {
+    const mid = (low + high) >>> 1;
+    const end = segments[mid].end;
+    if (end < absoluteOffset || (preferNext && end === absoluteOffset)) low = mid + 1;
+    else high = mid;
   }
+  const segment = segments[low];
+  return segment ? { node: segment.node, offset: absoluteOffset - segment.start } : null;
+}
 
-  return null;
+// Resolve against a single snapshot. Neither anchored claimant wins an
+// overlap by array order. Legacy unanchored rows still consume occurrences.
+export function resolveHighlightRanges(
+  doc: Document,
+  items: { selectedText: string; anchor?: TextAnchor | undefined }[]
+) {
+  const spans = new Map<Range, { start: number; end: number }>();
+  const resolve = createExactTextRangeResolver(doc, spans);
+  const ranges = items.map((h) => resolve(h.selectedText, h.anchor));
+  const conflicts = new Set<Range>();
+  let previous: [Range, { start: number; end: number }] | undefined;
+  for (const current of [...spans].sort((a, b) => a[1].start - b[1].start)) {
+    if (previous && previous[1].end > current[1].start) {
+      conflicts.add(previous[0]);
+      conflicts.add(current[0]);
+    }
+    if (!previous || previous[1].end <= current[1].end) previous = current;
+  }
+  return ranges.map((range) => (range && !conflicts.has(range) ? range : null));
 }

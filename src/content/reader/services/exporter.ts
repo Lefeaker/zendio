@@ -6,7 +6,7 @@ import type {
   ReaderFullMarkdownParams
 } from '../utils/markdownBuilder';
 import { ReaderHighlightManager, type ReaderHighlightRecord } from './highlightManager';
-import { createExactTextRangeResolver } from '../sessionDraftTextResolver';
+import { resolveHighlightRanges } from '../sessionDraftTextResolver';
 
 export interface ReaderMarkdownBuilders {
   buildHighlightsMarkdown: (input: ReaderMarkdownParams) => ReaderMarkdownPayload;
@@ -72,9 +72,8 @@ export class ReaderSessionExporter {
     );
     const missing = highlights.filter((h) => h.id && h.anchor && !present.has(h.id));
     if (missing.length) {
-      const resolve = createExactTextRangeResolver(clone);
       const manager = new ReaderHighlightManager(clone);
-      const ranges = missing.map((h) => resolve(h.selectedText, h.anchor));
+      const ranges = resolveHighlightRanges(clone, missing);
       missing.forEach((h, i) => {
         const range = ranges[i];
         if (
