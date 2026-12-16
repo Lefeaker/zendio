@@ -1875,6 +1875,18 @@ test('failed image paste blocks Finish until acknowledged even after switching v
   await expect(panel).toHaveCount(0);
 });
 
+// The limit applies after compression. Exercise both sides of it with
+// deterministic text so a successful compact save cannot masquerade as a rejection.
+function oversizedNotebookText() {
+  let seed = 507;
+  return (
+    Array.from({ length: 240000 }, () => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return String.fromCharCode(0x4e00 + Math.floor((seed / 4294967296) * 20000));
+    }).join('') + ' END'
+  );
+}
+
 test('oversized notebook exposes the full unsaved text and recovers after shortening', async ({
   context,
   extensionPage
@@ -1897,7 +1909,7 @@ test('oversized notebook exposes the full unsaved text and recovers after shorte
   await panel.locator('.session-notebook-toggle').click();
   const editor = panel.locator('.session-notebook-editor');
   await expect(editor).toBeFocused();
-  const tooLarge = '超'.repeat(180000) + ' END';
+  const tooLarge = oversizedNotebookText();
   await editor.fill(tooLarge);
   const backup = panel.locator('.session-notebook-sheet textarea');
   await expect(backup).toBeVisible();
@@ -2268,7 +2280,7 @@ test('Notebook ordinary MIME lists persist and Cancel discards a rejected edit',
   const text = 'Accepted formats: data:image/png, data:image/jpeg, and others.';
   await editor.fill(text);
   await expect.poll(current).toMatchObject({ notebook: text });
-  await editor.fill('超'.repeat(180000) + ' END');
+  await editor.fill(oversizedNotebookText());
   const backup = panel.locator('.session-notebook-sheet textarea');
   await expect(backup).toBeVisible();
   // The backdrop also requests a close. A rejected draft must survive that
@@ -2463,7 +2475,7 @@ test('Notebook video cancel removes a previously owned draft after quota rejecti
   const { panel, editor, current } = await openEditableTimestamp(context, extensionPage);
   await editor.fill('Preceding video draft');
   await expect.poll(current).toMatchObject({ notebook: 'Preceding video draft' });
-  await editor.fill('超'.repeat(180000) + ' END');
+  await editor.fill(oversizedNotebookText());
   const backup = panel.locator('.session-notebook-sheet textarea');
   await expect(backup).toBeVisible();
   // The backdrop also requests a close. A rejected draft must survive that
@@ -2804,3 +2816,21 @@ installedTest(
     expect(await finish()).toBe('Replacement after removal');
   }
 );
+
+test('compressible notebook text above 512 KiB survives a reader reload and export', async ({
+  context,
+  extensionPage
+}) => {
+  const { page, tabId, editor, current, toggle, finish } = await openEditedArticle(
+    context,
+    extensionPage
+  );
+  const text = '超'.repeat(180000) + ' END';
+  await editor.fill(text);
+  await expect.poll(current).toMatchObject({ compressedComments: expect.any(String) });
+  await page.reload();
+  await injectContentRuntime(extensionPage, tabId);
+  await toggle.click();
+  await expect.poll(async () => (await editor.innerText()).trim() === text).toBe(true);
+  expect((await finish()).includes(text)).toBe(true);
+});
