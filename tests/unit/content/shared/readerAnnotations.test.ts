@@ -1,3 +1,4 @@
+import type { NotebookDraft } from '@content/shared/panels/notebookDocument';
 import { describe, expect, it } from 'vitest';
 import { readerAnnotations } from '@content/shared/panels/readerAnnotations';
 
@@ -218,17 +219,17 @@ it.each(['a', 'b'])(
       '[^1]: new',
       '[^2]: edited'
     ].join('\n\n');
-    const draft = {
+    const draft: NotebookDraft = {
       notebook: body,
       notebookBase: previous,
       notebookFootnotes: ['c'],
       notebookMeta: {
-        reader: true as const,
+        reader: true,
         inlineMarks: [
           ['a', 2],
           ['b', body.indexOf('B ') + 2],
           ['c', body.indexOf('C ') + 2]
-        ] as [string, number][]
+        ]
       }
     };
     const out = notebookBody(next, draft, [id, 'c'], ['a', 'b', 'c']);

@@ -1250,7 +1250,8 @@ test('keeps both German video actions fully reachable below a wrapped title', as
       const hitLine = () =>
         input.evaluate((el) => {
           const rect = el.getBoundingClientRect();
-          const root = el.getRootNode() as ShadowRoot;
+          const root = el.getRootNode();
+          if (!(root instanceof ShadowRoot || root instanceof Document)) return null;
           const x = rect.left + rect.width / 2;
           const hits = Array.from({ length: innerHeight }, (_, y) => y).filter(
             (y) => root.elementFromPoint(x, y) === el

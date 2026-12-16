@@ -717,7 +717,7 @@ describe.each(['strong', 'plain', 'span', 'generic'])(
 
           draw(false);
           const anchor = selectionAnchor(
-            document.querySelectorAll('p[data-truth]').item(0) as HTMLElement,
+            document.querySelectorAll<HTMLParagraphElement>('p[data-truth]').item(0),
             q
           );
           expect(anchor).toBeDefined();
