@@ -1,10 +1,12 @@
+import { unwrapNode } from '../utils/readerMarkdownInlineDom';
 import type {
   ReaderHighlightInput,
   ReaderMarkdownPayload,
   ReaderMarkdownParams,
   ReaderFullMarkdownParams
 } from '../utils/markdownBuilder';
-import type { ReaderHighlightRecord, ReaderHighlightManager } from './highlightManager';
+import { ReaderHighlightManager, type ReaderHighlightRecord } from './highlightManager';
+import { createExactTextRangeResolver } from '../sessionDraftTextResolver';
 
 export interface ReaderMarkdownBuilders {
   buildHighlightsMarkdown: (input: ReaderMarkdownParams) => ReaderMarkdownPayload;
@@ -45,6 +47,7 @@ export class ReaderSessionExporter {
       const reconstructedText = manager.reconstructText(highlight);
       const payload: ReaderHighlightInput = {
         id: highlight.id,
+        ...(highlight.anchor ? { anchor: highlight.anchor } : {}),
         selectedHtml: highlight.selectedHtml,
         selectedText: reconstructedText,
         comment: trimmedComment,
@@ -60,6 +63,28 @@ export class ReaderSessionExporter {
   }
 
   applyTokens(clone: Document, highlights: ReaderHighlightInput[]): void {
+    // Frameworks can rebuild an article without its injected marks. Recover on
+    // the detached clone only, resolving every range before inserting tokens.
+    const present = new Set(
+      Array.from(clone.querySelectorAll('mark.aiob-reader-highlight'), (el) =>
+        el.getAttribute('data-reader-highlight-id')
+      )
+    );
+    const missing = highlights.filter((h) => h.id && h.anchor && !present.has(h.id));
+    if (missing.length) {
+      const resolve = createExactTextRangeResolver(clone);
+      const manager = new ReaderHighlightManager(clone);
+      const ranges = missing.map((h) => resolve(h.selectedText, h.anchor));
+      missing.forEach((h, i) => {
+        const range = ranges[i];
+        if (
+          range &&
+          h.id &&
+          !range.startContainer.parentElement?.closest('mark.aiob-reader-highlight')
+        )
+          manager.createHighlight({ ...h, id: h.id, range });
+      });
+    }
     this.normalizeCloneHighlightSegments(clone, highlights);
     this.applyFootnotesToClone(clone, highlights);
   }
@@ -171,7 +196,7 @@ export class ReaderSessionExporter {
         } else {
           delete segment.dataset.readerFootnote;
         }
-        this.unwrapElement(segment);
+        unwrapNode(segment);
       });
 
       this.stripInlineFormattingBetweenTokens(startToken, endToken);
@@ -219,20 +244,9 @@ export class ReaderSessionExporter {
     while (current && current !== endToken) {
       const next = current.nextSibling;
       if (current.nodeType === Node.ELEMENT_NODE && inlineTags.has((current as Element).tagName)) {
-        this.unwrapElement(current as HTMLElement);
+        unwrapNode(current as HTMLElement);
       }
       current = next;
     }
-  }
-
-  private unwrapElement(node: HTMLElement): void {
-    const parent = node.parentNode;
-    if (!parent) {
-      return;
-    }
-    while (node.firstChild) {
-      parent.insertBefore(node.firstChild, node);
-    }
-    parent.removeChild(node);
   }
 }

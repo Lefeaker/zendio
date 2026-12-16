@@ -38,6 +38,7 @@ export async function readerNotebookSource(ctx: ReaderSessionOperationContext) {
     const comment = (drafts[record.id] ?? record.comment).trim();
     return {
       id: record.id,
+      ...(record.anchor ? { anchor: record.anchor } : {}),
       selectedHtml: record.selectedHtml,
       selectedText: record.selectedText || ctx.highlightManager.reconstructText(record),
       comment,

@@ -32,6 +32,7 @@ import {
 } from './readerMarkdownDom';
 
 export interface ReaderHighlightInput {
+  anchor?: import('../sessionDraftTextResolver').TextAnchor | undefined;
   id?: string;
   selectedHtml: string;
   selectedText: string;
@@ -180,8 +181,15 @@ export function buildReaderFullMarkdown(params: ReaderFullMarkdownParams): Reade
   });
 
   let articleMarkdown = turndown.turndown(articleHtml).trim();
-  articleMarkdown = applyHighlightTokens(articleMarkdown);
-
+  const rendered = new Set<string>();
+  articleMarkdown = applyHighlightTokens(articleMarkdown, rendered);
+  // An article extractor may omit entire blocks. Keep their original excerpts
+  // and references separate, without creating a locator to a different quote.
+  const detached = highlights.filter((h) => h.id && !rendered.has(h.id));
+  if (detached.length) {
+    const { body } = buildHighlightSection(pageUrl, detached);
+    articleMarkdown += '\n\n> ' + body.replaceAll('\n', '\n> ');
+  }
   return buildReaderDocument(params, 'full', [articleMarkdown, ...footnotes].join('\n\n'));
 }
 
@@ -237,9 +245,17 @@ function deriveDomain(url: string): string {
   }
 }
 
-function applyHighlightTokens(markdown: string): string {
+function applyHighlightTokens(markdown: string, rendered?: Set<string>): string {
   const unescaped = markdown.replace(/\\\[/g, '[').replace(/\\\]/g, ']').replace(/\\_/g, '_');
 
+  if (rendered) {
+    const opened = new Set<string>();
+    for (const [, id, side] of unescaped.matchAll(/\[\[AIIOB_HL:([^\]:]+):([SE])(?::\d+)?\]\]/gu)) {
+      if (!id) continue;
+      if (side === 'S') opened.add(id);
+      else if (opened.has(id)) rendered.add(id.replace(/__\d+$/u, ''));
+    }
+  }
   const processedStart = unescaped.replace(/\[\[AIIOB_HL:[^\]:]+:S\]\]\s*/g, '==');
 
   return processedStart.replace(
