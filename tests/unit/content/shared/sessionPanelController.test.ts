@@ -18,7 +18,11 @@ function mount(mode: 'reader' | 'video', ready: Promise<StyleAttachmentResult>) 
   const method = mode === 'reader' ? 'applyReaderStyles' : 'applyVideoStyles';
   vi.spyOn(panelStyleSheetManager, method).mockReturnValue(attachment);
   const callbacks = {
-    notebook: { read: () => ({}), source: () => Promise.resolve('note'), write: vi.fn() },
+    notebook: {
+      read: () => ({ notebook: 'note', notebookBase: 'original' }),
+      source: () => Promise.resolve('original'),
+      write: vi.fn()
+    },
     onFinish: vi.fn(),
     onCancel: vi.fn(),
     onDeleteHighlight: vi.fn(),
@@ -65,10 +69,10 @@ describe.each<'reader' | 'video'>(['reader', 'video'])('%s shared session lifecy
       const sheet = root.querySelector('.session-notebook-editor');
       expect(sheet).toBeTruthy();
       toggle?.click();
-      await vi.waitFor(() => expect(binding.refresh).toHaveBeenCalledWith('note'));
+      await vi.waitFor(() => expect(binding.refresh).toHaveBeenCalledWith('note', 'original'));
       binding.refresh.mockClear();
       panel.updateHint('New status');
-      await vi.waitFor(() => expect(binding.refresh).toHaveBeenCalledWith('note'));
+      await vi.waitFor(() => expect(binding.refresh).toHaveBeenCalledWith('note', 'original'));
       expect(create).toHaveBeenCalledTimes(1);
       expect(root.querySelector('.session-notebook-editor')).toBe(sheet);
       expect(root.querySelector('.session-notebook-toggle')).toBe(toggle);

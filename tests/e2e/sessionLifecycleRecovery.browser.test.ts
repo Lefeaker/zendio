@@ -321,11 +321,11 @@ test('actual Finish retries a lost committed removal reply without downloading t
       extensionPage.evaluate(async () => (await chrome.downloads.search({}))[0]?.state)
     )
     .toBe('complete');
-  const artifact = await extensionPage.evaluate(
-    async () => (await chrome.downloads.search({}))[0]?.filename
-  );
-  if (!artifact) throw new Error('Completed download missing');
-  expect(await readFile(artifact, 'utf8')).toContain('Export this note exactly once');
+  const artifact = await extensionPage.evaluate(async () => (await chrome.downloads.search({}))[0]);
+  if (!artifact?.filename) throw new Error('Completed download missing');
+  const text = await readFile(artifact.filename, 'utf8');
+  expect(text.match(/Export this note exactly once/gu)).toHaveLength(1);
+  await expect(page.locator('html')).toHaveAttribute('data-recovery-fault', 'removeExact');
   await expect(page.locator('#aiob-reader-panel')).toHaveAttribute(
     'data-session-recovery',
     'retry'
@@ -339,6 +339,12 @@ test('actual Finish retries a lost committed removal reply without downloading t
   await expect(page.locator('#aiob-reader-panel')).toHaveCount(0);
   const downloads = await extensionPage.evaluate(() => chrome.downloads.search({}));
   expect(downloads).toHaveLength(1);
+  expect(downloads[0]).toMatchObject({
+    id: artifact.id,
+    filename: artifact.filename,
+    state: 'complete'
+  });
+  expect(await readFile(artifact.filename, 'utf8')).toBe(text);
 });
 
 test('completed Downloads returns the Reader ACK while native notification never replies', async ({
