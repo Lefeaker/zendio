@@ -24,7 +24,7 @@ export function readerAnnotations(markdown: string, generated: string) {
   const lines = markdown.split('\n');
   const baseline = generated.split('\n');
   const ids = linkedNotes(lines, baseline);
-  if (!ids.size) return { text: markdown, serialize: (edited: string) => edited };
+
   const notes = noteBlocks(lines, ids);
   const paired = new Set<string>();
   const splitParagraph = new Set<string>();
@@ -45,6 +45,26 @@ export function readerAnnotations(markdown: string, generated: string) {
   });
   return {
     text: body.filter((_, i) => !omit.has(i)).join('\n'),
+    // Inline definitions and paragraph breaks occupy display positions
+    // only. Translate an edit on article text before rebasing owned marks.
+    bodyOffset(view: string, at: number, currentBase: string) {
+      if (!paired.size) return at;
+      const rows = view.split('\n');
+      const linked = linkedNotes(rows, currentBase.split('\n'));
+      const blocks = noteBlocks(rows, new Set([...paired].filter((id) => linked.has(id))));
+      let start = 0;
+      let removed = 0;
+      for (let i = 0; i < rows.length && start <= at; i++) {
+        const id = definition.exec(rows[i])?.[1];
+        const block = id && blocks.get(id);
+        if (block && block.start === i) {
+          if (at <= start + block.text.length) return undefined;
+          removed += block.text.length + 1 + Number(splitParagraph.has(id));
+        }
+        start += rows[i].length + 1;
+      }
+      return at - removed;
+    },
     serialize(edited: string, currentBase?: string) {
       if (!paired.size) return edited;
       const rows = edited.split('\n');

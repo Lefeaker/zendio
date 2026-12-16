@@ -24,7 +24,17 @@ export function rebaseInlineMarks(
   const next: InlineMarks = [];
   for (const [id, start] of marks) {
     if (start >= to) next.push([id, start + delta]);
-    else if (start + 2 <= from) next.push([id, start]);
+    else if (start + 2 <= from) {
+      const close = before.indexOf('==', start + 2);
+      // An edit through either delimiter cannot transfer the ID to the
+      // next syntactically plausible pair.
+      if (
+        close < 0 ||
+        (from < close + 2 && (to > close || value.includes('==') || value.includes('\n')))
+      )
+        continue;
+      next.push([id, start]);
+    }
   }
   return next;
 }
@@ -36,11 +46,16 @@ export function reconcileInlineMarks(
   originalLines: string[],
   marks: InlineMarks,
   ids: string[],
+  previousIds: string[] | undefined,
+  noteIds: string[] | undefined,
   positions?: InlineMarks
 ) {
   const active = new Set(ids);
-  const at = new Map(marks.map(([id, start]) => [start, id]));
-  const kept = new Map<number, Map<number, string>>();
+  const at = new Map<number, string | undefined>();
+  for (const [id, start] of marks) at.set(start, at.has(start) ? undefined : id);
+  const numbers = new Map(noteIds?.map((id, i) => [id, i + 1]));
+  const last = new Map<string, number>();
+  const kept = new Map<number, Map<number, { id: string; start: number }>>();
   let offset = 0;
   lines.forEach((line, i) => {
     if (line.includes('==')) {
@@ -51,15 +66,16 @@ export function reconcileInlineMarks(
           token: string,
           literal: string | undefined,
           mark: string,
-          _ref: string | undefined,
+          ref: string | undefined,
           column: number
         ) => {
           if (literal) return token;
           const id = at.get(offset + column);
-          if (id && !active.has(id)) return mark.slice(2, -2);
-          if (id && positions) {
-            const row = kept.get(i) ?? new Map<number, string>();
-            row.set(ordinal, id);
+          if (id && (!ref || previousIds?.[Number(ref) - 1] === id)) {
+            if (!active.has(id)) return mark.slice(2, -2);
+            last.set(id, offset + column);
+            const row = kept.get(i) ?? new Map<number, { id: string; start: number }>();
+            row.set(ordinal, { id, start: offset + column });
             kept.set(i, row);
           }
           ordinal++;
@@ -69,21 +85,42 @@ export function reconcileInlineMarks(
     }
     offset += originalLines[i].length + 1;
   });
+  // Existing references and definitions have now been renumbered together.
+  // Attach a new one only to the final segment of its own capture.
   return () => {
-    if (!positions) return;
-    positions.length = 0;
+    const present = new Set<string>();
+    if (positions) positions.length = 0;
     offset = 0;
     lines.forEach((line, i) => {
       const row = kept.get(i);
       if (row) {
         let ordinal = 0;
-        for (const match of line.matchAll(inlineMarkPattern)) {
-          if (match[1]) continue;
-          const id = row.get(ordinal++);
-          if (id) positions.push([id, offset + match.index]);
-        }
+        let delta = 0;
+        lines[i] = line.replace(
+          inlineMarkPattern,
+          (
+            token: string,
+            literal: string | undefined,
+            mark: string,
+            ref: string | undefined,
+            column: number
+          ) => {
+            if (literal) return token;
+            const part = row.get(ordinal++);
+            if (!part) return token;
+            const { id, start } = part;
+            present.add(id);
+            positions?.push([id, offset + column + delta]);
+            const number = numbers.get(id);
+            if (!number || ref || last.get(id) !== start) return token;
+            const suffix = '[^' + number + ']';
+            delta += suffix.length;
+            return mark + suffix;
+          }
+        );
       }
-      offset += line.length + 1;
+      offset += lines[i].length + 1;
     });
+    return present;
   };
 }

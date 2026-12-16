@@ -115,7 +115,15 @@ export function mergeNotebook(
   const restoreProtected = protectNotebookLines(lines, old);
   const updatePositions =
     tracked && highlightIds
-      ? reconcileInlineMarks(lines, originalLines, tracked, highlightIds, positions)
+      ? reconcileInlineMarks(
+          lines,
+          originalLines,
+          tracked,
+          highlightIds,
+          draft.notebookFootnotes,
+          ids,
+          positions
+        )
       : undefined;
   if (draft.notebookMeta?.reader && !updatePositions)
     clearDeletedInlineMarks(lines, old, next, draft.notebookFootnotes, ids);
@@ -146,7 +154,7 @@ export function mergeNotebook(
     seen.add(pos);
     const i = locations[pos] ?? -1;
     if (i >= 0) lines[i] = line;
-    else if (old[pos] !== line) attachInlineNote(lines, old[pos], line);
+    else if (!tracked && old[pos] !== line) attachInlineNote(lines, old[pos], line);
   }
   const removed = old.flatMap((line, i) => (seen.has(i) ? [] : [line]));
   const updating = !linked && removed.length === additions.length;
@@ -158,7 +166,23 @@ export function mergeNotebook(
     lines[index] = replacement ?? '';
   }
   restoreProtected();
-  updatePositions?.();
+  const present = updatePositions?.();
+  if (present && ids) {
+    // An invalidated span cannot confer ownership on a handwritten copy.
+    // Keep newly annotated unlocated excerpts with their source and definition.
+    for (const line of next) {
+      const n = /^- ==.+?==[ \t]*\[\^(\d+)\] {4}\[\]\(/u.exec(line)?.[1];
+      const id = n && ids[Number(n) - 1];
+      if (
+        id &&
+        !present.has(id) &&
+        !draft.notebookFootnotes?.includes(id) &&
+        !additions.includes(line) &&
+        !lines.includes(line)
+      )
+        additions.unshift(line);
+    }
+  }
   const extra = additions
     .slice(cursor)
     .join('\n\n')

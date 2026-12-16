@@ -70,6 +70,7 @@ export function bindSessionNotebook(
   let layout: ReturnType<typeof readerAnnotations> | undefined;
   let inlineMarks: InlineMarks | undefined;
   let serialized = '';
+  let undoMarks: InlineMarks | undefined;
   let revision = 0;
   const report = () => {
     error.textContent = getContentI18nResource()?.get('saveFailureExtraction') ?? '⚠';
@@ -81,10 +82,15 @@ export function bindSessionNotebook(
     mode,
     model.video,
     (markdown, before, from, to, value) => {
+      const start = inlineMarks && layout ? layout.bodyOffset(before, from, base) : from;
       if (layout) base = rebaseMark(base, before, from, to, value);
       const text = layout ? layout.serialize(markdown, base) : markdown;
       if (inlineMarks) {
-        inlineMarks = rebaseInlineMarks(inlineMarks, serialized, text, from, to, value);
+        const shift = start === undefined ? 0 : from - start;
+        inlineMarks =
+          undoMarks ??
+          rebaseInlineMarks(inlineMarks, serialized, text, from - shift, to - shift, value);
+        undoMarks = undefined;
         serialized = text;
       }
       revision++;
@@ -123,6 +129,12 @@ export function bindSessionNotebook(
     () => {
       report();
       void model.setPasteFailure?.(true).catch(report);
+    },
+    () => {
+      const saved = inlineMarks;
+      return () => {
+        undoMarks = saved;
+      };
     }
   );
   dismiss.onclick = () => {

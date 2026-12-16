@@ -11,11 +11,18 @@ export function createNotebookEditor(
   video: NotebookVideoCaptures | undefined,
   write: (markdown: string, before: string, from: number, to: number, value: string) => void,
   report: () => void,
-  onPasteError: () => void = report
+  onPasteError: () => void = report,
+  checkpoint?: () => () => void
 ) {
   let source = '';
   let map: ReturnType<typeof renderNotebook>;
-  const history: { from: number; removed: string; inserted: string; timestampId?: string }[] = [];
+  const history: {
+    from: number;
+    removed: string;
+    inserted: string;
+    timestampId?: string;
+    restore?: (() => void) | undefined;
+  }[] = [];
   const redo: typeof history = [];
   let composition: NotebookSpan | null = null;
   const read = () => map.read(source.length);
@@ -52,6 +59,7 @@ export function createNotebookEditor(
   function replace({ from, to }: NotebookSpan, value: string, timestampId?: string) {
     if (blocked()) return;
     history.push({
+      restore: checkpoint?.(),
       from,
       removed: source.slice(from, to),
       inserted: value,
@@ -144,6 +152,7 @@ export function createNotebookEditor(
     if (!item) return;
     (reverse ? history : redo).push(item);
     const { from, removed, inserted } = item;
+    if (!reverse) item.restore?.();
     if (reverse) apply(from, from + removed.length, inserted, from + inserted.length);
     else apply(from, from + inserted.length, removed, from);
     if (item.timestampId) video?.hideTimestamp(item.timestampId, reverse);

@@ -202,3 +202,127 @@ it('does not guess which identical legacy mark is handwritten without ownership 
     )
   ).toBe(notebook);
 });
+
+it.each(['a', 'b'])(
+  'keeps the newly attached footnote with its original occurrence %s',
+  async (id) => {
+    const { notebookBody } = await import('@content/shared/panels/notebookDocument');
+    const row = (s: string, n?: number) =>
+      '- ==' + s + '==' + (n ? ' [^' + n + ']' : '') + '    [](https://example.org/#' + s + ')';
+    const previous = [row('same'), row('same'), row('other', 1), '[^1]: edited'].join('\n\n');
+    const body = 'A ==same==\nB ==same==\nC ==other==[^1]\n\n[^1]: edited';
+    const next = [
+      row('same', id === 'a' ? 1 : 0),
+      row('same', id === 'b' ? 1 : 0),
+      row('other', 2),
+      '[^1]: new',
+      '[^2]: edited'
+    ].join('\n\n');
+    const draft = {
+      notebook: body,
+      notebookBase: previous,
+      notebookFootnotes: ['c'],
+      notebookMeta: {
+        reader: true as const,
+        inlineMarks: [
+          ['a', 2],
+          ['b', body.indexOf('B ') + 2],
+          ['c', body.indexOf('C ') + 2]
+        ] as [string, number][]
+      }
+    };
+    const out = notebookBody(next, draft, [id, 'c'], ['a', 'b', 'c']);
+    const target = id.toUpperCase();
+    expect(out).toContain(target + ' ==same==[^1]');
+    expect(out).not.toContain((id === 'a' ? 'B' : 'A') + ' ==same==[^1]');
+    expect(out).toContain('C ==other==[^2]');
+    expect(out).toContain('[^1]: new');
+    expect(out).toContain('[^2]: edited');
+  }
+);
+
+it('uses the final owned segment across adding, reordering, clearing and removing notes', async () => {
+  const { prepareNotebook } = await import('@content/shared/panels/notebookDocument');
+  const { notebookPayloadSchema } = await import('@shared/sessionDrafts/notebook');
+  const own = 'Personal ==same==[^1]\n\n[^1]: manual\n\n~~~\n==same==[^2]\n~~~';
+  const notebook = 'A ==part== and ==same==. B ==same==.\n\n' + own;
+  const row = (n: number) =>
+    '- ==same==' + (n ? ' [^' + n + ']' : '') + '    [](https://example.org/#same)';
+  let draft = notebookPayloadSchema.parse({
+    notebook,
+    notebookBase: row(0) + '\n\n' + row(0),
+    notebookMeta: {
+      reader: true,
+      inlineMarks: [
+        ['a', 2],
+        ['b', notebook.indexOf('B ') + 2],
+        ['a', notebook.indexOf('==same==')]
+      ]
+    }
+  });
+  for (const ids of [['b', 'a'], ['a', 'b'], ['b'], [], ['a']]) {
+    const highlightIds = ids[0] === 'b' ? ['b', 'a'] : ['a', 'b'];
+    const body = [
+      ...highlightIds.map((id) => row(ids.indexOf(id) + 1)),
+      ...ids.map((id, i) => '[^' + (i + 1) + ']: note ' + id)
+    ].join('\n\n');
+    const view = prepareNotebook({ body, ids, highlightIds }, draft);
+    const ref = (id: string) => (ids.includes(id) ? '[^' + (ids.indexOf(id) + 2) + ']' : '');
+    expect(view.body).toContain(
+      'A ==part== and ==same==' + ref('a') + '. B ==same==' + ref('b') + '.'
+    );
+    expect(view.body).toContain(own);
+    for (const id of ids) expect(view.body).toContain(ref(id) + ': note ' + id);
+    expect(view.body.match(/: note [ab]/gu) ?? []).toHaveLength(ids.length);
+    draft = notebookPayloadSchema.parse(
+      JSON.parse(
+        JSON.stringify({
+          notebook: view.body,
+          notebookBase: view.source.body,
+          notebookFootnotes: view.source.ids,
+          notebookMeta: { reader: true, inlineMarks: view.source.inlineMarks }
+        })
+      )
+    );
+  }
+});
+
+it('keeps an independent clipping if its recorded opening no longer names a mark', async () => {
+  const { notebookBody } = await import('@content/shared/panels/notebookDocument');
+  const plain = '- ==same==    [](https://example.org/#origin)';
+  const annotated = plain.replace('    ', ' [^1]    ');
+  const original = 'A same. Personal ==same==.';
+  const out = notebookBody(
+    annotated + '\n\n[^1]: note',
+    {
+      notebook: original,
+      notebookBase: plain,
+      notebookMeta: { reader: true, inlineMarks: [['a', 2]] }
+    },
+    ['a'],
+    ['a']
+  );
+  expect(out).toContain(original);
+  expect(out).toContain(annotated);
+  expect(out).toContain('[^1]: note');
+});
+
+it('maps a pasted identical mark after an inline definition without transferring the original ID', async () => {
+  const { rebaseInlineMarks } = await import('@content/shared/panels/notebookInlineMarks');
+  const original = '==Intro==[^1] and ==same==\n\n[^1]: first';
+  const layout = readerAnnotations(original, original);
+  const position = layout.text.indexOf('==same==');
+  const at = layout.bodyOffset(layout.text, position, original);
+  expect(at).toBe(original.indexOf('==same=='));
+  if (at === undefined) throw Error('Expected article span');
+  const insert = '==same== ';
+  const after = layout.serialize(
+    layout.text.slice(0, position) + insert + layout.text.slice(position)
+  );
+  expect(rebaseInlineMarks([['x', at]], original, after, at, at, insert)).toEqual([
+    ['x', after.lastIndexOf('==same==')]
+  ]);
+  expect(
+    rebaseInlineMarks([['x', at]], original, original.replace('same==', 'same'), at + 6, at + 8, '')
+  ).toEqual([]);
+});
