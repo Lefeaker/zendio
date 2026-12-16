@@ -813,3 +813,66 @@ it.each([
   draw(row('South', 'yes') + row('North', 'no'));
   expect(createExactTextRangeResolver(document)('yes', anchor)).toBeNull();
 });
+
+it.each(['1', '前排', '2026-12-16'])(
+  'requires the same subject even at a unique position %s',
+  async (slot) => {
+    const { selectionAnchor, createExactTextRangeResolver } =
+      await import('@content/reader/sessionDraftTextResolver');
+    const row = (rank: string, who: string) =>
+      '<section><p>' + rank + '</p><p><strong>' + who + '</strong></p><p>Report</p></section>';
+    document.body.innerHTML = '<h1>Forecast</h1>' + row(slot, 'East');
+    const anchor = selectionAnchor(document.querySelectorAll('p').item(2), 'Report');
+    expect(anchor).toBeDefined();
+    document.body.innerHTML = '<h1>Forecast</h1>' + row(slot, 'West');
+    expect.soft(createExactTextRangeResolver(document)('Report', anchor)).toBeNull();
+    document.body.innerHTML += row('different', 'East');
+    expect(
+      createExactTextRangeResolver(document)('Report', anchor)?.startContainer.parentElement
+    ).toBe(document.querySelectorAll('p').item(5));
+  }
+);
+
+it('recovers a direct span label after unrelated sidebar edits, but not a replacement subject', async () => {
+  const { selectionAnchor, createExactTextRangeResolver } =
+    await import('@content/reader/sessionDraftTextResolver');
+  const draw = (label: string, ad: string) => {
+    document.body.innerHTML =
+      '<h1>Forecast</h1><section><span>' +
+      label +
+      '</span><p>Report</p></section><aside>' +
+      ad +
+      '</aside>';
+  };
+  draw('East', 'old');
+  const anchor = selectionAnchor(document.querySelectorAll('p').item(0), 'Report');
+  draw('East', 'new');
+  expect(createExactTextRangeResolver(document)('Report', anchor)?.toString()).toBe('Report');
+  draw('West', 'new');
+  expect(createExactTextRangeResolver(document)('Report', anchor)).toBeNull();
+});
+
+it('does not promote a shared bold caption or an old positional digest after an owner change', async () => {
+  const { selectionAnchor, createExactTextRangeResolver } =
+    await import('@content/reader/sessionDraftTextResolver');
+  const { sha256Hex } = await import('@shared/sessionDrafts/pageIdentity');
+  const row = (slot: string, name: string, value: string) =>
+    '<section><p>' +
+    slot +
+    '</p><p>' +
+    name +
+    '</p><p><b>Reading</b></p><p>' +
+    'x'.repeat(120) +
+    '</p><p>' +
+    value +
+    '</p></section>';
+  document.body.innerHTML = '<h1>Today</h1>' + row('A', 'East', 'Rise') + row('B', 'West', 'Fall');
+  const anchor = selectionAnchor(document.querySelectorAll('p').item(4), 'Rise');
+  if (!anchor) throw Error('Missing anchor');
+  expect(anchor.block).toHaveLength(64);
+  expect(createExactTextRangeResolver(document)('Rise', anchor)?.toString()).toBe('Rise');
+  const legacy = { ...anchor, block: 'r1:' + sha256Hex(JSON.stringify(['SECTION', 'A'])).slice(3) };
+  document.body.innerHTML = '<h1>Today</h1>' + row('A', 'West', 'Rise') + row('B', 'East', 'Fall');
+  for (const saved of [anchor, legacy])
+    expect(createExactTextRangeResolver(document)('Rise', saved)).toBeNull();
+});

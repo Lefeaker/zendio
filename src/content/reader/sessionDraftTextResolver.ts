@@ -57,16 +57,14 @@ export function selectionAnchor(wrapper: HTMLElement, text: string): TextAnchor 
   const records = indexRecords(segments, fullText);
   const owner = records.at(first.node);
   if (owner) {
+    const key = records.keyAt(owner, offset);
     const stable =
-      owner.label &&
-      owner.labelEnd <= offset &&
-      records.lookup(owner.key) === owner &&
-      uniqueInSection(fullText, text, owner) === offset;
+      key && records.lookup(key) === owner && uniqueInSection(fullText, text, owner) === offset;
     return {
       offset,
       digest: contextDigest(fullText, offset, text.length),
       ...(section ? { section: section.key } : {}),
-      block: stable ? owner.key : records.snapshot()
+      block: stable ? key : records.snapshot()
     };
   }
   const unique =
@@ -98,11 +96,22 @@ export function createExactTextRangeResolver(
     }
 
     let searchIndex = 0;
-    if (anchor?.block?.startsWith('r1:')) {
+    if (anchor?.block?.startsWith('r1:') || anchor?.block?.startsWith('r2:')) {
       const owner = recordIndex().lookup(anchor.block);
       if (!owner?.label) return null;
       const position = uniqueInSection(fullText, selectedText, owner);
       if (position === null || position < owner.labelEnd) return null;
+      if (anchor.block.startsWith('r2:')) {
+        if (!recordIndex().accepts(owner, position, anchor.block)) return null;
+      } else if (owner.fields.filter((f) => f.end <= position).length > 1) {
+        // A legacy first-field key cannot disprove a change of subject
+        // beyond its stored local context.
+        if (
+          position - owner.labelEnd > 48 ||
+          contextDigest(fullText, position, selectedText.length) !== anchor.digest
+        )
+          return null;
+      }
       const node = locateTextPosition(segments, position, true)?.node;
       if (!node || recordIndex().at(node) !== owner) return null;
       if (anchor.section) {
