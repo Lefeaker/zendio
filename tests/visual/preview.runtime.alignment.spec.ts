@@ -321,6 +321,11 @@ function getRuntimePreviewUrl(): string {
   return new URL('runtime.html', pathToFileURL(generatedPreview.build())).href;
 }
 
+const supportsGlass = () =>
+  CSS.supports('backdrop-filter', 'blur(1px)') &&
+  matchMedia('(prefers-reduced-transparency: no-preference) and (prefers-contrast: no-preference)')
+    .matches;
+
 test.describe('Stitch runtime surface alignment', () => {
   test.beforeAll(() => {
     generatedPreview.build();
@@ -442,22 +447,12 @@ test.describe('Stitch runtime surface alignment', () => {
           '32px'
         );
       }
-      const glassSupported = await page.evaluate(
-        () =>
-          CSS.supports('backdrop-filter', 'blur(1px)') &&
-          matchMedia(
-            '(prefers-reduced-transparency: no-preference) and (prefers-contrast: no-preference)'
-          ).matches
-      );
+      const glassSupported = await page.evaluate(supportsGlass);
       if (glassSupported) {
         await expect(panel).toHaveCSS('backdrop-filter', 'blur(32px) saturate(1.3)');
         await expect(panel).toHaveCSS(
           'background-color',
-          feedback
-            ? 'rgba(21, 21, 36, 0.86)'
-            : surface.stitchSurface === 'clipper'
-              ? 'rgba(21, 21, 36, 0.81)'
-              : 'rgba(21, 21, 36, 0.84)'
+          feedback ? 'rgba(21, 21, 36, 0.86)' : 'rgba(21, 21, 36, 0.81)'
         );
       }
       await page.emulateMedia({ contrast: 'more' });
@@ -528,6 +523,13 @@ test.describe('Stitch runtime surface alignment', () => {
       await expect(productionSurface).toHaveAttribute('data-preview-theme', 'light');
       const production = await collectRuntimeSurfaceContract(productionSurface);
 
+      if (surface.stitchSurface === 'reader' || surface.stitchSurface === 'video') {
+        const panel = productionSurface.locator(`.${surface.windowClass}`);
+        if (await page.evaluate(supportsGlass)) {
+          await expect(panel).toHaveCSS('background-color', 'rgba(251, 251, 255, 0.78)');
+          await expect(panel).toHaveCSS('backdrop-filter', 'blur(32px) saturate(1.3)');
+        }
+      }
       expectRuntimeStyleParity(surface.stitchSurface, production, preview);
     });
   }
