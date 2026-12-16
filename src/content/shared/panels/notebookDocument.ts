@@ -1,3 +1,4 @@
+import { notebookRows } from './notebookFrames';
 import type { NotebookMeta } from '@shared/sessionDrafts/notebook';
 import { numberClippings } from './notebookLabels';
 import { protectNotebookLines } from './notebookSyntax';
@@ -80,9 +81,9 @@ export function mergeNotebook(source: string, draft: NotebookDraft, ids?: string
   if (source === edited) return edited;
   if (previous === edited) return source;
   if (!previous) return [edited, source].filter(Boolean).join('\n\n');
-  const lines = edited.split('\n');
-  const old = previous.split('\n').filter(Boolean);
-  const next = source.split('\n').filter(Boolean);
+  const lines = notebookRows(edited);
+  const old = notebookRows(previous).filter(Boolean);
+  const next = notebookRows(source).filter(Boolean);
   const restoreProtected = protectNotebookLines(lines, old);
   const linked = reconcileNotebookIdentities(old, next, lines, draft.notebookFootnotes, ids);
   const seen = new Set<number>();

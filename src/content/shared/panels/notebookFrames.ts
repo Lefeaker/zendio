@@ -41,3 +41,26 @@ export function replaceFrameSlots(
     }
   );
 }
+
+// Treat a timestamp and all its continuation lines as one editable row.
+// Keep the frame itself separate: it is the stable ID even for equal URLs.
+export function notebookRows(markdown: string) {
+  if (!markdown.includes('zendio-frame:')) return markdown.split('\n');
+  const rows: string[] = [];
+  let offset = 0;
+  replaceFrameSlots(markdown, (token, indent, index) => {
+    if (indent !== '\n\t' || (markdown[index + indent.length + token.length] ?? '\n') !== '\n')
+      return;
+    const block = markdown.slice(offset, index).split('\n');
+    let start = block.length - 1;
+    while (start >= 0 && !/^\d+\. \[\d+:[\d:]+\]\(.+?\)/u.test(block[start] ?? '')) start--;
+    if (start >= 0) block.splice(start, block.length - start, block.slice(start).join('\n'));
+    for (const line of block) rows.push(line);
+    rows.push('\t' + token);
+    offset = index + indent.length + token.length + 1;
+    return undefined;
+  });
+  if (offset <= markdown.length)
+    for (const line of markdown.slice(offset).split('\n')) rows.push(line);
+  return rows;
+}

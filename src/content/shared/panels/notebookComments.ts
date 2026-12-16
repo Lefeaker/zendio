@@ -1,9 +1,9 @@
-import { replaceFrameSlots } from './notebookFrames';
-import { linkedNotes } from './notebookSyntax';
+import { notebookRows } from './notebookFrames';
+import { linkedNotes, codeLines } from './notebookSyntax';
 import { noteBlocks } from './readerAnnotations';
 // Project edits only for generated, addressable annotations. Keep prose separate.
 const definition = /^\[\^(\d+)\]: (.*(?:\n {4}.*)*)/gmu;
-const timestamp = /^([^\n]+)\n\t!\[Screenshot\]\(zendio-frame:([^\n)]+)\)$/gmu;
+const slotPattern = /^\t!\[Screenshot\]\(zendio-frame:([^\n)]+)\)$/u;
 const link = /^\d+\. \[\d+:[\d:]+\]\(.+?\)/u;
 
 export function projectComments(
@@ -27,34 +27,36 @@ export function projectComments(
   }
   if (!video) return result;
   const comments = new Map<string, string | null>();
-  const active = new Set<number>();
-  replaceFrameSlots(text, (_token, indent, index) => {
-    if (indent) active.add(index);
-    return undefined;
-  });
-  for (const match of text.matchAll(timestamp)) {
-    const [, row, slot] = match;
-    if (!row || !slot || !active.has(match.index + row.length)) continue;
+  const rows = notebookRows(text);
+  const code = codeLines(rows);
+  for (const [i, line] of rows.entries()) {
+    const slot = slotPattern.exec(line)?.[1];
+    const row = rows[i - 1];
+    if (!slot || !row || code.has(i)) continue;
     comments.set(slot, comments.has(slot) ? null : row);
   }
-  return result.replace(timestamp, (line: string, row: string, slot: string) => {
-    const edited = comments.get(slot);
-    if (!edited || edited === row) return line;
-    const prefix = link.exec(row)?.[0] ?? '';
-    const editedPrefix = link.exec(edited)?.[0] ?? '';
-    // Undo restores the generated link and its baseline together.
-    if (prefix && !editedPrefix && row.slice(prefix.length).trim() === edited)
-      return edited + line.slice(row.length);
-    if (!prefix && editedPrefix && edited.slice(editedPrefix.length).trim() === row)
-      return edited + line.slice(row.length);
-    if (prefix !== editedPrefix) return line;
-    let id: string;
-    try {
-      id = decodeURIComponent(slot);
-    } catch {
-      return line;
-    }
-    update(id, edited.slice(prefix.length).trim());
-    return edited + line.slice(row.length);
-  });
+  const original = notebookRows(result);
+  return original
+    .map((row, i) => {
+      const slot = slotPattern.exec(original[i + 1] ?? '')?.[1];
+      if (!slot || !row) return row;
+      const edited = comments.get(slot);
+      if (!edited || edited === row) return row;
+      const prefix = link.exec(row)?.[0] ?? '';
+      const editedPrefix = link.exec(edited)?.[0] ?? '';
+      // Undo restores the generated link and its baseline together.
+      if (prefix && !editedPrefix && row.slice(prefix.length).trim() === edited) return edited;
+      if (!prefix && editedPrefix && edited.slice(editedPrefix.length).trim() === row)
+        return edited;
+      if (prefix !== editedPrefix) return row;
+      let id: string;
+      try {
+        id = decodeURIComponent(slot);
+      } catch {
+        return row;
+      }
+      update(id, edited.slice(prefix.length).trim());
+      return edited;
+    })
+    .join('\n');
 }

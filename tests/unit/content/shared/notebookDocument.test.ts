@@ -210,3 +210,20 @@ it('does not append a duplicate clipping after clearing the only inline annotati
   };
   expect(notebookBody('- ==One==' + link, draft, [])).toBe('==One==\n\nRevised');
 });
+
+it('keeps multiline timestamp comments attached to their own frame through replacement and deletion', async () => {
+  const { projectComments } = await import('@content/shared/panels/notebookComments');
+  const row = (id: string, value: string) =>
+    '1. [0:02](https://example.org?t=2) ' + value + '\n\t' + frameToken(id);
+  const old = 'first\nsecond\nthird';
+  const edited = 'first\nsecond plus\nthird';
+  const changes: string[][] = [];
+  const base = row('one', old);
+  const text = row('one', edited);
+  const next = projectComments(text, base, [], (id, value) => changes.push([id, value]), true);
+  expect(changes).toEqual([['one', edited]]);
+  expect(next).toBe(text);
+  const note = { notebook: 'My note\n\n' + text, notebookBase: next };
+  expect(notebookBody(row('one', 'new'), note)).toBe('My note\n\n' + row('one', 'new'));
+  expect(notebookBody('', note)).toBe('My note');
+});
