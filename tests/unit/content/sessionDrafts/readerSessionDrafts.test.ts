@@ -579,3 +579,29 @@ it('restores every adjacent paragraph and preserves the selected occurrence of a
     [...document.querySelectorAll('p')].map((p) => p.querySelector('mark')?.textContent)
   ).toEqual(['Alpha', 'Beta', undefined, 'Repeat']);
 });
+
+it('never reattaches an anchored draft to a surviving quote from a different year', async () => {
+  const { selectionAnchor, createExactTextRangeResolver } =
+    await import('@content/reader/sessionDraftTextResolver');
+  const page = (a: string, b: string) =>
+    '<h2>2024</h2><p>' + a + '</p><h2>2025</h2><p>' + b + '</p>';
+  document.body.innerHTML = page('Repeat', 'Repeat');
+  const anchor = selectionAnchor(document.querySelectorAll('p').item(1), 'Repeat');
+  expect(anchor).toBeDefined();
+  document.body.innerHTML = page('Repeat', 'Revised');
+  expect(createExactTextRangeResolver(document)('Repeat', anchor)).toBeNull();
+  document.body.innerHTML = page('Revised', 'Repeat');
+  expect(
+    createExactTextRangeResolver(document)('Repeat', anchor)?.startContainer.parentElement
+  ).toBe(document.querySelectorAll('p').item(1));
+});
+
+it('rejects a remaining duplicate within the same section and checks context for legacy anchors', async () => {
+  const { selectionAnchor, createExactTextRangeResolver } =
+    await import('@content/reader/sessionDraftTextResolver');
+  document.body.innerHTML = '<h2>Overview</h2><p>Repeat</p><p>Repeat</p>';
+  const anchor = selectionAnchor(document.querySelectorAll('p').item(1), 'Repeat');
+  expect(anchor).toBeDefined();
+  document.body.innerHTML = '<h2>Overview</h2><p>Repeat</p><p>Revised</p>';
+  expect(createExactTextRangeResolver(document)('Repeat', anchor)).toBeNull();
+});
