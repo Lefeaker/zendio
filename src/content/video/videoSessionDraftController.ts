@@ -257,13 +257,28 @@ export class VideoSessionDraftController implements VideoSessionDraftRuntimePort
         },
         buildDraftEnvelope: () => this.buildDraftEnvelope(),
         removeDraft: () => this.flushEmptyDraft(),
-        persistDraft: () =>
-          status === 'restorable' && !unscheduledInput
+        persistDraft: () => {
+          if (
+            status === 'restorable' &&
+            !this.legacyMigration &&
+            !this.options.state.exportAttempt
+          ) {
+            const transfer = this.draftPersister.handoffPending?.((id) => {
+              const envelope = this.buildDraftEnvelope();
+              if (!envelope) return;
+              return this.draftRepository
+                .releaseAfterSave(id, envelope)
+                ?.then((saved) => this.acceptPersistedEnvelope(saved));
+            }, unscheduledInput);
+            if (transfer) return transfer.catch(() => this.persistDraftNow());
+          }
+          return status === 'restorable' && !unscheduledInput
             ? settleSessionDraftPersister(this.draftPersister, async () => {
                 if (!this.leaseLifecycle.current) await this.persistDraftNow();
                 await this.leaseLifecycle.release();
               })
-            : this.persistDraftNow(),
+            : this.persistDraftNow();
+        },
         trackSavingState: status === 'active' && cleanupState.shouldTrackSavingState
       });
       return result;

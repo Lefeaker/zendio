@@ -52,7 +52,11 @@ export const SessionDraftRenewLeaseRequestSchema = ExactMutationRequestSchema.ex
   operation: z.literal('renewLease')
 });
 export const SessionDraftReleaseLeaseRequestSchema = ExactMutationRequestSchema.extend({
-  operation: z.literal('releaseLease')
+  operation: z.literal('releaseLease'),
+  afterSave: strictObject({
+    requestId: RequestIdSchema,
+    payload: Schema.SessionDraftPayloadSchema
+  }).optional()
 });
 export const SessionDraftMigrateLegacyVideoCaptureRequestSchema = strictObject({
   operation: z.literal('migrateLegacyVideoCapture'),

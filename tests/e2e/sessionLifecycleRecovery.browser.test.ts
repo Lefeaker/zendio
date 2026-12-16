@@ -2979,3 +2979,48 @@ test('compressible notebook text above 512 KiB survives a reader reload and expo
   await expect.poll(async () => (await editor.innerText()).trim() === text).toBe(true);
   expect((await finish()).includes(text)).toBe(true);
 });
+
+test('hands a redo to the same draft on reload before the committed undo save callback', async ({
+  context,
+  extensionPage
+}) => {
+  const { page, editor, toggle, link, tabId, current, finish } = await openEditableTimestamp(
+    context,
+    extensionPage
+  );
+  const owned = editor.locator('a[data-notebook-capture-id]');
+  const payload = async () => (await current()) as VideoSessionDraftPayloadShape;
+  const id = await link.getAttribute('data-notebook-capture-id');
+  expect(id).toBeTruthy();
+  await link.focus();
+  await link.press('Backspace');
+  await link.press('Backspace');
+  await expect.poll(payload).toMatchObject({ captures: [{ id, notebookTimestampHidden: true }] });
+  const [hidden] = await recoveryDrafts(extensionPage, page.url());
+  await interceptRecoveryReply(extensionPage, tabId, 'save', 'delay');
+  await editor.focus();
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(page.locator('html')).toHaveAttribute('data-recovery-fault', 'save');
+  const [undo] = await recoveryDrafts(extensionPage, page.url());
+  expect(undo.key).toBe(hidden.key);
+  expect(undo.record.revision).toBe(Number(hidden.record.revision) + 1);
+  expect((await payload()).captures[0]).not.toHaveProperty('notebookTimestampHidden');
+  expect((await payload()).notebook).toContain(') Original message');
+  await expect(owned).toHaveCount(1);
+  await page.keyboard.press('ControlOrMeta+Shift+z');
+  await expect(owned).toHaveCount(0);
+  await page.reload();
+  await injectContentRuntime(extensionPage, tabId);
+  await expandVideoPanel(page);
+  const drafts = await recoveryDrafts(extensionPage, page.url());
+  expect(drafts.map((d) => d.key)).toEqual([undo.key]);
+  expect(drafts[0].record.revision).toBeGreaterThan(Number(undo.record.revision));
+  await toggle.click();
+  await expect(editor).toContainText('Original message');
+  await expect(owned).toHaveCount(0);
+  expect(await payload()).toMatchObject({ captures: [{ id, notebookTimestampHidden: true }] });
+  expect((await finish()).split('\n\n').at(-1)).toBe('Original message');
+  expect(
+    await extensionPage.evaluate(() => chrome.downloads.search({ state: 'complete' }))
+  ).toHaveLength(1);
+});

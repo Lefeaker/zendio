@@ -129,7 +129,12 @@ function conflictError(result: { outcome: string; code?: string }): Error {
 export function createSessionDraftRepository(
   senderInput?: RuntimeMessageSender | StorageAreaService,
   _legacyOptions?: LegacyRepositoryOptions
-): SessionDraftMessageRepository {
+): SessionDraftMessageRepository & {
+  releaseAfterSave(
+    id: string,
+    envelope: Draft.VideoSessionDraftEnvelope
+  ): Promise<Draft.SessionDraftEnvelope> | undefined;
+} {
   const sender =
     typeof senderInput === 'function' ? senderInput : getSessionDraftRuntimeMessenger();
   if (!sender) throw new Error('SESSION_DRAFT_RUNTIME_MESSENGER_UNAVAILABLE');
@@ -232,6 +237,26 @@ export function createSessionDraftRepository(
 
   return {
     ...exactClient,
+    releaseAfterSave(id, envelope) {
+      const pending = pendingCompositeSaves.get(id);
+      if (!pending || pending.terminalStatus !== 'active') return;
+      const { key, leaseId, expectedRevision, requestId: predecessor } = pending.request;
+      if (!leaseId || expectedRevision === null || key !== exactKey(envelope)) return;
+      return packLargeComments(envelope.payload as Draft.SessionDraftPayload).then(
+        async (payload) => {
+          const result = await exactClient.releaseLease({
+            operation: 'releaseLease',
+            requestId: requestId('handoff'),
+            key,
+            leaseId,
+            expectedRevision: expectedRevision + 1,
+            afterSave: { requestId: predecessor, payload }
+          });
+          if (result.outcome !== 'released' || !result.envelope) throw conflictError(result);
+          return result.envelope;
+        }
+      );
+    },
     adoptClaimed(envelope) {
       current.set(exactKey(asLegacyEnvelope(envelope)), envelope);
     },

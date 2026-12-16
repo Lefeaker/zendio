@@ -89,6 +89,25 @@ export async function runReadySessionDraftEnvelopeMutation(
       ? saveSessionDraftTransition(current, request, mutationContext)
       : mutateSessionDraftLeaseTransition(current, request, mutationContext);
   if (transitioned.outcome === 'conflict') return transitioned;
+  // The page may be gone before the previous save callback runs. Commit
+  // its successor in the release itself, under the exact lease validated
+  // above. Neither a guessed revision nor a receipt from another draft works.
+  if (request.operation === 'releaseLease' && request.afterSave) {
+    const handoff = request.afterSave;
+    if (
+      transitioned.envelope.mode !== 'video' ||
+      !state.receipts.some(
+        (receipt) =>
+          receipt.requestId === handoff.requestId &&
+          receipt.operation === 'save' &&
+          receipt.outcome === 'saved' &&
+          receipt.key === request.key &&
+          receipt.revision === request.expectedRevision
+      )
+    )
+      return conflict('REVISION_CONFLICT');
+    transitioned.envelope.payload = handoff.payload;
+  }
   const accepted = validateSessionDraftEnvelope(transitioned.envelope, context.maxBytes);
   if (accepted.outcome === 'conflict') return accepted;
   const descriptor = describeSessionDraftEnvelopeMutation(request);
@@ -101,7 +120,9 @@ export async function runReadySessionDraftEnvelopeMutation(
     },
     envelope: accepted.envelope,
     ...(migratedKey && migratedKey !== request.key ? { removedKeys: [migratedKey] } : {}),
-    applyRetention: request.operation === 'save'
+    applyRetention:
+      request.operation === 'save' ||
+      (request.operation === 'releaseLease' && Boolean(request.afterSave))
   });
   return saved.ok
     ? {
