@@ -47,7 +47,12 @@ export async function readerNotebookSource(ctx: ReaderSessionOperationContext) {
     };
   });
   if (documentClone) exporter.applyTokens(documentClone, highlights);
+  const inlineMarks: [string, number][] = [];
+  const highlightIds = highlights.map((h) => h.id);
   const payload = await exporter.buildMarkdown({
+    onInlineMark: (id, offset) => {
+      inlineMarks.push([id, offset]);
+    },
     mode,
     pageTitle: ctx.doc.title || new URL(ctx.url).hostname,
     pageUrl: ctx.url,
@@ -56,6 +61,8 @@ export async function readerNotebookSource(ctx: ReaderSessionOperationContext) {
   });
   return {
     body: splitMarkdown(payload.markdown).body,
+    highlightIds,
+    ...(mode === 'full' ? { inlineMarks } : {}),
     ...(mode === 'full'
       ? { base: readerClipBody({ pageTitle: ctx.doc.title, pageUrl: ctx.url, highlights }) }
       : {}),
@@ -76,7 +83,8 @@ export async function buildEditedReaderPayload(
       : notebookBody(
           readerClipBody(params),
           note,
-          params.highlights.filter((h) => h.footnoteIndex).map((h) => h.id ?? '')
+          params.highlights.filter((h) => h.footnoteIndex).map((h) => h.id ?? ''),
+          params.highlights.map((h) => h.id ?? '')
         );
   const payload = buildReaderDocument(params, mode, body);
   await attachImages(payload, body);

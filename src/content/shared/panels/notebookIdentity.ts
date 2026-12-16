@@ -1,4 +1,4 @@
-import { linkedNotes, codeLines } from './notebookSyntax';
+import { linkedNotes, codeLines, inlineMarkPattern } from './notebookSyntax';
 // The full article already contains this clipping inline. Its first list
 // comment adds a reference to that mark, not a second clipping.
 export function attachInlineNote(lines: string[], old: string | undefined, next: string) {
@@ -52,15 +52,32 @@ export function clearDeletedInlineMarks(
     removed.add(mark + (id ? '[^' + id + ']' : ''));
   }
   if (!removed.size) return;
-  const inline = /(\x60+).*?\1|(?<!\\)(==(?:(?!==).)+==)(?:[ \t]*\[\^(\d+)\])?/gu;
+  // Drafts predating inline IDs cannot distinguish a handwritten copy.
+  // Only unwrap a legacy token if there is a single possible owner.
+  const unique = new Map<string, { line: number; column: number } | null>();
+  for (const [i, line] of lines.entries()) {
+    if (line.includes('    [](') || line.startsWith('[^')) continue;
+    for (const match of line.matchAll(inlineMarkPattern)) {
+      const [, literal, mark, id] = match;
+      if (literal || !mark) continue;
+      const key = mark + (id ? '[^' + id + ']' : '');
+      if (removed.has(key))
+        unique.set(key, unique.has(key) ? null : { line: i, column: match.index });
+    }
+  }
   lines.forEach((line, i) => {
-    if (line.includes('    [](') || line.startsWith('[^')) return;
     lines[i] = line.replace(
-      inline,
-      (token: string, code: string | undefined, mark: string, id?: string) => {
+      inlineMarkPattern,
+      (
+        token: string,
+        code: string | undefined,
+        mark: string,
+        id: string | undefined,
+        column: number
+      ) => {
         if (code) return token;
-        const key = mark + (id ? '[^' + id + ']' : '');
-        return removed.delete(key) ? mark.slice(2, -2) : token;
+        const owner = unique.get(mark + (id ? '[^' + id + ']' : ''));
+        return owner?.line === i && owner.column === column ? mark.slice(2, -2) : token;
       }
     );
   });

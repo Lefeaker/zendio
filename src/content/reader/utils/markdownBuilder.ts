@@ -42,6 +42,7 @@ export interface ReaderHighlightInput {
 }
 
 export interface ReaderMarkdownParams {
+  onInlineMark?: (id: string, offset: number) => void;
   exportIdentity?: ClipperExportIdentity;
   /** Keep the previewed filename stable without backdating the export or its YAML. */
   titleTimestamp?: number;
@@ -182,7 +183,7 @@ export function buildReaderFullMarkdown(params: ReaderFullMarkdownParams): Reade
 
   let articleMarkdown = turndown.turndown(articleHtml).trim();
   const rendered = new Set<string>();
-  articleMarkdown = applyHighlightTokens(articleMarkdown, rendered);
+  articleMarkdown = applyHighlightTokens(articleMarkdown, rendered, params.onInlineMark);
   // An article extractor may omit entire blocks. Keep their original excerpts
   // and references separate, without creating a locator to a different quote.
   const detached = highlights.filter((h) => h.id && !rendered.has(h.id));
@@ -245,7 +246,11 @@ function deriveDomain(url: string): string {
   }
 }
 
-function applyHighlightTokens(markdown: string, rendered?: Set<string>): string {
+function applyHighlightTokens(
+  markdown: string,
+  rendered?: Set<string>,
+  onMark?: ReaderMarkdownParams['onInlineMark']
+): string {
   const unescaped = markdown.replace(/\\\[/g, '[').replace(/\\\]/g, ']').replace(/\\_/g, '_');
 
   if (rendered) {
@@ -256,12 +261,15 @@ function applyHighlightTokens(markdown: string, rendered?: Set<string>): string 
       else if (opened.has(id)) rendered.add(id.replace(/__\d+$/u, ''));
     }
   }
-  const processedStart = unescaped.replace(/\[\[AIIOB_HL:[^\]:]+:S\]\]\s*/g, '==');
-
-  return processedStart.replace(
-    /\s*\[\[AIIOB_HL:[^\]:]+:E(?::(\d+))?\]\]/g,
-    (_match, footnote?: string) => {
-      return footnote ? `==[^${footnote}]` : '==';
+  // Resolve offsets in the final body, after stripping the token markup.
+  let delta = 0;
+  return unescaped.replace(
+    /\[\[AIIOB_HL:([^\]:]+):S\]\]\s*|\s*\[\[AIIOB_HL:[^\]:]+:E(?::(\d+))?\]\]/gu,
+    (token: string, id: string | undefined, footnote: string | undefined, offset: number) => {
+      if (id) onMark?.(id.replace(/__\d+$/u, ''), offset + delta);
+      const value = footnote ? '==[^' + footnote + ']' : '==';
+      delta += value.length - token.length;
+      return value;
     }
   );
 }

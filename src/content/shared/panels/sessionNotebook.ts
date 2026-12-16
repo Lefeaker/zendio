@@ -3,8 +3,14 @@ import { readerAnnotations } from './readerAnnotations';
 import { createPrimitiveButtonElement } from '@ui/primitives/button';
 import type { NotebookVideoCaptures } from './notebookVideoCaptures';
 import { createNotebookEditor } from './notebookEditor';
-import { numberClippings, rebaseMark } from './notebookLabels';
-import { mergeNotebook, type NotebookSource, type NotebookDraft } from './notebookDocument';
+import { rebaseMark } from './notebookLabels';
+import { rebaseInlineMarks } from './notebookInlineMarks';
+import {
+  prepareNotebook,
+  type InlineMarks,
+  type NotebookSource,
+  type NotebookDraft
+} from './notebookDocument';
 import type { NotebookMode } from './notebookImages';
 import { createContentI18nTranslator, getContentI18nResource } from '@content/i18n/context';
 import { RUNTIME_SURFACE_FALLBACK_MESSAGES as messages } from '@i18n/catalog/runtimeSurfaceFallbackMessages';
@@ -15,7 +21,12 @@ export interface NotebookModel {
   read(): NotebookDraft;
   source(): Promise<NotebookSource>;
   setPasteFailure?(failed: boolean): Promise<void>;
-  write(markdown: string, base: string, ids?: string[]): void | Promise<void>;
+  write(
+    markdown: string,
+    base: string,
+    ids?: string[],
+    inlineMarks?: InlineMarks
+  ): void | Promise<void>;
   video?: NotebookVideoCaptures;
 }
 
@@ -57,6 +68,8 @@ export function bindSessionNotebook(
   let base = '';
   let ids: string[] | undefined;
   let layout: ReturnType<typeof readerAnnotations> | undefined;
+  let inlineMarks: InlineMarks | undefined;
+  let serialized = '';
   let revision = 0;
   const report = () => {
     error.textContent = getContentI18nResource()?.get('saveFailureExtraction') ?? '⚠';
@@ -70,6 +83,10 @@ export function bindSessionNotebook(
     (markdown, before, from, to, value) => {
       if (layout) base = rebaseMark(base, before, from, to, value);
       const text = layout ? layout.serialize(markdown, base) : markdown;
+      if (inlineMarks) {
+        inlineMarks = rebaseInlineMarks(inlineMarks, serialized, text, from, to, value);
+        serialized = text;
+      }
       revision++;
       const version = ++saveVersion;
       if (!recovery.hidden) recovery.value = text;
@@ -79,7 +96,7 @@ export function bindSessionNotebook(
           projecting = true;
           let saving;
           try {
-            saving = model.write(text, base, ids);
+            saving = model.write(text, base, ids, inlineMarks);
           } finally {
             projecting = false;
           }
@@ -143,18 +160,11 @@ export function bindSessionNotebook(
       const snapshot = await model.source();
       if (current !== revision || sheet.hidden) return;
       const note = model.read();
-      const initial = typeof snapshot !== 'string' && snapshot.base !== undefined;
-      const aligned =
-        typeof snapshot === 'string'
-          ? { source: snapshot, ids: undefined }
-          : numberClippings(snapshot.body, note, snapshot.ids);
-      const next = aligned.source;
-      ids = aligned.ids;
-      base = typeof snapshot === 'string' ? next : (snapshot.base ?? next);
-      const body =
-        note.notebookBase !== undefined && initial
-          ? (note.notebook ?? '')
-          : mergeNotebook(next, note, ids);
+      const { body, source } = prepareNotebook(snapshot, note);
+      base = source.base ?? source.body;
+      ids = source.ids;
+      inlineMarks = source.inlineMarks;
+      serialized = body;
       if (note.notebookMeta?.pasteFailed) report();
       const limited = note.notebookMeta?.limited;
       retention.textContent = limited
@@ -163,7 +173,7 @@ export function bindSessionNotebook(
           limited.join(' / ')
         : '';
       if (note.notebookMeta?.detached) report();
-      layout = mode === 'reader' ? readerAnnotations(body, next) : undefined;
+      layout = mode === 'reader' ? readerAnnotations(body, source.body) : undefined;
       documentEditor.refresh(layout?.text ?? body);
       const entering = editor.getAttribute('aria-busy') === 'true';
       editor.removeAttribute('aria-busy');

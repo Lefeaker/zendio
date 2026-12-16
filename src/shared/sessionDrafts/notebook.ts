@@ -3,6 +3,10 @@ import { z } from 'zod';
 // Decoding auxiliary fields must not invalidate otherwise readable user text.
 export const notebookMetadataSchema = z
   .object({
+    inlineMarks: z
+      .array(z.tuple([z.string(), z.number().int().nonnegative()]))
+      .optional()
+      .catch([]),
     reader: z.literal(true).optional(),
     pasteFailed: z.literal(true).optional(),
     detached: z.literal(true).optional(),
@@ -21,6 +25,7 @@ export const notebookMetadataSchema = z
   .transform(
     (value) =>
       value && {
+        ...(value.inlineMarks ? { inlineMarks: value.inlineMarks } : {}),
         ...(value.reader ? { reader: true as const } : {}),
         ...(value.detached ? { detached: true as const } : {}),
         ...(value.pasteFailed ? { pasteFailed: true as const } : {}),
