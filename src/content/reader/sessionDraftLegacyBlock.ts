@@ -7,7 +7,7 @@ export function blockContext(
   offset: number,
   section: { start: number },
   previous?: string
-) {
+): { hash: string; window?: { from: number; end: number } } {
   const index = segments.findIndex((s) => s.end > offset);
   const block = segments[index]?.node.parentElement?.closest('p,li,td,th,blockquote,div');
   let start = offset;
@@ -59,7 +59,7 @@ export function verifiesLegacySubject(
   savedBlock: string,
   window: { from: number; end: number } | undefined,
   matchesContext: () => boolean
-) {
+): boolean {
   const within = body.slice(Math.max(owner.labelEnd, offset - 80), offset).trim();
   if (sha256Hex(JSON.stringify(['record', owner.label, within])) === savedBlock) return true;
   const covered = window && window.from <= owner.start && owner.labelEnd <= window.end;
