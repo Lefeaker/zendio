@@ -424,13 +424,16 @@
 }
 
 /* Keep the scrollable body and both actions reachable when a translation wraps. */
-@media (max-height: 260px) {
+@media (max-height: 360px) {
   .resource-modal--session:not(.is-collapsed) {
-    --session-header-padding-y: var(--space-1);
-    --session-body-padding-y: var(--space-1);
+    /* Return spare height gradually to header, body and footer together. */
+    --session-padding-limit: calc(var(--space-1) + max(0px, (100vh - 260px) / 8));
+    --session-header-padding-y: min(var(--session-padding-limit), var(--space-5));
+    --session-body-padding-y: min(var(--session-padding-limit), var(--space-5));
   }
-  .resource-modal--session .session-footer-bar .surface-window-footer {
-    padding-block: var(--space-1);
-    row-gap: var(--space-1);
+  .resource-modal--session:not(.is-collapsed) .session-footer-bar .surface-window-footer {
+    padding-block: min(var(--session-padding-limit), var(--space-2-5))
+      min(var(--session-padding-limit), var(--space-5-5));
+    row-gap: min(var(--session-padding-limit), var(--space-3));
   }
 }

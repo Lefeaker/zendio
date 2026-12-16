@@ -1241,6 +1241,39 @@ test('keeps both German video actions fully reachable below a wrapped title', as
       await expect(action).toBeInViewport({ ratio: 1 });
       await action.click({ trial: true });
     }
+    const input = root.locator('textarea[data-capture-input]').first();
+    let text = 'Pegelstand 水位 '.repeat(150) + '🌊';
+    await input.fill(text);
+    await input.press('Tab');
+    for (const height of [259, 260, 261, 260, 259]) {
+      await page.setViewportSize({ width: 320, height });
+      const hitLine = () =>
+        input.evaluate((el) => {
+          const rect = el.getBoundingClientRect();
+          const root = el.getRootNode() as ShadowRoot;
+          const x = rect.left + rect.width / 2;
+          const hits = Array.from({ length: innerHeight }, (_, y) => y).filter(
+            (y) => root.elementFromPoint(x, y) === el
+          );
+          return hits.length >= Math.ceil(parseFloat(getComputedStyle(el).lineHeight))
+            ? { x, y: hits[Math.floor(hits.length / 2)] }
+            : null;
+        });
+      await expect
+        .poll(hitLine, { message: 'One complete input line at ' + height })
+        .not.toBeNull();
+      const hit = await hitLine();
+      if (!hit) throw new Error('Missing visible input');
+      await page.mouse.click(hit.x, hit.y);
+      await expect(input).toBeFocused();
+      await input.press(process.platform === 'darwin' ? 'Meta+ArrowDown' : 'Control+End');
+      await page.keyboard.insertText('✓');
+      text += '✓';
+      await expect(input).toHaveValue(text);
+      await input.press('Tab');
+      await expect(root.locator('.session-item-close-trigger').first()).toBeFocused();
+      for (const action of await actions.all()) await expect(action).toBeInViewport({ ratio: 1 });
+    }
   } finally {
     await closeContentCorrectionExtensionSession(session);
   }
