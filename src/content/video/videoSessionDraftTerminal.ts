@@ -40,7 +40,7 @@ export async function finalizeVideoSessionTerminalDraft(args: {
         omitUncommitted = !args.ownsCurrent();
       }
     },
-    buildTerminalEnvelopes: async () => {
+    buildTerminalEnvelopes: () => {
       const currentEnvelope = args.buildEnvelope({ status: args.status, allowEmpty: true });
       return currentEnvelope && !omitUncommitted ? [currentEnvelope] : [];
     },
