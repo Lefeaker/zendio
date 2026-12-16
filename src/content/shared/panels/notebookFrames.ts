@@ -49,11 +49,10 @@ export const timestampPrefix = /^\d+\. \[\d+:[\d:]+\]\(.+?\)/u;
 
 export function notebookRows(markdown: string, generated?: string[]) {
   if (!markdown.includes('zendio-frame:')) return markdown.split('\n');
-  const prefixes = new Map<string, string>();
+  const originals = new Map<string, string>();
   generated?.forEach((row, i) => {
     const slot = generated[i + 1];
-    const prefix = timestampPrefix.exec(row)?.[0];
-    if (prefix && slot?.startsWith('\t![Screenshot](zendio-frame:')) prefixes.set(slot, prefix);
+    if (slot?.startsWith('\t![Screenshot](zendio-frame:')) originals.set(slot, row);
   });
   const rows: string[] = [];
   let offset = 0;
@@ -61,15 +60,10 @@ export function notebookRows(markdown: string, generated?: string[]) {
     if (indent !== '\n\t' || (markdown[index + indent.length + token.length] ?? '\n') !== '\n')
       return;
     const block = markdown.slice(offset, index).split('\n');
-    // A comment may itself contain a numbered time link. Only the generated
-    // prefix for this frame opens a record. Later links belong to its text.
-    const expected = prefixes.get('\t' + token);
-    const code = codeLines(block);
-    const start = block.findIndex(
-      (line, i) =>
-        !code.has(i) && (expected ? line.startsWith(expected) : timestampPrefix.test(line))
-    );
-    if (start >= 0) block.splice(start, block.length - start, block.slice(start).join('\n'));
+    const original = originals.get('\t' + token);
+    const start = commentStart(block, original, offset === 0);
+    if (start < block.length)
+      block.splice(start, block.length - start, block.slice(start).join('\n'));
     for (const line of block) rows.push(line);
     rows.push('\t' + token);
     offset = index + indent.length + token.length + 1;
@@ -78,4 +72,40 @@ export function notebookRows(markdown: string, generated?: string[]) {
   if (offset <= markdown.length)
     for (const line of markdown.slice(offset).split('\n')) rows.push(line);
   return rows;
+}
+
+// A generated block begins after the section heading or the previous
+// frame's blank separator. Hiding a link must not turn continuation lines
+// (including numbered links) into separate captures.
+function commentStart(lines: string[], original: string | undefined, first: boolean) {
+  const heading = first
+    ? lines.findIndex((line, i) => line.startsWith('## ') && lines[i + 1] === '')
+    : -1;
+  const boundary = heading >= 0 ? heading + 2 : lines[0] === '' ? 1 : 0;
+  if (original === undefined) return boundary;
+  const prefix = timestampPrefix.exec(original)?.[0];
+  const comment = prefix ? original.slice(prefix.length).trimStart() : original;
+  const parts = comment.split('\n');
+  const suffix = lines.length - parts.length;
+  // Exact suffix also preserves independent prose immediately above a capture.
+  if (suffix >= 0 && parts.every((part, i) => lines[suffix + i] === part)) {
+    return suffix;
+  }
+  if (prefix) {
+    const code = codeLines(lines);
+    const visible = lines.findIndex((line, i) => !code.has(i) && line.startsWith(prefix));
+    if (visible >= 0) return visible;
+  }
+  if (suffix > boundary) {
+    const line = lines[suffix] ?? '';
+    const undo = timestampPrefix.exec(line)?.[0];
+    if (
+      !prefix &&
+      undo &&
+      [line.slice(undo.length).trimStart(), ...lines.slice(suffix + 1)].join('\n') === original
+    )
+      return suffix;
+    if (lines[suffix] === parts[0]) return suffix;
+  }
+  return boundary;
 }

@@ -34,7 +34,12 @@ export function createVideoNotebook(
             delete state.commentDrafts[id];
             updated = true;
           },
-          true
+          true,
+          new Set(
+            state.captures
+              .filter((c) => c.kind === 'timestamp' && c.notebookTimestampHidden)
+              .map((c) => c.id)
+          )
         );
         if (updated) {
           const ctx = context();

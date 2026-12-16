@@ -259,3 +259,47 @@ it('preserves consecutive blank lines within a video note without adding gaps be
   const body = videoBody(captures, DEFAULT_SESSION_MESSAGES, first.url, 'Observation');
   expect(expandFrames(body, captures).body).toContain(comment + '\n\n2. [0:02]');
 });
+
+it.each(['first', 'middle', 'last'])(
+  'keeps the entire hidden timestamp when editing %s',
+  async (part) => {
+    const { projectComments } = await import('@content/shared/panels/notebookComments');
+    const slot = '\n\t' + frameToken('x');
+    const original = 'first\n\n1. [1:00](https://example.org/) source\nmiddle\nlast';
+    const heading = '## Video timestamps\n\n';
+    const visible = heading + '1. [0:00](https://example.org/t) ' + original + slot;
+    const hidden = heading + original + slot;
+    const changes: string[][] = [];
+    const project = (text: string, base: string) =>
+      projectComments(text, base, [], (id, value) => changes.push([id, value]), true);
+    const base = project(hidden, visible);
+    expect(base).toBe(hidden);
+    expect(project(visible, base)).toBe(visible);
+    const revised = original.replace(part, part + ' edited');
+    const notebook = 'personal\n\n' + heading + revised + slot;
+    const notebookBase = project(notebook, base);
+    expect(changes).toEqual([['x', revised]]);
+    expect(notebookBase).toBe(heading + revised + slot);
+    expect(notebookBody(heading + 'replacement' + slot, { notebook, notebookBase })).toBe(
+      'personal\n\n' + heading + 'replacement' + slot
+    );
+    expect(notebookBody('', { notebook, notebookBase })).toBe('personal');
+  }
+);
+
+it('preserves a numbered link at the beginning of a hidden timestamp comment', async () => {
+  const { projectComments } = await import('@content/shared/panels/notebookComments');
+  const slot = '\n\t' + frameToken('x');
+  const original = '1. [0:10](https://example.org/) source\nlast';
+  const visible = '1. [0:00](https://example.org/t) ' + original + slot;
+  const hidden = original + slot;
+  const changes: string[] = [];
+  const update = (_: string, text: string) => changes.push(text);
+  expect(projectComments(hidden, visible, [], update, true)).toBe(hidden);
+  expect(projectComments(visible, hidden, [], update, true, new Set(['x']))).toBe(visible);
+  const edited = original + ' edited';
+  expect(projectComments(edited + slot, hidden, [], update, true, new Set(['x']))).toBe(
+    edited + slot
+  );
+  expect(changes).toEqual([edited]);
+});
