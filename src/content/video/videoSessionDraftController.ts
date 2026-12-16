@@ -58,14 +58,13 @@ export class VideoSessionDraftController implements VideoSessionDraftRuntimePort
     retentionPolicy: this.options.sessionDraftStoragePolicy?.retentionPolicy
   });
   private readonly terminalState = createSessionDraftTerminalState();
-  private readonly draftId = createVideoSessionDraftId();
+  private draftId = createVideoSessionDraftId();
   private readonly draftPersister: SessionDraftPersister;
   private readonly screenshotCacheMaintenance = createVideoSessionDraftScreenshotCacheMaintenance(
     this.options.screenshotCache
   );
   private activeDraftPageUrl: string;
   private pendingDraftStatus: SessionDraftStatus = 'active';
-  private restoredDraftKey: string | null = null;
   private legacyMigration: LoadedStoredVideoCaptureData['migration'] | null = null;
   private legacyMigrationRequestId: string | null = null;
   private stopDraftPersistence: (() => void) | null = null;
@@ -114,9 +113,6 @@ export class VideoSessionDraftController implements VideoSessionDraftRuntimePort
   }
   updateActivePageUrl(url: string): void {
     this.activeDraftPageUrl = url;
-  }
-  clearRestoredDraftKey(): void {
-    this.restoredDraftKey = null;
   }
   syncCommentDrafts(): Record<string, string> {
     return syncVideoSessionCommentDraftsFromDom(this.options.state, this.options.dom);
@@ -178,7 +174,7 @@ export class VideoSessionDraftController implements VideoSessionDraftRuntimePort
         : [];
     const draft = pickVideoSessionDraftCandidate(candidates);
     if (!draft) {
-      this.restoredDraftKey = null;
+      this.draftId = createVideoSessionDraftId();
       this.screenshotHydrationGeneration += 1;
       return false;
     }
@@ -189,7 +185,9 @@ export class VideoSessionDraftController implements VideoSessionDraftRuntimePort
       telemetryCaptures = hydrated.captures;
       applyRestoredVideoDraft(this.options, payload, hydrated);
       this.options.destinationState.applyMetadata(hydrated.destination);
-      this.restoredDraftKey = createVideoSessionDraftStorageKey(draft.pageUrl, draft.draftId);
+      // An editor mounted from a claim owns that exact revision. A new
+      // runtime is not a new draft, even on the first edit after restore.
+      this.draftId = draft.draftId;
       if (!hasPersistedSessionDraftRevision(draft)) {
         throw new Error('SESSION_DRAFT_REVISION_INVALID');
       }
@@ -234,9 +232,6 @@ export class VideoSessionDraftController implements VideoSessionDraftRuntimePort
     } else {
       await this.draftPersister.scheduleSave();
     }
-    await this.clearSupersededDurableSources().catch((error) =>
-      this.logSupersededDurableCleanupError(error)
-    );
   }
 
   async flushNow(
@@ -247,23 +242,29 @@ export class VideoSessionDraftController implements VideoSessionDraftRuntimePort
     this.pendingDraftStatus = status;
     const cleanupState = this.options.readCleanupState();
     try {
+      const previous = this.options.state.commentDrafts;
+      let unscheduledInput = false;
       const result = await flushVideoSessionDraftNow({
         state: this.options.state,
         isCleaningUp: cleanupState.isCleaningUp,
-        syncCommentDrafts: () => this.syncCommentDrafts(),
+        syncCommentDrafts: () => {
+          const latest = this.syncCommentDrafts();
+          // Commit a field that has not yet fired its debounced save before
+          // releasing. Existing pending writes use the same persister.
+          unscheduledInput =
+            Object.keys(previous).length !== Object.keys(latest).length ||
+            Object.keys(latest).some((id) => previous[id] !== latest[id]);
+        },
         buildDraftEnvelope: () => this.buildDraftEnvelope(),
         removeDraft: () => this.flushEmptyDraft(),
-        draftPersister: this.draftPersister,
         persistDraft: () =>
-          status === 'restorable'
+          status === 'restorable' && !unscheduledInput
             ? settleSessionDraftPersister(this.draftPersister, async () => {
                 if (!this.leaseLifecycle.current) await this.persistDraftNow();
                 await this.leaseLifecycle.release();
               })
             : this.persistDraftNow(),
-        clearSupersededDurableSources: () => this.clearSupersededDurableSources(),
-        trackSavingState: status === 'active' && cleanupState.shouldTrackSavingState,
-        onPostSaveCleanupError: (error) => this.logSupersededDurableCleanupError(error)
+        trackSavingState: status === 'active' && cleanupState.shouldTrackSavingState
       });
       return result;
     } catch (error) {
@@ -281,15 +282,8 @@ export class VideoSessionDraftController implements VideoSessionDraftRuntimePort
   }
 
   async remove(): Promise<void> {
-    const keys = new Set<string>([
-      createVideoSessionDraftStorageKey(this.activeDraftPageUrl, this.draftId)
-    ]);
-    if (this.restoredDraftKey) {
-      keys.add(this.restoredDraftKey);
-    }
-    await Promise.all(Array.from(keys, (key) => this.removeOnce(key)));
+    await this.removeOnce(createVideoSessionDraftStorageKey(this.activeDraftPageUrl, this.draftId));
     this.leaseLifecycle.clear();
-    this.restoredDraftKey = null;
     this.legacyMigration = null;
     this.legacyMigrationRequestId = null;
     this.screenshotHydrationGeneration += 1;
@@ -302,7 +296,7 @@ export class VideoSessionDraftController implements VideoSessionDraftRuntimePort
       this.options.state.captures.length > 0 ||
       Object.keys(this.options.state.commentDrafts).length > 0 ||
       this.options.destinationState.metadata !== undefined ||
-      this.restoredDraftKey !== null ||
+      this.leaseLifecycle.current?.draftId === this.draftId ||
       this.legacyMigration !== null;
     if (!hasTerminalTarget) {
       return true;
@@ -321,7 +315,6 @@ export class VideoSessionDraftController implements VideoSessionDraftRuntimePort
           throw new Error('SESSION_DRAFT_TERMINAL_FLUSH_FAILED');
         }
       },
-      restoredDraftKey: this.restoredDraftKey,
       ownsCurrent: () => this.leaseLifecycle.current?.draftId === this.draftId,
       buildEnvelope: (options) => this.buildDraftEnvelope(options),
       cleanupTerminalDrafts: () =>
@@ -357,17 +350,6 @@ export class VideoSessionDraftController implements VideoSessionDraftRuntimePort
       options
     );
   }
-  private async clearSupersededDurableSources(): Promise<void> {
-    const currentDraftKey = createVideoSessionDraftStorageKey(
-      this.activeDraftPageUrl,
-      this.draftId
-    );
-    const key = this.restoredDraftKey;
-    if (!key || key === currentDraftKey) return;
-    await this.removeOnce(key);
-    if (key === this.restoredDraftKey) this.restoredDraftKey = null;
-  }
-
   private readonly removals = new Map<string, Promise<void>>();
   private removeOnce(key: string): Promise<void> {
     const pending = this.removals.get(key);

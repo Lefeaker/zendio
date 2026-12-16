@@ -600,6 +600,58 @@ describe('VideoSessionDraftController', () => {
     });
   });
 
+  it.each(['unchanged', 'live', 'queued'])(
+    'leaves one released revision for a restored video after pagehide then hidden (%s)',
+    async (mode) => {
+      const { controller, storage, repository, setDomDrafts } = createHarness();
+      const { draft, storageKey } = await seedRestorableDraft(storage);
+      expect(await controller.restoreDraftState()).toBe(true);
+      controller.bindPersistence();
+      storage.setMany.mockClear();
+      const expected = mode === 'unchanged' ? 'draft note' : 'latest';
+      setDomDrafts({ 'ts-1': expected });
+      const queued = mode === 'queued' ? controller.scheduleSave() : undefined;
+      try {
+        window.dispatchEvent(new Event('pagehide'));
+        Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
+        document.dispatchEvent(new Event('visibilitychange'));
+        await queued;
+        await vi.waitFor(async () =>
+          expect(await storage.get(storageKey)).toMatchObject({ status: 'restorable' })
+        );
+        const saved = await repository.listCandidates('video', document.location.href);
+        const writes = storage.setMany.mock.calls.flatMap(([data]) =>
+          Object.keys(data).filter((k) => k.startsWith('aiob.sessionDraft.v1.video.'))
+        );
+        expect.soft(writes).toEqual(mode === 'unchanged' ? [storageKey] : [storageKey, storageKey]);
+        expect(saved).toMatchObject([
+          {
+            draftId: draft.draftId,
+            status: 'restorable',
+            payload: { commentDrafts: { 'ts-1': expected } }
+          }
+        ]);
+        expect(saved[0]).not.toHaveProperty('lease');
+      } finally {
+        await controller.dispose();
+      }
+    }
+  );
+
+  it('terminalizes only the claimed draft when an independent copy has identical captures', async () => {
+    const { controller, storage, repository } = createHarness();
+    const { draft } = await seedRestorableDraft(storage);
+    expect(await controller.restoreDraftState()).toBe(true);
+    const other = await repository.save({ ...draft, draftId: 'independent' });
+    const key = createSessionDraftStorageKey(other);
+    expect(await controller.finalizeTerminal('exported')).toBe(true);
+    expect(await storage.get(key)).toEqual(other);
+    expect(await repository.listCandidates('video', document.location.href)).toMatchObject([
+      { draftId: 'independent' }
+    ]);
+    await controller.dispose();
+  });
+
   it('hydrates captures, comment drafts, and destination state from a restored same-page draft', async () => {
     const destinationFixture: ExportDestinationMetadata & {
       adapterId: string;
@@ -1197,7 +1249,7 @@ describe('VideoSessionDraftController', () => {
     expect(trackDraftRestoreEvent).toHaveBeenCalledTimes(1);
   });
 
-  it('retires the restored key once when queued saves settle together', async () => {
+  it('keeps the claimed key and does not remove it when queued saves settle together', async () => {
     const { controller, storage, repository } = createHarness();
     const { storageKey } = await seedRestorableDraft(storage, { commentDrafts: {} });
     await controller.restoreDraftState();
@@ -1214,11 +1266,13 @@ describe('VideoSessionDraftController', () => {
     );
     expect(
       storage.remove.mock.calls.filter(([value]) => matchesRemovalKey(value, storageKey))
-    ).toHaveLength(1);
-    expect(await repository.listCandidates('video', document.location.href)).toHaveLength(1);
+    ).toHaveLength(0);
+    expect(await repository.listCandidates('video', document.location.href)).toMatchObject([
+      { draftId: 'restored-draft', status: 'active' }
+    ]);
   });
 
-  it('finalizes and removes the current exact key after superseded recovery cleanup', async () => {
+  it('retries a failed terminal removal against only the restored identity', async () => {
     const harness = createHarness();
     const { storage, controller, repository, state, setDomDrafts } = harness;
     const { draft: restoredDraft, storageKey: restoredDraftKey } = await seedRestorableDraft(
@@ -1229,12 +1283,12 @@ describe('VideoSessionDraftController', () => {
     if (!passthroughRemove) {
       throw new Error('expected storage remove implementation');
     }
-    let failSupersededCleanup = true;
+    let failTerminalRemoval = true;
     storage.remove.mockImplementation(async (...args) => {
       const [value] = args;
-      if (failSupersededCleanup && matchesRemovalKey(value, restoredDraftKey)) {
-        failSupersededCleanup = false;
-        throw new Error('keep restored exact key active before export');
+      if (failTerminalRemoval && matchesRemovalKey(value, restoredDraftKey)) {
+        failTerminalRemoval = false;
+        throw new Error('first terminal removal failed');
       }
       return await passthroughRemove(...args);
     });
@@ -1248,17 +1302,14 @@ describe('VideoSessionDraftController', () => {
     await controller.flushNow('active');
 
     const candidates = await repository.listCandidates('video', document.location.href);
-    const currentDraft = candidates.find(
-      (candidate) => candidate.draftId !== restoredDraft.draftId
-    );
-    if (!currentDraft || currentDraft.mode !== 'video') {
-      throw new Error('expected a current replacement draft');
-    }
-    const currentDraftKey = getDraftStorageKey(currentDraft);
-
-    storage.remove.mockClear();
-    storage.remove.mockImplementation(passthroughRemove);
-
+    expect(candidates).toMatchObject([
+      { draftId: restoredDraft.draftId, payload: { captures: [{ comment: 'committed note' }] } }
+    ]);
+    const currentDraftKey = getDraftStorageKey(restoredDraft);
+    expect(failTerminalRemoval).toBe(true);
+    expect(await controller.finalizeTerminal('exported')).toBe(false);
+    expect(failTerminalRemoval).toBe(false);
+    expect(await repository.listCandidates('video', document.location.href)).toEqual([]);
     const terminalized = await controller.finalizeTerminal('exported');
 
     expect(terminalized).toBe(true);
@@ -1268,7 +1319,7 @@ describe('VideoSessionDraftController', () => {
     const removedKeys = storage.remove.mock.calls.flatMap(([value]) =>
       Array.isArray(value) ? value : [value]
     );
-    expect(removedKeys).toContain(currentDraftKey);
+    expect(removedKeys.filter((key) => key === currentDraftKey)).toHaveLength(2);
   });
 
   it('returns false on terminal persistence failure and keeps the active draft intact', async () => {
@@ -1497,35 +1548,45 @@ describe('VideoSessionDraftController', () => {
         return { targetKey, pageUrl };
       }
     }
-  ])('$label cleanup failures are warned but not fatal', async ({ prepare }) => {
-    const harness = createHarness();
-    const { controller, repository, state, setDomDrafts, storage } = harness;
-    const { targetKey, pageUrl } = await prepare(harness);
-    state.captures = [createTimestampCapture('ts-1')];
-    setDomDrafts({});
-    const passthroughRemove = storage.remove.getMockImplementation();
-    if (!passthroughRemove) {
-      throw new Error('expected storage remove implementation');
-    }
-    let rejectTargetCleanupOnce = true;
-    storage.remove.mockImplementation(async (...args) => {
-      const [value] = args;
-      if (rejectTargetCleanupOnce && matchesRemovalKey(value, targetKey)) {
-        rejectTargetCleanupOnce = false;
-        throw new Error(`cleanup failed for ${targetKey}`);
+  ])(
+    '$label edits remove only migrated legacy storage and report its cleanup failure',
+    async ({ label, prepare }) => {
+      const harness = createHarness();
+      const { controller, repository, state, setDomDrafts, storage } = harness;
+      const { targetKey, pageUrl } = await prepare(harness);
+      state.captures = [createTimestampCapture('ts-1')];
+      setDomDrafts({});
+      const passthroughRemove = storage.remove.getMockImplementation();
+      if (!passthroughRemove) {
+        throw new Error('expected storage remove implementation');
       }
-      return await passthroughRemove(...args);
-    });
+      let rejectTargetCleanupOnce = true;
+      storage.remove.mockImplementation(async (...args) => {
+        const [value] = args;
+        if (rejectTargetCleanupOnce && matchesRemovalKey(value, targetKey)) {
+          rejectTargetCleanupOnce = false;
+          throw new Error(`cleanup failed for ${targetKey}`);
+        }
+        return await passthroughRemove(...args);
+      });
 
-    const result = await controller.flushNow('active');
+      const result = await controller.flushNow('active');
 
-    expect(result).toBe('ready');
-    expect(warnSpy).toHaveBeenCalledWith(
-      '[VideoSession] Failed to clear superseded durable draft sources:',
-      expect.any(Error)
-    );
-    await expect(repository.listCandidates('video', pageUrl)).resolves.toEqual(
-      expect.arrayContaining([expect.objectContaining({ status: 'active' })])
-    );
-  });
+      expect(result).toBe('ready');
+      if (label === 'restored') {
+        expect(rejectTargetCleanupOnce).toBe(true);
+        expect(await storage.get(targetKey)).toMatchObject({
+          status: 'active',
+          payload: { captures: [{ id: 'ts-1' }] }
+        });
+      } else
+        expect(warnSpy).toHaveBeenCalledWith(
+          '[VideoSession] Failed to clear superseded durable draft sources:',
+          expect.any(Error)
+        );
+      await expect(repository.listCandidates('video', pageUrl)).resolves.toEqual(
+        expect.arrayContaining([expect.objectContaining({ status: 'active' })])
+      );
+    }
+  );
 });

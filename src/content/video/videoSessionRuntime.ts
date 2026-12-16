@@ -368,7 +368,6 @@ export class VideoSession {
       return;
     }
     if (result.restoreSource === 'none') {
-      this.draftController.clearRestoredDraftKey();
       if (!this.state.captures.length) {
         applyVideoSessionCommentDrafts(this.state, {}, { hydrateDom: true, dom: this.dom });
       }

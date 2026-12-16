@@ -603,7 +603,7 @@ describe('VideoSession export', () => {
     expect(cleanupSpy).toHaveBeenCalled();
   });
 
-  it('retries superseded restored cleanup before exporting and removing the current exact draft', async () => {
+  it('retries exact restored draft cleanup without exporting the file a second time', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-03-14T10:00:00Z'));
     const deps = createDependencies();
@@ -649,12 +649,12 @@ describe('VideoSession export', () => {
     if (!passthroughRemove) {
       throw new Error('expected storage remove implementation');
     }
-    let failSupersededCleanup = true;
+    let failTerminalRemoval = true;
     vi.mocked(deps.storage.local.remove).mockImplementation(async (...args) => {
       const [value] = args;
-      if (failSupersededCleanup && removalCallIncludesKey(value, restoredDraftKey)) {
-        failSupersededCleanup = false;
-        throw new Error('keep restored exact key active before export');
+      if (failTerminalRemoval && removalCallIncludesKey(value, restoredDraftKey)) {
+        failTerminalRemoval = false;
+        throw new Error('terminal removal failed after export');
       }
       return await passthroughRemove(...args);
     });
@@ -669,7 +669,7 @@ describe('VideoSession export', () => {
     expect(beforeFinish).toHaveLength(1);
     const currentDraft = beforeFinish[0];
     if (!currentDraft) {
-      throw new Error('expected a current replacement draft');
+      throw new Error('expected the claimed draft');
     }
     const currentDraftKey = createSessionDraftStorageKey({
       mode: 'video',
@@ -677,6 +677,15 @@ describe('VideoSession export', () => {
       draftId: currentDraft.draftId
     });
 
+    expect(currentDraftKey).toBe(restoredDraftKey);
+    expect(failTerminalRemoval).toBe(true);
+    await requirePromise(requireMountedPanelCallbacks(mountedCallbacks).onFinish());
+    expect(view.destroy).not.toHaveBeenCalled();
+    expect(failTerminalRemoval).toBe(false);
+    expect(await readDraftIndex(deps)).toMatchObject({
+      entries: [],
+      pendingRemovals: [expect.objectContaining({ key: restoredDraftKey })]
+    });
     await requirePromise(requireMountedPanelCallbacks(mountedCallbacks).onFinish());
 
     expect(view.destroy).toHaveBeenCalledTimes(1);
@@ -690,11 +699,7 @@ describe('VideoSession export', () => {
     expect(draftIndex).toMatchObject({ entries: [], pendingRemovals: [] });
     await expect(readStoredVideoDraft(deps, currentDraftKey)).resolves.toBeUndefined();
     await expect(readStoredVideoDraft(deps, restoredDraftKey)).resolves.toBeUndefined();
-    expect(
-      vi
-        .mocked(deps.storage.local.remove)
-        .mock.calls.filter(([value]) => removalCallIncludesKey(value, currentDraftKey))
-    ).toHaveLength(1);
+    expect(exportMock).toHaveBeenCalledTimes(1);
     expect(
       vi
         .mocked(deps.storage.local.remove)

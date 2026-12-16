@@ -115,6 +115,21 @@ describe('session draft lease asynchronous lifetime', () => {
     expect(f.onAccepted).toHaveBeenLastCalledWith(envelope(3, 'new-lease'), f.key);
   });
 
+  it('replays the same release request after losing the committed reply', async () => {
+    const f = fixture();
+    f.repository.releaseLease.mockRejectedValueOnce(new Error('lost reply'));
+    await expect(f.lifecycle.release()).rejects.toThrow('lost reply');
+    const released: SessionDraftEnvelope = { ...envelope(2), status: 'restorable' };
+    delete released.lease;
+    f.release.resolve({ outcome: 'released', revision: 2, envelope: released });
+    await f.lifecycle.release();
+    expect(f.repository.releaseLease.mock.calls).toHaveLength(2);
+    expect(f.repository.releaseLease.mock.calls[1]).toEqual(
+      f.repository.releaseLease.mock.calls[0]
+    );
+    expect(f.lifecycle.current).toEqual(released);
+  });
+
   it('releases using the committed renewal revision when page teardown overlaps its reply', async () => {
     const f = fixture();
     await vi.advanceTimersByTimeAsync(SESSION_DRAFT_LEASE_RENEWAL_INTERVAL_MS);

@@ -1,8 +1,6 @@
-import { flushVideoSessionDraftPersister } from './captureStorage';
 import { notebookFields } from '@content/shared/panels/notebookDocument';
 import { bucketCount, type FeatureTimer } from '../../shared/analytics';
 import { VIDEO_TITLE_FALLBACK } from '../../i18n/catalog/runtimeFallbackMessages';
-import type { SessionDraftPersister } from '../sessionDrafts';
 import type {
   SessionDraftEnvelope,
   SessionDraftStatus,
@@ -114,8 +112,6 @@ export function buildVideoDraftEnvelopeFromRuntime(
   identity: { draftId: string; activePageUrl: string; pendingStatus: SessionDraftStatus },
   options: {
     status?: SessionDraftStatus;
-    draftId?: string;
-    pageUrl?: string;
     allowEmpty?: boolean;
   } = {}
 ): VideoSessionDraftEnvelope | null {
@@ -128,10 +124,10 @@ export function buildVideoDraftEnvelopeFromRuntime(
     runtime.destinationState.metadata === undefined
   )
     return null;
-  const pageUrl = (options.pageUrl ?? identity.activePageUrl) || runtime.doc.location.href;
+  const pageUrl = identity.activePageUrl || runtime.doc.location.href;
   const title = runtime.state.videoTitle || runtime.doc.title || VIDEO_TITLE_FALLBACK;
   return createVideoSessionDraftEnvelope({
-    draftId: options.draftId ?? identity.draftId,
+    draftId: identity.draftId,
     pageUrl,
     pageTitle: title,
     updatedAt: Date.now(),
@@ -180,18 +176,30 @@ export function bindVideoSessionDraftPersistence(
   flushRestorableDraftNow: () => void,
   flushActiveDraftNow: () => void
 ): () => void {
+  // Chromium can notify hidden *after* pagehide. Do not reopen an
+  // already released draft on the way out. A cached page can resume.
+  let leaving = false;
+  const leave = (event: Event) => {
+    if ('persisted' in event && event.persisted) {
+      flushActiveDraftNow();
+      return;
+    }
+    if (leaving) return;
+    leaving = true;
+    flushRestorableDraftNow();
+  };
   const flushActiveWhenHidden = (): void => {
-    if (view.document.visibilityState === 'hidden') {
+    if (!leaving && view.document.visibilityState === 'hidden') {
       flushActiveDraftNow();
     }
   };
   view.document.addEventListener('visibilitychange', flushActiveWhenHidden, { passive: true });
-  view.addEventListener('pagehide', flushRestorableDraftNow, { capture: true, passive: true });
-  view.addEventListener('beforeunload', flushRestorableDraftNow, true);
+  view.addEventListener('pagehide', leave, { capture: true, passive: true });
+  view.addEventListener('beforeunload', leave, true);
   return () => {
     view.document.removeEventListener('visibilitychange', flushActiveWhenHidden);
-    view.removeEventListener('pagehide', flushRestorableDraftNow, true);
-    view.removeEventListener('beforeunload', flushRestorableDraftNow, true);
+    view.removeEventListener('pagehide', leave, true);
+    view.removeEventListener('beforeunload', leave, true);
   };
 }
 
@@ -201,11 +209,8 @@ export async function flushVideoSessionDraftNow(options: {
   syncCommentDrafts: () => void;
   buildDraftEnvelope: () => VideoSessionDraftEnvelope | null;
   removeDraft: () => Promise<void>;
-  draftPersister: SessionDraftPersister;
-  persistDraft?: () => Promise<void>;
-  clearSupersededDurableSources: () => Promise<void>;
+  persistDraft: () => Promise<void>;
   trackSavingState?: boolean;
-  onPostSaveCleanupError?: (error: unknown) => void;
 }): Promise<VideoHintState | null> {
   if (!options.isCleaningUp) {
     options.syncCommentDrafts();
@@ -229,20 +234,11 @@ export async function flushVideoSessionDraftNow(options: {
     options.state.saving = true;
   }
   try {
-    if (options.persistDraft) {
-      await options.persistDraft();
-    } else {
-      await flushVideoSessionDraftPersister(options.draftPersister);
-    }
+    await options.persistDraft();
   } finally {
     if (options.trackSavingState) {
       options.state.saving = false;
     }
-  }
-  try {
-    await options.clearSupersededDurableSources();
-  } catch (error) {
-    options.onPostSaveCleanupError?.(error);
   }
   return options.state.captures.length ? 'ready' : 'noCaptures';
 }
