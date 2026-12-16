@@ -55,3 +55,17 @@ export function createFrame(
   }
   return slot;
 }
+
+export function notebookMediaState(video: NotebookVideoCaptures | undefined) {
+  return (
+    video
+      ?.readCaptures()
+      .flatMap((c) => [
+        c.id,
+        c.screenshotRequested,
+        c.screenshot?.content?.blob,
+        c.screenshot?.dataUrl,
+        c.screenshotPreparationFailed
+      ]) ?? []
+  );
+}

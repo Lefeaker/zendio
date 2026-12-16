@@ -1,4 +1,4 @@
-import { reconcileInlineMarks } from './notebookInlineMarks';
+import { reconcileInlineMarks, retainUnlocatedClippings } from './notebookInlineMarks';
 import { notebookRows, type NotebookEdit } from './notebookFrames';
 import type { NotebookMeta } from '@shared/sessionDrafts/notebook';
 import { numberClippings } from './notebookLabels';
@@ -167,22 +167,8 @@ export function mergeNotebook(
   }
   restoreProtected();
   const present = updatePositions?.();
-  if (present && ids) {
-    // An invalidated span cannot confer ownership on a handwritten copy.
-    // Keep newly annotated unlocated excerpts with their source and definition.
-    for (const line of next) {
-      const n = /^- ==.+?==[ \t]*\[\^(\d+)\] {4}\[\]\(/u.exec(line)?.[1];
-      const id = n && ids[Number(n) - 1];
-      if (
-        id &&
-        !present.has(id) &&
-        !draft.notebookFootnotes?.includes(id) &&
-        !additions.includes(line) &&
-        !lines.includes(line)
-      )
-        additions.unshift(line);
-    }
-  }
+  if (present && ids)
+    retainUnlocatedClippings(present, ids, draft.notebookFootnotes, next, lines, additions);
   const extra = additions
     .slice(cursor)
     .join('\n\n')

@@ -2,7 +2,7 @@ import { deletionBoundary } from './notebookDeletion';
 import { bindNotebookClipboard } from './notebookClipboard';
 import { renderNotebook } from './notebookRender';
 import type { NotebookMode } from './notebookImages';
-import type { NotebookVideoCaptures } from './notebookVideoCaptures';
+import { type NotebookVideoCaptures, notebookMediaState } from './notebookVideoCaptures';
 import { timestampDeletion, editorSelection, type NotebookSpan } from './notebookTimestampDeletion';
 
 export function createNotebookEditor(
@@ -12,7 +12,7 @@ export function createNotebookEditor(
   write: (markdown: string, before: string, from: number, to: number, value: string) => void,
   report: () => void,
   onPasteError: () => void = report,
-  checkpoint?: () => () => void
+  checkpoint?: () => (() => void) | undefined
 ) {
   let source = '';
   let map: ReturnType<typeof renderNotebook>;
@@ -222,21 +222,12 @@ export function createNotebookEditor(
     if (event.type === 'cut' && !blocked()) remove(range);
   };
   render();
-  let previousMedia: Array<string | boolean | Blob | undefined> = [];
+  let previousMedia: ReturnType<typeof notebookMediaState> = [];
   return {
     end: () => map.place(source.length),
     refresh(value: string) {
       if (composition) return;
-      const mediaState =
-        video
-          ?.readCaptures()
-          .flatMap((c) => [
-            c.id,
-            c.screenshotRequested,
-            c.screenshot?.content?.blob,
-            c.screenshot?.dataUrl,
-            c.screenshotPreparationFailed
-          ]) ?? [];
+      const mediaState = notebookMediaState(video);
       if (
         source === value &&
         previousMedia.length === mediaState.length &&

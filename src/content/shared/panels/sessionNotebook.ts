@@ -1,11 +1,9 @@
 import type { NotebookEdit } from './notebookFrames';
 import { SESSION_DRAFT_MAX_ENVELOPE_BYTES } from '@shared/sessionDrafts/types';
-import { readerAnnotations } from './readerAnnotations';
+import { readerProjection } from './readerAnnotations';
 import { createPrimitiveButtonElement } from '@ui/primitives/button';
 import type { NotebookVideoCaptures } from './notebookVideoCaptures';
 import { createNotebookEditor } from './notebookEditor';
-import { rebaseMark } from './notebookLabels';
-import { rebaseInlineMarks } from './notebookInlineMarks';
 import {
   prepareNotebook,
   type InlineMarks,
@@ -69,10 +67,7 @@ export function bindSessionNotebook(
   sheet.append(editor, error, dismiss, warning, recovery, retention);
   let base = '';
   let ids: string[] | undefined;
-  let layout: ReturnType<typeof readerAnnotations> | undefined;
-  let inlineMarks: InlineMarks | undefined;
-  let serialized = '';
-  let undoMarks: InlineMarks | undefined;
+  let layout: ReturnType<typeof readerProjection> | undefined;
   let revision = 0;
   const report = () => {
     error.textContent = getContentI18nResource()?.get('saveFailureExtraction') ?? '⚠';
@@ -84,17 +79,10 @@ export function bindSessionNotebook(
     mode,
     model.video,
     (markdown, before, from, to, value) => {
-      const start = inlineMarks && layout ? layout.bodyOffset(before, from, base) : from;
-      if (layout) base = rebaseMark(base, before, from, to, value);
-      const text = layout ? layout.serialize(markdown, base) : markdown;
-      if (inlineMarks) {
-        const shift = start === undefined ? 0 : from - start;
-        inlineMarks =
-          undoMarks ??
-          rebaseInlineMarks(inlineMarks, serialized, text, from - shift, to - shift, value);
-        undoMarks = undefined;
-        serialized = text;
-      }
+      const edit = { before, from, to, value };
+      const projected = layout?.apply(markdown, base, edit);
+      const text = projected?.text ?? markdown;
+      base = projected?.base ?? base;
       revision++;
       const version = ++saveVersion;
       if (!recovery.hidden) recovery.value = text;
@@ -108,8 +96,8 @@ export function bindSessionNotebook(
               text,
               base,
               ids,
-              inlineMarks,
-              mode === 'video' ? { before, from, to, value } : undefined
+              projected?.inlineMarks,
+              mode === 'video' ? edit : undefined
             );
           } finally {
             projecting = false;
@@ -138,12 +126,7 @@ export function bindSessionNotebook(
       report();
       void model.setPasteFailure?.(true).catch(report);
     },
-    () => {
-      const saved = inlineMarks;
-      return () => {
-        undoMarks = saved;
-      };
-    }
+    () => layout?.checkpoint()
   );
   dismiss.onclick = () => {
     documentEditor.dismiss();
@@ -183,8 +166,6 @@ export function bindSessionNotebook(
       const { body, source } = prepareNotebook(snapshot, note);
       base = source.base ?? source.body;
       ids = source.ids;
-      inlineMarks = source.inlineMarks;
-      serialized = body;
       if (note.notebookMeta?.pasteFailed) report();
       const limited = note.notebookMeta?.limited;
       retention.textContent = limited
@@ -193,7 +174,8 @@ export function bindSessionNotebook(
           limited.join(' / ')
         : '';
       if (note.notebookMeta?.detached) report();
-      layout = mode === 'reader' ? readerAnnotations(body, source.body) : undefined;
+      layout =
+        mode === 'reader' ? readerProjection(body, source.body, source.inlineMarks) : undefined;
       documentEditor.refresh(layout?.text ?? body);
       const entering = editor.getAttribute('aria-busy') === 'true';
       editor.removeAttribute('aria-busy');

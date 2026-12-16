@@ -338,3 +338,24 @@ it('retains an unchanged unique marked line at its original offset on full repla
   expect(rewrite(after + '\n' + line)).toEqual([]);
   expect(rewrite('User meant ' + line)).toEqual([]);
 });
+
+it('restores and invalidates owned marks with the same undo and redo edit', async () => {
+  const { readerProjection } = await import('@content/shared/panels/readerAnnotations');
+  const notebook = 'Site A ==same== and Site B ==same==';
+  const view = readerProjection(notebook, '', [
+    ['a', 7],
+    ['b', 27]
+  ]);
+  const checkpoint = view.checkpoint();
+  const change = { before: notebook, from: 7, to: 15, value: 'edited' };
+  const edited = 'Site A edited and Site B ==same==';
+  expect(view.apply(edited, '', change).inlineMarks).toEqual([['b', 25]]);
+  checkpoint();
+  expect(
+    view.apply(notebook, '', { before: edited, from: 7, to: 13, value: '==same==' }).inlineMarks
+  ).toEqual([
+    ['a', 7],
+    ['b', 27]
+  ]);
+  expect(view.apply(edited, '', change).inlineMarks).toEqual([['b', 25]]);
+});

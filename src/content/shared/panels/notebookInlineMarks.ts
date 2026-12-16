@@ -139,3 +139,27 @@ export function reconcileInlineMarks(
     return present;
   };
 }
+
+export function retainUnlocatedClippings(
+  present: Set<string>,
+  ids: string[],
+  previous: string[] | undefined,
+  next: string[],
+  lines: string[],
+  additions: string[]
+) {
+  // An invalidated span cannot confer ownership on a handwritten copy.
+  // Keep newly annotated unlocated excerpts with their source and definition.
+  for (const line of next) {
+    const n = /^- ==.+?==[ \t]*\[\^(\d+)\] {4}\[\]\(/u.exec(line)?.[1];
+    const id = n && ids[Number(n) - 1];
+    if (
+      id &&
+      !present.has(id) &&
+      !previous?.includes(id) &&
+      !additions.includes(line) &&
+      !lines.includes(line)
+    )
+      additions.unshift(line);
+  }
+}

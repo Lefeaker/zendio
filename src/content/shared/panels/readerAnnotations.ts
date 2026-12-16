@@ -1,3 +1,7 @@
+import { rebaseMark } from './notebookLabels';
+import { rebaseInlineMarks } from './notebookInlineMarks';
+import type { InlineMarks } from './notebookDocument';
+import type { NotebookEdit } from './notebookFrames';
 import { codeLines, linkedNotes } from './notebookSyntax';
 // Reader exports keep definitions at the end. Project them into the editable
 // text itself so that selection, paste and undo all follow the visible order.
@@ -79,6 +83,36 @@ export function readerAnnotations(markdown: string, generated: string) {
           rows.splice(block.start - 1, 2, rows.slice(block.start - 1, block.start + 1).join(''));
       }
       return [rows.join('\n'), ...tail].join('\n\n');
+    }
+  };
+}
+
+// The editor displays definitions inline but persists them after the article.
+// Keep span checkpoints on the same undo stack as the corresponding edit.
+export function readerProjection(serialized: string, generated: string, inlineMarks?: InlineMarks) {
+  const layout = readerAnnotations(serialized, generated);
+  let undoMarks: InlineMarks | undefined;
+  return {
+    text: layout.text,
+    checkpoint() {
+      const saved = inlineMarks;
+      return () => {
+        undoMarks = saved;
+      };
+    },
+    apply(markdown: string, previous: string, { before, from, to, value }: NotebookEdit) {
+      const start = inlineMarks ? layout.bodyOffset(before, from, previous) : from;
+      const base = rebaseMark(previous, before, from, to, value);
+      const text = layout.serialize(markdown, base);
+      if (inlineMarks) {
+        const shift = start === undefined ? 0 : from - start;
+        inlineMarks =
+          undoMarks ??
+          rebaseInlineMarks(inlineMarks, serialized, text, from - shift, to - shift, value);
+        undoMarks = undefined;
+        serialized = text;
+      }
+      return { base, text, inlineMarks };
     }
   };
 }
