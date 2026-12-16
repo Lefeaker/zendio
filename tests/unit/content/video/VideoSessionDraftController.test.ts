@@ -385,6 +385,32 @@ describe('VideoSessionDraftController', () => {
     vi.useRealTimers();
   });
 
+  it.each<'saved' | 'unknown'>(['saved', 'unknown'])(
+    'avoids only a second identical confirmed export save (%s)',
+    async (outcome) => {
+      const { controller, state, storage, repository } = createHarness();
+      state.captures = [createTimestampCapture()];
+      state.exportAttempt = {
+        operationId: 'op_123456',
+        snapshotId: 'e'.repeat(64),
+        startedAt: Date.now(),
+        outcome
+      };
+      await controller.flushNow('active');
+      const [active] = await repository.listCandidates('video', document.location.href);
+      if (!active) throw Error('Missing active draft');
+      const key = getDraftStorageKey(active);
+      const count = storage.setMany.mock.calls.length;
+      expect(await controller.finalizeTerminal('exported')).toBe(true);
+      const writes = storage.setMany.mock.calls.slice(count).flatMap(([data]) => {
+        const value = data[key];
+        return value && typeof value === 'object' && 'status' in value ? [value.status] : [];
+      });
+      expect(writes).toEqual(outcome === 'saved' ? ['exported'] : ['active', 'exported']);
+      expect(await repository.listCandidates('video', document.location.href)).toEqual([]);
+    }
+  );
+
   it('removes the exact current key and returns noCaptures when the draft becomes empty', async () => {
     const { controller, repository, state, setDomDrafts, storage } = createHarness();
     state.captures = [createTimestampCapture()];

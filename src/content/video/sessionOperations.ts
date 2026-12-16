@@ -418,22 +418,29 @@ export async function finishVideoSession(
           : context.exporter.export(exportInput))
       );
       if (!result.success) throw new ClipSaveError(result);
-      if (videoExportSnapshotId(context) !== attempt.snapshotId) {
+      if (videoExportSnapshotId(context) === attempt.snapshotId) {
+        context.state.exportDispatched = true;
+        context.state.exportAttempt = {
+          ...attempt,
+          outcome: 'saved',
+          ...(result.filePath ? { filePath: result.filePath } : {})
+        };
+        await persistVideoExportAttempt(context);
+        context.drafts.syncCommentDrafts();
+      }
+      context.state.frozenExportPayload = undefined;
+      // A delayed confirmation can outlive an edit made after the PUT.
+      if (
+        !context.state.exportDispatched ||
+        videoExportSnapshotId(context) !== attempt.snapshotId
+      ) {
+        context.state.exportDispatched = false;
         context.state.exportAttempt = undefined;
-        context.state.frozenExportPayload = undefined;
         await persistVideoExportAttempt(context);
         showSessionExportNotice(context.doc, 'video', 'saveRecoveryChanged');
         context.state.exporting = false;
         return;
       }
-      context.state.exportDispatched = true;
-      context.state.exportAttempt = {
-        ...attempt,
-        outcome: 'saved',
-        ...(result.filePath ? { filePath: result.filePath } : {})
-      };
-      await persistVideoExportAttempt(context);
-      context.state.frozenExportPayload = undefined;
     }
     const terminalized = await context.drafts.finalizeTerminal('exported');
     if (!terminalized) {

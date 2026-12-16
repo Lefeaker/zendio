@@ -389,6 +389,35 @@ describe('VideoSession export', () => {
     vi.useRealTimers();
   });
 
+  it('retains an edit made during acknowledgement of the saved marker without resending the video', async () => {
+    vi.useFakeTimers();
+    const deps = createDependencies();
+    const session = new VideoSession(document, deps);
+    const api = toSessionTestApi(session);
+    await session.start();
+    seedTimestampCaptures(api, 1);
+    const controller = toDraftControllerTestApi(session);
+    const original = controller.flushNow.bind(controller);
+    let hit = false;
+    vi.spyOn(controller, 'flushNow').mockImplementation(async (status) => {
+      const result = await original(status);
+      if (api.state.exportAttempt?.outcome === 'saved' && !hit) {
+        hit = true;
+        api.state.captures[0].comment = 'Edit after target accepted';
+      }
+      return result;
+    });
+    await api.finish();
+    expect(hit).toBe(true);
+    expect(exportMock).toHaveBeenCalledTimes(1);
+    expect(isVideoSessionActive(document)).toBe(true);
+    const [draft] = await listVideoDraftCandidates(deps);
+    expect(draft.payload.captures).toMatchObject([{ comment: 'Edit after target accepted' }]);
+    expect(draft.payload.exportAttempt).toBeUndefined();
+    api.cleanup();
+    vi.useRealTimers();
+  });
+
   it('does not clear edits to captures excluded by the draft retention cap', async () => {
     vi.useFakeTimers();
     const deps = createDependencies();

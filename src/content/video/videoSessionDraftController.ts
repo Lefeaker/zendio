@@ -1,3 +1,4 @@
+import { sessionExportSnapshotId } from '@shared/sessionDrafts/exportAttempt';
 import { unpackLargeComments } from '../sessionDrafts/largeComments';
 import { applyRestoredVideoDraft } from './videoSessionDraftRestore';
 import { DraftPayloadRejected } from '../sessionDrafts/sessionDraftPersister';
@@ -53,6 +54,11 @@ import {
 } from '@shared/sessionDrafts';
 import { assertSessionDraftRestorePage } from '../sessionDrafts/sessionDraftClientState';
 import { createSessionDraftLeaseLifecycle } from '../sessionDrafts/sessionDraftTabContext';
+function confirmedExportKey(draft: VideoSessionDraftEnvelope | null) {
+  if (draft?.payload.exportAttempt?.outcome !== 'saved') return;
+  return sessionExportSnapshotId([draft.draftId, draft.pageUrl, draft.pageTitle, draft.payload]);
+}
+
 export class VideoSessionDraftController implements VideoSessionDraftRuntimePort {
   private readonly draftRepository = createSessionDraftRepository(this.options.storageArea, {
     retentionPolicy: this.options.sessionDraftStoragePolicy?.retentionPolicy
@@ -60,6 +66,7 @@ export class VideoSessionDraftController implements VideoSessionDraftRuntimePort
   private readonly terminalState = createSessionDraftTerminalState();
   private draftId = createVideoSessionDraftId();
   private readonly draftPersister: SessionDraftPersister;
+  private confirmedExport: { signature: string; revision: number } | undefined;
   private readonly screenshotCacheMaintenance = createVideoSessionDraftScreenshotCacheMaintenance(
     this.options.screenshotCache
   );
@@ -93,7 +100,17 @@ export class VideoSessionDraftController implements VideoSessionDraftRuntimePort
       VideoSessionDraftEnvelope,
       PersistedSessionDraftEnvelope
     >({
-      repository: this.draftRepository,
+      repository: {
+        save: async (draft, options) => {
+          const signature = confirmedExportKey(draft);
+          const saved = await this.draftRepository.save(draft, options);
+          this.confirmedExport =
+            signature && saved.status === 'active'
+              ? { signature, revision: saved.revision }
+              : undefined;
+          return saved;
+        }
+      },
       buildEnvelope: () => this.buildDraftEnvelope(),
       removeEmpty: () => this.remove(),
       onPersistedEnvelope: (envelope) => this.acceptPersistedEnvelope(envelope)
@@ -322,6 +339,17 @@ export class VideoSessionDraftController implements VideoSessionDraftRuntimePort
       repository: this.draftRepository,
       state: this.terminalState,
       flushPendingDraft: async () => {
+        // The acknowledged saved marker already contains this exact body.
+        // Keep the terminal read, revision check, finalization and removal.
+        if (
+          status === 'exported' &&
+          !this.legacyMigration &&
+          !this.draftPersister.hasPending() &&
+          this.confirmedExport &&
+          this.leaseLifecycle.current?.revision === this.confirmedExport.revision &&
+          this.confirmedExport.signature === confirmedExportKey(this.buildDraftEnvelope())
+        )
+          return;
         const result = await this.flushNow(
           'active',
           source === 'button' && status === 'discarded' && !this.legacyMigration
