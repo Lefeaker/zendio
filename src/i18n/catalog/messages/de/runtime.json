@@ -894,6 +894,7 @@
   "saveFailureClassification": "Klassifizierung fehlgeschlagen. Einstellungen prüfen und erneut versuchen.",
   "videoOriginalScreenshotUnavailable": "Das ursprüngliche Bildschirmfoto ist nicht verfügbar. Zum Auslassen den Punkt anklicken, für eine neue Aufnahme erneut anklicken.",
   "videoCacheReloadRequired": "Screenshots nicht verfügbar. Notizen kopieren, Zendio in der Erweiterungsverwaltung und dann diese Seite neu laden.",
+  "readerUnlocatedHighlights": "Einige Zitate konnten nicht automatisch zugeordnet werden. Sie bleiben separat erhalten.",
   "saveFailureExtraction": "Inhalt konnte nicht vorbereitet werden. Änderungen bleiben erhalten.",
   "saveFailureWrite": "Datei konnte nicht geschrieben werden. Speicherziel prüfen und erneut versuchen.",
   "saveFailureTimeout": "Zeitüberschreitung. Änderungen behalten und Speicherziel prüfen.",

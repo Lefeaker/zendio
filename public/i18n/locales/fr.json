@@ -515,6 +515,7 @@
     "readerPanelStatus": "Sélectionnez du texte pour surligner et annoter",
     "readerPanelTitle": "Session de lecture active",
     "readerStart": "🖍️ Démarrer la capture de lecture intégrée",
+    "readerUnlocatedHighlights": "Certaines citations n’ont pas pu être localisées automatiquement. Elles sont conservées séparément.",
     "readingConfigHint": "Choisissez comment l'export de session de lecture doit capturer le contenu",
     "readingConfigTitle": "Mode lecture",
     "readingExportModeDescription": "En choisissant \"Article complet\", le corps d'article nettoyé est sauvegardé avec surlignages intégrés et notes de bas de page.",

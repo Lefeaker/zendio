@@ -515,6 +515,7 @@
     "readerPanelStatus": "Seleccioneu el text a ressaltar i anotar",
     "readerPanelTitle": "S' està llegint la sessió activa",
     "readerStart": "± Start inservition captura",
+    "readerUnlocatedHighlights": "Algunes cites no s’han pogut situar automàticament i es conserven per separat.",
     "readingConfigHint": "Tria el contingut que vols exportar de la sessió de lectura.",
     "readingConfigTitle": "Mode de lectura",
     "readingExportModeDescription": "Si tries «Article complet», es desa el text net de l’article amb els ressalts i les notes al peu.",

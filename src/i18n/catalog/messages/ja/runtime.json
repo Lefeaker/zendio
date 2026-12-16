@@ -894,6 +894,7 @@
   "saveFailureClassification": "分類に失敗しました。分類設定を確認して再試行してください。",
   "videoOriginalScreenshotUnavailable": "元のスクリーンショットを取得できません。丸印を押すと画像を除外し、もう一度押すと新しく撮影します。",
   "videoCacheReloadRequired": "スクリーンショットを利用できません。メモをコピーし、拡張機能の管理画面で Zendio を再読み込みしてから、このページを再読み込みしてください。",
+  "readerUnlocatedHighlights": "自動で位置を特定できなかった引用は、別に保持しています。",
   "saveFailureExtraction": "内容を準備できません。編集内容を保持して再試行してください。",
   "saveFailureWrite": "ファイルを書き込めません。保存先を確認して再試行してください。",
   "saveFailureTimeout": "要求がタイムアウトしました。編集内容を保持し、保存先を確認してください。",

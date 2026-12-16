@@ -515,6 +515,7 @@
     "readerPanelStatus": "Chọn đoạn cần tô sáng và chú thích",
     "readerPanelTitle": "Đang đọc phiên chạy",
     "readerStart": "▪ Bắt đầu đọc trực tiếp",
+    "readerUnlocatedHighlights": "Không tự động tìm được vị trí một số trích dẫn. Chúng được giữ riêng.",
     "readingConfigHint": "Chọn nội dung cần xuất từ phiên đọc.",
     "readingConfigTitle": "Chế độ đọc",
     "readingExportModeDescription": "Khi chọn “Toàn bộ bài viết”, phần nội dung đã được làm sạch của bài viết sẽ được lưu cùng các đoạn tô sáng và chú thích chân trang của bạn.",

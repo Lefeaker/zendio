@@ -515,6 +515,7 @@
     "readerPanelStatus": "Select text to highlight and annotate",
     "readerPanelTitle": "Reading session active",
     "readerStart": "🖍️ Start inline reading capture",
+    "readerUnlocatedHighlights": "Some quotes could not be located automatically. They are kept separately.",
     "readingConfigHint": "Choose how the reading session export should capture content",
     "readingConfigTitle": "Reading Mode",
     "readingExportModeDescription": "When selecting “Full article”, the cleaned article body is saved with your highlights and footnotes embedded.",

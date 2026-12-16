@@ -894,6 +894,7 @@
   "saveFailureClassification": "A tartalom osztályozása nem sikerült. Ellenőrizze a besorolási beállításokat, és próbálja újra.",
   "videoOriginalScreenshotUnavailable": "Az eredeti képernyőkép nem érhető el. A kihagyáshoz kattintson a pontra, új kép készítéséhez kattintson ismét.",
   "videoCacheReloadRequired": "A képernyőképek nem érhetők el. Másolja le a jegyzeteket, töltse újra a Zendiót a bővítményeknél, majd ezt az oldalt.",
+  "readerUnlocatedHighlights": "Néhány idézet helye nem volt automatikusan azonosítható. Külön megőriztük őket.",
   "saveFailureExtraction": "A tartalom nem készült el. Tartsa meg a szerkesztéseit, és próbálja újra.",
   "saveFailureWrite": "A fájlt nem lehetett megírni. Ellenőrizze a célállomást és próbálja újra.",
   "saveFailureTimeout": "A kérés időzített. Tartsa meg a szerkesztéseket, és ellenőrizze a célállomást.",

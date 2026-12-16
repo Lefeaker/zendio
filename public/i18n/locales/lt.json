@@ -515,6 +515,7 @@
     "readerPanelStatus": "Pažymėti paryškintą ir anotuotą tekstą",
     "readerPanelTitle": "Skaitymo sesija aktyvi",
     "readerStart": "\"Pradėti interline\" skaitymo įrašymą",
+    "readerUnlocatedHighlights": "Kai kurių citatų vietos automatiškai rasti nepavyko. Jos išsaugotos atskirai.",
     "readingConfigHint": "Pasirinkite, kokį skaitymo seanso turinį eksportuoti.",
     "readingConfigTitle": "Skaitymo režimas",
     "readingExportModeDescription": "Pasirinkus „Visas straipsnis“, įrašomas išvalytas straipsnio tekstas kartu su paryškintomis ištraukomis ir išnašomis.",

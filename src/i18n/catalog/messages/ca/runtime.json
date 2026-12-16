@@ -894,6 +894,7 @@
   "saveFailureClassification": "Ha fallat la classificació del contingut. Comprova els arranjaments de classificació i torna- ho a provar.",
   "videoOriginalScreenshotUnavailable": "La captura original no està disponible. Prem el punt per excloure-la i torna-hi a prémer per fer-ne una de nova.",
   "videoCacheReloadRequired": "Captures no disponibles. Copia les notes, torna a carregar Zendio a Extensions i després aquesta pàgina.",
+  "readerUnlocatedHighlights": "Algunes cites no s’han pogut situar automàticament i es conserven per separat.",
   "saveFailureExtraction": "No s' ha pogut preparar el contingut. Mantingues els teus edits i torneu-ho a provar.",
   "saveFailureWrite": "No s' ha pogut escriure el fitxer. Comprova la destinació i torna a provar.",
   "saveFailureTimeout": "La petició ha excedit el temps. Manteniu els vostres edició i comproveu el destí.",

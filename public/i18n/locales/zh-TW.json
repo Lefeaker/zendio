@@ -515,6 +515,7 @@
     "readerPanelStatus": "選取文字以高亮和註解",
     "readerPanelTitle": "閱讀會話啟用",
     "readerStart": "🖍️ 開始嵌入式閱讀擷取",
+    "readerUnlocatedHighlights": "部分引文無法自動定位，已單獨保留。",
     "readingConfigHint": "選擇閱讀會話匯出如何擷取內容",
     "readingConfigTitle": "閱讀模式",
     "readingExportModeDescription": "選擇「完整文章」將保存清理後的文章正文，並嵌入高亮和腳註。",

@@ -515,6 +515,7 @@
     "readerPanelStatus": "בחר טקסט כדי להדגיש ו annotate",
     "readerPanelTitle": "קריאה פעילה",
     "readerStart": "🖍️ התחל קריאה ישירה",
+    "readerUnlocatedHighlights": "לא ניתן היה לאתר אוטומטית חלק מהציטוטים. הם נשמרו בנפרד.",
     "readingConfigHint": "בחרו איזה תוכן לייצא ממפגש הקריאה.",
     "readingConfigTitle": "מצב קריאה",
     "readingExportModeDescription": "בבחירה באפשרות „המאמר המלא” יישמר הטקסט הנקי של המאמר, כולל ההדגשות והערות השוליים שלכם.",

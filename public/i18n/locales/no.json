@@ -515,6 +515,7 @@
     "readerPanelStatus": "Velg tekst for å fremheve og notere",
     "readerPanelTitle": "Lesesøkt aktivt",
     "readerStart": "️ Start inline lesing capture",
+    "readerUnlocatedHighlights": "Noen sitater kunne ikke plasseres automatisk. De beholdes separat.",
     "readingConfigHint": "Velg hvilket innhold som skal eksporteres fra leseøkten.",
     "readingConfigTitle": "Lesemodus",
     "readingExportModeDescription": "Velger du «Hele artikkelen», lagres den renskede artikkelteksten sammen med markeringene og fotnotene dine.",

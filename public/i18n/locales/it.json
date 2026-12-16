@@ -515,6 +515,7 @@
     "readerPanelStatus": "Seleziona testo per evidenziare e annotare",
     "readerPanelTitle": "Sessione lettura attiva",
     "readerStart": "🖍️ Inizia cattura lettura incorporata",
+    "readerUnlocatedHighlights": "Non è stato possibile localizzare automaticamente alcune citazioni. Sono conservate separatamente.",
     "readingConfigHint": "Scegli come le esportazioni delle sessioni di lettura catturano il contenuto",
     "readingConfigTitle": "Modalità lettura",
     "readingExportModeDescription": "Selezionando \"Articolo completo\" salverà il corpo dell'articolo pulito con evidenziazioni incorporate e note a piè di pagina.",

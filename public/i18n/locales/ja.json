@@ -515,6 +515,7 @@
     "readerPanelStatus": "テキストを選択してハイライトと注釈を追加",
     "readerPanelTitle": "読書ハイライト中",
     "readerStart": "🖍️ 読書ハイライトモードを開始",
+    "readerUnlocatedHighlights": "自動で位置を特定できなかった引用は、別に保持しています。",
     "readingConfigHint": "読書モードで保存する内容を選択します",
     "readingConfigTitle": "読書モード",
     "readingExportModeDescription": "「全文」を選択すると、整形済みの原文も保存され、全文にハイライトと脚注が残ります。",

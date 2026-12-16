@@ -515,6 +515,7 @@
     "readerPanelStatus": "Pilih teks untuk disorot dan dinotasikan",
     "readerPanelTitle": "Sesi pembacaan session aktif",
     "readerStart": "🖍️ Mulai membaca tangkapan secara inline",
+    "readerUnlocatedHighlights": "Lokasi beberapa petikan tidak ditemui secara automatik. Petikan disimpan berasingan.",
     "readingConfigHint": "Pilih kandungan yang hendak dieksport daripada sesi bacaan.",
     "readingConfigTitle": "Mod bacaan",
     "readingExportModeDescription": "Apabila “Artikel penuh” dipilih, teks artikel yang telah dibersihkan disimpan bersama sorotan dan nota kaki anda.",

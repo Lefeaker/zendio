@@ -894,6 +894,7 @@
   "saveFailureClassification": "A classificação falhou. Verifique suas configurações e tente novamente.",
   "videoOriginalScreenshotUnavailable": "A captura original não está disponível. Clique no ponto para a omitir e clique novamente para fazer uma nova captura.",
   "videoCacheReloadRequired": "Capturas indisponíveis. Copie as notas, recarregue o Zendio na página de extensões e depois esta página.",
+  "readerUnlocatedHighlights": "Não foi possível localizar algumas citações automaticamente. Foram guardadas em separado.",
   "saveFailureExtraction": "Não foi possível preparar o conteúdo. Suas alterações foram mantidas.",
   "saveFailureWrite": "Não foi possível gravar o arquivo. Verifique o destino e tente novamente.",
   "saveFailureTimeout": "A solicitação expirou. Mantenha suas alterações e verifique o destino.",

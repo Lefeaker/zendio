@@ -1,4 +1,4 @@
-import { blockContext } from './sessionDraftLegacyBlock';
+import { blockContext, verifiesLegacySubject } from './sessionDraftLegacyBlock';
 import { indexRecords } from './sessionDraftBlockContext';
 import { sha256Hex } from '@shared/sessionDrafts/pageIdentity';
 import {
@@ -74,7 +74,7 @@ export function selectionAnchor(wrapper: HTMLElement, text: string): TextAnchor 
     uniqueInSection(fullText, text, section) === offset;
   return {
     ...(unique
-      ? { section: section.key, block: blockContext(segments, fullText, offset, section) }
+      ? { section: section.key, block: blockContext(segments, fullText, offset, section).hash }
       : {}),
     offset,
     digest: contextDigest(fullText, offset, text.length)
@@ -92,11 +92,10 @@ export function createExactTextRangeResolver(
   const claimedSpans: Array<{ start: number; end: number }> = [];
 
   return (selectedText: string, anchor?: TextAnchor): Range | null => {
-    if (!selectedText) {
-      return null;
-    }
+    if (!selectedText) return null;
 
     let searchIndex = 0;
+    let verifiedWindow: { from: number; end: number } | undefined;
     if (
       anchor?.block?.startsWith('r1:') ||
       anchor?.block?.startsWith('r2:') ||
@@ -141,10 +140,12 @@ export function createExactTextRangeResolver(
       if (matching.length !== 1) return null;
       const position = uniqueInSection(fullText, selectedText, matching[0]);
       if (position === null) return null;
-      const verified = anchor.block
-        ? blockContext(segments, fullText, position, matching[0], anchor.block) === anchor.block
-        : contextDigest(fullText, position, selectedText.length) === anchor.digest;
-      if (!verified) return null;
+      if (anchor.block) {
+        const block = blockContext(segments, fullText, position, matching[0], anchor.block);
+        if (block.hash !== anchor.block) return null;
+        verifiedWindow = block.window;
+      } else if (contextDigest(fullText, position, selectedText.length) !== anchor.digest)
+        return null;
       searchIndex = position;
     } else if (anchor) {
       const matches = (at: number) =>
@@ -176,18 +177,18 @@ export function createExactTextRangeResolver(
         // if it actually covers this unique leading field.
         if (recordIndex().lookup(owner.key) !== owner) return null;
         if (!anchor.block && searchIndex - owner.start > 48) return null;
-        if (anchor.block) {
-          const fieldEnd = owner.labelEnd;
-          const within = fullText.slice(Math.max(fieldEnd, searchIndex - 80), searchIndex).trim();
-          const coversLabel =
-            sha256Hex(JSON.stringify(['record', owner.label, within])) === anchor.block;
-          if (
-            !coversLabel &&
-            (searchIndex - owner.start > 48 ||
-              contextDigest(fullText, searchIndex, selectedText.length) !== anchor.digest)
+        if (
+          anchor.block &&
+          !verifiesLegacySubject(
+            owner,
+            fullText,
+            searchIndex,
+            anchor.block,
+            verifiedWindow,
+            () => contextDigest(fullText, searchIndex, selectedText.length) === anchor.digest
           )
-            return null;
-        }
+        )
+          return null;
       }
     }
     while (searchIndex <= fullText.length) {

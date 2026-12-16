@@ -894,6 +894,7 @@
   "saveFailureClassification": "Échec du classement. Vérifiez ses paramètres puis réessayez.",
   "videoOriginalScreenshotUnavailable": "La capture d’origine est indisponible. Cliquez sur le point pour l’omettre, puis à nouveau pour en prendre une autre.",
   "videoCacheReloadRequired": "Captures indisponibles. Copiez vos notes, rechargez Zendio dans les extensions, puis cette page.",
+  "readerUnlocatedHighlights": "Certaines citations n’ont pas pu être localisées automatiquement. Elles sont conservées séparément.",
   "saveFailureExtraction": "Impossible de préparer le contenu. Vos modifications sont conservées.",
   "saveFailureWrite": "Impossible d’écrire le fichier. Vérifiez la destination puis réessayez.",
   "saveFailureTimeout": "Délai dépassé. Conservez vos modifications et vérifiez la destination.",

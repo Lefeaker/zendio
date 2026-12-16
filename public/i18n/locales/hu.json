@@ -515,6 +515,7 @@
     "readerPanelStatus": "Szöveg kiválasztása a kiemeléshez és a jegyzeteléshez",
     "readerPanelTitle": "Olvasási ülésszak aktív",
     "readerStart": "A beolvasási folyamat elindítása",
+    "readerUnlocatedHighlights": "Néhány idézet helye nem volt automatikusan azonosítható. Külön megőriztük őket.",
     "readingConfigHint": "Válassza ki az olvasási munkamenetből exportálandó tartalmat.",
     "readingConfigTitle": "Olvasási mód",
     "readingExportModeDescription": "A „Teljes cikk” lehetőség a megtisztított cikkszöveget a kiemelésekkel és a lábjegyzetekkel együtt menti.",

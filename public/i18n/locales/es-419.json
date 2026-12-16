@@ -515,6 +515,7 @@
     "readerPanelStatus": "Selecciona texto para resaltar y anotar",
     "readerPanelTitle": "Sesión de lectura activa",
     "readerStart": "🖍️ Iniciar captura de lectura en línea",
+    "readerUnlocatedHighlights": "No se pudieron ubicar algunas citas automáticamente. Se conservan por separado.",
     "readingConfigHint": "Elige cómo la exportación de sesión de lectura debe capturar contenido",
     "readingConfigTitle": "Modo Lectura",
     "readingExportModeDescription": "Al seleccionar \"Artículo completo\", el cuerpo del artículo limpio se guarda con tus resaltados y notas al pie incrustadas.",

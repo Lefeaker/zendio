@@ -515,6 +515,7 @@
     "readerPanelStatus": "Izberite besedilo, da poudarite in zapišete",
     "readerPanelTitle": "Branje aktivne seje",
     "readerStart": "ر Začnite z zajemom inline branja",
+    "readerUnlocatedHighlights": "Nekaterih navedkov ni bilo mogoče samodejno umestiti. Shranjeni so posebej.",
     "readingConfigHint": "Izberite vsebino, ki jo želite izvoziti iz bralne seje.",
     "readingConfigTitle": "Način branja",
     "readingExportModeDescription": "Če izberete »Celoten članek«, se prečiščeno besedilo članka shrani skupaj z označenimi odlomki in sprotnimi opombami.",

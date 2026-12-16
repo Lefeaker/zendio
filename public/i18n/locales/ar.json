@@ -515,6 +515,7 @@
     "readerPanelStatus": "النص الانتقائي لإبرازه وشروحه",
     "readerPanelTitle": "دورة القراءة النشطة",
     "readerStart": "ابدأوا بالقراءة على الإنترنت",
+    "readerUnlocatedHighlights": "تعذّر تحديد موضع بعض الاقتباسات تلقائيًا. احتفظنا بها منفصلة.",
     "readingConfigHint": "اختر المحتوى الذي تريد تصديره من جلسة القراءة.",
     "readingConfigTitle": "وضع القراءة",
     "readingExportModeDescription": "عند اختيار «المقال كاملًا»، يُحفظ نص المقال بعد تنقيته وتُدرج فيه تظليلاتك وحواشيك.",

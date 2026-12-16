@@ -515,6 +515,7 @@
     "readerPanelStatus": "Vali esiletõstmiseks ja annoteerimiseks vajalik tekst",
     "readerPanelTitle": "Seansi aktiivne lugemine",
     "readerStart": "️️ Käivita siserea lugemise jäädvustamine",
+    "readerUnlocatedHighlights": "Mõne tsitaadi asukohta ei leitud automaatselt. Need säilivad eraldi.",
     "readingConfigHint": "Vali, milline sisu lugemisseansist eksportida.",
     "readingConfigTitle": "Lugemisrežiim",
     "readingExportModeDescription": "Valik „Terve artikkel“ salvestab puhastatud artikliteksti koos sinu esiletõstude ja joonealuste märkustega.",

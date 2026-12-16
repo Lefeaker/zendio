@@ -515,6 +515,7 @@
     "readerPanelStatus": "Vyberte text pre zvýraznenie a anotáciu",
     "readerPanelTitle": "Čítanie relácie aktívne",
     "readerStart": "",
+    "readerUnlocatedHighlights": "Niektoré citácie sa nepodarilo automaticky umiestniť. Sú uložené osobitne.",
     "readingConfigHint": "Vyberte, ktorý obsah chcete z čítania exportovať.",
     "readingConfigTitle": "Režim čítania",
     "readingExportModeDescription": "Po výbere možnosti „Celý článok“ sa uloží vyčistený text článku spolu so zvýraznenými časťami a poznámkami pod čiarou.",

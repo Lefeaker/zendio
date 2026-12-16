@@ -894,6 +894,7 @@
   "saveFailureClassification": "Việc phân loại nội dung bị lỗi. Kiểm tra thiết lập phân loại và thử lại.",
   "videoOriginalScreenshotUnavailable": "Ảnh chụp gốc không có sẵn. Nhấn dấu chấm để bỏ qua và nhấn lại để chụp ảnh mới.",
   "videoCacheReloadRequired": "Không thể dùng ảnh chụp màn hình. Sao chép ghi chú, tải lại Zendio ở trang tiện ích rồi tải lại trang này.",
+  "readerUnlocatedHighlights": "Không tự động tìm được vị trí một số trích dẫn. Chúng được giữ riêng.",
   "saveFailureExtraction": "Nội dung không thể được chuẩn bị. Hãy tiếp tục chỉnh sửa và thử lại.",
   "saveFailureWrite": "Không thể ghi tập tin. Kiểm tra địa điểm và thử lại.",
   "saveFailureTimeout": "Yêu cầu đã hết giờ. Hãy tiếp tục chỉnh sửa và kiểm tra điểm đến.",

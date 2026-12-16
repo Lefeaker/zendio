@@ -515,6 +515,7 @@
     "readerPanelStatus": "Selecteer tekst om te markeren en annoteren",
     "readerPanelTitle": "Leessessie actief",
     "readerStart": "Begin met lezen inline vastleggen",
+    "readerUnlocatedHighlights": "Sommige citaten konden niet automatisch worden geplaatst. Ze worden apart bewaard.",
     "readingConfigHint": "Kies welke inhoud je uit de leessessie wilt exporteren.",
     "readingConfigTitle": "Leesmodus",
     "readingExportModeDescription": "Met ‘Volledig artikel’ sla je de opgeschoonde artikeltekst op, inclusief je markeringen en voetnoten.",

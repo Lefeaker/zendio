@@ -515,6 +515,7 @@
     "readerPanelStatus": "Pumili ng teksto upang i-highlight at mag-annotate",
     "readerPanelTitle": "Aktibo ang pagbabasa ng session",
     "readerStart": "✏️ Magsisimula sa inline na pagbabasa ng pag-capture",
+    "readerUnlocatedHighlights": "Hindi awtomatikong matukoy ang lokasyon ng ilang sipi. Hiwalay na itinabi ang mga ito.",
     "readingConfigHint": "Piliin kung anong nilalaman ang ie-export mula sa sesyon ng pagbabasa.",
     "readingConfigTitle": "Mode ng pagbabasa",
     "readingExportModeDescription": "Kapag pinili ang “Buong artikulo”, ise-save ang nilinis na teksto ng artikulo kasama ang mga highlight at footnote mo.",

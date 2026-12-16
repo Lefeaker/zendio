@@ -894,6 +894,7 @@
   "saveFailureClassification": "Ang pag-uuri ng nilalaman ay nabigo. Tingnan ang mga setting ng pag-uuri at subukan muli.",
   "videoOriginalScreenshotUnavailable": "Hindi available ang orihinal na screenshot. Pindutin ang tuldok para laktawan ito at pindutin muli para kumuha ng bago.",
   "videoCacheReloadRequired": "Hindi magamit ang mga screenshot. Kopyahin ang mga tala, i-reload ang Zendio sa Mga Extension, at i-reload ang pahinang ito.",
+  "readerUnlocatedHighlights": "Hindi awtomatikong matukoy ang lokasyon ng ilang sipi. Hiwalay na itinabi ang mga ito.",
   "saveFailureExtraction": "Hindi nagawang maghanda ng nilalaman. Panatilihin ang iyong mga pagbabago at subukan muli.",
   "saveFailureWrite": "Ang file ay hindi maaaring nakasulat. Tingnan ang destinasyon at subukan muli.",
   "saveFailureTimeout": "Ang kahilingan ay na-timed out. Panatilihin ang iyong mga edit at suriin ang destinasyon.",

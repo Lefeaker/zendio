@@ -515,6 +515,7 @@
     "readerPanelStatus": "Valitse esille tuotava ja selitä",
     "readerPanelTitle": "Lukeminen aktiivinen",
     "readerStart": "Aloita inline lukeminen tallennus",
+    "readerUnlocatedHighlights": "Joitakin lainauksia ei voitu paikantaa automaattisesti. Ne säilyvät erillään.",
     "readingConfigHint": "Valitse lukuistunnosta vietävä sisältö.",
     "readingConfigTitle": "Lukutila",
     "readingExportModeDescription": "Valinta ”Koko artikkeli” tallentaa siistityn artikkelitekstin sekä tekemäsi korostukset ja alaviitteet.",

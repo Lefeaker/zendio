@@ -515,6 +515,7 @@
     "readerPanelStatus": "Vælg tekst til at fremhæve og annotere",
     "readerPanelTitle": "Læsning af session aktiv",
     "readerStart": "Start indlejret læsning capture",
+    "readerUnlocatedHighlights": "Nogle citater kunne ikke placeres automatisk og er gemt separat.",
     "readingConfigHint": "Vælg, hvilket indhold der skal eksporteres fra læsesessionen.",
     "readingConfigTitle": "Læsetilstand",
     "readingExportModeDescription": "Vælger du »Hele artiklen«, gemmes den rensede artikeltekst med dine markeringer og fodnoter.",

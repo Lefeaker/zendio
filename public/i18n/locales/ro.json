@@ -515,6 +515,7 @@
     "readerPanelStatus": "Alegeți textul de evidențiat și adnotați",
     "readerPanelTitle": "Sesiune de lectură activă",
     "readerStart": "Începeţi capturarea de citire în linie",
+    "readerUnlocatedHighlights": "Unele citate nu au putut fi localizate automat. Au fost păstrate separat.",
     "readingConfigHint": "Alege ce conținut să exporți din sesiunea de citire.",
     "readingConfigTitle": "Mod de citire",
     "readingExportModeDescription": "Dacă alegi „Articol complet”, textul curățat al articolului se salvează împreună cu evidențierile și notele tale de subsol.",

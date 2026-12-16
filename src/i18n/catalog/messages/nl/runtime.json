@@ -894,6 +894,7 @@
   "saveFailureClassification": "Inhoudsclassificatie mislukt. Controleer classificatieinstellingen en probeer het opnieuw.",
   "videoOriginalScreenshotUnavailable": "De oorspronkelijke schermafbeelding is niet beschikbaar. Klik op de stip om deze weg te laten en nogmaals om een nieuwe te maken.",
   "videoCacheReloadRequired": "Schermafbeeldingen niet beschikbaar. Kopieer je notities, herlaad Zendio bij Extensies en daarna deze pagina.",
+  "readerUnlocatedHighlights": "Sommige citaten konden niet automatisch worden geplaatst. Ze worden apart bewaard.",
   "saveFailureExtraction": "De inhoud kon niet worden voorbereid. Hou je bewerkingen en probeer het opnieuw.",
   "saveFailureWrite": "Het bestand kon niet worden geschreven. Controleer de bestemming en probeer het opnieuw.",
   "saveFailureTimeout": "Het verzoek is ingetrokken. Houd uw bewerkingen en controleer de bestemming.",

@@ -964,3 +964,104 @@ describe('record identity across changes of presentation and ownership', () => {
     expect(createExactTextRangeResolver(document)('Q', anchor)).toBeNull();
   });
 });
+
+// Serialized by the original selectionAnchor on the two-record fixture.
+// A generic caption may consume the entire digest without identifying its owner.
+it.each([
+  {
+    style: 'plain',
+    n: 47,
+    anchor: {
+      section: '532eaabd9574880dbf76b9b8cc00832c20a6ec113d682299550d7a6e0f345e25',
+      block: 'b2bfcdc8c66e82a2c9cb4ff3b7113aef64c6ae76b73d94d9c590078bad7c1840',
+      offset: 55,
+      digest: '33e3f299c1a5af01a523b7185eb4633ce052846152ea70b11ef12940478ceb01'
+    }
+  },
+  {
+    style: 'plain',
+    n: 48,
+    anchor: {
+      section: '532eaabd9574880dbf76b9b8cc00832c20a6ec113d682299550d7a6e0f345e25',
+      block: '197373f99201e5d762c740bacecb8267d37fc1faeea7168645e89f69f50a5592',
+      offset: 56,
+      digest: '40aa7568fa24e9b3d9720c986f94c892b1d3e081d273c0de8cfc6e808ff830b5'
+    }
+  },
+  {
+    style: 'plain',
+    n: 49,
+    anchor: {
+      section: '532eaabd9574880dbf76b9b8cc00832c20a6ec113d682299550d7a6e0f345e25',
+      block: 'd0d9a77be83e6c0af56046e6093dccc31e45a13797f7122324444aef74fcc9af',
+      offset: 57,
+      digest: '40aa7568fa24e9b3d9720c986f94c892b1d3e081d273c0de8cfc6e808ff830b5'
+    }
+  },
+  {
+    style: 'generic',
+    n: 47,
+    anchor: {
+      section: '532eaabd9574880dbf76b9b8cc00832c20a6ec113d682299550d7a6e0f345e25',
+      block: '5eea0c527e9264a3174710a5049abbae9e4e4625473a4059794a8b2d18ac017d',
+      offset: 57,
+      digest: '8e9336b5e4fbe459377b8983ca1de873da670757de975fc7822cefa82d83d5ee'
+    }
+  },
+  {
+    style: 'generic',
+    n: 48,
+    anchor: {
+      section: '532eaabd9574880dbf76b9b8cc00832c20a6ec113d682299550d7a6e0f345e25',
+      block: 'b3718faf03c6422c366e6125dd4c95c71bf4a0a50f705ac8fe050dc0c3a321da',
+      offset: 58,
+      digest: '1bfc216b25dd866430671593b104b18ab6c4b4e8d103d1f5f38fb7479c38d9ee'
+    }
+  },
+  {
+    style: 'generic',
+    n: 49,
+    anchor: {
+      section: '532eaabd9574880dbf76b9b8cc00832c20a6ec113d682299550d7a6e0f345e25',
+      block: '6dbb3258bf83e334a8aacb30e2637e2762330c32b6a82913306989fbe7763971',
+      offset: 59,
+      digest: '1bfc216b25dd866430671593b104b18ab6c4b4e8d103d1f5f38fb7479c38d9ee'
+    }
+  }
+])(
+  'requires complete legacy subject evidence for $style at $n characters',
+  async ({ style, n, anchor }) => {
+    const { createExactTextRangeResolver } =
+      await import('@content/reader/sessionDraftTextResolver');
+    const row = (label: string, quote: string) =>
+      '<section><p>' +
+      label +
+      '</p>' +
+      (style === 'generic' ? '<p><b>读数</b></p>' : '') +
+      '<p>' +
+      'x'.repeat(n) +
+      '</p><p>' +
+      quote +
+      '</p></section>';
+    function resolve(a: string, b: string) {
+      document.body.innerHTML = '<h1>Test</h1>' + a + b;
+      return (
+        createExactTextRangeResolver(document)('Q', anchor)?.startContainer.parentElement ?? null
+      );
+    }
+    const original = resolve(row('East', 'Q'), row('West', 'N'));
+    expect
+      .soft(original)
+      .toBe(style === 'plain' ? document.querySelector('section p:last-child') : null);
+    expect(resolve(row('Lake', 'Q'), row('West', 'N'))).toBeNull();
+    expect(resolve(row('East', 'N'), row('West', 'Q'))).toBeNull();
+    expect(resolve(row('East', 'Q'), row('East', 'N'))).toBeNull();
+    expect(resolve(row('East', 'Q'), row('West', 'Q'))).toBeNull();
+    // Only the first 48 characters after Q were retained. A change beyond
+    // that window leaves all available evidence intact.
+    expect(resolve(row('East', 'Q'), row('West', 'Y'))).toBe(
+      style === 'plain' ? document.querySelector('section p:last-child') : null
+    );
+    expect(resolve(row('East', 'Q'), row('Rest', 'N'))).toBeNull();
+  }
+);

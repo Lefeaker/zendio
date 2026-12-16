@@ -515,6 +515,7 @@
     "readerPanelStatus": "Izaberite tekst kako biste istakli i napisali",
     "readerPanelTitle": "Aktivna sjednica čitanja",
     "readerStart": "️ Početak inline čitanja",
+    "readerUnlocatedHighlights": "Položaj nekih citata nije automatski pronađen. Spremljeni su zasebno.",
     "readingConfigHint": "Odaberite koji sadržaj želite izvesti iz sesije čitanja.",
     "readingConfigTitle": "Način čitanja",
     "readingExportModeDescription": "Odaberete li „Cijeli članak”, spremit će se pročišćeni tekst članka s vašim istaknutim dijelovima i bilješkama pod crtom.",

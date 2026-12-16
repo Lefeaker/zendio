@@ -3,7 +3,10 @@ import { createReaderNotebook, restoredReaderNotebook } from './readerNotebookMo
 import { notebookFields } from '@content/shared/panels/notebookDocument';
 import { assertSessionDraftRestorePage } from '../sessionDrafts/sessionDraftClientState';
 import { createSessionEndingCoordinator } from '../sessionMutations/sessionEndingCoordinator';
-import { setSessionPanelRecovery } from '../shared/panels/sessionPanelRecovery';
+import {
+  setSessionPanelRecovery,
+  showSessionExportNotice
+} from '../shared/panels/sessionPanelRecovery';
 import type { ClipPromptGateway } from '../clipper/application/clipPromptGateway';
 import { generateClipperTitle } from '../clipper/utils/datetime';
 import { DEFAULT_FRAGMENT_CONFIG } from '../clipper/services/fragmentConfig';
@@ -398,8 +401,8 @@ export class ReaderSession {
         this.panelCoordinator.hydrateCommentDrafts(loadedDraft.payload.commentDrafts);
         this.state.highlights = [...restored.highlights, ...this.state.highlights];
         this.syncHighlightsUi();
-        if (restored.detachedHighlightIds.length)
-          this.panelCoordinator.applyHint('selectionFailure', this.state.highlights.length);
+        if (restored.detachedHighlightIds.length && !this.state.exportAttempt)
+          showSessionExportNotice(this.doc, 'reader', 'readerUnlocatedHighlights');
         void trackReaderUsageEvent(this.operationContext, 'reader_draft_restored', {
           highlight_count_bucket: bucketCount(loadedDraftResult.highlightCount),
           outcome: 'completed',

@@ -515,6 +515,7 @@
     "readerPanelStatus": "Pilih teks untuk menyoroti dan mengabaikan",
     "readerPanelTitle": "Membaca sesi aktif",
     "readerStart": "Mulai inline membaca penangkapan",
+    "readerUnlocatedHighlights": "Lokasi beberapa kutipan tidak ditemukan secara otomatis. Kutipan disimpan terpisah.",
     "readingConfigHint": "Pilih bagian sesi membaca yang ingin diekspor.",
     "readingConfigTitle": "Mode baca",
     "readingExportModeDescription": "Jika memilih “Artikel lengkap”, teks artikel yang sudah dibersihkan akan disimpan beserta sorotan dan catatan kaki Anda.",

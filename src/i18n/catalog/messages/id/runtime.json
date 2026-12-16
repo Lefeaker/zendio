@@ -894,6 +894,7 @@
   "saveFailureClassification": "Klasifikasi kontenya gagal. Periksa pengaturan klasifikasi dan coba lagi.",
   "videoOriginalScreenshotUnavailable": "Tangkapan layar asli tidak tersedia. Tekan titik untuk melewatinya. Tekan lagi untuk mengambil gambar baru.",
   "videoCacheReloadRequired": "Tangkapan layar tidak tersedia. Salin catatan, muat ulang Zendio di halaman Ekstensi, lalu muat ulang halaman ini.",
+  "readerUnlocatedHighlights": "Lokasi beberapa kutipan tidak ditemukan secara otomatis. Kutipan disimpan terpisah.",
   "saveFailureExtraction": "Konten tidak bisa dipersiapkan. Pertahankan Edits-mu dan coba lagi.",
   "saveFailureWrite": "Berkas tidak dapat ditulis. Periksa tujuan dan coba lagi.",
   "saveFailureTimeout": "Permintaan timeout. Jaga Edits-mu dan periksa tujuan.",

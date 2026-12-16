@@ -515,6 +515,7 @@
     "readerPanelStatus": "Izvēlieties tekstu, ko izcelt un anotēt",
     "readerPanelTitle": "Lasīšanas sesija aktīva",
     "readerStart": "Sāciet nolasīšanu tiešsaistē",
+    "readerUnlocatedHighlights": "Dažus citātus neizdevās automātiski atrast. Tie saglabāti atsevišķi.",
     "readingConfigHint": "Izvēlieties, kādu saturu eksportēt no lasīšanas sesijas.",
     "readingConfigTitle": "Lasīšanas režīms",
     "readingExportModeDescription": "Izvēloties “Viss raksts”, tiek saglabāts attīrīts raksta teksts ar jūsu izcēlumiem un zemsvītras piezīmēm.",

@@ -894,6 +894,7 @@
   "saveFailureClassification": "Innehållsklassificeringen misslyckades. Kontrollera klassificeringsinställningar och försök igen.",
   "videoOriginalScreenshotUnavailable": "Den ursprungliga skärmbilden är inte tillgänglig. Tryck på punkten för att utelämna den och igen för att ta en ny.",
   "videoCacheReloadRequired": "Skärmbilder är inte tillgängliga. Kopiera anteckningarna, läs in Zendio på nytt under Tillägg och sedan den här sidan.",
+  "readerUnlocatedHighlights": "Vissa citat kunde inte placeras automatiskt. De har sparats separat.",
   "saveFailureExtraction": "Innehållet kunde inte förberedas. Håll dina redigeringar och försök igen.",
   "saveFailureWrite": "Filen kunde inte skrivas. Kontrollera destinationen och försök igen.",
   "saveFailureTimeout": "Begäran timed out. Håll dina redigeringar och kontrollera destinationen.",

@@ -515,6 +515,7 @@
     "readerPanelStatus": "Tartışmayı ve ifade etmeyi seçin",
     "readerPanelTitle": "Okuma seansı aktif",
     "readerStart": "Start inline reading catch",
+    "readerUnlocatedHighlights": "Bazı alıntıların yeri otomatik belirlenemedi. Ayrı tutuldular.",
     "readingConfigHint": "Okuma oturumundan hangi içeriğin dışa aktarılacağını seçin.",
     "readingConfigTitle": "Okuma modu",
     "readingExportModeDescription": "“Tüm makale” seçildiğinde, temizlenmiş makale metni vurgularınız ve dipnotlarınızla birlikte kaydedilir.",

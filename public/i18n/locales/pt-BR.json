@@ -515,6 +515,7 @@
     "readerPanelStatus": "Selecione texto para destacar e anotar",
     "readerPanelTitle": "Sessão de leitura ativa",
     "readerStart": "🖍️ Iniciar captura de leitura incorporada",
+    "readerUnlocatedHighlights": "Não foi possível localizar algumas citações automaticamente. Foram guardadas em separado.",
     "readingConfigHint": "Escolha como a exportação da sessão de leitura deve capturar o conteúdo",
     "readingConfigTitle": "Modo de leitura",
     "readingExportModeDescription": "Ao escolher \"Artigo completo\", o corpo limpo do artigo é salvo com destaques incorporados e notas de rodapé.",

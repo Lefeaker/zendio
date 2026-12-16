@@ -13,6 +13,7 @@ type RuntimeFallbackMessageKey =
   | 'saveFailureClassification'
   | 'videoOriginalScreenshotUnavailable'
   | 'videoCacheReloadRequired'
+  | 'readerUnlocatedHighlights'
   | 'saveFailureExtraction'
   | 'saveFailureWrite'
   | 'saveFailureTimeout'
@@ -126,6 +127,8 @@ export const RUNTIME_FALLBACK_MESSAGES = {
     'Original screenshot unavailable. Select its dot to omit it. Select again to capture a new frame.',
   videoCacheReloadRequired:
     'Screenshots unavailable. Copy your notes, reload Zendio on the Extensions page, then reload this page.',
+  readerUnlocatedHighlights:
+    'Some quotes could not be located automatically. They are kept separately.',
   saveFailureExtraction: 'Content could not be prepared. Keep your edits and try again.',
   saveFailureWrite: 'The file could not be written. Check the destination and try again.',
   saveFailureTimeout: 'The request timed out. Keep your edits and check the destination.',

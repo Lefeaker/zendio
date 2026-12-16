@@ -894,6 +894,7 @@
   "saveFailureClassification": "Sisu klassifikatsioon nurjus. Kontrollige klassifikatsiooni seadeid ja proovige uuesti.",
   "videoOriginalScreenshotUnavailable": "Algne kuvatõmmis pole saadaval. Väljajätmiseks vajuta punkti ja uue tegemiseks vajuta uuesti.",
   "videoCacheReloadRequired": "Kuvatõmmised pole saadaval. Kopeeri märkmed, laadi laienduste lehel Zendio uuesti ja seejärel see leht.",
+  "readerUnlocatedHighlights": "Mõne tsitaadi asukohta ei leitud automaatselt. Need säilivad eraldi.",
   "saveFailureExtraction": "Sisu ei olnud võimalik ette valmistada. Hoia oma muudatused alles ja proovi uuesti.",
   "saveFailureWrite": "Faili kirjutamine nurjus. Kontrollige sihtpunkti ja proovige uuesti.",
   "saveFailureTimeout": "Taotlus aegus. Hoidke oma muudatused ja kontrollige sihtkohta.",

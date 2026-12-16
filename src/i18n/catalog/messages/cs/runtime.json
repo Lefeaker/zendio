@@ -894,6 +894,7 @@
   "saveFailureClassification": "Klasifikace obsahu selhala. Zkontrolujte nastavení klasifikace a zkuste to znovu.",
   "videoOriginalScreenshotUnavailable": "Původní snímek není dostupný. Kliknutím na tečku jej vynecháte, dalším pořídíte nový.",
   "videoCacheReloadRequired": "Snímky nejsou dostupné. Zkopírujte poznámky, znovu načtěte Zendio ve správě rozšíření a pak tuto stránku.",
+  "readerUnlocatedHighlights": "Některé citace se nepodařilo automaticky umístit. Jsou uloženy samostatně.",
   "saveFailureExtraction": "Obsah nemohl být připraven. Nechte si edity a zkuste to znovu.",
   "saveFailureWrite": "Soubor nemohl být napsán. Zkontrolujte cíl a zkuste to znovu.",
   "saveFailureTimeout": "Požadavek byl načasován. Nechte si edity a zkontrolujte cíl.",

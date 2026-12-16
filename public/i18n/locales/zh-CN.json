@@ -515,6 +515,7 @@
     "readerPanelStatus": "选中内容后即可添加批注",
     "readerPanelTitle": "阅读高亮中",
     "readerStart": "🖍️ 开启阅读高亮模式",
+    "readerUnlocatedHighlights": "部分引文未能自动定位，已单独保留。",
     "readingConfigHint": "选择导出阅读模式时保存的内容形式",
     "readingConfigTitle": "阅读模式",
     "readingExportModeDescription": "选择“全文”时，会同时保存经过清洗的原文，并在全文中保留你的高亮与脚注。",

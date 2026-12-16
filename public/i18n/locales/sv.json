@@ -515,6 +515,7 @@
     "readerPanelStatus": "Välj text för att markera och annotera",
     "readerPanelTitle": "Läsningssession aktiv",
     "readerStart": "Start Inline Reading Segrar",
+    "readerUnlocatedHighlights": "Vissa citat kunde inte placeras automatiskt. De har sparats separat.",
     "readingConfigHint": "Välj vilket innehåll som ska exporteras från läspasset.",
     "readingConfigTitle": "Läsläge",
     "readingExportModeDescription": "Med ”Hela artikeln” sparas den rensade artikeltexten tillsammans med dina markeringar och fotnoter.",

@@ -515,6 +515,7 @@
     "readerPanelStatus": "Wybierz tekst do podświetlenia i zanotowania",
     "readerPanelTitle": "Czytanie sesji aktywne",
     "readerStart": "Rozpocznij odczytywanie wtykowe",
+    "readerUnlocatedHighlights": "Nie udało się automatycznie ustalić położenia niektórych cytatów. Zachowano je osobno.",
     "readingConfigHint": "Wybierz treść do wyeksportowania z sesji czytania.",
     "readingConfigTitle": "Tryb czytania",
     "readingExportModeDescription": "Po wybraniu opcji „Cały artykuł” zapisany zostanie oczyszczony tekst artykułu wraz z zaznaczeniami i przypisami.",
