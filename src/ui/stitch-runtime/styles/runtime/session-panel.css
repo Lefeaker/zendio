@@ -422,3 +422,15 @@
   background: var(--session-primary-hover);
   box-shadow: none;
 }
+
+/* Keep the scrollable body and both actions reachable when a translation wraps. */
+@media (max-height: 260px) {
+  .resource-modal--session:not(.is-collapsed) {
+    --session-header-padding-y: var(--space-1);
+    --session-body-padding-y: var(--space-1);
+  }
+  .resource-modal--session .session-footer-bar .surface-window-footer {
+    padding-block: var(--space-1);
+    row-gap: var(--space-1);
+  }
+}

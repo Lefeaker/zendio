@@ -1167,7 +1167,7 @@ for (const surface of PERSISTED_COLLAPSE_SURFACES) {
 
 async function setContentCorrectionLanguage(
   extensionPage: Page,
-  language: 'en' | 'zh-CN'
+  language: 'en' | 'zh-CN' | 'de'
 ): Promise<void> {
   await extensionPage.evaluate(async (nextLanguage) => {
     await chrome.storage.sync.set({ language: nextLanguage });
@@ -1217,6 +1217,34 @@ async function createContentCorrectionFixture(
   await openContentCorrectionSurface(surface, fixture.page, extensionPage);
   return fixture.page;
 }
+
+test('keeps both German video actions fully reachable below a wrapped title', async ({
+  browserName
+}) => {
+  void browserName;
+  const session = await createContentCorrectionExtensionSession();
+  const { context, extensionPage } = session;
+  try {
+    await setContentCorrectionLanguage(extensionPage, 'de');
+    const page = await createContentCorrectionFixture(
+      context,
+      extensionPage,
+      'video',
+      'short-german'
+    );
+    const root = page.locator('[data-stitch-surface="video"]');
+    await expect(root.locator('.surface-window-title')).toHaveText('Video-Erfassungsmodus');
+    await page.setViewportSize({ width: 320, height: 230 });
+    const actions = root.locator('.session-footer-actions button');
+    await expect(actions).toHaveCount(2);
+    for (const action of await actions.all()) {
+      await expect(action).toBeInViewport({ ratio: 1 });
+      await action.click({ trial: true });
+    }
+  } finally {
+    await closeContentCorrectionExtensionSession(session);
+  }
+});
 
 const COUNTER_LANGUAGES: Array<'en' | 'zh-CN'> = ['zh-CN', 'en'];
 
