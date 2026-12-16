@@ -1,3 +1,4 @@
+import { blockContext } from './sessionDraftBlockContext';
 import { sha256Hex } from '@shared/sessionDrafts/pageIdentity';
 type TextSegment = { node: Text; start: number; end: number };
 
@@ -27,20 +28,6 @@ function uniqueInSection(body: string, text: string, section: Section) {
   if (first < 0 || first + text.length > section.end) return null;
   const second = body.indexOf(text, first + 1);
   return second < 0 || second >= section.end ? first : null;
-}
-
-// A section can contain several independent records with bold labels.
-// Compare the preceding block even when the sentence itself is unique.
-function blockContext(segments: TextSegment[], body: string, offset: number, section: Section) {
-  const index = segments.findIndex((s) => s.end > offset);
-  const block = segments[index]?.node.parentElement?.closest('p,li,td,th,blockquote,div');
-  let start = offset;
-  if (block) {
-    for (let i = index; i >= 0 && block.contains(segments[i].node); i--) start = segments[i].start;
-  }
-  const preceding = body.slice(Math.max(section.start, start - 80), start).trim();
-  const label = segments[index - 1]?.node.parentElement?.closest('strong,b');
-  return sha256Hex(JSON.stringify([preceding, label?.textContent?.trim() ?? '']));
 }
 
 // Do not persist the unselected text surrounding an excerpt.
@@ -95,7 +82,7 @@ export function createExactTextRangeResolver(
       const position = uniqueInSection(fullText, selectedText, matching[0]);
       if (position === null) return null;
       const verified = anchor.block
-        ? blockContext(segments, fullText, position, matching[0]) === anchor.block
+        ? blockContext(segments, fullText, position, matching[0], anchor.block) === anchor.block
         : contextDigest(fullText, position, selectedText.length) === anchor.digest;
       if (!verified) return null;
       searchIndex = position;

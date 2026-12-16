@@ -623,3 +623,46 @@ it('checks the local station even when the quote is unique inside its heading', 
   document.body.innerHTML = page('Update: Rise', 'None');
   expect(createExactTextRangeResolver(document)('Rise', anchor)?.toString()).toBe('Rise');
 });
+
+it.each([10, 79, 240])(
+  'keeps the record label across a new introduction and %i shared characters',
+  async (length) => {
+    const { selectionAnchor, createExactTextRangeResolver } =
+      await import('@content/reader/sessionDraftTextResolver');
+    const record = (name: string, value: string) =>
+      '<section><p><strong>' +
+      name +
+      '站</strong></p><p>' +
+      'x'.repeat(length) +
+      '</p><p>' +
+      value +
+      '</p></section>';
+    const page = (a: string, b: string, prefix = '') =>
+      '<h1>Report</h1>' + prefix + record('甲', a) + record('乙', b);
+    document.body.innerHTML = page('Rise', 'None');
+    const anchor = selectionAnchor(document.querySelectorAll('p').item(2), 'Rise');
+    expect(anchor?.block).toBeDefined();
+    document.body.innerHTML = page('None', 'Rise');
+    expect(createExactTextRangeResolver(document)('Rise', anchor)).toBeNull();
+    document.body.innerHTML = page('Rise', 'None', '<p>New introduction</p>');
+    expect(
+      createExactTextRangeResolver(document)('Rise', anchor)?.startContainer.parentElement
+    ).toBe(document.querySelectorAll('p').item(3));
+  }
+);
+
+it('accepts legacy block hashes only when the record label was covered', async () => {
+  const { selectionAnchor, createExactTextRangeResolver } =
+    await import('@content/reader/sessionDraftTextResolver');
+  const { sha256Hex } = await import('@shared/sessionDrafts/pageIdentity');
+  for (const n of [12, 90]) {
+    const prefix = 'ReportNorth' + 'x'.repeat(n);
+    document.body.innerHTML =
+      '<h1>Report</h1><p><b>North</b></p><p>' + 'x'.repeat(n) + '</p><p>Rise</p>';
+    const anchor = selectionAnchor(document.querySelectorAll('p').item(2), 'Rise');
+    if (!anchor) throw new Error('Missing anchor');
+    const block = sha256Hex(JSON.stringify([prefix.slice(-80), '']));
+    const resolved = createExactTextRangeResolver(document)('Rise', { ...anchor, block });
+    expect(resolved?.toString()).toBe(n === 12 ? 'Rise' : undefined);
+  }
+});
