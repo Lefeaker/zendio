@@ -81,14 +81,5 @@ function matchesDomainPattern(pattern: string, domain: string): boolean {
     const escaped = pattern.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*');
     return new RegExp(`^${escaped}$`, 'i').test(domain);
   }
-  if (domain === pattern || domain.endsWith(`.${pattern}`)) return true;
-
-  // Preserve the background router's dot-delimited label matching contract.
-  const index = domain.indexOf(pattern);
-  if (index === -1) return false;
-  const afterIndex = index + pattern.length;
-  return (
-    (index === 0 || domain[index - 1] === '.') &&
-    (afterIndex === domain.length || domain[afterIndex] === '.')
-  );
+  return domain === pattern || domain.endsWith(`.${pattern}`);
 }

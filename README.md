@@ -112,7 +112,7 @@ Hello to everyone who's new here.
 ### Multi-Vault Routing
 
 - Configure multiple Obsidian vault targets.
-- Route content by domain, keyword, URL, priority, and fallback rules.
+- Route content by domain, keyword, URL, priority, and fallback rules. A plain domain such as `example.com` matches that host and its subdomains. To match hosts such as `example.com.other.test`, use an explicit wildcard or URL pattern.
 - Test connections from Options and repair missing configuration fields through diagnostics.
 
 ### YAML And Template Control
