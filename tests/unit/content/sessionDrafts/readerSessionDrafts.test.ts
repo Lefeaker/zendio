@@ -605,3 +605,21 @@ it('rejects a remaining duplicate within the same section and checks context for
   document.body.innerHTML = '<h2>Overview</h2><p>Repeat</p><p>Revised</p>';
   expect(createExactTextRangeResolver(document)('Repeat', anchor)).toBeNull();
 });
+
+it('checks the local station even when the quote is unique inside its heading', async () => {
+  const { selectionAnchor, createExactTextRangeResolver } =
+    await import('@content/reader/sessionDraftTextResolver');
+  const page = (a: string, b: string) =>
+    '<h1>Report</h1><p><strong>North</strong></p><p>' +
+    a +
+    '</p><p><strong>South</strong></p><p>' +
+    b +
+    '</p>';
+  document.body.innerHTML = page('Rise', 'None');
+  const anchor = selectionAnchor(document.querySelectorAll('p').item(1), 'Rise');
+  expect(anchor?.section).toBeDefined();
+  document.body.innerHTML = page('None', 'Rise');
+  expect(createExactTextRangeResolver(document)('Rise', anchor)).toBeNull();
+  document.body.innerHTML = page('Update: Rise', 'None');
+  expect(createExactTextRangeResolver(document)('Rise', anchor)?.toString()).toBe('Rise');
+});

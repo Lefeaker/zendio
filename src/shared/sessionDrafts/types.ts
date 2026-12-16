@@ -49,7 +49,9 @@ export interface SessionDraftClientPayloadBase extends StoredNotebook {
   [key: string]: SessionDraftJsonValue | undefined;
 }
 export interface ReaderSessionDraftHighlightPayload {
-  anchor?: { offset: number; digest: string; section?: string | undefined } | undefined;
+  anchor?:
+    | { offset: number; digest: string; block?: string | undefined; section?: string | undefined }
+    | undefined;
   id: string;
   selectedHtml: string;
   selectedText: string;

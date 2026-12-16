@@ -29,6 +29,20 @@ function uniqueInSection(body: string, text: string, section: Section) {
   return second < 0 || second >= section.end ? first : null;
 }
 
+// A section can contain several independent records with bold labels.
+// Compare the preceding block even when the sentence itself is unique.
+function blockContext(segments: TextSegment[], body: string, offset: number, section: Section) {
+  const index = segments.findIndex((s) => s.end > offset);
+  const block = segments[index]?.node.parentElement?.closest('p,li,td,th,blockquote,div');
+  let start = offset;
+  if (block) {
+    for (let i = index; i >= 0 && block.contains(segments[i].node); i--) start = segments[i].start;
+  }
+  const preceding = body.slice(Math.max(section.start, start - 80), start).trim();
+  const label = segments[index - 1]?.node.parentElement?.closest('strong,b');
+  return sha256Hex(JSON.stringify([preceding, label?.textContent?.trim() ?? '']));
+}
+
 // Do not persist the unselected text surrounding an excerpt.
 function contextDigest(body: string, start: number, length: number) {
   return sha256Hex(
@@ -53,7 +67,9 @@ export function selectionAnchor(wrapper: HTMLElement, text: string): TextAnchor 
     !sections.some((s) => s !== section && s.key === section.key) &&
     uniqueInSection(fullText, text, section) === offset;
   return {
-    ...(unique ? { section: section.key } : {}),
+    ...(unique
+      ? { section: section.key, block: blockContext(segments, fullText, offset, section) }
+      : {}),
     offset,
     digest: contextDigest(fullText, offset, text.length)
   };
@@ -78,6 +94,10 @@ export function createExactTextRangeResolver(
       if (matching.length !== 1) return null;
       const position = uniqueInSection(fullText, selectedText, matching[0]);
       if (position === null) return null;
+      const verified = anchor.block
+        ? blockContext(segments, fullText, position, matching[0]) === anchor.block
+        : contextDigest(fullText, position, selectedText.length) === anchor.digest;
+      if (!verified) return null;
       searchIndex = position;
     } else if (anchor) {
       const matches = (at: number) =>

@@ -156,6 +156,7 @@ export const ReaderDraftHighlightSchema = z.object({
     .object({
       offset: z.number().int().nonnegative(),
       digest: z.string().length(64),
+      block: z.string().length(64).optional(),
       section: z.string().length(64).optional()
     })
     .optional(),
