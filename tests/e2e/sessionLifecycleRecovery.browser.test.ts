@@ -751,13 +751,24 @@ test('missing original screenshots require explicit omission before a restored v
   const prior = await refs();
   await clearVideoScreenshotCacheIndexedDb(extensionPage);
   await page.reload();
+  await installVideoScreenshotProbe(extensionPage, tabId);
   await injectContentRuntime(extensionPage, tabId);
   await expandVideoPanel(page);
   const notice = page.locator('[data-session-export-notice="video"]');
   await expect(notice).toContainText('Original screenshot unavailable');
+  const expectNoCapture = async () =>
+    expect(await readVideoScreenshotProbe(extensionPage, tabId)).toMatchObject({
+      currentTimeWrites: 0,
+      drawImageCalls: 0,
+      toBlobCalls: 0,
+      toDataUrlCalls: 0,
+      pendingBlobCallbacks: 0
+    });
+  await expectNoCapture();
   const finish = page.locator('[data-action-id="video:finish"]');
   await finish.click();
   await expect(notice).toContainText('Original screenshot unavailable');
+  await expectNoCapture();
   expect(await refs()).toEqual(prior);
   expect(await extensionPage.evaluate(() => chrome.downloads.search({}))).toHaveLength(0);
   await expect(page.locator('#aiob-support-prompt')).toHaveCount(0);
@@ -767,6 +778,7 @@ test('missing original screenshots require explicit omission before a restored v
     await expect(item).toHaveAttribute('data-screenshot-state', 'off');
   }
   await expect(notice).toHaveCount(0);
+  await expectNoCapture();
   await finish.click();
   await expect(page.locator('#aiob-video-panel')).toHaveCount(0);
   const files = await extensionPage.evaluate(() => chrome.downloads.search({ state: 'complete' }));
@@ -3005,7 +3017,21 @@ test('hands a redo to the same draft on reload before the committed undo save ca
   await link.focus();
   await link.press('Backspace');
   await link.press('Backspace');
-  await expect.poll(payload).toMatchObject({ captures: [{ id, notebookTimestampHidden: true }] });
+  // The first durable capture can precede its notebook. Let the poll
+  // observe that intermediate state, then use strict reads from here on.
+  await expect
+    .poll(async () => {
+      const draft = await current();
+      return {
+        captures: draft && 'captures' in draft ? draft.captures : undefined,
+        hasNote:
+          !!draft &&
+          'notebook' in draft &&
+          typeof draft.notebook === 'string' &&
+          draft.notebook.includes('Original message')
+      };
+    })
+    .toMatchObject({ captures: [{ id, notebookTimestampHidden: true }], hasNote: true });
   const [hidden] = await recoveryDrafts(extensionPage, page.url());
   await interceptRecoveryReply(extensionPage, tabId, 'save', 'delay');
   await editor.focus();
