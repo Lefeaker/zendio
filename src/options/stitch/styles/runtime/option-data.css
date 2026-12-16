@@ -439,3 +439,8 @@ td {
   stroke: color-mix(in srgb, var(--line-strong) 72%, transparent);
   stroke-width: var(--stroke-thin);
 }
+
+.domain-mapping-table-scroll input[aria-invalid='true'] {
+  border-color: var(--danger);
+  outline: 1px solid var(--danger);
+}

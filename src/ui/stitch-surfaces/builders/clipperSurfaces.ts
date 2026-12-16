@@ -5,7 +5,14 @@ import { surfaceBrand, surfaceWindow } from './surfaceChrome';
 
 export function clipperHeader(title: string, subtitle: string | null, iconUrl: string): NodeSchema {
   return div(`${classNames.surface.windowHeader} clipper-dialog-header`, [
-    surfaceBrand(iconUrl, title, subtitle)
+    surfaceBrand(iconUrl, title, subtitle),
+    div('clipper-tools', [
+      {
+        ...buttonNode('⌨', 'ghost', undefined, false, { role: 'shortcut-help' }),
+        className: 'clipper-tool'
+      },
+      { ...buttonNode('×', 'ghost', 'cancel'), className: 'clipper-tool' }
+    ])
   ]);
 }
 

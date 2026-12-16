@@ -1,6 +1,7 @@
 /* @vitest-environment jsdom */
 
 import { describe, it, expect } from 'vitest';
+import { DEFAULT_FRAGMENT_CONFIG } from '@content/clipper/services/fragmentConfig';
 import { generateTextFragmentUrl } from '@content/clipper/utils/textFragment';
 import { extractSelectionClip } from '@content/extractors/selectionExtractor';
 
@@ -275,4 +276,31 @@ describe('selectionExtractor', () => {
       })
     ).toThrow('Missing fragment comment heading');
   });
+});
+
+it.each([
+  'https://example.org/p',
+  'https://example.org/p#/ch2',
+  'https://example.org/p#/ch2:~:text=old'
+])('respects both the route and surrogate boundary for %s', (base) => {
+  const link = generateTextFragmentUrl(base, '甲'.repeat(299) + '🌊end');
+  expect(link.split(':~:text=')[0]).toBe(
+    base.includes('#') ? 'https://example.org/p#/ch2' : 'https://example.org/p#'
+  );
+  expect(decodeURIComponent(link.split(':~:text=')[1] ?? '')).toBe('甲'.repeat(299));
+});
+
+it('resolves resource links against the document base while preserving the source page', async () => {
+  const doc = document.implementation.createHTMLDocument('News');
+  doc.head.innerHTML = '<base href="https://example.org/docs/">';
+  const result = await extractSelectionClip({
+    doc,
+    url: 'https://example.org/news/item',
+    selectedHtml: '<a href="index.html?q=5">Docs</a>',
+    selectedText: 'Docs',
+    config: DEFAULT_FRAGMENT_CONFIG,
+    userComment: ''
+  });
+  expect(result.markdown).toContain('https://example.org/docs/index.html?q=5');
+  expect(result.meta.url).toBe('https://example.org/news/item');
 });

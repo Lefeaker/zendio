@@ -25,6 +25,10 @@ export function restoreReaderBaseline(note: NotebookDraft, params: ReaderMarkdow
 }
 
 export async function readerNotebookSource(ctx: ReaderSessionOperationContext) {
+  if (ctx.isOriginalDocument?.() === false) {
+    ctx.panelCoordinator.showOriginalPage(ctx.url);
+    throw new Error('READER_SOURCE_CHANGED');
+  }
   const { exporter } = ctx.dependencies;
   const drafts = ctx.panelCoordinator.snapshotCommentDrafts();
   const mode = ctx.state.notebookMeta?.reader ? 'highlights' : ctx.state.readingConfig.exportMode;

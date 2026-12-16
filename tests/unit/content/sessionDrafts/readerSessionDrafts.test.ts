@@ -549,3 +549,33 @@ it.each([
     configureSessionDraftRuntimeMessenger(null);
   }
 });
+
+it('restores every adjacent paragraph and preserves the selected occurrence of a quote', async () => {
+  const { selectionAnchor } = await import('@content/reader/sessionDraftTextResolver');
+  const html = '<p>Alpha</p><p>Beta</p><h2>2024</h2><p>Repeat</p><h2>2025</h2><p>Repeat</p>';
+  document.body.innerHTML = html;
+  const paragraphs = document.querySelectorAll('p');
+  const records = [0, 1, 3].map((i) => {
+    const p = paragraphs.item(i);
+    const text = p.textContent ?? '';
+    return {
+      id: 'k' + i,
+      selectedText: text,
+      selectedHtml: text,
+      comment: 'note-' + i,
+      createdAt: i,
+      fragmentUrl: '#' + i,
+      anchor: selectionAnchor(p, text)
+    };
+  });
+  document.body.innerHTML = html;
+  const result = restoreReaderSessionDraftHighlights({
+    doc: document,
+    highlightManager: new ReaderHighlightManager(document),
+    highlights: records
+  });
+  expect(result.detachedHighlightIds).toEqual([]);
+  expect(
+    [...document.querySelectorAll('p')].map((p) => p.querySelector('mark')?.textContent)
+  ).toEqual(['Alpha', 'Beta', undefined, 'Repeat']);
+});

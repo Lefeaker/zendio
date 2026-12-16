@@ -32,7 +32,7 @@ import {
   isPlainEnter,
   normalizeDialogComment
 } from './dialogShortcuts';
-import { DragController } from '../shared/dragController';
+import type { DragController } from '../shared/dragController';
 import type { PopupCoordinator } from '../../runtime/popupCoordinator';
 import {
   cancelHostMount,
@@ -41,7 +41,11 @@ import {
   unmountClipperDialogHost,
   type HostMountToken
 } from './clipperDialogHostAdapter';
-import { resolveClipperDialogKeyboardMove } from './clipperDialogInteractionController';
+import {
+  setupClipperControls,
+  handleClipperDismiss,
+  resolveClipperDialogKeyboardMove
+} from './clipperDialogInteractionController';
 import { buildClipperDialogSurface } from './clipperDialogSurfaceAdapter';
 import {
   createClipperDestinationPayload,
@@ -303,20 +307,13 @@ export class ClipperDialog {
     this.dialogSurface =
       surface.querySelector<HTMLDivElement>('.resource-modal') ?? (surface as HTMLDivElement);
 
-    const header = surface.querySelector<HTMLDivElement>('.clipper-dialog-header');
-    if (header) {
-      this.dragController = new DragController({
-        handle: header,
-        initialPosition: { x: 0, y: 0 },
-        onMove: ({ x, y }) => this.updatePosition(x, y)
-      });
-      this.dragController.setPosition({ x: 0, y: 0 });
-      this.dragController.attach();
-    }
-
-    if (this.textarea?.value.trim()) {
-      this.syncTextareaHeight();
-    }
+    if (this.textarea?.value.trim()) this.syncTextareaHeight();
+    this.dragController = setupClipperControls(surface, {
+      move: (x, y) => this.updatePosition(x, y),
+      clamp: this.onViewportChange,
+      showHint: () => this.renderShortcutHint(),
+      label: (key) => this.getMessage(key, this.getFallback(key))
+    });
     this.lifecycleListeners.attachDialogEventListeners();
 
     queueMicrotask(() => {
@@ -331,6 +328,14 @@ export class ClipperDialog {
       return;
     }
 
+    if (event.isComposing || event.keyCode === 229) {
+      this.sessionState.resetPendingEnter();
+      return;
+    }
+    if (event.repeat && event.key === 'Enter') {
+      event.preventDefault();
+      return;
+    }
     if (this.handleModifierSubmit(event)) {
       return;
     }
@@ -366,7 +371,7 @@ export class ClipperDialog {
     }
 
     this.sessionState.shortcutsTemporarilyActivated = true;
-    this.makeTextareaReadonly();
+    makeClipperTextareaReadonly(this.textarea);
     this.renderShortcutHint();
     void this.addButtonShortcutHints();
   };
@@ -391,12 +396,12 @@ export class ClipperDialog {
       return;
     }
 
-    if (event.key === 'Escape') {
-      event.preventDefault();
-      this.finalize('cancel', '');
+    if (
+      handleClipperDismiss(event, this.dialogSurface, this.textarea, this.hintElement, () =>
+        this.finalize('cancel', '')
+      )
+    )
       return;
-    }
-
     const move = resolveClipperDialogKeyboardMove(event);
     if (move.handled) {
       this.updatePosition(move.deltaX, move.deltaY, true);
@@ -420,7 +425,9 @@ export class ClipperDialog {
     resolver?.(result);
     this.remove();
   }
+  private readonly onViewportChange = () => this.updatePosition(0, 0, true);
   private detachDialogEventListeners(): void {
+    window.removeEventListener('resize', this.onViewportChange);
     this.lifecycleListeners.detachDialogEventListeners();
     this.detachDragHandlers();
     this.lifecycleListeners.detachLifecycleEventListeners();
@@ -440,10 +447,6 @@ export class ClipperDialog {
 
     const nextPosition = updateDialogPosition(this.dialogSurface, deltaX, deltaY, relative);
     this.dragController?.setPosition(nextPosition);
-  }
-
-  private makeTextareaReadonly(): void {
-    makeClipperTextareaReadonly(this.textarea);
   }
 
   private renderShortcutHint(): void {
@@ -475,13 +478,8 @@ export class ClipperDialog {
   }
 
   private getCurrentComment(): string {
-    if (!this.textarea) {
-      return '';
-    }
-
-    return normalizeDialogComment(this.textarea.value);
+    return normalizeDialogComment(this.textarea?.value);
   }
-
   private resolveAssetUrl(path: string): string {
     try {
       return this.runtimeService.getURL(path);

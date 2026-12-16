@@ -1,6 +1,5 @@
 import { getOutputTemplatePreset } from '@shared/config';
 import { mergeOptions } from '@shared/config/optionsMerger';
-import { DEFAULT_DOMAIN_MAPPINGS } from '@shared/constants';
 import { DI_TOKENS } from '@shared/di/tokens';
 import { resolveRepository } from '@shared/di/serviceRegistry';
 import type { IMessagingRepository, IOptionsRepository } from '@shared/repositories';
@@ -59,11 +58,6 @@ export function resolveRoot(root?: HTMLElement | null): HTMLElement {
   return target;
 }
 export function resolveDefaultDomainMappingRows(draft: CompleteOptions): Array<[string, string]> {
-  const entries = Object.entries(draft.domainMappings);
-  if (entries.length) {
-    return entries;
-  }
-  draft.domainMappings = { ...DEFAULT_DOMAIN_MAPPINGS };
   return Object.entries(draft.domainMappings);
 }
 

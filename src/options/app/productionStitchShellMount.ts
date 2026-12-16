@@ -1,3 +1,4 @@
+import { showDomainErrors } from './productionStitchFormFeedback';
 import { createThemeMediaQuery } from './productionStitchStateMapper';
 import { installButtonPressScrollGuard } from './productionStitchScrollGuard';
 import { createProductionStitchRenderLifecycle } from './productionStitchRenderLifecycle';
@@ -152,6 +153,7 @@ export function mountProductionStitchShellFromDependencies({
     },
     syncDomainEntries: (entries) => {
       setDomainMappingRows(syncProductionDomainEntries(getDraft(), entries));
+      showDomainErrors(mountRoot, entries, getCurrentMessages());
     },
     syncHighlightThemeControls,
     syncModifierControls,

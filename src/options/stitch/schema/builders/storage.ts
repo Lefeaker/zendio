@@ -1,3 +1,4 @@
+import { vaultChoices } from './vaultChoices';
 import type {
   NodeSchema,
   RoutingRule,
@@ -231,7 +232,7 @@ export function routingRuleRow(
           index,
           'target',
           rule.target,
-          current.appData.storage.vaults.map((vault) => ({ value: vault.name, label: vault.name }))
+          vaultChoices(current.appData.storage.vaults, rule.target)
         )
       },
       { node: routingPriorityInput(index, rule.priority) },

@@ -777,7 +777,7 @@ export async function waitForPanelCaptureInputReady(input: Locator): Promise<voi
     .poll(
       async () =>
         await input.evaluate((element) => {
-          if (!(element instanceof HTMLInputElement)) {
+          if (!(element instanceof HTMLTextAreaElement)) {
             return { connected: false, active: false };
           }
           return {

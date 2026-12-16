@@ -111,8 +111,11 @@ export function patchSessionElement(current: HTMLElement, next: HTMLElement): vo
     currentChild.replaceWith(nextChild.cloneNode(true));
   }
 
-  if (current instanceof HTMLInputElement && next instanceof HTMLInputElement) {
-    const focused = current.ownerDocument.activeElement === current;
+  if (
+    (current instanceof HTMLInputElement && next instanceof HTMLInputElement) ||
+    (current instanceof HTMLTextAreaElement && next instanceof HTMLTextAreaElement)
+  ) {
+    const focused = current.matches(':focus');
     if (!focused && current.value !== next.value) current.value = next.value;
     current.defaultValue = next.defaultValue;
   }

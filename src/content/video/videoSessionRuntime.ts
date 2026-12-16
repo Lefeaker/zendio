@@ -306,7 +306,7 @@ export class VideoSession {
             applyVideoSessionCommentDrafts(this.state, drafts);
             void this.draftController.scheduleSave().catch((error) => {
               console.warn('[VideoSession] Failed to save comment draft:', error);
-              this.applyHint('failure');
+              this.applyHint('draftFailure');
             });
           }
         },

@@ -58,19 +58,24 @@
 .aiob-video-control-bar-popover {
   /* This popover lives in the player document, outside the panel shadow root. */
   --aiob-video-control-accent: #8b5cf6;
-  --aiob-video-control-border: 1px solid rgba(255, 255, 255, 0.16);
-  --aiob-video-control-inset: rgba(255, 255, 255, 0.08);
+  --aiob-video-control-border: 1px solid light-dark(#33304e26, #ffffff29);
+  --aiob-video-control-inset: light-dark(#ffffffad, #ffffff18);
   position: fixed;
   z-index: 2147483647;
   display: grid;
   gap: 10px;
-  width: 220px;
-  padding: 12px;
+  box-sizing: border-box;
+  width: 332px;
+  max-width: calc(100vw - 16px);
+  max-height: calc(100dvh - 16px);
+  overflow: auto;
+  color-scheme: light dark;
+  padding: 16px;
   border: var(--aiob-video-control-border);
-  border-radius: 12px;
-  background: rgba(15, 17, 28, 0.96);
+  border-radius: 17px;
+  background: light-dark(#fbfbff, #151524);
   box-shadow: 0 18px 44px rgba(0, 0, 0, 0.36);
-  color: #fff;
+  color: light-dark(#18192a, #fafaff);
   font:
     13px/1.4 system-ui,
     sans-serif;
@@ -83,7 +88,7 @@
 .aiob-video-control-bar-popover__note-input {
   width: 100%;
   box-sizing: border-box;
-  min-height: 34px;
+  min-height: 45px;
   grid-area: 1 / 1;
   min-width: 0;
   padding: 7px 9px;
@@ -91,14 +96,14 @@
   border: var(--aiob-video-control-border);
   border-radius: 8px;
   background: var(--aiob-video-control-inset);
-  color: #fff;
+  color: light-dark(#18192a, #fafaff);
   font:
     13px/1.35 system-ui,
     sans-serif;
 }
 
 .aiob-video-control-bar-popover__note-input::placeholder {
-  color: rgba(255, 255, 255, 0.46);
+  color: light-dark(#606074, #ccccdd);
 }
 
 .aiob-video-control-bar-popover__note-input:focus-visible {
@@ -119,12 +124,12 @@
   border: 0;
   border-radius: 6px;
   background: transparent;
-  color: rgba(255, 255, 255, 0.58);
+  color: currentColor;
   cursor: pointer;
 }
 
 .aiob-video-control-bar-popover__submit:is(:hover, :focus-visible) {
-  color: rgba(255, 255, 255, 0.92);
+  color: var(--aiob-video-control-accent);
   background: var(--aiob-video-control-inset);
 }
 
@@ -137,12 +142,40 @@
   align-items: center;
   gap: 8px;
   min-height: 24px;
-  color: rgba(255, 255, 255, 0.82);
+  color: inherit;
 }
 
 .aiob-video-control-bar-popover__option input {
-  width: 15px;
-  height: 15px;
+  appearance: none;
+  box-sizing: border-box;
+  order: 1;
+  flex: none;
+  width: 32px;
+  height: 18px;
+  border-radius: 12px;
+  border: 0;
+  background: radial-gradient(circle at 9px center, white 6px, transparent 7px), #818396;
   margin: 0;
   accent-color: var(--aiob-video-control-accent);
+}
+
+.aiob-video-control-bar-popover__option {
+  justify-content: space-between;
+  cursor: pointer;
+}
+.aiob-video-control-bar-popover__option input:checked {
+  background: radial-gradient(circle at 23px center, white 6px, transparent 7px), #5b42ce;
+}
+@media (prefers-contrast: no-preference) and (prefers-reduced-transparency: no-preference) {
+  @supports (backdrop-filter: blur(1px)) {
+    .aiob-video-control-bar-popover {
+      background: light-dark(rgb(251 251 255 / 78%), rgb(21 21 36 / 84%));
+      backdrop-filter: blur(32px) saturate(130%);
+    }
+  }
+}
+@media (forced-colors: active) {
+  .aiob-video-control-bar-popover__option input {
+    appearance: auto;
+  }
 }

@@ -1,8 +1,9 @@
+import { resolveFragmentCommentHeading } from './fragmentCommentHeading';
 import {
   extractSelectionClip,
   type SelectionClipResult
 } from '../../extractors/selectionExtractor';
-import { getContentI18nResource, getContentMessages } from '../../i18n/context';
+
 import type { SelectionPromptLifecycleHandlers } from '../../runtime/clipFlowTypes';
 import type { ReaderBootstrapHighlight } from '../../reader/types';
 import type { ClipPromptGateway, ClipPromptResponse } from '../application/clipPromptGateway';
@@ -23,20 +24,6 @@ import {
 } from '../../video/application/videoSessionPort';
 
 const ADD_HIGHLIGHT_EVENT = 'aiob-reader:add-highlight';
-
-async function resolveFragmentCommentHeading(): Promise<string> {
-  try {
-    const messages = getContentI18nResource()?.messages ?? (await getContentMessages());
-    const heading = messages.exportFragmentCommentHeading?.trim();
-    if (!heading) {
-      throw new Error('Missing fragment comment heading');
-    }
-    return heading;
-  } catch (error) {
-    console.warn('[selection-controller] Failed to resolve fragment comment heading:', error);
-    throw new Error('Missing fragment comment heading');
-  }
-}
 
 export interface ReaderSessionAdapter {
   ingestExternalHighlight(
@@ -177,17 +164,24 @@ export function createSelectionController(deps: SelectionClipDependencies): Sele
         : undefined;
     promptLifecycle?.onPromptSubmitted?.();
 
-    const clip = await extractSelectionClip({
-      doc,
-      url,
-      selectedHtml,
-      selectedText,
-      userComment: comment,
-      ...(commentHeading !== undefined ? { commentHeading } : {}),
-      config: fragmentConfig,
-      ...(promptResult.exportIdentity ? { exportIdentity: promptResult.exportIdentity } : {}),
-      selectionRange: savedRange
-    });
+    let clip: SelectionClipResult;
+    try {
+      clip = await extractSelectionClip({
+        doc,
+        url,
+        selectedHtml,
+        selectedText,
+        userComment: comment,
+        ...(commentHeading !== undefined ? { commentHeading } : {}),
+        config: fragmentConfig,
+        ...(promptResult.exportIdentity ? { exportIdentity: promptResult.exportIdentity } : {}),
+        selectionRange: savedRange
+      });
+    } catch (error) {
+      if (sequence === promptSequence && doc.location?.href === url)
+        failed = { url, range: savedRange, text: selectedText, response: promptResult };
+      throw error;
+    }
     if (!promptResult.destination) {
       return clip;
     }

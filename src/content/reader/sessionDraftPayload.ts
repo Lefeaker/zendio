@@ -28,6 +28,7 @@ export function createReaderSessionDraftPayload(args: {
 } {
   const highlightPayloads = args.highlights.map((highlight) => ({
     id: highlight.id,
+    ...(highlight.anchor ? { anchor: highlight.anchor } : {}),
     selectedHtml: highlight.selectedHtml,
     selectedText: highlight.selectedText,
     comment: highlight.comment,
@@ -151,6 +152,12 @@ export function hasPersistableReaderSessionDraftContent(
 }
 
 export const ReaderDraftHighlightSchema = z.object({
+  anchor: z
+    .object({
+      offset: z.number().int().nonnegative(),
+      digest: z.string().length(64)
+    })
+    .optional(),
   id: z.string().min(1),
   selectedHtml: z.string(),
   selectedText: z.string(),

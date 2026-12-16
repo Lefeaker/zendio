@@ -42,7 +42,7 @@ export function registerVideoListenerScopeYouTubeTests(): void {
       await page.locator('[data-aiob-video-control-bar-button="true"]').click();
       const afterOpen = await readControlBarGeometry(page, '.ytp-right-controls');
       expect(afterOpen.popover).not.toBeNull();
-      expectPxWithin(afterOpen.popover?.computed.width ?? null, 220);
+      expectPxWithin(afterOpen.popover?.computed.width ?? null, 332);
       expect(afterOpen.popover?.inlineLeft).not.toBeNull();
       expect(afterOpen.popover?.inlineTop).not.toBeNull();
       expect(afterOpen.popover?.horizontalClamp.withinRange).toBe(true);

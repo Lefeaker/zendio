@@ -32,6 +32,7 @@ export interface ClipMeta {
   attachmentProgress?: ClipAttachmentProgress;
   operationId?: string;
   exportStartedAt?: number;
+  pathTimestamp?: number;
   url?: string;
   domain?: string;
   platform?: string;

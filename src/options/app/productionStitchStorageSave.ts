@@ -29,10 +29,11 @@ export function createProductionStitchStorageSave(
   }
 
   function resolveVaultIdByLabel(label: string, router: VaultRouterConfig): string {
+    if (router.vaults.some((v) => v.id === label)) return label;
     const matched = router.vaults.find((vault) =>
       [vault.id, vault.name, vault.vault].filter(Boolean).includes(label)
     );
-    return matched?.id ?? router.defaultVaultId ?? router.vaults[0]?.id ?? 'default';
+    return matched?.id ?? label;
   }
 
   function syncRoutingRulesToDraft(): void {
@@ -91,4 +92,21 @@ export function createProductionStitchStorageSave(
     syncRoutingRulesToDraft,
     updateVaultField
   };
+}
+
+export function vaultConfigurationSnapshot(draft: import('@shared/types/options').CompleteOptions) {
+  return JSON.stringify(
+    draft.vaultRouter?.vaults.map((vault) => [
+      vault.id,
+      vault.name,
+      vault.vault,
+      vault.apiKey,
+      vault.httpsUrl,
+      vault.httpUrl,
+      vault.localFolderId,
+      vault.localFolderName,
+      vault.enabled,
+      vault.isDefault
+    ])
+  );
 }

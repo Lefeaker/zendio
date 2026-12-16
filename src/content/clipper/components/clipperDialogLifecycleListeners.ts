@@ -88,6 +88,13 @@ export function createClipperDialogLifecycleListeners(
     options.onTextareaInput();
   };
   const onWindowKeydown = (event: KeyboardEvent): void => {
+    const dialog = options.getDialogSurface();
+    if (
+      event.currentTarget === options.getWindow() &&
+      dialog &&
+      event.composedPath().includes(dialog)
+    )
+      return;
     options.onWindowKeydown(event);
   };
 
@@ -125,7 +132,12 @@ function getFocusableElements(root: ShadowRoot | null): HTMLElement[] {
   }
   return Array.from(
     root.querySelectorAll<HTMLElement>(
-      'button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])'
+      'button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), details > summary, a[href], [tabindex]:not([tabindex="-1"])'
     )
-  ).filter((element) => !element.hidden && element.getAttribute('aria-hidden') !== 'true');
+  ).filter(
+    (element) =>
+      !element.closest('[hidden],[inert],[aria-hidden="true"]') &&
+      (element.tagName === 'SUMMARY' || !element.closest('details:not([open])')) &&
+      getComputedStyle(element).display !== 'none'
+  );
 }

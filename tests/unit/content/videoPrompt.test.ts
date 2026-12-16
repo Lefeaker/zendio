@@ -489,7 +489,7 @@ describe('video prompt', () => {
 
     const prompt = getPromptFromShadowDom();
     expect(prompt).not.toBeNull();
-    expect(lastRendererConfig.current?.label).toBe('Clip video');
+    expect(lastRendererConfig.current?.label).toBe('Add video note');
     expect(lastRendererConfig.current?.shortcut).toBe('CTRL+SHIFT+V');
     expect(lastRendererConfig.current?.getIconUrl?.()).toBe(
       `chrome-extension://mock/${VIDEO_MODE_PANEL_ICON_PATH}`

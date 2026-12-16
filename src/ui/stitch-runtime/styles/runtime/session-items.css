@@ -459,3 +459,22 @@
   color: var(--runtime-subtle);
   font-size: var(--font-size-sm);
 }
+
+/* Existing comments grow with their content. Keep the capture launcher compact. */
+.session-item-card textarea.session-item-comment-input {
+  field-sizing: content;
+  min-width: 0;
+  height: auto;
+  min-height: 1.7em;
+  max-height: max(96px, 40vh);
+  overflow: auto;
+  resize: none;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.65;
+  padding: 1px;
+}
+.session-item-card textarea.session-item-comment-input:focus-visible {
+  background: var(--session-editor-background);
+  box-shadow: 0 0 0 2px var(--accent);
+}

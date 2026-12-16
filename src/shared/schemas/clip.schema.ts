@@ -94,6 +94,7 @@ const ExportDestinationSchema = z
 export const ClipMetaSchema = z
   .object({
     attachmentProgress: ClipAttachmentProgressSchema.optional(),
+    pathTimestamp: NonNegativeIntegerSchema.max(8_640_000_000_000_000).optional(),
     exportStartedAt: NonNegativeIntegerSchema.max(8_640_000_000_000_000).optional(),
     operationId: z
       .string()

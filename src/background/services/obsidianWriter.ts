@@ -43,7 +43,11 @@ export interface VaultWriteTargetInfo {
 export interface VaultWriteSession {
   target: VaultWriteTargetInfo;
   writeMarkdown(filePath: string, markdown: string): Promise<string | void>;
-  writeAttachment(filePath: string, content: BodyInit | Blob, mimeType: string): Promise<void>;
+  writeAttachment(
+    filePath: string,
+    content: BodyInit | Blob,
+    mimeType: string
+  ): Promise<string | void>;
   matchesAttachment(filePath: string, expected: Blob): Promise<boolean>;
 }
 
@@ -225,7 +229,7 @@ function createLocalWriteSession(
       return writeLocalFile(filePath, markdown, 'text/markdown; charset=utf-8');
     },
     async writeAttachment(filePath, content, mimeType) {
-      await writeLocalFile(filePath, content, mimeType);
+      return writeLocalFile(filePath, content, mimeType);
     }
   };
 }

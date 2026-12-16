@@ -1,3 +1,4 @@
+import { deletionBoundary } from './notebookDeletion';
 import { bindNotebookClipboard } from './notebookClipboard';
 import { renderNotebook } from './notebookRender';
 import type { NotebookMode } from './notebookImages';
@@ -89,7 +90,11 @@ export function createNotebookEditor(
     } else replace(range, '');
   }
 
-  function erase(backward: boolean, repeat = false) {
+  function erase(
+    backward: boolean,
+    repeat = false,
+    unit: 'word' | 'line' | 'character' = 'character'
+  ) {
     if (deletion.confirm(repeat)) return;
     const range = read();
     const part = map.parts.find(
@@ -118,14 +123,18 @@ export function createNotebookEditor(
       remove(part);
       return;
     }
+    const at = range.from;
+    const edge = deletionBoundary(source, at, backward, unit);
+    // Modifier deletes may not cross a generated link, marker or media slot.
     if (backward) {
-      const prev = source.codePointAt(range.from - 2);
-      range.from = Math.max(0, range.from - (prev && prev > 65535 ? 2 : 1));
-    } else
-      range.to = Math.min(
-        source.length,
-        range.to + ((source.codePointAt(range.to) ?? 0) > 65535 ? 2 : 1)
-      );
+      range.from = edge;
+      for (const part of map.parts)
+        if (part.atomic && part.to <= at) range.from = Math.max(range.from, part.to);
+    } else {
+      range.to = edge;
+      for (const part of map.parts)
+        if (part.atomic && part.from >= at) range.to = Math.min(range.to, part.from);
+    }
     if (range.from !== range.to) remove(range);
   }
 
@@ -158,7 +167,11 @@ export function createNotebookEditor(
       undo(event.shiftKey);
     } else if (['Backspace', 'Delete'].includes(event.key) && event.target === editor) {
       event.preventDefault();
-      erase(event.key === 'Backspace', event.repeat);
+      erase(
+        event.key === 'Backspace',
+        event.repeat,
+        event.metaKey ? 'line' : event.altKey || event.ctrlKey ? 'word' : 'character'
+      );
     }
   };
   editor.addEventListener('beforeinput', (event) => {
@@ -167,7 +180,12 @@ export function createNotebookEditor(
     if (blocked()) return;
     const type = event.inputType;
     if (type === 'historyUndo' || type === 'historyRedo') undo(type === 'historyRedo');
-    else if (type.startsWith('delete')) erase(type.endsWith('Backward'));
+    else if (type.startsWith('delete'))
+      erase(
+        type.endsWith('Backward'),
+        false,
+        type.includes('Word') ? 'word' : type.includes('Line') ? 'line' : 'character'
+      );
     else if (type === 'insertParagraph' || type === 'insertLineBreak') replace(read(), '\n');
     else if (type.startsWith('insert') && event.data !== null) replace(read(), event.data);
   });

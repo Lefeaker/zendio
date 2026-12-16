@@ -111,20 +111,7 @@ function resolveTexts(texts: VideoControlBarButtonOptions['texts']): VideoContro
   };
 }
 
-function positionPopover(button: HTMLButtonElement, popover: HTMLElement): void {
-  const rect = button.getBoundingClientRect();
-  const width = 220;
-  const left = Math.min(
-    Math.max(rect.left + rect.width / 2 - width / 2, 8),
-    Math.max(window.innerWidth - width - 8, 8)
-  );
-  const top =
-    rect.top > 120
-      ? Math.max(rect.top - popover.offsetHeight - 12, 8)
-      : Math.min(rect.bottom + 12, window.innerHeight - popover.offsetHeight - 8);
-  popover.style.left = `${left}px`;
-  popover.style.top = `${top}px`;
-}
+const pendingNotes = new WeakMap<Document, { url: string; text: string }>();
 
 function isPromiseLike(value: void | PromiseLike<void>): value is PromiseLike<void> {
   return value !== undefined && typeof value.then === 'function';
@@ -159,7 +146,11 @@ function openPopover(button: HTMLButtonElement, options: VideoControlBarButtonOp
     popover,
     getPreferences: () => preferences,
     onPopoverDismiss: options.onPopoverDismiss,
-    onPopoverClose: options.onPopoverClose
+    onPopoverClose: (reason, prefs) => {
+      if (reason === 'submit' || reason === 'owner-removal') pendingNotes.delete(doc);
+      else pendingNotes.set(doc, { url: options.url, text: noteInput.value });
+      options.onPopoverClose?.(reason, prefs);
+    }
   });
 
   const onToggle = (preference: keyof VideoControlBarPreferences, checked: boolean): void => {
@@ -183,6 +174,9 @@ function openPopover(button: HTMLButtonElement, options: VideoControlBarButtonOp
     popover,
     `.${CONTROL_POPOVER_CLASS}__note-input`
   );
+  const draft = pendingNotes.get(doc);
+  if (draft?.url === options.url) noteInput.value = draft.text;
+  pendingNotes.delete(doc);
   noteInput.placeholder = texts.notePlaceholder;
   noteInput.setAttribute('aria-label', texts.noteAriaLabel);
 
@@ -216,7 +210,7 @@ function openPopover(button: HTMLButtonElement, options: VideoControlBarButtonOp
   }
 
   noteInput.addEventListener('keydown', (event) => {
-    if (event.key !== 'Enter' || event.isComposing) {
+    if (event.key !== 'Enter' || event.isComposing || event.repeat) {
       return;
     }
     event.preventDefault();
@@ -225,7 +219,7 @@ function openPopover(button: HTMLButtonElement, options: VideoControlBarButtonOp
   });
 
   (doc.body ?? doc.documentElement).appendChild(popover);
-  positionPopover(button, popover);
+  popoverController.trackPosition();
   options.onPopoverOpen?.(preferences);
   if (preferences.autoPauseEnabled) {
     noteInput.focus({ preventScroll: true });

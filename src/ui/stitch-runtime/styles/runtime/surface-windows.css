@@ -30,7 +30,7 @@
 }
 
 .resource-modal-overlay--clipper {
-  background: rgba(5, 6, 11, 0.78);
+  background: rgba(20, 20, 42, 0.16);
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
 }
@@ -82,7 +82,7 @@
 }
 
 .resource-modal--clipper {
-  width: min(600px, calc(100vw - 48px));
+  width: min(528px, calc(100vw - 32px));
   max-height: none;
 }
 
@@ -115,7 +115,7 @@
 .resource-modal--session.floating-bottom-right {
   --session-panel-max-width: min(576px, calc(100vw - var(--surface-side-gap)));
   --session-panel-min-width: min(346px, calc(100vw - var(--surface-side-gap)));
-  --session-panel-default-max-height: min(50vh, calc(100vh - var(--space-16)));
+  --session-panel-default-max-height: min(max(50vh, 240px), calc(100vh - 40px));
   --session-panel-manual-max-height: min(90vh, calc(100vh - var(--space-16)));
   --session-panel-min-height: calc(
     var(--surface-session-item-min-height) + var(--surface-session-item-min-height) +
@@ -125,7 +125,7 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  width: var(--aiob-session-panel-width, var(--session-panel-max-width));
+  width: var(--aiob-session-panel-width, min(448px, var(--session-panel-max-width)));
   height: var(--aiob-session-panel-height, var(--session-panel-default-max-height));
   min-width: var(--session-panel-min-width);
   min-height: min(
@@ -291,12 +291,18 @@
 }
 
 .clipper-surface-window {
-  max-width: min(600px, calc(100vw - 48px));
+  --glass-light-opacity: 78%;
+  --glass-dark-opacity: 81%;
+  --radius-xl: var(--runtime-panel-radius);
+  min-width: 0;
+  width: 100%;
+  max-height: calc(100dvh - 28px);
+  max-width: min(528px, calc(100vw - 32px));
   margin: 0 auto;
   border-radius: var(--radius-xl);
   border-color: var(--runtime-line);
   background: var(--runtime-panel);
-  box-shadow: var(--shadow-runtime-panel);
+  box-shadow: var(--runtime-glass-shadow);
   overflow: visible;
 }
 
@@ -320,6 +326,7 @@
 /* Unsupported filters and increased contrast keep the opaque panel above. */
 @supports (backdrop-filter: blur(1px)) {
   @media (prefers-reduced-transparency: no-preference) and (prefers-contrast: no-preference) {
+    .resource-modal--clipper .surface-window,
     .resource-modal--session .surface-window,
     .task-success-window {
       background: light-dark(
@@ -480,28 +487,32 @@
   --clipper-selection-radius: 5px;
   --clipper-selection-font-size: 14px;
   --clipper-selection-line-height: 23px;
-  --clipper-comment-height: 40px;
+  --clipper-comment-height: clamp(44px, 13vh, 90px);
   --clipper-comment-line-height: 20px;
-  --clipper-comment-font-size: 12px;
-  --clipper-comment-radius: 4px;
+  --clipper-comment-font-size: 14px;
+  --clipper-comment-radius: 11px;
   --clipper-footer-padding-x: 18px;
   --clipper-footer-padding-y: 10px;
   --clipper-footer-gap: 10px;
 }
 
 .resource-modal--clipper .surface-window-header {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
   padding: var(--clipper-header-padding-y) var(--clipper-header-padding-x);
-  border-bottom: var(--border-default);
+  border-bottom: 0;
   border-radius: var(--radius-xl) var(--radius-xl) 0 0;
   border-color: var(--runtime-line);
-  background: var(--runtime-panel);
+  background: transparent;
 }
 
 .resource-modal--clipper .surface-window-body {
+  min-width: 0;
   gap: var(--clipper-body-gap);
   padding: var(--clipper-body-padding-y) var(--clipper-body-padding-x);
   border-radius: 0 0 var(--radius-xl) var(--radius-xl);
-  background: var(--runtime-panel);
+  background: transparent;
 }
 
 .resource-modal--clipper .surface-window-footer {

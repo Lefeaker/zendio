@@ -585,3 +585,27 @@ describe('attachment reference integrity', () => {
     }
   );
 });
+
+it('keeps local collision renames within the planned directory and links the allocated file', async () => {
+  const { prepareVideoClipAttachments } =
+    await import('../../../src/background/application/videoScreenshotAttachmentPlanner');
+  const { confirmedPathMatches, resolveWrittenAttachmentLinks } =
+    await import('../../../src/background/application/writtenAttachmentLinks');
+  const payload = createPayload();
+  const plan = prepareVideoClipAttachments({
+    payload,
+    notePath: 'Videos/Test.md',
+    destination: 'vault'
+  });
+  const item = plan.attachments[0];
+  const path = 'Videos/assets/Test/file-20260606112233444 (1).jpg';
+  expect(confirmedPathMatches(item, path, 'local-folder')).toBe(true);
+  expect(confirmedPathMatches(item, path, 'rest-api')).toBe(false);
+  expect(
+    confirmedPathMatches(item, 'Videos/other/file-20260606112233444 (1).jpg', 'local-folder')
+  ).toBe(false);
+  expect(resolveWrittenAttachmentLinks(payload.markdown, plan, [{ outputPath: path }])).toContain(
+    'assets/Test/file-20260606112233444%20%281%29.jpg'
+  );
+  expect(plan.markdown).toContain('file-20260606112233444.jpg');
+});

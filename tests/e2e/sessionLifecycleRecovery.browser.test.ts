@@ -1978,7 +1978,7 @@ test('new highlights do not resurrect replaced paragraphs or import page changes
     tabId
   );
   await page.locator('[data-action-id="reader"]').click();
-  const inputs = panel.locator('input[data-highlight-input]');
+  const inputs = panel.locator('textarea[data-highlight-input]');
   await expect(inputs).toHaveCount(2);
   await inputs.last().fill('New annotation');
   await inputs.last().press('Enter');
@@ -2137,7 +2137,7 @@ async function openEditedArticle(context: BrowserContext, extensionPage: Page, c
   await panel.locator('[data-destination-id="downloads"]').click();
   const toggle = panel.locator('.session-notebook-toggle'),
     editor = panel.locator('.session-notebook-editor'),
-    input = panel.locator('input[data-highlight-input]').first();
+    input = panel.locator('textarea[data-highlight-input]').first();
   if (comment) {
     await input.fill(comment);
     await input.press('Enter');
@@ -2505,7 +2505,7 @@ async function addSecondAnnotation(
     tabId
   );
   await page.locator('[data-action-id="reader"]').click();
-  const inputs = panel.locator('input[data-highlight-input]');
+  const inputs = panel.locator('textarea[data-highlight-input]');
   await expect(inputs).toHaveCount(2);
   await inputs.last().fill(comment);
   await inputs.last().press('Enter');

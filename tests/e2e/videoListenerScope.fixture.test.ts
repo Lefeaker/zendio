@@ -188,7 +188,7 @@ describe('video listener scope jsdom fixtures', () => {
       targetSelector: '.ytp-right-controls'
     });
     expect(afterOpen.popover).not.toBeNull();
-    expectPxWithin(afterOpen.popover?.computed.width ?? null, 220);
+    expectPxWithin(afterOpen.popover?.computed.width ?? null, 332);
     expect(afterOpen.popover?.noteInputIsActive).toBe(true);
     expect(afterOpen.popover?.noteInputIsFirstFocusable).toBe(true);
     expect(afterOpen.popover?.focusableOrder).toEqual([

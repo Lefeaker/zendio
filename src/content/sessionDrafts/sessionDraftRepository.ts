@@ -1,3 +1,5 @@
+import { saveActiveDraft, type PendingCompositeSave } from './saveActiveDraft';
+import { packLargeComments } from './largeComments';
 import { DraftPayloadRejected } from './sessionDraftPersister';
 import type { RuntimeMessageSender } from '../../platform/interfaces/runtime';
 import type { StorageAreaService } from '../../platform/interfaces/storage';
@@ -53,13 +55,6 @@ interface LegacyRepositoryOptions {
   retentionPolicy?: Draft.SessionDraftRetentionPolicy | undefined;
 }
 
-interface PendingCompositeSave {
-  request: Draft.SessionDraftSaveRequest;
-  terminalStatus: Draft.SessionDraftStatus;
-  releaseLeaseRequest?: Draft.SessionDraftReleaseLeaseRequest;
-  finalizeExactRequest?: Draft.SessionDraftFinalizeExactRequest;
-}
-
 export interface SessionDraftMessageRepository extends LegacySessionDraftRepository {
   adoptClaimed(envelope: Draft.SessionDraftEnvelope): void;
   readExact(
@@ -98,7 +93,7 @@ function requestId(operation: string): string {
   return `${operation}-${suffix}`;
 }
 
-function compositeRequestId(operation: 'release' | 'finalize', primary: string) {
+function compositeRequestId(operation: 'release' | 'finalize' | 'recreate', primary: string) {
   const digestKey = Draft.createSessionDraftPageKey(
     'reader',
     `https://request-id.invalid/${encodeURIComponent(primary)}`
@@ -294,7 +289,7 @@ export function createSessionDraftRepository(
               mode: envelope.mode,
               pageUrl: envelope.pageUrl,
               pageTitle: envelope.pageTitle,
-              payload: envelope.payload as Draft.SessionDraftPayload
+              payload: await packLargeComments(envelope.payload as Draft.SessionDraftPayload)
             }
           },
           terminalStatus: envelope.status
@@ -303,7 +298,15 @@ export function createSessionDraftRepository(
         pendingCompositeSaveIdsByKey.set(key, primaryRequestId);
       }
       const compositeKey = pending.request.key;
-      const result = await exactClient.saveExact(pending.request);
+      const result = await saveActiveDraft(
+        pending,
+        (request) => exactClient.saveExact(request),
+        () => {
+          // The next created record starts at revision one, even after many edits.
+          current.delete(compositeKey);
+          return compositeRequestId('recreate', primaryRequestId);
+        }
+      );
       if (result.outcome !== 'saved' || !result.envelope) {
         clearPendingCompositeSave(primaryRequestId, compositeKey);
         if (

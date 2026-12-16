@@ -98,7 +98,8 @@ function resolveMarkdown(context: ExtractionContext, timestamp: Date) {
   const { document: doc, url } = context;
   const originalBaseUri = doc.baseURI ?? undefined;
   const extractionDoc = createFocusedArticleDocument(doc, url);
-  const cloned = preprocessDocument(extractionDoc, url);
+  const resourceBase = doc.querySelector('base[href]') ? doc.baseURI : url;
+  const cloned = preprocessDocument(extractionDoc, resourceBase);
   const baseUrl = tryParseUrl(url, originalBaseUri);
   const rd = new Readability(cloned).parse();
 
@@ -116,7 +117,7 @@ function resolveMarkdown(context: ExtractionContext, timestamp: Date) {
       const resolvedSrc = (() => {
         if (baseUrl) {
           try {
-            const next = new URL(src, baseUrl.href);
+            const next = new URL(src, resourceBase);
             if (DISALLOWED_URL_PROTOCOLS.has(next.protocol)) {
               return '';
             }

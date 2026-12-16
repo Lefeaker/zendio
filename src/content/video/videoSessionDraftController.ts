@@ -1,3 +1,4 @@
+import { unpackLargeComments } from '../sessionDrafts/largeComments';
 import { applyRestoredVideoDraft } from './videoSessionDraftRestore';
 import { DraftPayloadRejected } from '../sessionDrafts/sessionDraftPersister';
 import { createFeatureTimer } from '../../shared/analytics';
@@ -183,7 +184,7 @@ export class VideoSessionDraftController implements VideoSessionDraftRuntimePort
     }
     let telemetryCaptures = readVideoDraftRestoreTelemetryCaptures(draft);
     try {
-      const payload = draft.payload as VideoSessionDraftPayloadShape;
+      const payload = await unpackLargeComments(draft.payload as VideoSessionDraftPayloadShape);
       const hydrated = hydrateVideoSessionDraft(payload, this.options.doc.location.href);
       telemetryCaptures = hydrated.captures;
       applyRestoredVideoDraft(this.options, payload, hydrated);

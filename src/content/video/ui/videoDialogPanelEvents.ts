@@ -4,6 +4,7 @@ import {
 } from '@content/stitch/runtimeSurfaceRenderer';
 import type { VideoPanelCallbacks, VideoPanelCapture } from '../application/videoPanelModel';
 import type {
+  SessionCommentField,
   SessionCommentDraftController,
   SessionCommentDraftKeyboardEvent
 } from '@content/shared/panels/sessionCommentDrafts';
@@ -25,8 +26,8 @@ export interface VideoDialogPanelEventHandlers {
   focusCapture(id: string): void;
   focusInput(id: string): void;
   blurInput(id: string, relatedTarget: EventTarget | null): void;
-  input(id: string, input: HTMLInputElement): void;
-  keydown(id: string, input: HTMLInputElement, event: SessionCommentDraftKeyboardEvent): void;
+  input(id: string, input: SessionCommentField): void;
+  keydown(id: string, input: SessionCommentField, event: SessionCommentDraftKeyboardEvent): void;
 }
 
 export function createVideoDialogPanelEventHandlers(options: {
@@ -162,9 +163,11 @@ function asElement(target: EventTarget | null): Element | null {
   return target as Element;
 }
 
-function asInput(target: EventTarget | null): HTMLInputElement | null {
+function asInput(target: EventTarget | null): SessionCommentField | null {
   const element = asElement(target);
-  return element?.tagName === 'INPUT' ? (element as HTMLInputElement) : null;
+  return element?.tagName === 'INPUT' || element?.tagName === 'TEXTAREA'
+    ? (element as SessionCommentField)
+    : null;
 }
 
 function isEventTarget(value: unknown): value is EventTarget {

@@ -7,6 +7,8 @@ import {
   type ClipSaveFailure,
   type ClipAttachmentProgress
 } from '../../shared/types/clipResult';
+
+import { confirmedPathMatches, resolveWrittenAttachmentLinks } from './writtenAttachmentLinks';
 import { clipAttachmentPlanId, matchesLegacyClipAttachmentPlanId } from './clipAttachmentPlanId';
 import {
   type LearningExport,
@@ -263,7 +265,7 @@ export async function processClipPayload(
           attachmentProgress.confirmed.some(
             (item, index) =>
               item.id !== routed.prepared.attachments[index]?.id ||
-              item.outputPath !== routed.prepared.attachments[index]?.outputPath
+              !confirmedPathMatches(routed.prepared.attachments[index], item.outputPath, target)
           ) ||
           (previousPlanId !== planId &&
             !(await withRequestDeadline(REST_WRITE_TIMEOUT_MS, requestOptions, (request) =>
@@ -375,14 +377,16 @@ export async function processClipPayload(
     if (attachmentProgress?.confirmed.length) {
       const progress = attachmentProgress;
       await withRequestDeadline(REST_WRITE_TIMEOUT_MS, requestOptions, async (request) => {
-        for (const attachment of routed.prepared.attachments.slice(0, progress.confirmed.length)) {
+        for (const [index, attachment] of routed.prepared.attachments
+          .slice(0, progress.confirmed.length)
+          .entries()) {
           request.check();
           const expected = serializedAttachmentContentToBlob(
             attachment.content,
             attachment.mimeType
           );
           const matches = await routed.writeSession.matchesAttachment(
-            attachment.outputPath,
+            progress.confirmed[index]?.outputPath ?? attachment.outputPath,
             expected
           );
           request.check();
@@ -404,14 +408,14 @@ export async function processClipPayload(
           attachmentProgress?.confirmed.length ?? 0
         )) {
           const blob = serializedAttachmentContentToBlob(attachment.content, attachment.mimeType);
-          await routed.writeSession.writeAttachment(
+          const actual = await routed.writeSession.writeAttachment(
             attachment.outputPath,
             blob,
             attachment.mimeType
           );
           attachmentProgress?.confirmed.push({
             id: attachment.id,
-            outputPath: attachment.outputPath
+            outputPath: actual || attachment.outputPath
           });
         }
       });
@@ -421,8 +425,13 @@ export async function processClipPayload(
       value: 82,
       message: createClipProgressMessage('supportProgressWritingNote')
     });
+    const markdown = resolveWrittenAttachmentLinks(
+      payload.markdown,
+      routed.prepared,
+      attachmentProgress?.confirmed
+    );
     const renamedPath = await completeStage('write_markdown', () =>
-      routed.writeSession.writeMarkdown(routed.filePath, finalizeMarkdown(routed.prepared.markdown))
+      routed.writeSession.writeMarkdown(routed.filePath, finalizeMarkdown(markdown))
     );
 
     recordSuccess(

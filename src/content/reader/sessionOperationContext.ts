@@ -12,6 +12,7 @@ export interface ReaderSessionOperationContext {
   session: object;
   doc: Document;
   url: string;
+  isOriginalDocument?: () => boolean;
   clipPrompt?: ClipPromptGateway;
   state: ReaderSessionState;
   highlightManager: ReaderHighlightManager;

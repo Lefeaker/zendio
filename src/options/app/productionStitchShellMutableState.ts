@@ -9,6 +9,7 @@ import {
   resolveThemePreference
 } from './productionStitchStateMapper';
 import {
+  validDomainRows,
   createProductionStitchAppData,
   createProductionStitchSchemaContext
 } from './productionStitchShellContext';
@@ -90,6 +91,13 @@ export function createProductionStitchShellMutableState({
       capabilities: { localFolderSupported },
       browserTarget
     });
+    if (!validDomainRows(domainMappingRows)) {
+      context.appData.output.domainMappings = domainMappingRows.map(([domain, alias]) => [
+        domain,
+        alias,
+        ''
+      ]);
+    }
     maintenance.bind(context.appData);
     return context;
   }
@@ -139,6 +147,7 @@ export function createProductionStitchShellMutableState({
     resetOptions: (options = null) => {
       const index = state.activeLocalFolderVaultIndex;
       const prior = index == null ? undefined : draft.vaultRouter?.vaults[index];
+      const previous = draft.domainMappings;
       draft = createInitialDraft(options);
       const current = index == null ? undefined : draft.vaultRouter?.vaults[index];
       if (!prior || prior.id !== current?.id || prior.localFolderId !== current.localFolderId) {
@@ -155,8 +164,12 @@ export function createProductionStitchShellMutableState({
           incoming.delete(key);
         }
       }
-      domainMappingRows = [...ordered, ...incoming];
-      draft.domainMappings = Object.fromEntries(domainMappingRows);
+      const reordered = [...ordered, ...incoming];
+      const unchanged =
+        Object.keys(previous).length === reordered.length &&
+        reordered.every(([key, value]) => previous[key] === value);
+      if (validDomainRows(domainMappingRows) || !unchanged) domainMappingRows = reordered;
+      draft.domainMappings = Object.fromEntries(reordered);
       refreshAppData();
       state = applyOptionsToState(state, draft, appData);
       state.interfaceThemePreference = resolveThemePreference(draft);

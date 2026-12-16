@@ -92,11 +92,17 @@ let promptShortcut = VIDEO_PROMPT_DEFAULT_SHORTCUT;
 let controlBarPreferences = { ...VIDEO_CONTROL_BAR_DEFAULT_PREFERENCES };
 let controlBarTexts = toControlBarTexts(DEFAULT_RUNTIME_MESSAGES);
 
+function localizedPromptLabel() {
+  return promptButtonLabel === VIDEO_PROMPT_DEFAULT_LABEL
+    ? controlBarTexts.noteAriaLabel
+    : promptButtonLabel;
+}
+
 const promptMountLifecycle = createVideoPromptMountLifecycle({
   getDocument: () => document,
   getWindow: () => window,
   getMessages: () => messages,
-  getLabel: () => promptButtonLabel,
+  getLabel: localizedPromptLabel,
   getShortcut: () => promptShortcut,
   getIconUrl: () => {
     try {
@@ -123,7 +129,7 @@ const controlTargetLifecycle = createVideoPromptControlTargetLifecycle({
   getDocument: () => document,
   getWindow: () => window,
   getUrl: () => window.location.href,
-  getLabel: () => promptButtonLabel,
+  getLabel: localizedPromptLabel,
   getShortcut: () => promptShortcut,
   getTexts: () => controlBarTexts,
   getPreferences: () => controlBarPreferences,

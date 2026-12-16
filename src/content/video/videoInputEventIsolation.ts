@@ -36,7 +36,16 @@ export function isolateVideoInputKeyboardEvent(event: KeyboardEvent): void {
 
 function needsOwnedTargetCommandHandler(event: KeyboardEvent): boolean {
   return (
-    (!event.isComposing && event.key === 'Enter') ||
+    (!event.isComposing &&
+      (event.key === 'Enter' ||
+        (event.key === 'Escape' &&
+          event
+            .composedPath()
+            .some(
+              (el) =>
+                el instanceof HTMLElement &&
+                el.hasAttribute('data-aiob-video-control-bar-note-input')
+            )))) ||
     event
       .composedPath()
       .some((el) => el instanceof HTMLElement && el.matches('.session-notebook-editor'))

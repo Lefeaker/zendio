@@ -1,3 +1,5 @@
+import { restoreHighlightWrappers, snapshotHighlightWrappers } from './sessionOperationSelection';
+import { selectionAnchor } from './sessionDraftTextResolver';
 import { notebookFields } from '@content/shared/panels/notebookDocument';
 import {
   createSessionExportAttempt,
@@ -35,12 +37,6 @@ export { createDetachedReaderHighlight } from './sessionOperationSelection';
 export { trackReaderUsageEvent } from './sessionOperationTelemetry';
 
 export type { ReaderSessionOperationContext } from './sessionOperationContext';
-type HighlightWrapperSnapshot = {
-  wrapper: HTMLElement;
-  parent: ParentNode | null;
-  nextSibling: ChildNode | null;
-  childNodes: ChildNode[];
-};
 
 export function handleReaderSessionSelection(
   context: ReaderSessionOperationContext,
@@ -56,6 +52,10 @@ export function handleReaderSessionSelection(
     return Promise.resolve();
   }
 
+  if (context.isOriginalDocument?.() === false) {
+    context.panelCoordinator.showOriginalPage(context.url);
+    return Promise.resolve();
+  }
   context.state.handlingSelection = true;
 
   return (async () => {
@@ -132,6 +132,7 @@ export function applyReaderHighlightFromRange(
   selectedText: string,
   comment: string
 ): ReaderHighlightRecord {
+  if (context.isOriginalDocument?.() === false) throw new Error('READER_SOURCE_CHANGED');
   const id = createReaderHighlightId();
   const fragmentUrl = generateTextFragmentUrl(context.url, selectedText);
   const highlight =
@@ -152,6 +153,8 @@ export function applyReaderHighlightFromRange(
       fragmentUrl
     );
 
+  const anchor = selectionAnchor(highlight.wrapper, selectedText);
+  if (anchor) highlight.anchor = anchor;
   context.state.highlights.push(highlight);
   syncReaderHighlightsUi(context, { focusHighlightId: highlight.id });
   context.panelCoordinator.applyHint('panel', context.state.highlights.length);
@@ -218,6 +221,10 @@ export async function ingestExternalReaderHighlight(
   context: ReaderSessionOperationContext,
   payload: { range: Range; selectedHtml: string; selectedText: string; comment: string }
 ): Promise<boolean> {
+  if (context.isOriginalDocument?.() === false) {
+    context.panelCoordinator.showOriginalPage(context.url);
+    return false;
+  }
   const selectionSnapshot = snapshotSelection(context.doc);
 
   if (!context.runDraftMutation || !context.persistDraftMutation) {
@@ -309,6 +316,14 @@ export async function finishReaderSession(
     return;
   }
 
+  if (
+    !context.state.exportDispatched &&
+    !context.state.exportAttempt &&
+    context.isOriginalDocument?.() === false
+  ) {
+    context.panelCoordinator.showOriginalPage(context.url);
+    return;
+  }
   if (!context.state.highlights.length && !context.state.notebook?.trim()) {
     context.panelCoordinator.applyHint('noHighlights', 0);
     return;
@@ -384,6 +399,7 @@ export async function finishReaderSession(
             fallback: 'Organizing highlights'
           }
         });
+        if (context.isOriginalDocument?.() === false) throw new Error('READER_SOURCE_CHANGED');
         const highlights = context.dependencies.exporter.prepareHighlights(
           context.state.highlights,
           context.highlightManager
@@ -453,6 +469,7 @@ export async function finishReaderSession(
         context.state.exportAttempt = attempt;
         payload.meta = {
           ...payload.meta,
+          pathTimestamp: identity.exportStartedAt,
           operationId: attempt.operationId,
           exportStartedAt: attempt.startedAt
         };
@@ -802,31 +819,4 @@ function restoreCommentDraft(
   draftSnapshot: string | undefined
 ): void {
   context.panelCoordinator.restoreCommentDraft(id, draftSnapshot);
-}
-
-function snapshotHighlightWrappers(highlight: ReaderHighlightRecord): HighlightWrapperSnapshot[] {
-  return highlight.wrapperSegments.map((wrapper) => ({
-    wrapper,
-    parent: wrapper.parentNode,
-    nextSibling: wrapper.nextSibling,
-    childNodes: Array.from(wrapper.childNodes)
-  }));
-}
-
-function restoreHighlightWrappers(snapshots: HighlightWrapperSnapshot[]): void {
-  for (const snapshot of snapshots) {
-    const { wrapper, parent, nextSibling, childNodes } = snapshot;
-    if (!parent || wrapper.isConnected) {
-      continue;
-    }
-    parent.insertBefore(
-      wrapper,
-      nextSibling && nextSibling.parentNode === parent ? nextSibling : null
-    );
-    for (const child of childNodes) {
-      if (child.parentNode === parent) {
-        wrapper.appendChild(child);
-      }
-    }
-  }
 }

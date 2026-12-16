@@ -129,12 +129,15 @@ export class SessionPanelController {
   update(): void {
     if (this.disposed) return;
     const { mode } = this.options;
+    const appData = this.options.content();
     const nextRoot = renderStitchRuntimeSessionTemplate({
       surfaceId: mode,
-      appData: this.options.content()
+      appData
     });
     preserveSessionPanelIcon(this.handle.root, nextRoot);
     this.handle.patchChrome(nextRoot);
+    const hint = appData[mode].hint;
+    if (hint) this.handle.status.textContent = hint;
     reconcileExportDestinationRow(this.handle.root, nextRoot);
     const nextList = requireItemList(nextRoot);
     this.items.reconcile(collectItems(nextList, mode));

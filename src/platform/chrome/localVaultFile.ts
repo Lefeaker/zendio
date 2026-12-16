@@ -1,4 +1,4 @@
-import { truncateFileNamePart, FILE_NAME_SEGMENT_LIMIT } from '../../shared/paths/fileName';
+import { allocatedName } from '../../shared/paths/allocatedName';
 import type { ActiveRequest } from '../../shared/utils/requestDeadline';
 export type PermissionMode = { mode: 'readwrite' };
 export type FileSystemPermissionState = 'granted' | 'prompt' | 'denied';
@@ -14,6 +14,7 @@ export interface FileSystemFileHandleLike {
 }
 export interface FileSystemDirectoryHandleLike {
   name: string;
+  values?(): AsyncIterableIterator<FileSystemHandle>;
   queryPermission?(descriptor?: PermissionMode): Promise<FileSystemPermissionState>;
   requestPermission?(descriptor?: PermissionMode): Promise<FileSystemPermissionState>;
   getDirectoryHandle(
@@ -30,16 +31,9 @@ export async function allocateNote(
   request: ActiveRequest
 ) {
   const allocate = async () => {
-    const dot = name.lastIndexOf('.');
-    const stem = dot > 0 ? name.slice(0, dot) : name;
-    const extension = dot > 0 ? name.slice(dot) : '';
     for (let index = 0; ; index++) {
       request.check();
-      const suffix = ' (' + index + ')' + extension;
-      const candidate =
-        index === 0
-          ? name
-          : truncateFileNamePart(stem, FILE_NAME_SEGMENT_LIMIT - suffix.length) + suffix;
+      const candidate = allocatedName(name, index);
       try {
         await directory.getFileHandle(candidate, { create: false });
       } catch (error) {
@@ -55,4 +49,25 @@ export async function allocateNote(
   return globalThis.navigator?.locks
     ? navigator.locks.request('zendio-local-note-allocation', { signal: request.signal }, allocate)
     : allocate();
+}
+
+export async function checkDirectoryAccess(
+  handle: FileSystemDirectoryHandleLike,
+  permission: FileSystemPermissionState
+) {
+  if (permission === 'granted' && handle.values) {
+    // Permission can outlive the directory. Probe at most one entry, without writing.
+    try {
+      const iterator = handle.values();
+      try {
+        await iterator.next();
+      } finally {
+        await iterator.return?.();
+      }
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'NotFoundError') return 'missing';
+      throw error;
+    }
+  }
+  return permission;
 }

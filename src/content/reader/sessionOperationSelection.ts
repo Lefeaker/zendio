@@ -50,3 +50,55 @@ export function restoreSelection(doc: Document, ranges: Range[]): void {
     selection.addRange(range);
   }
 }
+
+type HighlightWrapperSnapshot = {
+  wrapper: HTMLElement;
+  parent: ParentNode | null;
+  nextSibling: ChildNode | null;
+  childNodes: ChildNode[];
+};
+export function snapshotHighlightWrappers(
+  highlight: ReaderHighlightRecord
+): HighlightWrapperSnapshot[] {
+  return highlight.wrapperSegments.map((wrapper) => ({
+    wrapper,
+    parent: wrapper.parentNode,
+    nextSibling: wrapper.nextSibling,
+    childNodes: Array.from(wrapper.childNodes)
+  }));
+}
+
+export function restoreHighlightWrappers(snapshots: HighlightWrapperSnapshot[]): void {
+  for (const snapshot of snapshots) {
+    const { wrapper, parent, nextSibling, childNodes } = snapshot;
+    if (!parent || wrapper.isConnected) {
+      continue;
+    }
+    parent.insertBefore(
+      wrapper,
+      nextSibling && nextSibling.parentNode === parent ? nextSibling : null
+    );
+    for (const child of childNodes) {
+      if (child.parentNode === parent) {
+        wrapper.appendChild(child);
+      }
+    }
+  }
+}
+
+export function sameReaderLocation(initial: string, doc: Document) {
+  const current = doc.location?.href;
+  if (current === initial) return true;
+  if (!initial || !current || current.split('#')[0] !== initial.split('#')[0]) return false;
+  // A normal table-of-contents jump does not change the source article.
+  const anchor = (url: string) => {
+    const hash = url.split('#')[1]?.split(':~:')[0] ?? '';
+    if (!hash) return true;
+    try {
+      return !!doc.getElementById(decodeURIComponent(hash));
+    } catch {
+      return false;
+    }
+  };
+  return anchor(initial) && anchor(current);
+}

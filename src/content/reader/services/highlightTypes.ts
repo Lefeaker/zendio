@@ -1,4 +1,5 @@
 export interface ReaderHighlightRecord {
+  anchor?: import('../sessionDraftTextResolver').TextAnchor | undefined;
   id: string;
   selectedHtml: string;
   selectedText: string;

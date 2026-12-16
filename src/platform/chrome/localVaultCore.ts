@@ -33,6 +33,7 @@ import {
 } from '../../shared/storage/indexedDbTypes';
 
 import {
+  checkDirectoryAccess,
   allocateNote,
   type FileSystemDirectoryHandleLike,
   type FileSystemWritableFileStreamLike,
@@ -195,7 +196,8 @@ export async function queryLocalVaultPermission(
   if (!entry) {
     return 'missing';
   }
-  return entry.handle.queryPermission?.(LOCAL_VAULT_PERMISSION) ?? 'denied';
+  const permission = (await entry.handle.queryPermission?.(LOCAL_VAULT_PERMISSION)) ?? 'denied';
+  return checkDirectoryAccess(entry.handle, permission);
 }
 export async function ensureLocalVaultPermission(
   folderId: string
@@ -298,7 +300,7 @@ export async function writeLocalVaultFile(
       {
         signal: request.signal,
         deadlineAt,
-        uniquify: options.contentType?.split(';')[0] === 'text/markdown'
+        uniquify: true
       }
     );
   });

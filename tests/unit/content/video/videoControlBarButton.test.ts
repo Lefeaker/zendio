@@ -549,7 +549,7 @@ describe('ensureVideoControlBarButton', () => {
     expect(input.dataset.aiobVideoControlBarNoteInput).toBe('true');
     expect(popover.children[0]).toBe(input);
     expect(checkboxPreferences).toEqual(['autoPauseEnabled', 'captureScreenshotEnabled']);
-    expect(popoverStyle.width).toBe('220px');
+    expect(popoverStyle.width).toBe('332px');
     expect(popover.style.left).toBe('8px');
     expect(popover.style.top).toBe('72px');
   });
@@ -585,7 +585,7 @@ describe('ensureVideoControlBarButton', () => {
     }
 
     const popover = queryRequired<HTMLElement>('[data-aiob-video-control-bar-popover="true"]');
-    expect(popover.style.left).toBe('132px');
+    expect(popover.style.left).toBe('20px');
     expect(popover.style.top).toBe('83px');
   });
 
@@ -732,7 +732,7 @@ describe('ensureVideoControlBarButton', () => {
     document.removeEventListener('keypress', hostCaptureKeypress, true);
   });
 
-  it('keeps unowned Escape from reaching host page shortcuts', () => {
+  it('keeps popover Escape from reaching host page shortcuts', () => {
     mountYoutubeControls();
     const hostKeydown = vi.fn();
     const hostKeyup = vi.fn();
@@ -772,19 +772,19 @@ describe('ensureVideoControlBarButton', () => {
       new KeyboardEvent('keyup', { key: 'Escape', bubbles: true, composed: true })
     );
 
-    expect(preventDefaultSpy).not.toHaveBeenCalled();
+    expect(preventDefaultSpy).toHaveBeenCalled();
     expect(onPrimaryAction).not.toHaveBeenCalled();
     expect(hostKeydown).not.toHaveBeenCalled();
     expect(hostKeypress).not.toHaveBeenCalled();
     expect(hostKeyup).not.toHaveBeenCalled();
-    expect(document.querySelector('.aiob-video-control-bar-popover')).toBeTruthy();
+    expect(document.querySelector('.aiob-video-control-bar-popover')).toBeNull();
 
     document.removeEventListener('keydown', hostKeydown);
     document.removeEventListener('keyup', hostKeyup);
     document.removeEventListener('keypress', hostKeypress);
   });
 
-  it('keeps unowned Escape from reaching later capture listeners', () => {
+  it('keeps popover Escape from reaching later capture listeners', () => {
     mountYoutubeControls();
 
     ensureVideoControlBarButton({

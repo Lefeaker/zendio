@@ -18,9 +18,12 @@ export function generateTextFragmentUrl(baseUrl: string, selectedText: string): 
   }
 
   if (textToUse.length > 300) {
-    textToUse = textToUse.substring(0, 300);
+    textToUse = textToUse.slice(0, 300).replace(/[\uD800-\uDBFF]$/u, '');
   }
 
   const encoded = encodeURIComponent(textToUse);
-  return `${baseUrl}#:~:text=${encoded}`;
+  const hash = baseUrl.indexOf('#');
+  const directive = hash < 0 ? -1 : baseUrl.indexOf(':~:', hash);
+  const url = directive < 0 ? baseUrl : baseUrl.slice(0, directive);
+  return url + (hash < 0 ? '#' : '') + ':~:text=' + encoded;
 }

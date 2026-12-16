@@ -156,3 +156,20 @@ describe('notebook Markdown editing', () => {
     expect(write).not.toHaveBeenCalled();
   });
 });
+
+it.each([
+  { text: 'a👩🏽‍💻', options: {}, expected: 'a' },
+  { text: 'a🇯🇵', options: {}, expected: 'a' },
+  { text: 'first last', options: { altKey: true }, expected: 'first ' },
+  { text: 'first last', options: { metaKey: true }, expected: '' }
+])(
+  'deletes one logical unit and restores it on undo $text $options',
+  ({ text, options, expected }) => {
+    const { element, key, editor } = mount(text);
+    key('Backspace', options);
+    expect(element.textContent).toBe(expected);
+    key('z', { metaKey: true });
+    expect(element.textContent).toBe(text);
+    editor.dispose();
+  }
+);

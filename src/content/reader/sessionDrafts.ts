@@ -1,3 +1,4 @@
+import { unpackLargeComments } from '../sessionDrafts/largeComments';
 import { notebookPayloadSchema } from '@shared/sessionDrafts/notebook';
 import { restoreNotebook } from '@content/shared/panels/notebookStorage';
 import { readSessionExportAttempt } from '../../shared/sessionDrafts/exportAttempt';
@@ -179,7 +180,7 @@ async function loadReaderDraftCandidate(
     pageKey: stored.pageKey,
     draftId: stored.draftId
   });
-  const parsed = ReaderDraftPayloadSchema.safeParse(stored.payload);
+  const parsed = ReaderDraftPayloadSchema.safeParse(await unpackLargeComments(stored.payload));
   if (!parsed.success) {
     const highlightCount = countStoredReaderDraftHighlights(stored.payload);
     try {
@@ -262,8 +263,10 @@ export function restoreReaderSessionDraftHighlights(args: {
   const restored: ReaderHighlightRecord[] = [];
   const detachedHighlightIds: string[] = [];
 
-  for (const storedHighlight of args.highlights) {
-    const range = resolveRange(storedHighlight.selectedText);
+  // Resolve live ranges before wrapping splits text nodes in the document.
+  const ranges = args.highlights.map((h) => resolveRange(h.selectedText, h.anchor));
+  for (const [index, storedHighlight] of args.highlights.entries()) {
+    const range = ranges[index];
     const createdHighlight =
       range &&
       args.highlightManager.createHighlight({
@@ -289,6 +292,7 @@ export function restoreReaderSessionDraftHighlights(args: {
       );
 
     highlight.createdAt = storedHighlight.createdAt;
+    if (storedHighlight.anchor) highlight.anchor = storedHighlight.anchor;
     restored.push(highlight);
     if (!createdHighlight) {
       detachedHighlightIds.push(storedHighlight.id);

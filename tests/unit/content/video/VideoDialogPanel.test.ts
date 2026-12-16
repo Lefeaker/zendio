@@ -685,10 +685,10 @@ describe('VideoDialogPanel', () => {
     const input =
       panel.element.shadowRoot?.querySelector<HTMLInputElement>('[data-capture-input]') ?? null;
     expect(input).toBeTruthy();
-    expect(input).toBeInstanceOf(HTMLInputElement);
-    expect(input).not.toBeInstanceOf(HTMLTextAreaElement);
+    expect(input).toBeInstanceOf(HTMLTextAreaElement);
+    expect(input).not.toBeInstanceOf(HTMLInputElement);
     expect(input?.value).toBe('draft');
-    expect(panel.element.shadowRoot?.querySelector('textarea[data-capture-input]')).toBeNull();
+    expect(panel.element.shadowRoot?.querySelector('input[data-capture-input]')).toBeNull();
     await Promise.resolve();
     expect(panel.element.shadowRoot?.activeElement).toBe(input);
 

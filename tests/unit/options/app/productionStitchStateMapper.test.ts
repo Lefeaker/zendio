@@ -125,7 +125,7 @@ describe('production Stitch state mapper', () => {
       {
         type: 'Domain',
         pattern: 'example.com',
-        target: 'Research',
+        target: 'default',
         priority: 10,
         enabled: true
       }

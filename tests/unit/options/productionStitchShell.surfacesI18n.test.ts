@@ -213,16 +213,17 @@ describe('mountProductionStitchShell runtime surface i18n', () => {
       'Reader Counter Sentinel 4'
     );
     expect(
-      queryRequired<HTMLInputElement>('input[data-highlight-input="reader-1"]', reader).placeholder
+      queryRequired<HTMLTextAreaElement>('textarea[data-highlight-input="reader-1"]', reader)
+        .placeholder
     ).toBe('Reader Note Placeholder Sentinel');
     expect(
-      queryRequired<HTMLInputElement>('input[data-highlight-input="reader-1"]', reader).value
+      queryRequired<HTMLTextAreaElement>('textarea[data-highlight-input="reader-1"]', reader).value
     ).toBe('Reader Highlight One Comment Sentinel');
     expect(
-      queryRequired<HTMLInputElement>('input[data-highlight-input="reader-2"]', reader).value
+      queryRequired<HTMLTextAreaElement>('textarea[data-highlight-input="reader-2"]', reader).value
     ).toBe('Reader Highlight Two Comment Sentinel');
     expect(
-      queryRequired<HTMLInputElement>('input[data-highlight-input="reader-3"]', reader).value
+      queryRequired<HTMLTextAreaElement>('textarea[data-highlight-input="reader-3"]', reader).value
     ).toBe('Reader Highlight Three Draft Sentinel');
     expect(
       queryRequired<HTMLButtonElement>(
@@ -276,16 +277,17 @@ describe('mountProductionStitchShell runtime surface i18n', () => {
       'Video Counter Sentinel 3'
     );
     expect(
-      queryRequired<HTMLInputElement>('input[data-capture-input="video-1"]', video).placeholder
+      queryRequired<HTMLTextAreaElement>('textarea[data-capture-input="video-1"]', video)
+        .placeholder
     ).toBe('Video Note Placeholder Sentinel');
     expect(
-      queryRequired<HTMLInputElement>('input[data-capture-input="video-1"]', video).value
+      queryRequired<HTMLTextAreaElement>('textarea[data-capture-input="video-1"]', video).value
     ).toBe('Video Capture One Comment Sentinel');
     expect(
-      queryRequired<HTMLInputElement>('input[data-capture-input="video-2"]', video).value
+      queryRequired<HTMLTextAreaElement>('textarea[data-capture-input="video-2"]', video).value
     ).toBe('Video Capture Two Comment Sentinel');
     expect(
-      queryRequired<HTMLInputElement>('input[data-capture-input="video-3"]', video).value
+      queryRequired<HTMLTextAreaElement>('textarea[data-capture-input="video-3"]', video).value
     ).toBe('Video Capture Three Draft Sentinel');
     expect(
       queryRequired<HTMLButtonElement>('button[data-action-id="video:add"]', video).getAttribute(
