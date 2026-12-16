@@ -1279,7 +1279,19 @@ for (const surface of PERSISTED_COLLAPSE_SURFACES) {
         const status = root.locator('[data-session-status]');
         await expect(status).toHaveText('1');
         const title = root.locator('.surface-window-title');
-        expect(await title.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+        const originalSize = page.viewportSize();
+        if (!originalSize) throw new Error('Missing viewport');
+        for (const size of [originalSize, { width: 320, height: 568 }]) {
+          await page.setViewportSize(size);
+          await expect(title).toBeVisible();
+          expect(
+            await title.evaluate(
+              (el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight
+            )
+          ).toBe(true);
+          await expect(root.locator('.session-footer-actions .btn.primary')).toBeInViewport();
+        }
+        await page.setViewportSize(originalSize);
         const toggle = root.locator('.session-notebook-toggle');
         await toggle.click();
         await expect(status).toHaveText(language === 'zh-CN' ? '笔记本' : 'Notebook');

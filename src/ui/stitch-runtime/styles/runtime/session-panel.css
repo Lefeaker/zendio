@@ -58,9 +58,11 @@
   text-overflow: ellipsis;
 }
 
-.resource-modal--session .surface-window-title {
-  flex: 0 0 auto;
+.resource-modal--session:not(.is-collapsed) .surface-window-title {
+  flex: 0 1 auto;
   max-width: 75%;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .resource-modal--session .surface-window-subtitle {
