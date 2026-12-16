@@ -876,3 +876,91 @@ it('does not promote a shared bold caption or an old positional digest after an 
   for (const saved of [anchor, legacy])
     expect(createExactTextRangeResolver(document)('Rise', saved)).toBeNull();
 });
+
+describe('record identity across changes of presentation and ownership', () => {
+  it.each(['link-first', 'plain-first', 'link-second', 'table'])(
+    'follows the same local subject twice for %s',
+    async (style) => {
+      const { selectionAnchor, createExactTextRangeResolver } =
+        await import('@content/reader/sessionDraftTextResolver');
+      const row = (name: string, n: number) => {
+        const label = style.startsWith('link') ? '<a href="/' + name + '">' + name + '</a>' : name;
+        const rank = '<strong>№ ' + n + '</strong>';
+        const quote = '<p data-owner="' + name + '">Q</p>';
+        return style === 'table'
+          ? '<tr><td>' + label + '</td><th>' + n + '</th><td data-owner="' + name + '">Q</td></tr>'
+          : '<section><p>' +
+              (style === 'link-second' ? rank : label) +
+              '</p><p>' +
+              (style === 'link-second' ? label : rank) +
+              '</p>' +
+              quote +
+              '</section>';
+      };
+      const draw = (reverse: boolean) => {
+        const body = row(reverse ? 'West' : 'East', 1) + row(reverse ? 'East' : 'West', 2);
+        document.body.innerHTML =
+          '<h1>Report</h1>' + (style === 'table' ? '<table>' + body + '</table>' : body);
+      };
+      draw(false);
+      const anchor = selectionAnchor(
+        document.querySelectorAll<HTMLElement>('[data-owner]').item(0),
+        'Q'
+      );
+      expect(anchor).toBeDefined();
+      for (const step of [true, false]) {
+        draw(step);
+        expect
+          .soft(
+            createExactTextRangeResolver(document)('Q', anchor)?.startContainer.parentElement
+              ?.dataset.owner
+          )
+          .toBe('East');
+      }
+    }
+  );
+
+  it.each(['outer', 'repeated', 'changed-link'])(
+    'does not let a surviving slot claim a different subject (%s)',
+    async (mode) => {
+      const { selectionAnchor, createExactTextRangeResolver } =
+        await import('@content/reader/sessionDraftTextResolver');
+      const draw = (change: boolean) => {
+        const row = (who: string, n: number) =>
+          '<section><p>' + n + '</p><p>' + who + '</p><p class="q">Q</p></section>';
+        const east = change ? 'West' : 'East';
+        document.body.innerHTML =
+          '<h1>Report</h1>' +
+          (mode === 'outer'
+            ? '<section><p>' +
+              east +
+              '</p><ul><li><p>Rain</p><p class="q">Q</p></li></ul></section>'
+            : mode === 'changed-link'
+              ? '<section><p><a href="/' + east + '">Station</a></p><p class="q">Q</p></section>'
+              : row(east, 1) + row(change ? 'East' : 'West', 2) + row('East', 3) + row('West', 4));
+      };
+      draw(false);
+      const anchor = selectionAnchor(document.querySelectorAll<HTMLElement>('.q').item(0), 'Q');
+      expect(anchor).toBeDefined();
+      expect(createExactTextRangeResolver(document)('Q', anchor)?.toString()).toBe('Q');
+      draw(true);
+      expect(createExactTextRangeResolver(document)('Q', anchor)).toBeNull();
+    }
+  );
+
+  it('requires actual subject evidence for a short legacy bold caption', async () => {
+    const { createExactTextRangeResolver } =
+      await import('@content/reader/sessionDraftTextResolver');
+    const { sha256Hex } = await import('@shared/sessionDrafts/pageIdentity');
+    const row = (label: string, quote: string) =>
+      '<section><p>' + label + '</p><p><b>Units</b></p><p>short</p><p>' + quote + '</p></section>';
+    const anchor = {
+      section: sha256Hex('Report'),
+      offset: 20,
+      digest: sha256Hex(JSON.stringify(['ReportEastUnitsshort', 'WestUnitsshortN'])),
+      block: sha256Hex(JSON.stringify(['record', 'Units', 'short']))
+    };
+    document.body.innerHTML = '<h1>Report</h1>' + row('East', 'N') + row('West', 'Q');
+    expect(createExactTextRangeResolver(document)('Q', anchor)).toBeNull();
+  });
+});

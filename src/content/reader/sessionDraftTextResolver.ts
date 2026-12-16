@@ -96,12 +96,16 @@ export function createExactTextRangeResolver(
     }
 
     let searchIndex = 0;
-    if (anchor?.block?.startsWith('r1:') || anchor?.block?.startsWith('r2:')) {
+    if (
+      anchor?.block?.startsWith('r1:') ||
+      anchor?.block?.startsWith('r2:') ||
+      anchor?.block?.startsWith('r3:')
+    ) {
       const owner = recordIndex().lookup(anchor.block);
       if (!owner?.label) return null;
       const position = uniqueInSection(fullText, selectedText, owner);
       if (position === null || position < owner.labelEnd) return null;
-      if (anchor.block.startsWith('r2:')) {
+      if (!anchor.block.startsWith('r1:')) {
         if (!recordIndex().accepts(owner, position, anchor.block)) return null;
       } else if (owner.fields.filter((f) => f.end <= position).length > 1) {
         // A legacy first-field key cannot disprove a change of subject
@@ -171,10 +175,16 @@ export function createExactTextRangeResolver(
         // if it actually covers this unique leading field.
         if (recordIndex().lookup(owner.key) !== owner) return null;
         if (!anchor.block && searchIndex - owner.start > 48) return null;
-        if (anchor.block && searchIndex - owner.start > 80) {
+        if (anchor.block) {
           const fieldEnd = owner.labelEnd;
           const within = fullText.slice(Math.max(fieldEnd, searchIndex - 80), searchIndex).trim();
-          if (sha256Hex(JSON.stringify(['record', owner.label, within])) !== anchor.block)
+          const coversLabel =
+            sha256Hex(JSON.stringify(['record', owner.label, within])) === anchor.block;
+          if (
+            !coversLabel &&
+            (searchIndex - owner.start > 48 ||
+              contextDigest(fullText, searchIndex, selectedText.length) !== anchor.digest)
+          )
             return null;
         }
       }

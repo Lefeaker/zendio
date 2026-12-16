@@ -41,7 +41,14 @@ export function blockContext(
 // Index distinct fields before the selection. A unique position is not
 // sufficient when another field identifies the subject of a measurement.
 type Span = { start: number; end: number };
-type Field = Span & { value: string; prominent: boolean; key?: string };
+type Field = Span & {
+  value: string;
+  prominent: boolean;
+  address?: string;
+  key?: string;
+  legacy?: string;
+  moved?: string;
+};
 type RecordSpan = Span & {
   element: Element;
   fields: Field[];
@@ -72,7 +79,12 @@ function fieldsIn(element: Element, parts: (Span & { node: Text })[], body: stri
     const label = node.parentElement?.closest('b,strong,th,h1,h2,h3,h4,h5,h6,dt');
     const prominent =
       !!label && normalize(label.textContent ?? '') === normalize(field.textContent ?? '');
-    fields.set(field, { start, end, prominent, value: '' });
+    const link = node.parentElement?.closest('a[href]');
+    const address =
+      link && normalize(link.textContent ?? '') === normalize(field.textContent ?? '')
+        ? link.getAttribute('href')
+        : null;
+    fields.set(field, { start, end, prominent, value: '', ...(address ? { address } : {}) });
   }
   return Array.from(fields.values(), (field) => ({
     ...field,
@@ -84,11 +96,111 @@ function fieldsIn(element: Element, parts: (Span & { node: Text })[], body: stri
 // subject from any leading metadata. Neither part contains page text.
 const advance = (prefix: string, value: string) =>
   sha256Hex(JSON.stringify([prefix, value])).slice(0, 30);
-const subject = (key: string) => key.slice(0, 33);
-const prefix = (key: string) => key.slice(34);
+
 function remember(map: Map<string, RecordSpan | null>, key: string, owner: RecordSpan) {
   if (!map.has(key)) map.set(key, owner);
   else if (map.get(key) !== owner) map.set(key, null);
+}
+
+type Owners = Map<string, RecordSpan | null>;
+function indexLegacy(rows: RecordSpan[], byKey: Owners) {
+  const counts: Map<string, number>[] = [];
+  for (const { fields } of rows)
+    fields.forEach(({ value }, i) => {
+      const col = (counts[i] ??= new Map<string, number>());
+      col.set(value, (col.get(value) ?? 0) + 1);
+    });
+  for (const record of rows) {
+    const { element, fields } = record;
+    let identity = '';
+    let before = '';
+    let hasTitle = false;
+    let complete = !element.parentElement?.closest(selector);
+    for (const [i, field] of fields.entries()) {
+      // Read r2 as a complete pair only. Never borrow a prefix from another record.
+      if (identity && complete) {
+        field.legacy = 'r2:' + identity + '-' + (before || '0'.repeat(30));
+        remember(byKey, field.legacy, record);
+      }
+      const count = counts[i]?.get(field.value);
+      if (count !== 1) {
+        if (count !== rows.length) complete = false;
+        continue;
+      }
+      if (field.prominent && !hasTitle) {
+        before = identity;
+        identity = '';
+        hasTitle = true;
+      }
+      identity = advance(identity || element.tagName, field.value);
+    }
+  }
+}
+
+const fingerprint = (value: unknown) => sha256Hex(JSON.stringify(value)).slice(0, 30);
+const local = (f: Field) => [f.value, f.address ?? ''];
+function recordScope(record: RecordSpan, records: Map<Element, RecordSpan>) {
+  const path: string[] = [record.element.tagName];
+  for (
+    let el = record.element.parentElement?.closest(selector);
+    el;
+    el = el.parentElement?.closest(selector)
+  ) {
+    const outer = records.get(el);
+    path.push(
+      fingerprint([el.tagName, outer?.fields.filter((f) => f.end <= record.start).map(local)])
+    );
+  }
+  return fingerprint(path);
+}
+
+// An ordinal must enumerate the entire sibling group, in order, with
+// identical surrounding text. A lone number or bold heading proves nothing.
+function sharedColumns(rows: RecordSpan[]) {
+  const excluded = new Set<number>();
+  if (rows.length < 2) return excluded;
+  rows[0].fields.forEach((field, i) => {
+    const uniform = rows.every(
+      (r) => r.fields[i]?.value === field.value && r.fields[i]?.address === field.address
+    );
+    const sequence = /^(\D*)(\d+)(\D*)$/u.exec(field.value);
+    const ordinal =
+      sequence &&
+      rows.every(
+        (r, n) =>
+          !r.fields[i]?.address &&
+          r.fields[i]?.value === sequence[1] + String(Number(sequence[2]) + n) + sequence[3]
+      );
+    if (uniform || ordinal) excluded.add(i);
+  });
+  return excluded;
+}
+
+function indexLocal(rows: RecordSpan[], records: Map<Element, RecordSpan>, byKey: Owners) {
+  const shared = sharedColumns(rows);
+  for (const [index, record] of rows.entries()) {
+    const scope = recordScope(record, records);
+    let full = scope;
+    let suffix = scope;
+    for (const [i, field] of record.fields.entries()) {
+      if (i && (full !== scope || record.element.parentElement?.closest(selector))) {
+        // A formerly isolated label can move below a new sibling. Retain
+        // every field after the leading metadata, including link targets.
+        const secondary = suffix !== scope && !record.fields[0].address ? suffix : undefined;
+        field.key =
+          'r3:' + full + '-' + (rows.length === 1 && secondary ? secondary : '0'.repeat(30));
+        remember(byKey, 'r3:' + full, record);
+        if (secondary) {
+          remember(byKey, 'label:' + secondary, record);
+          if (index > 0) field.moved = secondary;
+        }
+      }
+      if (shared.has(i)) continue;
+      const value = JSON.stringify(local(field));
+      full = advance(full, value);
+      if (i > 0) suffix = advance(suffix, value);
+    }
+  }
 }
 
 export function indexRecords(segments: (Span & { node: Text })[], body: string) {
@@ -102,8 +214,8 @@ export function indexRecords(segments: (Span & { node: Text })[], body: string) 
   }
   const records = new Map<Element, RecordSpan>();
   const byKey = new Map<string, RecordSpan | null>();
-  const prefixes = new Map<string, RecordSpan | null>();
-  const columns = new Map<Element | null, Map<string, number>>();
+  const groups = new Map<Element | null, Map<string, RecordSpan[]>>();
+
   for (const [element, list] of parts) {
     const fields = fieldsIn(element, list, body);
     const first = fields[0];
@@ -119,63 +231,40 @@ export function indexRecords(segments: (Span & { node: Text })[], body: string) 
       end: list[list.length - 1].end
     };
     records.set(element, record);
+    const group = groups.get(element.parentElement) ?? new Map<string, RecordSpan[]>();
+    const rows = group.get(element.tagName) ?? [];
+    rows.push(record);
+    group.set(element.tagName, rows);
+    groups.set(element.parentElement, group);
+
     remember(byKey, key, record);
-    const counts = columns.get(element.parentElement) ?? new Map<string, number>();
-    fields.forEach(({ value }, i) => {
-      const k = JSON.stringify([element.tagName, i, value]);
-      counts.set(k, (counts.get(k) ?? 0) + 1);
-    });
-    columns.set(element.parentElement, counts);
   }
-  for (const record of records.values()) {
-    const { element, fields } = record;
-    const counts = columns.get(element.parentElement);
-    let identity = '';
-    let before = '';
-    let hasTitle = false;
-    for (const [i, field] of fields.entries()) {
-      // Only completed fields count. Common captions and repeated
-      // explanations carry no evidence, even when typeset in bold.
-      if (identity) {
-        field.key = 'r2:' + identity + '-' + (before || '0'.repeat(30));
-        remember(byKey, subject(field.key), record);
-        if (before) remember(prefixes, prefix(field.key), record);
-      }
-      if (
-        i === fields.length - 1 ||
-        counts?.get(JSON.stringify([element.tagName, i, field.value])) !== 1
-      )
-        continue;
-      if (field.prominent && !hasTitle) {
-        before = identity;
-        identity = '';
-        hasTitle = true;
-      }
-      identity = advance(identity || element.tagName, field.value);
+  for (const group of groups.values())
+    for (const rows of group.values()) {
+      indexLegacy(rows, byKey);
+      indexLocal(rows, records, byKey);
     }
-  }
   let snapshot: string | undefined;
+  const lookup = (key: string) => {
+    if (!key.startsWith('r3:')) return byKey.get(key);
+    const exact = key.slice(0, 33);
+    return byKey.has(exact) ? byKey.get(exact) : byKey.get('label:' + key.slice(34));
+  };
   return {
     at(node: Text) {
       const container = node.parentElement?.closest(selector);
       return container ? records.get(container) : undefined;
     },
-    lookup: (key: string) => byKey.get(key.startsWith('r2:') ? subject(key) : key),
+    lookup,
     keyAt: (record: RecordSpan, at: number) =>
       record.fields.find((f) => f.start <= at && at < f.end)?.key,
     accepts(record: RecordSpan, at: number, key: string) {
-      const candidate = this.keyAt(record, at);
-      if (!candidate || subject(candidate) !== subject(key)) return false;
-      if (candidate === key) return true;
-      // A moved label may change slots only when the former slot still
-      // exists on another record. A lone replacement is not a reorder.
-      const former = prefixes.get(prefix(key));
-      return (
-        !!former &&
-        former !== record &&
-        former.element.parentElement === record.element.parentElement &&
-        prefixes.get(prefix(candidate)) === record
-      );
+      const field = record.fields.find((f) => f.start <= at && at < f.end);
+      if (!field) return false;
+      if (key.startsWith('r2:')) return field.legacy === key;
+      if (!field.key) return false;
+      if (field.key.slice(0, 33) === key.slice(0, 33)) return true;
+      return field.moved === key.slice(34);
     },
     snapshot: () => (snapshot ??= 's1:' + sha256Hex(body).slice(3))
   };
