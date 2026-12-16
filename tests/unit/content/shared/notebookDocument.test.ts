@@ -227,3 +227,20 @@ it('keeps multiline timestamp comments attached to their own frame through repla
   expect(notebookBody(row('one', 'new'), note)).toBe('My note\n\n' + row('one', 'new'));
   expect(notebookBody('', note)).toBe('My note');
 });
+
+it('keeps numbered time links and quoted examples inside the correct video comment', async () => {
+  const { projectComments } = await import('@content/shared/panels/notebookComments');
+  const row = (i: number, id: string, comment: string) =>
+    i + '. [0:02](https://example.org?t=2) ' + comment + '\n\t' + frameToken(id);
+  const text = 'Keep this introduction\n1. [1:00](https://example.org/) Source\nLast';
+  const first = row(1, 'a', text);
+  const base = first + '\n\n' + row(2, 'b', text);
+  const changes: string[][] = [];
+  const updated = base.replace('Last\n\t' + frameToken('b'), 'Last line\n\t' + frameToken('b'));
+  expect(projectComments(updated, base, [], (id, value) => changes.push([id, value]), true)).toBe(
+    updated
+  );
+  expect(changes).toEqual([['b', text + ' line']]);
+  const note = { notebook: 'Personal\n\n' + updated, notebookBase: updated };
+  expect(notebookBody(first, note)).toBe('Personal\n\n' + first);
+});

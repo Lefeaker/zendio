@@ -81,8 +81,8 @@ export function mergeNotebook(source: string, draft: NotebookDraft, ids?: string
   if (source === edited) return edited;
   if (previous === edited) return source;
   if (!previous) return [edited, source].filter(Boolean).join('\n\n');
-  const lines = notebookRows(edited);
   const old = notebookRows(previous).filter(Boolean);
+  const lines = notebookRows(edited, old);
   const next = notebookRows(source).filter(Boolean);
   const restoreProtected = protectNotebookLines(lines, old);
   const linked = reconcileNotebookIdentities(old, next, lines, draft.notebookFootnotes, ids);

@@ -1,10 +1,9 @@
-import { notebookRows } from './notebookFrames';
+import { notebookRows, timestampPrefix as link } from './notebookFrames';
 import { linkedNotes, codeLines } from './notebookSyntax';
 import { noteBlocks } from './readerAnnotations';
 // Project edits only for generated, addressable annotations. Keep prose separate.
 const definition = /^\[\^(\d+)\]: (.*(?:\n {4}.*)*)/gmu;
 const slotPattern = /^\t!\[Screenshot\]\(zendio-frame:([^\n)]+)\)$/u;
-const link = /^\d+\. \[\d+:[\d:]+\]\(.+?\)/u;
 
 export function projectComments(
   text: string,
@@ -27,7 +26,8 @@ export function projectComments(
   }
   if (!video) return result;
   const comments = new Map<string, string | null>();
-  const rows = notebookRows(text);
+  const original = notebookRows(result);
+  const rows = notebookRows(text, original);
   const code = codeLines(rows);
   for (const [i, line] of rows.entries()) {
     const slot = slotPattern.exec(line)?.[1];
@@ -35,7 +35,6 @@ export function projectComments(
     if (!slot || !row || code.has(i)) continue;
     comments.set(slot, comments.has(slot) ? null : row);
   }
-  const original = notebookRows(result);
   return original
     .map((row, i) => {
       const slot = slotPattern.exec(original[i + 1] ?? '')?.[1];

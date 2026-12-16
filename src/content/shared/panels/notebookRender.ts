@@ -35,7 +35,7 @@ export function renderNotebook(editor: HTMLElement, markdown: string, options: R
   );
   // Each generated timestamp has its own frame slot, even without a screenshot.
   // Multiple entries can have the same URL, so bind the link when its slot arrives.
-  let pendingTimestamp: HTMLAnchorElement | undefined;
+  const pendingTimestamps: HTMLAnchorElement[] = [];
   function text(parent: HTMLElement, value: string, start: number) {
     const node = doc.createTextNode(value);
     map.add(node, start, start + value.length);
@@ -64,13 +64,10 @@ export function renderNotebook(editor: HTMLElement, markdown: string, options: R
     if (link[1]) {
       const frame = frameMap.get(url.slice('zendio-frame:'.length));
       if (url.startsWith('zendio-frame:') && frame && options.video) {
-        if (
-          !frame.notebookTimestampHidden &&
-          pendingTimestamp?.getAttribute('href') === frame.url
-        ) {
-          pendingTimestamp.dataset.notebookCaptureId = frame.id;
-        }
-        pendingTimestamp = undefined;
+        const timestamp = pendingTimestamps.find((a) => a.getAttribute('href') === frame.url);
+        if (timestamp && !frame.notebookTimestampHidden)
+          timestamp.dataset.notebookCaptureId = frame.id;
+        pendingTimestamps.length = 0;
         return createFrame(doc, frame, options.video, options.media.frame);
       }
       const id = /^aiob-attachment:(ai-image-[a-f0-9]{64})$/u.exec(url)?.[1];
@@ -172,7 +169,7 @@ export function renderNotebook(editor: HTMLElement, markdown: string, options: R
           match.index === 0 &&
           /^\d+\. /u.test(marker)
         ) {
-          pendingTimestamp = element;
+          pendingTimestamps.push(element);
         }
         if (match.index > cursor) text(block, value.slice(cursor, match.index), offset + cursor);
         // Register the styled text only after the plain prefix. Caret lookup
