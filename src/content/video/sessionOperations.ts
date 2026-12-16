@@ -252,6 +252,21 @@ export function focusVideoSessionCapture(context: VideoSessionOperationContext, 
   }
 }
 
+// A restored panel can render before the cache answers. Revoke an invalid
+// continuation when the required frame is known to be missing.
+export function syncHydratedVideoPanel(context: VideoSessionOperationContext): void {
+  context.syncPanel();
+  const { state } = context;
+  if (
+    state.exportAttempt?.attachmentProgress &&
+    !state.exporting &&
+    !state.exportDispatched &&
+    !canContinueVideoExport(context)
+  ) {
+    showVideoExportRecovery(context);
+  }
+}
+
 export function showVideoExportRecovery(context: VideoSessionOperationContext): void {
   showSessionExportNotice(
     context.doc,

@@ -1,7 +1,6 @@
 import { isDraftTooLarge } from '../sessionDrafts/sessionDraftPersister';
 import { createVideoNotebook } from './videoNotebookModel';
 import { assertSessionDraftRestorePage } from '../sessionDrafts/sessionDraftClientState';
-import { showVideoExportRecovery } from './sessionOperations';
 import { createSessionEndingCoordinator } from '../sessionMutations/sessionEndingCoordinator';
 import { setSessionPanelRecovery } from '../shared/panels/sessionPanelRecovery';
 import { bucketCount } from '../../shared/analytics';
@@ -27,6 +26,8 @@ import {
   cleanupVideoSession,
   finishVideoSession,
   focusVideoSessionCapture,
+  showVideoExportRecovery,
+  syncHydratedVideoPanel,
   handleVideoSessionAddCapture,
   ingestVideoSessionTextCapture
 } from './sessionOperations';
@@ -181,12 +182,10 @@ export class VideoSession {
           }),
           onDraftScreenshotHydrationStart: () =>
             this.screenshotPreparation.suspendPendingRequests(),
-          onDraftScreenshotHydrated: () => this.syncPanel(),
+          onDraftScreenshotHydrated: () => syncHydratedVideoPanel(this.operationContext),
           onDraftScreenshotHydrationSettled: ({ isCurrent }) => {
             this.screenshotPreparation.resumePendingRequests();
-            if (isCurrent) {
-              this.screenshotPreparation.requestPendingScreenshots();
-            }
+            if (isCurrent) this.screenshotPreparation.requestPendingScreenshots();
           },
           createPlatformContext: (sharedDocumentMutationHub) =>
             createVideoSessionPlatformContext({

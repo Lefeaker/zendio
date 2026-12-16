@@ -948,6 +948,10 @@ for (const scenario of [
       await expect(notice.locator('[data-attachment-progress]')).toContainText('1/2', {
         timeout: 15_000
       });
+      if (scenario === 'reload-missing-cache') {
+        await expect(notice).toContainText('unavailable or changed');
+        await expect(notice.locator('[data-export-recovery="continue"]')).toHaveCount(0);
+      }
       await expandVideoPanel(page);
       await page.locator('[data-action-id="video:finish"]').click();
       expect(await attachmentWriteAttempts(extensionPage)).toHaveLength(2);
