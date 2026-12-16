@@ -244,3 +244,18 @@ it('keeps numbered time links and quoted examples inside the correct video comme
   const note = { notebook: 'Personal\n\n' + updated, notebookBase: updated };
   expect(notebookBody(first, note)).toBe('Personal\n\n' + first);
 });
+
+it('preserves consecutive blank lines within a video note without adding gaps between records', () => {
+  const comment = 'One\n\n\nTwo\n\n\n\nThree';
+  const first: VideoTimestampCapture = {
+    kind: 'timestamp',
+    id: 'a',
+    timeSec: 2,
+    createdAt: 0,
+    url: 'https://example.org?t=2',
+    comment
+  };
+  const captures = [first, { ...first, id: 'b', comment: 'Last' }];
+  const body = videoBody(captures, DEFAULT_SESSION_MESSAGES, first.url, 'Observation');
+  expect(expandFrames(body, captures).body).toContain(comment + '\n\n2. [0:02]');
+});

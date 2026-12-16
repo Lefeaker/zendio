@@ -80,9 +80,6 @@ export function videoBody(
   if (fragmentCaptures.length) {
     const fragmentMarkdown = buildFragmentsMarkdown(fragmentCaptures, pageUrl, title);
     if (fragmentMarkdown) {
-      if (bodyLines.length) {
-        bodyLines.push('');
-      }
       bodyLines.push(
         `## ${messages.fragmentSectionTitle ?? 'Captured fragments'}`,
         '',
@@ -91,10 +88,8 @@ export function videoBody(
     }
   }
 
-  return bodyLines
-    .join('\n')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim();
+  // Section separators are generated above. Blank lines inside comments belong to the user.
+  return bodyLines.join('\n').trim();
 }
 function buildFragmentsMarkdown(
   captures: VideoFragmentCapture[],
