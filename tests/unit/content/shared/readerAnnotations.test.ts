@@ -46,3 +46,78 @@ it('pairs a referenced mark even after an unannotated mark on the same line', ()
   );
   expect(view.text).toBe('==one== and ==two==[^1]\n[^1]: A');
 });
+
+it.each([true, false])(
+  'clears only the deleted inline highlight in edited articles (comment=%s)',
+  async (comment) => {
+    const { notebookBody } = await import('@content/shared/panels/notebookDocument');
+    const entry = (mark: string, n: number) =>
+      '- ==' +
+      mark +
+      '==' +
+      (n ? ' [^' + n + ']' : '') +
+      '    [](https://example.org/#' +
+      mark +
+      ')';
+    const n = comment ? 2 : 1;
+    const suffix = '\n\n[^' + n + ']: updated';
+    const base =
+      entry('Alpha', comment ? 1 : 0) +
+      '\n\n' +
+      entry('Beta', n) +
+      (comment ? '\n\n[^1]: first' : '') +
+      suffix;
+    const notebook =
+      'Body ==Alpha==' +
+      (comment ? '[^1]' : '') +
+      '; also ==Beta==[^' +
+      n +
+      '].\n\nMy ==own== note.\n\n~~~\n==Alpha==\n~~~' +
+      (comment ? '\n\n[^1]: first' : '') +
+      suffix;
+    const result = notebookBody(
+      entry('Beta', 1) + '\n\n[^1]: updated',
+      {
+        notebook,
+        notebookBase: base,
+        notebookFootnotes: comment ? ['A', 'B'] : ['B'],
+        notebookMeta: { reader: true }
+      },
+      ['B']
+    );
+    expect(result).toContain('Body Alpha; also ==Beta==[^1].');
+    expect(result).toContain('My ==own== note.\n\n~~~\n==Alpha==\n~~~');
+    expect(result).toContain('[^1]: updated');
+    expect(result).not.toContain('first');
+  }
+);
+
+it('matches equal inline quotes by ID without removing code or a remaining mark', async () => {
+  const { notebookBody } = await import('@content/shared/panels/notebookDocument');
+  const a = '- ==same== [^1]    [](https://example.org/#same)';
+  const base = a + '\n\n' + a.replace('[^1]', '[^2]') + '\n\n[^1]: first\n\n[^2]: second';
+  const note = 'First ==same==[^1], next ==same==[^2].\n\n[^1]: first\n\n[^2]: second';
+  const result = notebookBody(
+    a + '\n\n[^1]: second',
+    {
+      notebook: note,
+      notebookBase: base,
+      notebookFootnotes: ['a', 'b'],
+      notebookMeta: { reader: true }
+    },
+    ['b']
+  );
+  expect(result).toContain('First same, next ==same==[^1].');
+  expect(result).toContain('[^1]: second');
+  expect(
+    notebookBody(
+      '',
+      {
+        notebook: '\x60==code==\x60 then ==code==',
+        notebookBase: '- ==code==    [](https://example.org/#code)',
+        notebookMeta: { reader: true }
+      },
+      []
+    )
+  ).toBe('\x60==code==\x60 then code');
+});

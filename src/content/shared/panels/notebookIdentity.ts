@@ -20,6 +20,52 @@ export function attachInlineNote(lines: string[], old: string | undefined, next:
   const line = lines[found];
   if (line !== undefined) lines[found] = line.replace(mark, () => mark + ref);
 }
+// An edited full article stores its marks inline, but its baseline consists
+// of generated list entries. Remove the delimiters, never the article text.
+// Caller has protected fenced code and independent definitions.
+export function clearDeletedInlineMarks(
+  lines: string[],
+  old: string[],
+  next: string[],
+  previousIds?: string[],
+  currentIds?: string[]
+) {
+  const kept = new Set<string>();
+  const unlabeled = new Set<string>();
+  for (const row of next) {
+    kept.add(notebookLineKey(row));
+    if (!/==[ \t]*\[\^\d+\]/u.test(row)) unlabeled.add(notebookLineKey(row));
+  }
+  const removed = new Set<string>();
+  const owned = linkedNotes(lines, old);
+  for (const row of old) {
+    const match = /^- (==.+?==)(?:[ \t]*\[\^(\d+)\])? {4}\[\]\(/u.exec(row);
+    if (!match) continue;
+    const [, mark, id] = match;
+    if (!mark || (id && !owned.has(id))) continue;
+    const key = notebookLineKey(row);
+    const priorId = id && previousIds?.[Number(id) - 1];
+    // Clearing a comment leaves the highlight. Repeated quotes with comments
+    // can share a locator, so prefer the stable capture ID where available.
+    if (priorId && currentIds ? currentIds.includes(priorId) || unlabeled.has(key) : kept.has(key))
+      continue;
+    removed.add(mark + (id ? '[^' + id + ']' : ''));
+  }
+  if (!removed.size) return;
+  const inline = /(\x60+).*?\1|(?<!\\)(==(?:(?!==).)+==)(?:[ \t]*\[\^(\d+)\])?/gu;
+  lines.forEach((line, i) => {
+    if (line.includes('    [](') || line.startsWith('[^')) return;
+    lines[i] = line.replace(
+      inline,
+      (token: string, code: string | undefined, mark: string, id?: string) => {
+        if (code) return token;
+        const key = mark + (id ? '[^' + id + ']' : '');
+        return removed.delete(key) ? mark.slice(2, -2) : token;
+      }
+    );
+  });
+}
+
 // Numbers are presentation. Preserve identity across reordering, including identical highlights.
 const reference = /==[ \t]*\[\^(\d+)\]/gu;
 const frame = /^\t!\[Screenshot\]\(zendio-frame:[^)]+\)$/u;

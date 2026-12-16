@@ -2,7 +2,12 @@ import { notebookRows } from './notebookFrames';
 import type { NotebookMeta } from '@shared/sessionDrafts/notebook';
 import { numberClippings } from './notebookLabels';
 import { protectNotebookLines } from './notebookSyntax';
-import { attachInlineNote, notebookLineKey, reconcileNotebookIdentities } from './notebookIdentity';
+import {
+  clearDeletedInlineMarks,
+  attachInlineNote,
+  notebookLineKey,
+  reconcileNotebookIdentities
+} from './notebookIdentity';
 /** An absent base denotes pre-editor drafts, where notebook was an appended note. */
 export type NotebookSource = string | { body: string; ids: string[]; base?: string };
 export interface NotebookDraft {
@@ -85,6 +90,8 @@ export function mergeNotebook(source: string, draft: NotebookDraft, ids?: string
   const lines = notebookRows(edited, old);
   const next = notebookRows(source).filter(Boolean);
   const restoreProtected = protectNotebookLines(lines, old);
+  if (draft.notebookMeta?.reader)
+    clearDeletedInlineMarks(lines, old, next, draft.notebookFootnotes, ids);
   const linked = reconcileNotebookIdentities(old, next, lines, draft.notebookFootnotes, ids);
   const seen = new Set<number>();
   const sourceIndex = indexLines(old, notebookLineKey);
