@@ -5,7 +5,10 @@ import * as images from '@content/shared/panels/notebookImages';
 
 const originalRect = Object.getOwnPropertyDescriptor(Range.prototype, 'getBoundingClientRect');
 
-function mount(text: string) {
+function mount(
+  text: string,
+  video?: import('@content/shared/panels/notebookVideoCaptures').NotebookVideoCaptures
+) {
   const element = document.createElement('div');
   document.body.append(element);
   // jsdom has selection ranges, but no layout or native editing host.
@@ -17,7 +20,7 @@ function mount(text: string) {
   Object.defineProperty(element, 'isContentEditable', { get: () => true });
   const write = vi.fn();
   const failure = vi.fn();
-  const editor = createNotebookEditor(element, 'reader', undefined, write, failure);
+  const editor = createNotebookEditor(element, video ? 'video' : 'reader', video, write, failure);
   editor.refresh(text);
   editor.end();
 
@@ -111,6 +114,38 @@ describe('notebook Markdown editing', () => {
     );
     expect(element.querySelectorAll('.notebook-line')).toHaveLength(3);
     expect(element.querySelector('strong')?.textContent).toBe('bold');
+  });
+
+  it('hides only the generated timestamp when a pending comment contains the same numbered URL', async () => {
+    const { frameToken } = await import('@content/shared/panels/notebookFrames');
+    const url = 'https://example.org?t=0';
+    const link = '1. [0:00](' + url + ') ';
+    const note = 'Keep\n' + link + 'handwritten';
+    const hidden = note + '\n\t' + frameToken('x');
+    const video = {
+      readCaptures: (): import('@content/video/types').VideoTimestampCapture[] => [
+        { id: 'x', kind: 'timestamp', timeSec: 0, createdAt: 1, url, comment: '' }
+      ],
+      focusTimestamp: vi.fn(),
+      hideTimestamp: vi.fn(),
+      toggleScreenshot: vi.fn()
+    };
+    const { element, key, write, editor } = mount(link + hidden, video);
+    const owners = () =>
+      Array.from(element.querySelectorAll('a'), (el) => el.dataset.notebookCaptureId);
+    expect.soft(owners()).toEqual(['x', undefined]);
+    const stamp = element.querySelector('a');
+    if (!stamp) throw new Error('No timestamp');
+    for (let i = 0; i < 2; i++)
+      stamp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Backspace', cancelable: true }));
+    expect.soft(owners()).toEqual([undefined]);
+    expect(write.mock.calls.at(-1)?.[0]).toBe(hidden);
+    expect(video.hideTimestamp).toHaveBeenCalledWith('x', true);
+    key('z', { metaKey: true });
+    expect(owners()).toEqual(['x', undefined]);
+    key('z', { metaKey: true, shiftKey: true });
+    expect(owners()).toEqual([undefined]);
+    editor.dispose();
   });
 
   it('arms a timestamp once, ignores key repeat and restores the entire link on undo', () => {

@@ -2364,6 +2364,53 @@ test('Notebook appends a multiline repeated suffix to one visible timestamp thro
   expect(markdown.split(') ').at(-1)).toBe(value);
 });
 
+test('Notebook leaves a numbered same-URL link unowned when hiding and undoing a timestamp', async ({
+  context,
+  extensionPage
+}) => {
+  const { page, editor, toggle, link, input, finish, tabId } = await openEditableTimestamp(
+    context,
+    extensionPage
+  );
+  const url = await link.getAttribute('href');
+  const time = await link.textContent();
+  const hand = '1. [' + time + '](' + url + ') handwritten';
+  const text = 'Preserve this line\n' + hand;
+  await toggle.click();
+  await input.fill(text);
+  await input.press('Tab');
+  await toggle.click();
+  const links = editor.locator('.session-notebook-link');
+  const owned = editor.locator('a[data-notebook-capture-id]');
+  await expect(links).toHaveCount(2);
+  const id = await input.getAttribute('data-capture-input');
+  if (!id) throw new Error('Missing capture id');
+  await expect(links.first()).toHaveAttribute('data-notebook-capture-id', id);
+  await expect(owned).toHaveCount(1);
+  await link.focus();
+  await link.press('Backspace');
+  await link.press('Backspace');
+  await expect(links).toHaveCount(1);
+  await expect(owned).toHaveCount(0);
+  await editor.focus();
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(links.first()).toHaveAttribute('data-notebook-capture-id', id);
+  await expect(owned).toHaveCount(1);
+  await page.keyboard.press('ControlOrMeta+Shift+z');
+  await expect(links).toHaveCount(1);
+  await expect(owned).toHaveCount(0);
+  await toggle.click();
+  await expect(input).toHaveValue(text);
+  await page.reload();
+  await injectContentRuntime(extensionPage, tabId);
+  await expandVideoPanel(page);
+  await expect(input).toHaveValue(text);
+  await toggle.click();
+  await expect(links).toHaveCount(1);
+  await expect(owned).toHaveCount(0);
+  expect((await finish()).split('\n\n').at(-1)).toBe(text);
+});
+
 test('Notebook hidden timestamp comment list change', async ({ context, extensionPage }) => {
   const { page, editor, toggle, link, input, finish } = await openEditableTimestamp(
     context,

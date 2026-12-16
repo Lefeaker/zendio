@@ -176,7 +176,7 @@ export function bindSessionNotebook(
       if (note.notebookMeta?.detached) report();
       layout =
         mode === 'reader' ? readerProjection(body, source.body, source.inlineMarks) : undefined;
-      documentEditor.refresh(layout?.text ?? body);
+      documentEditor.refresh(layout?.text ?? body, base);
       const entering = editor.getAttribute('aria-busy') === 'true';
       editor.removeAttribute('aria-busy');
       if (entering) {

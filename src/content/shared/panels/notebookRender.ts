@@ -5,6 +5,7 @@ import { selectionMap } from './notebookSelection';
 import type { NotebookSpan } from './notebookTimestampDeletion';
 
 interface RenderOptions {
+  timestamps: import('./notebookVideoCaptures').TimestampSpans;
   media: ReturnType<typeof bindNotebookClipboard>;
   video: NotebookVideoCaptures | undefined;
   remove(range: NotebookSpan): void;
@@ -33,9 +34,6 @@ export function renderNotebook(editor: HTMLElement, markdown: string, options: R
       capture
     ])
   );
-  // Each generated timestamp has its own frame slot, even without a screenshot.
-  // Multiple entries can have the same URL, so bind the link when its slot arrives.
-  const pendingTimestamps: { element: HTMLAnchorElement; end: number }[] = [];
   function text(parent: HTMLElement, value: string, start: number) {
     const node = doc.createTextNode(value);
     map.add(node, start, start + value.length);
@@ -64,18 +62,6 @@ export function renderNotebook(editor: HTMLElement, markdown: string, options: R
     if (link[1]) {
       const frame = frameMap.get(url.slice('zendio-frame:'.length));
       if (url.startsWith('zendio-frame:') && frame && options.video) {
-        const matching = pendingTimestamps.filter(
-          ({ element }) => element.getAttribute('href') === frame.url
-        );
-        const timestamp =
-          matching.length === 1
-            ? matching[0]
-            : matching.find(
-                ({ end }) => markdown.slice(end, range.from).trim() === frame.comment.trim()
-              );
-        if (timestamp && !frame.notebookTimestampHidden)
-          timestamp.element.dataset.notebookCaptureId = frame.id;
-        pendingTimestamps.length = 0;
         return createFrame(doc, frame, options.video, options.media.frame);
       }
       const id = /^aiob-attachment:(ai-image-[a-f0-9]{64})$/u.exec(url)?.[1];
@@ -106,6 +92,8 @@ export function renderNotebook(editor: HTMLElement, markdown: string, options: R
     anchor.draggable = false;
     if (/^(?:\d+:)?\d+:\d{2}$/u.test(label)) {
       anchor.className = 'session-notebook-link';
+      const span = options.timestamps.get(range.from);
+      if (span?.end === range.to) anchor.dataset.notebookCaptureId = span.id;
 
       anchor.onclick = (event) => {
         if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
@@ -171,14 +159,6 @@ export function renderNotebook(editor: HTMLElement, markdown: string, options: R
           to = from + raw.length;
         const element = item(raw, { from, to });
         if (!element) continue;
-        if (
-          element instanceof HTMLAnchorElement &&
-          element.matches('.session-notebook-link') &&
-          match.index === 0 &&
-          /^\d+\. /u.test(marker)
-        ) {
-          pendingTimestamps.push({ element, end: to });
-        }
         if (match.index > cursor) text(block, value.slice(cursor, match.index), offset + cursor);
         // Register the styled text only after the plain prefix. Caret lookup
         // walks the parts in document order, including during partial markup.

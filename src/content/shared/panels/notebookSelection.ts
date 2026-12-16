@@ -122,7 +122,18 @@ export function selectionMap(editor: HTMLElement) {
     }
     return true;
   }
+  function placeVisible(at: number) {
+    place(at);
+    const selection = editorSelection(editor);
+    if (!selection?.rangeCount) return;
+    const rect = selection.getRangeAt(0).getBoundingClientRect();
+    const bounds = editor.getBoundingClientRect();
+    if (rect.height && rect.bottom > bounds.bottom)
+      editor.scrollTop += rect.bottom - bounds.bottom + 10;
+    if (rect.height && rect.top < bounds.top) editor.scrollTop -= bounds.top - rect.top + 10;
+  }
   return {
+    placeVisible,
     add,
     read,
     place,
