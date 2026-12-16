@@ -114,6 +114,7 @@ export function timestampSpans(
       owned.set(from, { id: capture.id, end: from + link.length });
       seen.set(token, from);
     }
+    return undefined;
   });
   return owned;
 }
