@@ -683,7 +683,7 @@ describe.each(['strong', 'plain', 'span', 'generic'])(
           await import('@content/reader/sessionDraftTextResolver');
         const q = '本期观测增加十二毫米。';
         for (const n of [0, 12, 77, 78, 79, 80, 81, 120, 512]) {
-          function draw(changed: boolean) {
+          const draw = (changed: boolean) => {
             const row = (id: string, label: string) => {
               const key = mode === 'identical' ? '某站' : label;
               const head =
@@ -713,7 +713,7 @@ describe.each(['strong', 'plain', 'span', 'generic'])(
               (changed && mode === 'preface' ? '<p>前言</p>' : '') +
               (changed && mode === 'reordered' ? b + a : a + b) +
               '</article>';
-          }
+          };
 
           draw(false);
           const anchor = selectionAnchor(
