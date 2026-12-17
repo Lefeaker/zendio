@@ -31,7 +31,8 @@ export interface FileSystemAccessService {
   ): Promise<LocalVaultDirectorySelection>;
   ensurePermission(folderId: string): Promise<LocalVaultPermissionState>;
   queryPermission(folderId: string): Promise<LocalVaultPermissionState>;
-  writeFile(options: WriteLocalVaultFileOptions): Promise<void>;
+  /** Returns the actual relative path if a note was renamed to avoid a collision. */
+  writeFile(options: WriteLocalVaultFileOptions): Promise<string | void>;
   matchesFile(options: MatchLocalVaultFileOptions): Promise<boolean>;
   removeDirectory(folderId: string): Promise<void>;
 }

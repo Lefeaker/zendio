@@ -51,17 +51,17 @@ export const chromeFileSystemAccessService: FileSystemAccessService = {
     return ensureLocalVaultPermission(folderId);
   },
 
-  async writeFile(options: WriteLocalVaultFileOptions): Promise<void> {
+  async writeFile(options: WriteLocalVaultFileOptions): Promise<string | void> {
     const bounded = {
       ...options,
       deadlineAt: options.deadlineAt ?? Date.now() + REST_WRITE_TIMEOUT_MS
     };
     try {
-      await writeLocalVaultFile(bounded);
+      return await writeLocalVaultFile(bounded);
     } catch (directError) {
       if (!(directError instanceof LocalVaultWritePreparationError)) throw directError;
       try {
-        await writeLocalVaultFileInOffscreen(bounded);
+        return await writeLocalVaultFileInOffscreen(bounded);
       } catch (offscreenError) {
         throw new Error(
           `Local vault write failed. Direct writer: ${formatError(directError)}; offscreen writer: ${formatError(offscreenError)}`

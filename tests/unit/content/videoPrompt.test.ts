@@ -446,6 +446,35 @@ describe('video prompt', () => {
     lastRendererConfig.current = null;
   });
 
+  it('starts from the advertised shortcut only outside editors and only while active', async () => {
+    const runtime = await loadPromptModule();
+    currentTestUtils = runtime.__videoPromptTestUtils;
+    const deps = createTestDependencies();
+    await runtime.initVideoPrompt(deps);
+    observerCallbacks.forEach((callback) => callback());
+    await flushMicrotasks();
+    const press = (target: EventTarget) =>
+      target.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key: 'V',
+          code: 'KeyV',
+          ctrlKey: true,
+          shiftKey: true,
+          bubbles: true,
+          cancelable: true
+        })
+      );
+    const input = document.body.appendChild(document.createElement('input'));
+    expect(press(input)).toBe(true);
+    expect(deps.createVideoSession).not.toHaveBeenCalled();
+    expect(press(document)).toBe(false);
+    expect(deps.createVideoSession).toHaveBeenCalledTimes(1);
+    await flushMicrotasks();
+    window.dispatchEvent(new Event('pagehide'));
+    expect(press(document)).toBe(true);
+    expect(deps.createVideoSession).toHaveBeenCalledTimes(1);
+  });
+
   it('mounts prompt when evaluation passes and persists drag position', async () => {
     const module = await loadPromptModule();
     currentTestUtils = module.__videoPromptTestUtils;
@@ -460,7 +489,7 @@ describe('video prompt', () => {
 
     const prompt = getPromptFromShadowDom();
     expect(prompt).not.toBeNull();
-    expect(lastRendererConfig.current?.label).toBe('Clip video');
+    expect(lastRendererConfig.current?.label).toBe('Add video note');
     expect(lastRendererConfig.current?.shortcut).toBe('CTRL+SHIFT+V');
     expect(lastRendererConfig.current?.getIconUrl?.()).toBe(
       `chrome-extension://mock/${VIDEO_MODE_PANEL_ICON_PATH}`

@@ -65,3 +65,5 @@ export function protectNotebookLines(lines: string[], generated: string[]) {
     for (const [index, line] of protectedLines) lines[index] = line;
   };
 }
+
+export const inlineMarkPattern = /(\x60+).*?\1|(?<!\\)(==(?:(?!==).)+==)(?:[ \t]*\[\^(\d+)\])?/gu;

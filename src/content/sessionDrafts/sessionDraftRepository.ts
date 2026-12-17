@@ -1,3 +1,12 @@
+import {
+  requestId,
+  compositeRequestId,
+  exactKey,
+  asLegacyEnvelope,
+  conflictError
+} from './sessionDraftRequestIdentity';
+import { saveActiveDraft, type PendingCompositeSave } from './saveActiveDraft';
+import { packLargeComments } from './largeComments';
 import { DraftPayloadRejected } from './sessionDraftPersister';
 import type { RuntimeMessageSender } from '../../platform/interfaces/runtime';
 import type { StorageAreaService } from '../../platform/interfaces/storage';
@@ -53,13 +62,6 @@ interface LegacyRepositoryOptions {
   retentionPolicy?: Draft.SessionDraftRetentionPolicy | undefined;
 }
 
-interface PendingCompositeSave {
-  request: Draft.SessionDraftSaveRequest;
-  terminalStatus: Draft.SessionDraftStatus;
-  releaseLeaseRequest?: Draft.SessionDraftReleaseLeaseRequest;
-  finalizeExactRequest?: Draft.SessionDraftFinalizeExactRequest;
-}
-
 export interface SessionDraftMessageRepository extends LegacySessionDraftRepository {
   adoptClaimed(envelope: Draft.SessionDraftEnvelope): void;
   readExact(
@@ -90,22 +92,6 @@ export interface SessionDraftMessageRepository extends LegacySessionDraftReposit
   ): Promise<Draft.SessionDraftSelectAndClaimResult>;
 }
 
-function requestId(operation: string): string {
-  const suffix =
-    typeof globalThis.crypto?.randomUUID === 'function'
-      ? globalThis.crypto.randomUUID()
-      : `${Date.now()}-${Math.random().toString(16).slice(2)}`;
-  return `${operation}-${suffix}`;
-}
-
-function compositeRequestId(operation: 'release' | 'finalize', primary: string) {
-  const digestKey = Draft.createSessionDraftPageKey(
-    'reader',
-    `https://request-id.invalid/${encodeURIComponent(primary)}`
-  );
-  return `${operation}-${digestKey}`;
-}
-
 function resultSchema(request: Draft.SessionDraftRequest) {
   if (request.operation === 'readExact') return Draft.SessionDraftReadExactResultSchema;
   if (request.operation === 'list') return Draft.SessionDraftListResultSchema;
@@ -115,26 +101,15 @@ function resultSchema(request: Draft.SessionDraftRequest) {
   return Draft.SessionDraftEnvelopeMutationResultSchema;
 }
 
-function exactKey(envelope: LegacySessionDraftEnvelope): string {
-  return Draft.createSessionDraftStorageKey({
-    mode: envelope.mode,
-    pageKey: Draft.createSessionDraftPageKey(envelope.mode, envelope.pageUrl),
-    draftId: envelope.draftId
-  });
-}
-
-function asLegacyEnvelope(envelope: Draft.SessionDraftRecord): LegacySessionDraftEnvelope {
-  return envelope as unknown as LegacySessionDraftEnvelope;
-}
-
-function conflictError(result: { outcome: string; code?: string }): Error {
-  return new Error(result.code ?? `SESSION_DRAFT_${result.outcome.toUpperCase()}`);
-}
-
 export function createSessionDraftRepository(
   senderInput?: RuntimeMessageSender | StorageAreaService,
   _legacyOptions?: LegacyRepositoryOptions
-): SessionDraftMessageRepository {
+): SessionDraftMessageRepository & {
+  releaseAfterSave(
+    id: string,
+    envelope: Draft.VideoSessionDraftEnvelope
+  ): Promise<Draft.SessionDraftEnvelope> | undefined;
+} {
   const sender =
     typeof senderInput === 'function' ? senderInput : getSessionDraftRuntimeMessenger();
   if (!sender) throw new Error('SESSION_DRAFT_RUNTIME_MESSENGER_UNAVAILABLE');
@@ -237,6 +212,26 @@ export function createSessionDraftRepository(
 
   return {
     ...exactClient,
+    releaseAfterSave(id, envelope) {
+      const pending = pendingCompositeSaves.get(id);
+      if (!pending || pending.terminalStatus !== 'active') return;
+      const { key, leaseId, expectedRevision, requestId: predecessor } = pending.request;
+      if (!leaseId || expectedRevision === null || key !== exactKey(envelope)) return;
+      return packLargeComments(envelope.payload as Draft.SessionDraftPayload).then(
+        async (payload) => {
+          const result = await exactClient.releaseLease({
+            operation: 'releaseLease',
+            requestId: requestId('handoff'),
+            key,
+            leaseId,
+            expectedRevision: expectedRevision + 1,
+            afterSave: { requestId: predecessor, payload }
+          });
+          if (result.outcome !== 'released' || !result.envelope) throw conflictError(result);
+          return result.envelope;
+        }
+      );
+    },
     adoptClaimed(envelope) {
       current.set(exactKey(asLegacyEnvelope(envelope)), envelope);
     },
@@ -294,7 +289,7 @@ export function createSessionDraftRepository(
               mode: envelope.mode,
               pageUrl: envelope.pageUrl,
               pageTitle: envelope.pageTitle,
-              payload: envelope.payload as Draft.SessionDraftPayload
+              payload: await packLargeComments(envelope.payload as Draft.SessionDraftPayload)
             }
           },
           terminalStatus: envelope.status
@@ -303,7 +298,15 @@ export function createSessionDraftRepository(
         pendingCompositeSaveIdsByKey.set(key, primaryRequestId);
       }
       const compositeKey = pending.request.key;
-      const result = await exactClient.saveExact(pending.request);
+      const result = await saveActiveDraft(
+        pending,
+        (request) => exactClient.saveExact(request),
+        () => {
+          // The next created record starts at revision one, even after many edits.
+          current.delete(compositeKey);
+          return compositeRequestId('recreate', primaryRequestId);
+        }
+      );
       if (result.outcome !== 'saved' || !result.envelope) {
         clearPendingCompositeSave(primaryRequestId, compositeKey);
         if (

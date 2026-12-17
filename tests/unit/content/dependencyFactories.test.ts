@@ -258,7 +258,7 @@ describe('content dependency factories', () => {
 
     expect(sentMessages).toContainEqual(
       expect.objectContaining({
-        type: 'AIIOB_VIDEO_SCREENSHOT_CACHE',
+        type: 'AIIOB_VIDEO_SCREENSHOT_CACHE_GUARDED',
         operation: 'save'
       })
     );

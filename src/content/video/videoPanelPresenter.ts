@@ -1,3 +1,4 @@
+import { missingOriginal } from './screenshotIntent';
 import type {
   VideoPanelCapture,
   VideoPanelTexts,
@@ -92,6 +93,7 @@ export class VideoPanelPresenter extends BasePanelPresenter<VideoSessionView> {
   }
 
   private resolveScreenshotState(capture: VideoTimestampCapture): VideoScreenshotState {
+    if (missingOriginal(capture) && capture.screenshotRequested) return 'on';
     if (capture.screenshotPreparationFailed) {
       return 'off';
     }

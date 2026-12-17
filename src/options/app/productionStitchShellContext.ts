@@ -110,17 +110,19 @@ export function createProductionStitchSchemaContext(options: {
   };
 }
 
+export function validDomainRows(entries: Array<[string, string]>) {
+  const keys = entries.map(([domain]) => domain.trim().toLowerCase());
+  return !keys.includes('') && new Set(keys).size === keys.length;
+}
+
 export function syncProductionDomainEntries(
   draft: CompleteOptions,
   entries: Array<[string, string]>
 ): Array<[string, string]> {
-  draft.domainMappings = entries.reduce<Record<string, string>>((next, [domain, alias]) => {
-    const key = domain.trim();
-    if (key) {
-      next[key] = alias.trim();
-    }
-    return next;
-  }, {});
+  if (validDomainRows(entries))
+    draft.domainMappings = Object.fromEntries(
+      entries.map(([domain, alias]) => [domain.trim(), alias.trim()])
+    );
   return entries.map(([domain, alias]) => [domain, alias]);
 }
 

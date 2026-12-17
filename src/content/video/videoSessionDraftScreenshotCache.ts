@@ -50,9 +50,7 @@ export function createVideoSessionDraftScreenshotCacheMaintenance(
     },
     pruneToLimitsBestEffort() {
       const pruneToLimits = readMaintenanceMethod(screenshotCache, 'pruneToLimits');
-      if (!pruneToLimits) {
-        return;
-      }
+      if (!pruneToLimits) return;
       void pruneToLimits().catch((error) => {
         console.warn('[VideoSession] Failed to prune cached screenshots to limits:', error);
       });
@@ -107,6 +105,7 @@ export async function restoreVideoDraftCachedScreenshots(
         unavailable(capture);
         result.staleRefCount += 1;
       } catch (error) {
+        if (options.preserveRefs) markTimestampScreenshotPreparationFailed(capture);
         result.failedCount += 1;
         console.warn(
           '[VideoSession] Failed to load cached screenshot during draft restore:',

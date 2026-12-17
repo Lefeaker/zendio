@@ -86,8 +86,7 @@ export function sessionItemCard(item: SessionItem): NodeSchema {
     .filter(Boolean)
     .join(' ');
   const input: NodeSchema = {
-    kind: 'input',
-    type: 'text',
+    kind: 'textarea',
     className: timestamp
       ? classes.commentInput
       : [classes.commentInput, classes.readerNoteInput].join(' '),

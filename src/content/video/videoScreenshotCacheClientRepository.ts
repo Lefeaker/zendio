@@ -85,8 +85,21 @@ function deserializeScreenshot(
 export function createVideoScreenshotCacheClientRepository({
   messaging
 }: VideoScreenshotCacheClientRepositoryOptions): VideoScreenshotCacheRepository {
+  let requiresReload = false;
   async function send(message: VideoScreenshotCacheMessage): Promise<VideoScreenshotCacheResponse> {
-    const response = await messaging.send<VideoScreenshotCacheResponse>(message);
+    let response: VideoScreenshotCacheResponse;
+    try {
+      response = await messaging.send<VideoScreenshotCacheResponse>(message);
+    } catch (error) {
+      if (message.operation === 'load' || message.operation === 'save') requiresReload = true;
+      throw error;
+    }
+    if (message.operation === 'load' || message.operation === 'save') {
+      requiresReload ||=
+        !isVideoScreenshotCacheResponse(response) ||
+        !response.success ||
+        response.operation !== message.operation;
+    }
     if (!isVideoScreenshotCacheResponse(response)) {
       return {
         success: false,
@@ -107,6 +120,9 @@ export function createVideoScreenshotCacheClientRepository({
   }
 
   return {
+    get requiresReload() {
+      return requiresReload;
+    },
     async save(input: VideoScreenshotCacheSaveInput): Promise<VideoScreenshotCacheSaveResult> {
       let screenshot: SerializedVideoScreenshotCacheScreenshot | null;
       try {

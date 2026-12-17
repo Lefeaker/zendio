@@ -71,7 +71,9 @@ export function extractSelectionClip(params: SelectionClipParams): Promise<Selec
   const parsedUrl = tryParseUrl(url, originalBaseUri);
   const resolvedUrl = parsedUrl?.href ?? originalBaseUri ?? url;
 
-  const turndown = createClipperTurndown(url);
+  const turndown = createClipperTurndown(
+    doc.querySelector('base[href]') ? doc.baseURI : resolvedUrl
+  );
 
   const pageTitle = doc.title || parsedUrl?.hostname || 'Untitled';
   const identity = params.exportIdentity ?? createClipperExportIdentity();

@@ -1447,6 +1447,23 @@ test.describe('Video Panel persistent browser relaunch flow', () => {
           cacheIndexEntryCount: 1,
           legacyStorageCacheEntryCount: 0
         });
+      const prior = await readVideoDraftEntries(relaunchedHarness.extensionPage);
+      await relaunchedPage.close();
+      await expect
+        .poll(() => readVideoDraftEntries(relaunchedHarness.extensionPage))
+        .toEqual([{ ...prior[0], status: 'restorable' }]);
+      // Observe the next browser's durable storage before any video can claim
+      // the draft. A visibility write may otherwise arrive after the release.
+      await context.close();
+      context = await launchVideoPanelExtensionContext(
+        userDataDir,
+        testInfo,
+        'inspect after real tab close'
+      );
+      const observer = await openExtensionHarnessPage(context, testInfo, 'after-close');
+      expect(await readVideoDraftEntries(observer.extensionPage)).toEqual([
+        { ...prior[0], status: 'restorable' }
+      ]);
     } finally {
       const cleanupPage = page;
       if (cleanupPage && !cleanupPage.isClosed()) {

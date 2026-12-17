@@ -96,6 +96,7 @@ export function createSessionDraftLeaseLifecycle(options: {
       }
     }
   };
+  let unacknowledged: SessionDraftReleaseLeaseRequest | undefined;
   const release = async () => {
     if (pendingRenewal) await pendingRenewal;
     const mounted = current;
@@ -106,17 +107,26 @@ export function createSessionDraftLeaseLifecycle(options: {
     current = { ...mounted };
     delete current.lease;
     let result: SessionDraftEnvelopeMutationResult;
+    const request: SessionDraftReleaseLeaseRequest =
+      unacknowledged?.key === mountedKey &&
+      unacknowledged.expectedRevision === mounted.revision &&
+      unacknowledged.leaseId === mounted.lease.leaseId
+        ? unacknowledged
+        : {
+            operation: 'releaseLease',
+            requestId: requestId('release'),
+            key: mountedKey,
+            expectedRevision: mounted.revision,
+            leaseId: mounted.lease.leaseId
+          };
     try {
-      result = await options.repository.releaseLease({
-        operation: 'releaseLease',
-        requestId: requestId('release'),
-        key: mountedKey,
-        expectedRevision: mounted.revision,
-        leaseId: mounted.lease.leaseId
-      });
+      result = await options.repository.releaseLease(request);
+      if (releaseGeneration === generation) unacknowledged = undefined;
     } catch (error) {
-      if (releaseGeneration === generation && !isExtensionContextInvalidated(error))
+      if (releaseGeneration === generation && !isExtensionContextInvalidated(error)) {
+        unacknowledged = request;
         accept(mounted);
+      }
       throw error;
     }
     if (result.outcome !== 'released' || !result.envelope) {

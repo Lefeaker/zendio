@@ -3,8 +3,6 @@ import { projectComments } from '../shared/panels/notebookComments';
 import { notebookModel } from '../shared/panels/notebookDocument';
 import type { NotebookModel } from '../shared/panels/sessionNotebook';
 import { focusVideoSessionCapture } from './sessionOperations';
-import { saveVideoSessionCaptures } from './videoCaptureMutationTransaction';
-import { runVideoSessionCaptureMutation } from './videoSessionCaptureMutations';
 import type { VideoSessionOperationContext } from './videoSessionOperationContext';
 
 export function createVideoNotebook(
@@ -21,7 +19,7 @@ export function createVideoNotebook(
         return videoNotebookSource(state, context().messages);
       },
       () => context().drafts.scheduleSave(),
-      (text, base, ids) => {
+      (text, base, ids, edit) => {
         let updated = false;
         const aligned = projectComments(
           text,
@@ -34,7 +32,13 @@ export function createVideoNotebook(
             delete state.commentDrafts[id];
             updated = true;
           },
-          true
+          true,
+          new Set(
+            state.captures
+              .filter((c) => c.kind === 'timestamp' && c.notebookTimestampHidden)
+              .map((c) => c.id)
+          ),
+          edit
         );
         if (updated) {
           const ctx = context();
@@ -48,30 +52,14 @@ export function createVideoNotebook(
       readCaptures: () => state.captures.filter((capture) => capture.kind === 'timestamp'),
       toggleScreenshot,
       focusTimestamp: (id) => focusVideoSessionCapture(context(), id),
-      hideTimestamp: (id, hidden) => void hideNotebookTimestamp(context(), id, hidden)
+      // Visibility is part of the editor's next Markdown write. A separate
+      // queued capture mutation can persist an earlier undo after a redo.
+      hideTimestamp: (id, hidden) => {
+        const capture = state.captures.find((item) => item.id === id);
+        if (capture?.kind !== 'timestamp') return;
+        if (hidden) capture.notebookTimestampHidden = true;
+        else delete capture.notebookTimestampHidden;
+      }
     }
   };
-}
-
-function hideNotebookTimestamp(context: VideoSessionOperationContext, id: string, hidden: boolean) {
-  return runVideoSessionCaptureMutation(context, {
-    apply: () => {
-      const capture = context.state.captures.find((item) => item.id === id);
-      if (capture?.kind !== 'timestamp' || Boolean(capture.notebookTimestampHidden) === hidden)
-        return;
-      if (hidden) capture.notebookTimestampHidden = true;
-      else delete capture.notebookTimestampHidden;
-      context.syncPanel();
-      return capture;
-    },
-    save: () => saveVideoSessionCaptures(context),
-    rollback: (capture) => {
-      if (capture) {
-        if (hidden) delete capture.notebookTimestampHidden;
-        else capture.notebookTimestampHidden = true;
-      }
-      context.syncPanel();
-      context.applyHint('failure');
-    }
-  });
 }

@@ -381,7 +381,7 @@ describe('VideoSession drafts', () => {
     vi.useRealTimers();
   });
 
-  it('removes the superseded restored key before terminalizing and removing the current key', async () => {
+  it('terminalizes and removes exactly the restored identity on cancel', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-03-14T10:00:00Z'));
     const deps = createDependencies();
@@ -433,7 +433,7 @@ describe('VideoSession drafts', () => {
     expect(beforeCancel).toHaveLength(1);
     const currentDraft = beforeCancel[0];
     if (!currentDraft) {
-      throw new Error('expected a current replacement draft');
+      throw new Error('expected the restored draft');
     }
     const currentDraftKey = createSessionDraftStorageKey({
       mode: 'video',
@@ -441,6 +441,7 @@ describe('VideoSession drafts', () => {
       draftId: currentDraft.draftId
     });
 
+    expect(currentDraftKey).toBe(restoredDraftKey);
     requireMountedPanelCallbacks(mountedCallbacks).onCancel();
     await waitForMockCalls(view.destroy);
 
@@ -721,7 +722,7 @@ describe('VideoSession drafts', () => {
     vi.useRealTimers();
   });
 
-  it('keeps capture edits committed and retries restored-draft cleanup after the durable save succeeds', async () => {
+  it('keeps consecutive capture edits in the claimed draft without retiring the active key', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-03-14T10:00:00Z'));
     const deps = createDependencies();
@@ -792,10 +793,10 @@ describe('VideoSession drafts', () => {
     expect(view.updateHint.mock.calls.map(([message]) => message)).not.toContain(
       DEFAULT_SESSION_MESSAGES.hintFailure
     );
-    expect(await readDraftIndex(deps)).toMatchObject({
-      pendingRemovals: [expect.objectContaining({ key: restoredDraftKey })]
+    expect(await readDraftIndex(deps)).toMatchObject({ pendingRemovals: [] });
+    expect(await readStoredVideoDraft(deps, restoredDraftKey)).toMatchObject({
+      payload: { captures: [{ comment: 'committed note' }] }
     });
-
     view.stopEditing.mockClear();
     await requirePromise(callbacks.onSubmitCaptureEdit('ts-1', 'committed note v2'));
 
@@ -804,13 +805,17 @@ describe('VideoSession drafts', () => {
     const draftIdsAfterRetry = (
       await listVideoDraftCandidates(deps, document.location.href, null)
     ).map((candidate) => candidate.draftId);
-    expect(draftIdsAfterRetry).not.toContain('restored-draft');
+    expect(draftIdsAfterRetry).toEqual(['restored-draft']);
+    expect(await readStoredVideoDraft(deps, restoredDraftKey)).toMatchObject({
+      payload: { captures: [{ comment: 'committed note v2' }] }
+    });
+    expect(failCleanup).toBe(true);
     expect(await readDraftIndex(deps)).toMatchObject({ pendingRemovals: [] });
     expect(
       vi
         .mocked(deps.storage.local.remove)
         .mock.calls.filter(([value]) => removalCallIncludesKey(value, restoredDraftKey))
-    ).toHaveLength(2);
+    ).toHaveLength(0);
 
     sessionApi.cleanup();
     vi.useRealTimers();

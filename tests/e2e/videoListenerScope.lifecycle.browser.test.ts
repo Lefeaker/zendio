@@ -328,7 +328,7 @@ export function registerVideoListenerScopeLifecycleTests(): void {
   );
 
   testWithExtension(
-    'restores drafts with missing screenshot cache entries into pending state and recovers via fallback preparation',
+    'requires an explicit choice to recapture a missing original',
     async ({ context, extensionPage }) => {
       const url = `${YOUTUBE_URL}&p09=missing-screenshot-cache`;
       const { page, tabId } = await openFixtureWithRuntime(
@@ -406,11 +406,50 @@ export function registerVideoListenerScopeLifecycleTests(): void {
         .locator('[data-role="capture-item"]')
         .first()
         .locator('[data-action-id="video:toggle-screenshot"]');
+      const notice = restoredPage.locator('[data-session-export-notice="video"]');
+      await expect(notice).toContainText('Original screenshot unavailable');
+      await expect(restoredToggle).toHaveAttribute('data-screenshot-state', 'on');
+      const initial = await readVideoScreenshotProbe(extensionPage, restoredTabId);
+      expect(initial).toMatchObject({
+        currentTimeWrites: 0,
+        drawImageCalls: 0,
+        toBlobCalls: 0,
+        toDataUrlCalls: 0,
+        pendingBlobCallbacks: 0
+      });
+      await expect
+        .poll(async () => {
+          const summary = await readVideoStorageSummary(extensionPage);
+          const firstDraft = summary.drafts[0];
+          return {
+            requestedScreenshotCount: firstDraft?.requestedScreenshotCount ?? 0,
+            screenshotRefCount: firstDraft?.screenshotRefCount ?? 0,
+            containsInlineScreenshotPayload: firstDraft?.containsInlineScreenshotPayload ?? false,
+            cacheEntryCount: summary.cacheEntryCount,
+            legacyStorageCacheEntryCount: summary.legacyStorageCacheEntryCount
+          };
+        })
+        .toEqual({
+          requestedScreenshotCount: 1,
+          screenshotRefCount: 1,
+          containsInlineScreenshotPayload: false,
+          cacheEntryCount: 0,
+          legacyStorageCacheEntryCount: 0
+        });
+
+      await restoredToggle.click();
+      await expect(restoredToggle).toHaveAttribute('data-screenshot-state', 'off');
+      await expect(notice).toHaveCount(0);
+      expect(await readVideoScreenshotProbe(extensionPage, restoredTabId)).toMatchObject({
+        drawImageCalls: 0,
+        pendingBlobCallbacks: 0
+      });
+      await restoredToggle.click();
       await expect(restoredToggle).toHaveAttribute('data-screenshot-state', 'pending');
       await expect
         .poll(() => readVideoScreenshotProbe(extensionPage, restoredTabId), {
           timeout: 10000,
-          message: 'missing screenshot cache restore did not trigger fallback preparation'
+          message: 'explicit request did not trigger capture'
         })
         .toMatchObject({
           currentTimeWrites: 0,
@@ -433,7 +472,7 @@ export function registerVideoListenerScopeLifecycleTests(): void {
         })
         .toEqual({
           requestedScreenshotCount: 1,
-          screenshotRefCount: 1,
+          screenshotRefCount: 0,
           containsInlineScreenshotPayload: false,
           cacheEntryCount: 0,
           legacyStorageCacheEntryCount: 0

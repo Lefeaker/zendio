@@ -689,7 +689,7 @@ async function openF04Messenger(context: BrowserContext, extensionId: string): P
   return page;
 }
 
-async function sendF04Migration(page: Page): Promise<MutationResponse> {
+async function sendOptionsMigration(page: Page): Promise<MutationResponse> {
   return page.evaluate<MutationResponse, string>(
     async (requestId) =>
       chrome.runtime.sendMessage({
@@ -697,7 +697,7 @@ async function sendF04Migration(page: Page): Promise<MutationResponse> {
         requestId,
         command: { kind: 'migrate' }
       }),
-    `f04-migrate-${crypto.randomUUID()}`
+    `options-migrate-${crypto.randomUUID()}`
   );
 }
 
@@ -2399,7 +2399,7 @@ test.describe('Options cross-context mutation authority', () => {
     const extensionId = background.url().split('/')[2];
     if (!extensionId) throw new Error('Unable to resolve F04 extension id.');
     first = await openF04Messenger(context, extensionId);
-    const migrated = await sendF04Migration(first);
+    const migrated = await sendOptionsMigration(first);
     expect(migrated.success).toBe(true);
     expect(migrated.result?.snapshot).toMatchObject({
       vaultRouter: {
@@ -2438,7 +2438,7 @@ test.describe('Options cross-context mutation authority', () => {
     expect(snapshotVaults.vaults[2]).not.toHaveProperty('localFolderId');
 
     await assertMigrated(background);
-    const repeated = await sendF04Migration(first);
+    const repeated = await sendOptionsMigration(first);
     expect(repeated.success).toBe(true);
     expect(repeated.result?.didWrite).toBe(false);
 
@@ -2507,7 +2507,7 @@ test.describe('Options cross-context mutation authority', () => {
     if (!extensionId) throw new Error('Unable to resolve F04 extension id.');
     await first.close();
     first = await openF04Messenger(context, extensionId);
-    const portableRetry = await sendF04Migration(first);
+    const portableRetry = await sendOptionsMigration(first);
     expect(portableRetry.success).toBe(true);
     expect(portableRetry.result?.didWrite).toBe(false);
     const afterPortableRetry = await readF04IdentityState(background);
@@ -2547,7 +2547,7 @@ test.describe('Options cross-context mutation authority', () => {
       (bindings) => chrome.storage.local.set({ deviceLocalVaultBindings: bindings }),
       f04DuplicateBindings
     );
-    const bindingFailure = await sendF04Migration(first);
+    const bindingFailure = await sendOptionsMigration(first);
     expect(bindingFailure).toMatchObject({
       success: false,
       errorCode: 'OPTIONS_STORAGE_FAILURE'
@@ -3721,6 +3721,9 @@ for (const row of restartRows) {
     const profile = await mkdtemp(path.join(tmpdir(), 'zendio-abrupt-seeded-'));
     let installed = await launchRestartProfile(profile);
     try {
+      // Only the first worker should finish startup before we seed the next worker's journal.
+      // After the crash, expectRestartOutcome must observe recovery without a helper command.
+      expect((await sendOptionsMigration(installed.page)).success).toBe(true);
       await seedNativeCleanupDirectory(installed.worker);
       if (row.handleBeforeCrash === false && !row.progressFault) {
         await installed.worker.evaluate(

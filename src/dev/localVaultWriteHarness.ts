@@ -130,7 +130,7 @@ class FakeDirectoryHandle implements FileSystemDirectoryHandleLike {
       return Promise.resolve(existing);
     }
     if (!options.create) {
-      throw new Error(`File not found: ${name}`);
+      throw new DOMException('File not found', 'NotFoundError');
     }
     const file = new FakeFileHandle(name, this.root ?? this);
     this.files.set(name, file);

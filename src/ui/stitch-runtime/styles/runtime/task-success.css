@@ -6,9 +6,9 @@
   --feedback-hit-size: var(--control-height-xl);
   width: max-content;
   height: auto;
-  min-width: min(336px, calc(100vw - 44px));
+  min-width: min(384px, calc(100vw - 44px));
   max-width: min(520px, calc(100vw - 44px));
-  border-radius: var(--runtime-feedback-radius);
+  border-radius: var(--runtime-panel-radius);
 }
 
 .task-success-header {

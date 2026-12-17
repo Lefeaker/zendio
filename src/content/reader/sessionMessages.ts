@@ -5,6 +5,8 @@ export type ReaderHintState =
   | 'panel'
   | 'noHighlights'
   | 'exporting'
+  | 'draftFailure'
+  | 'draftTooLarge'
   | 'failure'
   | 'selectionFailure';
 

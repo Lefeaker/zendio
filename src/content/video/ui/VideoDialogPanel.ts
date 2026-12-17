@@ -207,14 +207,17 @@ export class VideoDialogPanel implements UiMountable<
   }
   private focusedCaptureId(): string | null {
     const active = this.renderRoot.shadowRoot?.activeElement;
-    return active instanceof HTMLInputElement &&
+    return (active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement) &&
       active.dataset.captureInput === this.editingCaptureId
       ? this.editingCaptureId
       : null;
   }
   private hasOtherEditor(id: string): boolean {
     const active = this.renderRoot.shadowRoot?.activeElement;
-    if (active instanceof HTMLInputElement && active.dataset.captureInput)
+    if (
+      (active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement) &&
+      active.dataset.captureInput
+    )
       return active.dataset.captureInput !== id;
     return Boolean(active?.closest('.session-notebook-sheet'));
   }

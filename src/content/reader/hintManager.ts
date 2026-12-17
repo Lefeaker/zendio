@@ -1,3 +1,5 @@
+import { SESSION_DRAFT_MAX_ENVELOPE_BYTES } from '@shared/sessionDrafts/types';
+import { getContentI18nResource } from '../i18n/context';
 import type { ReaderHintState, ReaderSessionMessages } from './sessionMessages';
 import { BaseHintManager } from '../shared/hints/baseHintManager';
 
@@ -11,7 +13,13 @@ export class ReaderHintManager extends BaseHintManager<ReaderHintState, ReaderHi
   }
 
   protected resolveState(state: ReaderHintState, context: ReaderHintContext): ReaderHintState {
-    if (state === 'exporting' || state === 'failure' || state === 'selectionFailure') {
+    if (
+      state === 'draftTooLarge' ||
+      state === 'draftFailure' ||
+      state === 'exporting' ||
+      state === 'failure' ||
+      state === 'selectionFailure'
+    ) {
       return state;
     }
     if (context.highlightCount === 0) {
@@ -32,6 +40,12 @@ export class ReaderHintManager extends BaseHintManager<ReaderHintState, ReaderHi
         return messages.hintNoHighlights;
       case 'exporting':
         return messages.hintExporting;
+      case 'draftTooLarge':
+        return (
+          this.getHint('draftFailure') + ' (> ' + SESSION_DRAFT_MAX_ENVELOPE_BYTES / 1024 + ' KiB)'
+        );
+      case 'draftFailure':
+        return getContentI18nResource()?.get('saveFailed') ?? messages.hintFailure;
       case 'failure':
         return messages.hintFailure;
       case 'selectionFailure':

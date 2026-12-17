@@ -1,9 +1,17 @@
-import { createActionRuntime } from '@options/schema-runtime/actionRuntime';
-import type { Language } from '@i18n';
+import {
+  PANEL_SECTION_MAP,
+  ACTION_SECTION_MAP,
+  TRACKED_SYNCHRONOUS_ACTIONS
+} from './optionsTelemetry';
 import type { AnalyticsSection } from '@shared/analytics';
-import type { IOptionsRepository } from '@shared/repositories';
+import type { Language } from '@i18n';
 import { createAnalyticsEventMessage } from '@shared/types/analytics';
 import type { AnalyticsRuntimeEventPayload } from '@shared/types/analytics';
+
+import { syncVaultChoices } from './productionStitchFormFeedback';
+
+import { createActionRuntime } from '@options/schema-runtime/actionRuntime';
+import type { IOptionsRepository } from '@shared/repositories';
 import type { CompleteOptions, StoredOptions } from '@shared/types/options';
 import type { PreviewContent, PreviewStoreState } from '@options/stitch/types';
 import type { OptionsController } from './optionsController';
@@ -71,41 +79,12 @@ export interface ProductionStitchShellActionRuntime {
   dispose(): void;
   waitForIdle(): Promise<void>;
 }
-const PANEL_SECTION_MAP: Record<string, AnalyticsSection> = {
-  overview: 'overview',
-  storage: 'storage',
-  output: 'templates',
-  'capture-sources': 'advanced',
-  'capture-behavior': 'advanced',
-  maintenance: 'advanced'
-};
-const ACTION_SECTION_MAP: Record<string, AnalyticsSection> = {
-  'maintenance:diagnose': 'advanced',
-  'output:applyPreset': 'templates',
-  'highlight:setTheme': 'reader',
-  'selection-trigger:setMode': 'advanced',
-  'modifier:setKey': 'advanced',
-  'routing:add': 'storage',
-  'routing:remove': 'storage',
-  'storage:addVault': 'storage',
-  'storage:removeVault': 'storage',
-  'storage:cancelLocalFolderDelete': 'storage',
-  'storage:deleteLocalFolder': 'storage',
-  'domain:add': 'templates',
-  'domain:remove': 'templates'
-};
-const TRACKED_SYNCHRONOUS_ACTIONS = new Set(Object.keys(ACTION_SECTION_MAP));
 const RESOURCE_SECTION_MAP: Record<string, AnalyticsSection> = {
   'privacy-policy': 'privacy',
   'data-usage': 'privacy',
   'terms-of-use': 'privacy',
   'plugin-setup': 'onboarding'
 };
-function eventButton(value: unknown): HTMLButtonElement | null {
-  return value instanceof Event && value.currentTarget instanceof HTMLButtonElement
-    ? value.currentTarget
-    : null;
-}
 function sanitizeActionId(actionId: string): string {
   return actionId
     .toLowerCase()
@@ -192,6 +171,11 @@ function createOptionsTelemetry(persistence: ProductionStitchPersistence, isActi
   };
 }
 
+function eventButton(value: unknown): HTMLButtonElement | null {
+  return value instanceof Event && value.currentTarget instanceof HTMLButtonElement
+    ? value.currentTarget
+    : null;
+}
 export function createProductionStitchShellActionRuntime(
   options: ProductionStitchShellActionRuntimeOptions
 ): ProductionStitchShellActionRuntime {
@@ -329,7 +313,16 @@ export function createProductionStitchShellActionRuntime(
         ),
       updateDraftPath: (path, value) =>
         updateDraftPath(options.getDraft(), options.getState(), path, value),
-      updateVaultField: (...args) => storageController.updateVaultField(...args)
+      updateVaultField: (...args) => {
+        storageController.updateVaultField(...args);
+        if (args[1] !== 'name') return;
+        refresh();
+        syncVaultChoices(
+          options.mountRoot,
+          options.getAppData().storage.vaults,
+          options.getState().routingRules
+        );
+      }
     }),
     onUnhandledAction: () => {
       controller.scheduleAutoSave(() => options.getDraft());

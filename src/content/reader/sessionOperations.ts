@@ -1,4 +1,7 @@
-import { notebookFields } from '@content/shared/panels/notebookDocument';
+import { isDraftTooLarge } from '../sessionDrafts/sessionDraftPersister';
+import { restoreHighlightWrappers, snapshotHighlightWrappers } from './sessionOperationSelection';
+import { selectionAnchor } from './sessionDraftTextResolver';
+import { notebookFields, notebookBody } from '@content/shared/panels/notebookDocument';
 import {
   createSessionExportAttempt,
   prepareSessionExportDispatch,
@@ -15,6 +18,7 @@ import {
 } from '../shared/panels/sessionPanelRecovery';
 import { createReaderSessionDraftPayload } from './sessionDraftPayload';
 import { bucketCount } from '@shared/analytics/featureTimer';
+import { createClipperExportIdentity } from '../clipper/utils/datetime';
 import { generateTextFragmentUrl } from '../clipper/utils/textFragment';
 import { clearReaderSession } from '../runtime/contentSessionRegistry';
 import { clearHighlightThemeState } from '../shared/highlightThemeState';
@@ -34,12 +38,6 @@ export { createDetachedReaderHighlight } from './sessionOperationSelection';
 export { trackReaderUsageEvent } from './sessionOperationTelemetry';
 
 export type { ReaderSessionOperationContext } from './sessionOperationContext';
-type HighlightWrapperSnapshot = {
-  wrapper: HTMLElement;
-  parent: ParentNode | null;
-  nextSibling: ChildNode | null;
-  childNodes: ChildNode[];
-};
 
 export function handleReaderSessionSelection(
   context: ReaderSessionOperationContext,
@@ -55,6 +53,10 @@ export function handleReaderSessionSelection(
     return Promise.resolve();
   }
 
+  if (context.isOriginalDocument?.() === false) {
+    context.panelCoordinator.showOriginalPage(context.url);
+    return Promise.resolve();
+  }
   context.state.handlingSelection = true;
 
   return (async () => {
@@ -131,6 +133,7 @@ export function applyReaderHighlightFromRange(
   selectedText: string,
   comment: string
 ): ReaderHighlightRecord {
+  if (context.isOriginalDocument?.() === false) throw new Error('READER_SOURCE_CHANGED');
   const id = createReaderHighlightId();
   const fragmentUrl = generateTextFragmentUrl(context.url, selectedText);
   const highlight =
@@ -151,6 +154,8 @@ export function applyReaderHighlightFromRange(
       fragmentUrl
     );
 
+  const anchor = selectionAnchor(highlight.wrapper, selectedText);
+  if (anchor) highlight.anchor = anchor;
   context.state.highlights.push(highlight);
   syncReaderHighlightsUi(context, { focusHighlightId: highlight.id });
   context.panelCoordinator.applyHint('panel', context.state.highlights.length);
@@ -217,6 +222,10 @@ export async function ingestExternalReaderHighlight(
   context: ReaderSessionOperationContext,
   payload: { range: Range; selectedHtml: string; selectedText: string; comment: string }
 ): Promise<boolean> {
+  if (context.isOriginalDocument?.() === false) {
+    context.panelCoordinator.showOriginalPage(context.url);
+    return false;
+  }
   const selectionSnapshot = snapshotSelection(context.doc);
 
   if (!context.runDraftMutation || !context.persistDraftMutation) {
@@ -308,7 +317,15 @@ export async function finishReaderSession(
     return;
   }
 
-  if (!context.state.highlights.length && !context.state.notebook?.trim()) {
+  if (
+    !context.state.exportDispatched &&
+    !context.state.exportAttempt &&
+    context.isOriginalDocument?.() === false
+  ) {
+    context.panelCoordinator.showOriginalPage(context.url);
+    return;
+  }
+  if (!context.state.highlights.length && !notebookBody('', context.state, []).trim()) {
     context.panelCoordinator.applyHint('noHighlights', 0);
     return;
   }
@@ -370,6 +387,7 @@ export async function finishReaderSession(
       let payload = context.state.frozenExportPayload;
       if (recoveryAction !== 'continue') {
         applyReadingConfig(await loadReadingConfig());
+        await context.refreshDestinationPreview?.();
         exportDestination = context.getExportDestinationMetadata?.();
         const targetPreview = context.getExportTargetPreview?.();
         const exportTarget = targetPreview
@@ -382,6 +400,7 @@ export async function finishReaderSession(
             fallback: 'Organizing highlights'
           }
         });
+        if (context.isOriginalDocument?.() === false) throw new Error('READER_SOURCE_CHANGED');
         const highlights = context.dependencies.exporter.prepareHighlights(
           context.state.highlights,
           context.highlightManager
@@ -411,8 +430,10 @@ export async function finishReaderSession(
             fallback: 'Generating reader note'
           }
         });
-        attempt = createSessionExportAttempt(snapshotId, exportTarget);
+        const identity = context.state.exportIdentity;
+        attempt = createSessionExportAttempt(snapshotId, exportTarget, identity.operationId);
         const params = {
+          titleTimestamp: identity.exportStartedAt,
           exportIdentity: { operationId: attempt.operationId, exportStartedAt: attempt.startedAt },
           mode: context.state.readingConfig.exportMode,
           pageTitle,
@@ -449,6 +470,7 @@ export async function finishReaderSession(
         context.state.exportAttempt = attempt;
         payload.meta = {
           ...payload.meta,
+          pathTimestamp: identity.exportStartedAt,
           operationId: attempt.operationId,
           exportStartedAt: attempt.startedAt
         };
@@ -457,6 +479,9 @@ export async function finishReaderSession(
       if (!attempt || !payload) throw new Error('CLIP_EXPORT_SNAPSHOT_UNAVAILABLE');
       context.state.exportAttempt = prepareSessionExportDispatch(attempt);
       await context.persistExportAttempt?.();
+      // A later fresh export must never reuse a dispatched operation, even if
+      // the acknowledgement is lost. Continuation still uses the frozen attempt.
+      context.state.exportIdentity = createClipperExportIdentity();
       writeRequested = true;
       await context.dependencies.dispatchClipResult(
         recoveryAction === 'continue' && attempt.attachmentProgress
@@ -470,6 +495,7 @@ export async function finishReaderSession(
         context.state.exportAttempt = undefined;
         context.state.frozenExportPayload = undefined;
         await context.persistExportAttempt?.();
+        await context.refreshDestinationPreview?.();
         showSessionExportNotice(context.doc, 'reader', 'saveRecoveryChanged');
         context.state.exporting = false;
         return;
@@ -526,6 +552,8 @@ export async function finishReaderSession(
       context.state.frozenExportPayload = undefined;
       await context.persistExportAttempt?.().catch(() => undefined);
     }
+    if (writeRequested && !context.state.exportDispatched)
+      await context.refreshDestinationPreview?.();
     if (!context.state.exportDispatched)
       showSessionExportNotice(
         context.doc,
@@ -737,17 +765,18 @@ export async function submitReaderHighlightEdit(
     commit: () => {
       context.panelCoordinator.finishEditing();
     },
-    rollback: ({
-      draftSnapshot: nextDraftSnapshot,
-      editingSnapshot,
-      previousComment,
-      previousFootnoteIndex
-    }) => {
+    rollback: (
+      { draftSnapshot: nextDraftSnapshot, editingSnapshot, previousComment, previousFootnoteIndex },
+      failure
+    ) => {
       context.highlightManager.assignFootnote(highlight, previousComment, previousFootnoteIndex);
       syncReaderHighlightsUi(context);
       restoreCommentDraft(context, id, nextDraftSnapshot);
       context.panelCoordinator.restoreEditingState(editingSnapshot);
-      context.panelCoordinator.applyHint('failure', context.state.highlights.length);
+      context.panelCoordinator.applyHint(
+        failure?.reason === 'error' && isDraftTooLarge(failure.error) ? 'draftTooLarge' : 'failure',
+        context.state.highlights.length
+      );
     },
     onSaveError: (error) => {
       console.warn('[ReaderSession] Failed to save highlight edit:', error);
@@ -792,31 +821,4 @@ function restoreCommentDraft(
   draftSnapshot: string | undefined
 ): void {
   context.panelCoordinator.restoreCommentDraft(id, draftSnapshot);
-}
-
-function snapshotHighlightWrappers(highlight: ReaderHighlightRecord): HighlightWrapperSnapshot[] {
-  return highlight.wrapperSegments.map((wrapper) => ({
-    wrapper,
-    parent: wrapper.parentNode,
-    nextSibling: wrapper.nextSibling,
-    childNodes: Array.from(wrapper.childNodes)
-  }));
-}
-
-function restoreHighlightWrappers(snapshots: HighlightWrapperSnapshot[]): void {
-  for (const snapshot of snapshots) {
-    const { wrapper, parent, nextSibling, childNodes } = snapshot;
-    if (!parent || wrapper.isConnected) {
-      continue;
-    }
-    parent.insertBefore(
-      wrapper,
-      nextSibling && nextSibling.parentNode === parent ? nextSibling : null
-    );
-    for (const child of childNodes) {
-      if (child.parentNode === parent) {
-        wrapper.appendChild(child);
-      }
-    }
-  }
 }

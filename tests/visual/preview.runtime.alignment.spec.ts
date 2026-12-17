@@ -321,6 +321,11 @@ function getRuntimePreviewUrl(): string {
   return new URL('runtime.html', pathToFileURL(generatedPreview.build())).href;
 }
 
+const supportsGlass = () =>
+  CSS.supports('backdrop-filter', 'blur(1px)') &&
+  matchMedia('(prefers-reduced-transparency: no-preference) and (prefers-contrast: no-preference)')
+    .matches;
+
 test.describe('Stitch runtime surface alignment', () => {
   test.beforeAll(() => {
     generatedPreview.build();
@@ -416,7 +421,6 @@ test.describe('Stitch runtime surface alignment', () => {
   }
 
   for (const surface of PRODUCTION_SURFACES) {
-    if (surface.stitchSurface === 'clipper') continue;
     test(`${surface.stitchSurface} uses an opaque panel when higher contrast is requested`, async ({
       page
     }) => {
@@ -428,8 +432,10 @@ test.describe('Stitch runtime surface alignment', () => {
       );
       const panel = root.locator(`.${surface.windowClass}`);
       const feedback = surface.stitchSurface === 'task-success';
-      await expect(panel).toHaveCSS('border-radius', feedback ? '16px' : '19px');
-      if (feedback) {
+      await expect(panel).toHaveCSS('border-radius', '19px');
+      if (surface.stitchSurface === 'clipper') {
+        await expect(panel.locator('.clipper-comment-textarea')).toHaveCSS('border-radius', '11px');
+      } else if (feedback) {
         const controls = panel.locator('.task-feedback-row :is(button, a)');
         await expect(controls).toHaveCount(4);
         for (const control of await controls.all()) {
@@ -441,18 +447,12 @@ test.describe('Stitch runtime surface alignment', () => {
           '32px'
         );
       }
-      const glassSupported = await page.evaluate(
-        () =>
-          CSS.supports('backdrop-filter', 'blur(1px)') &&
-          matchMedia(
-            '(prefers-reduced-transparency: no-preference) and (prefers-contrast: no-preference)'
-          ).matches
-      );
+      const glassSupported = await page.evaluate(supportsGlass);
       if (glassSupported) {
         await expect(panel).toHaveCSS('backdrop-filter', 'blur(32px) saturate(1.3)');
         await expect(panel).toHaveCSS(
           'background-color',
-          feedback ? 'rgba(21, 21, 36, 0.86)' : 'rgba(21, 21, 36, 0.84)'
+          feedback ? 'rgba(21, 21, 36, 0.86)' : 'rgba(21, 21, 36, 0.81)'
         );
       }
       await page.emulateMedia({ contrast: 'more' });
@@ -523,6 +523,13 @@ test.describe('Stitch runtime surface alignment', () => {
       await expect(productionSurface).toHaveAttribute('data-preview-theme', 'light');
       const production = await collectRuntimeSurfaceContract(productionSurface);
 
+      if (surface.stitchSurface === 'reader' || surface.stitchSurface === 'video') {
+        const panel = productionSurface.locator(`.${surface.windowClass}`);
+        if (await page.evaluate(supportsGlass)) {
+          await expect(panel).toHaveCSS('background-color', 'rgba(251, 251, 255, 0.78)');
+          await expect(panel).toHaveCSS('backdrop-filter', 'blur(32px) saturate(1.3)');
+        }
+      }
       expectRuntimeStyleParity(surface.stitchSurface, production, preview);
     });
   }
@@ -607,22 +614,45 @@ test.describe('Stitch runtime surface alignment', () => {
     );
   });
 
-  test('production clipper confirms through Stitch action buttons and cancels without a visible cancel button', async ({
+  test('production clipper confirms through Stitch actions and supports the header close button and Escape', async ({
     page
   }) => {
     await openProductionSurface(page, 'Open Clipper Dialog', 'ClipperDialog opened', 'clipper');
-    await expect(page.locator('button[data-action-id="cancel"]')).toHaveCount(0);
+    await expect(
+      page.locator('.clipper-dialog-header button[data-action-id="cancel"]')
+    ).toBeVisible();
+    await expect(page.locator('.clipper-footer-bar button[data-action-id="cancel"]')).toHaveCount(
+      0
+    );
     await clickAction(page, 'clip');
     await expect(page.getByText('ClipperDialog confirmed')).toBeVisible({ timeout: 10000 });
     await expect(page.locator('[data-stitch-surface="clipper"]')).toHaveCount(0);
 
     await openProductionSurface(page, 'Open Clipper Dialog', 'ClipperDialog opened', 'clipper');
-    await expect(page.locator('button[data-action-id="cancel"]')).toHaveCount(0);
+    await expect(
+      page.locator('.clipper-dialog-header button[data-action-id="cancel"]')
+    ).toBeVisible();
+    await expect(page.locator('.clipper-footer-bar button[data-action-id="cancel"]')).toHaveCount(
+      0
+    );
     await page.keyboard.press('Escape');
     await expect(page.getByText('ClipperDialog cancel')).toBeVisible({ timeout: 10000 });
     await expect(page.locator('[data-stitch-surface="clipper"]')).toHaveCount(0);
   });
 
+  test('clipper shortcut disclosure preserves drafts and the header close control dismisses the dialog', async ({
+    page
+  }) => {
+    await openProductionSurface(page, 'Open Clipper Dialog', 'ClipperDialog opened', 'clipper');
+    const input = page.locator('.clipper-comment-textarea');
+    await input.fill('第一行\n第二行');
+    await page.locator('.clipper-tools [data-role="shortcut-help"]').click();
+    await expect(page.locator('.clipper-comment-completed-hint')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(input).toHaveValue('第一行\n第二行');
+    await page.locator('.clipper-tools [data-action-id="cancel"]').click();
+    await expect(input).toHaveCount(0);
+  });
   test('production clipper overlay close uses the Stitch resource close action', async ({
     page
   }) => {
@@ -961,7 +991,10 @@ test.describe('Stitch runtime surface alignment', () => {
       )
     ).toHaveCount(1);
     await expect(page.locator('article[data-capture-id] .session-item-actions')).toHaveCount(0);
-    await expect(page.locator('[data-capture-input]').first()).toHaveJSProperty('tagName', 'INPUT');
+    await expect(page.locator('[data-capture-input]').first()).toHaveJSProperty(
+      'tagName',
+      'TEXTAREA'
+    );
 
     await clickAction(page, 'video:finish');
     await expect(page.getByText('VideoSession exported once')).toBeVisible({ timeout: 10000 });

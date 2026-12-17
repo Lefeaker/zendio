@@ -20,6 +20,25 @@ describe('buildFragmentMarkdown', () => {
     keyboardShortcutsEnabled: false
   };
 
+  it('preserves a heading and split emphasis and resolves relative context links', () => {
+    const md = buildFragmentMarkdown({
+      pageTitle: 'Alpha',
+      fragmentUrl: 'https://example.org/article',
+      clippedAt: '2026-01-01',
+      selectedHtml: 'Here is some <strong>bold</strong>',
+      config: { ...baseConfig, captureContext: true },
+      turndown: createClipperTurndown('https://example.org/article'),
+      context: {
+        beforeHtml: '<h1>Test Alpha</h1>',
+        selectedText: 'Here is some bold',
+        afterHtml: '<strong>text</strong> and <a href="/source">source</a>.'
+      }
+    });
+    expect(md).toContain('**text** and [source](https://example.org/source)');
+    expect(md).not.toMatch(/^- ===/m);
+    expect(md).toContain('**bold**');
+  });
+
   it('generates footnote markdown with metadata', () => {
     const turndown = createClipperTurndown('https://example.com');
     const markdown = buildFragmentMarkdown({

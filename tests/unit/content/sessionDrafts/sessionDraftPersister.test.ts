@@ -392,3 +392,43 @@ describe('sessionDraftPersister', () => {
     await expect(scheduled).rejects.toThrow('save failed');
   });
 });
+
+it('retires the transferred edit and ignores its late predecessor callback without dropping a later generation', async () => {
+  vi.useFakeTimers();
+  try {
+    let now = 1;
+    let acknowledge!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      acknowledge = resolve;
+    });
+    const accepted = vi.fn();
+    const save = vi.fn(async (draft: SessionDraftEnvelope) => {
+      await gate;
+      return draft;
+    });
+    const persister = createSessionDraftPersister({
+      repository: { save },
+      buildEnvelope: () => createEnvelope('same', now),
+      onPersistedEnvelope: accepted,
+      createRequestId: () => 'pending'
+    });
+    const first = persister.scheduleSave();
+    await vi.advanceTimersByTimeAsync(151);
+    expect(save).toHaveBeenCalledOnce();
+    now = 2;
+    const next = persister.scheduleSave();
+    const transfer = vi.fn(() => Promise.resolve());
+    await persister.handoffPending?.(transfer, false);
+    expect(transfer).toHaveBeenCalledExactlyOnceWith('pending');
+    acknowledge();
+    await Promise.all([first, next, persister.flushNow()]);
+    expect(accepted).not.toHaveBeenCalled();
+    expect(save).toHaveBeenCalledOnce();
+    now = 3;
+    const later = persister.scheduleSave();
+    await Promise.all([later, persister.flushNow()]);
+    expect(accepted).toHaveBeenCalledExactlyOnceWith(createEnvelope('same', 3));
+  } finally {
+    vi.useRealTimers();
+  }
+});

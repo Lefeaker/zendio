@@ -1,3 +1,4 @@
+export type SessionCommentField = HTMLInputElement | HTMLTextAreaElement;
 export interface SessionCommentDraftItem {
   id: string;
   comment: string;
@@ -12,7 +13,8 @@ export type SessionCommentDraftedItem<T extends SessionCommentDraftItem> = T & {
 export type SessionCommentDraftKeyboardEvent = Pick<
   KeyboardEvent,
   'key' | 'isComposing' | 'preventDefault'
->;
+> &
+  Partial<Pick<KeyboardEvent, 'shiftKey' | 'repeat'>>;
 
 interface SessionCommentDraftMutationOptions {
   notify?: boolean;
@@ -152,37 +154,37 @@ export class SessionCommentDraftController<T extends SessionCommentDraftItem> {
     this.store.hydrate(drafts);
   }
 
-  bindInput(input: HTMLInputElement | null | undefined, id: string): void {
-    input?.addEventListener('input', () => this.handleInput(input, id));
-    input?.addEventListener('keydown', (event) => this.handleKeydown(event, input, id));
-  }
-
-  handleInput(input: HTMLInputElement, id: string): void {
+  handleInput(input: SessionCommentField, id: string): void {
     this.remember(id, input.value);
   }
 
   handleKeydown(
     event: SessionCommentDraftKeyboardEvent,
-    input: HTMLInputElement,
+    input: SessionCommentField,
     id: string
   ): void {
-    if (event.key !== 'Enter' || event.isComposing) return;
+    if (event.key !== 'Enter' || event.isComposing || event.shiftKey) return;
     event.preventDefault();
+    if (event.repeat) return;
     void this.runAsync(() => this.submit(id, input.value));
   }
 
   captureRenderedInputs(): void {
     this.options
       .getRoot()
-      ?.querySelectorAll<HTMLInputElement>(this.options.inputSelector)
+      ?.querySelectorAll<SessionCommentField>(this.options.inputSelector)
       .forEach((input) => {
         if (input.parentElement?.closest('.session-item-list[hidden]')) return;
         const id = input.dataset[this.options.datasetKey];
         if (id) {
-          // A single-line input strips CR/LF when the view is populated. Only a
-          // user edit may replace the canonical multiline annotation.
+          // Legacy hosts may still supply an input. Textareas preserve hard breaks.
           const value = this.store.get(id) ?? this.findCanonicalComment(id);
-          if (/[\r\n]/u.test(value) && value.replace(/[\r\n]/gu, '') === input.value) return;
+          if (
+            input.tagName === 'INPUT' &&
+            /[\r\n]/u.test(value) &&
+            value.replace(/[\r\n]/gu, '') === input.value
+          )
+            return;
           this.remember(id, input.value, { notify: false });
         }
       });

@@ -1,3 +1,8 @@
+import {
+  createSessionExportAttempt,
+  readSessionExportAttempt,
+  sessionExportSnapshotId
+} from '@shared/sessionDrafts/exportAttempt';
 /* @vitest-environment node */
 
 import { describe, expect, it } from 'vitest';
@@ -188,11 +193,78 @@ async function serializeMessageScreenshot(
   };
 }
 
+it('never dispatches a cache operation that an unguarded older worker can execute', async () => {
+  const messages: unknown[] = [];
+  const client = createVideoScreenshotCacheClientRepository({
+    messaging: createClientMessaging((m) => {
+      messages.push(m);
+      if (typeof m === 'object' && m && 'type' in m && m.type === 'AIIOB_VIDEO_SCREENSHOT_CACHE')
+        throw Error('legacy handler executed');
+      return Promise.resolve(undefined);
+    })
+  });
+  const ref = createRef();
+  const actions = [
+    client.load(ref),
+    client.remove(ref),
+    client.removeMany([ref]),
+    client.pruneExpired(),
+    client.pruneToLimits()
+  ];
+  const results = await Promise.allSettled(actions);
+  expect(results.map((x) => x.status)).toEqual(Array(5).fill('rejected'));
+  expect(
+    await client.save({
+      pageKey: ref.pageKey,
+      captureId: ref.captureId,
+      screenshot: createScreenshot('next', 'frame')
+    })
+  ).toMatchObject({ status: 'skipped' });
+  expect(messages).toHaveLength(6);
+  for (const msg of messages)
+    expect.soft(msg).toMatchObject({ type: 'AIIOB_VIDEO_SCREENSHOT_CACHE_GUARDED' });
+});
+it('refuses cleanup from either generation when live references cannot be checked', async () => {
+  const blobStore = new MemoryBlobStore();
+  const area = { local: new MemoryStorageArea() };
+  const seed = createBackgroundVideoScreenshotCacheHandler(
+    area,
+    { now: () => BASE_TIME, withScreenshotReferences: (run) => run(new Set()) },
+    { blobStore }
+  );
+  const original = await seed(await createSaveMessage(createScreenshot('shared', 'bytes')));
+  if (!original?.success || original.operation !== 'save') throw Error('failed seed');
+  const ref = requireSavedRef(original.result);
+  const unavailable = createBackgroundVideoScreenshotCacheHandler(
+    area,
+    { now: () => BASE_TIME },
+    { blobStore }
+  );
+  for (const type of ['AIIOB_VIDEO_SCREENSHOT_CACHE', 'AIIOB_VIDEO_SCREENSHOT_CACHE_GUARDED']) {
+    expect
+      .soft(await unavailable({ type, operation: 'removeMany', refs: [ref] }))
+      .toMatchObject({ success: false });
+    expect.soft(blobStore.peek(ref.key)?.id).toBe(ref.id);
+  }
+});
+
+// These repository-only fixtures have no drafts. Production obtains the
+// protected set from the live draft queue, exercised separately below.
+function withEmptyDraftStore(
+  ...args: Parameters<typeof createBackgroundVideoScreenshotCacheHandler>
+) {
+  const [storage, options, deps] = args;
+  return createBackgroundVideoScreenshotCacheHandler(
+    storage,
+    { ...options, withScreenshotReferences: (run) => run(new Set()) },
+    deps
+  );
+}
 describe('background-owned video screenshot cache client', () => {
   it('serializes concurrent saves from separate content clients through one background owner and keeps storage.local empty', async () => {
     const blobStore = new MemoryBlobStore({ delayPageReads: true });
     const legacyArea = new MemoryStorageArea();
-    const handleMessage = createBackgroundVideoScreenshotCacheHandler(
+    const handleMessage = withEmptyDraftStore(
       { local: legacyArea },
       {
         now: () => BASE_TIME,
@@ -243,7 +315,7 @@ describe('background-owned video screenshot cache client', () => {
         maxItemsPerPage: null
       }
     });
-    const handleMessage = createBackgroundVideoScreenshotCacheHandler(
+    const handleMessage = withEmptyDraftStore(
       { local: legacyArea },
       {
         now: () => BASE_TIME,
@@ -272,7 +344,7 @@ describe('background-owned video screenshot cache client', () => {
   it('loads screenshots through JSON-safe runtime messages while the durable bytes stay in the blob store', async () => {
     const blobStore = new MemoryBlobStore();
     const legacyArea = new MemoryStorageArea();
-    const handleMessage = createBackgroundVideoScreenshotCacheHandler(
+    const handleMessage = withEmptyDraftStore(
       { local: legacyArea },
       { now: () => BASE_TIME },
       { blobStore }
@@ -349,11 +421,7 @@ describe('background-owned video screenshot cache client', () => {
     const blobStore = new MemoryBlobStore();
     const client = createVideoScreenshotCacheClientRepository({
       messaging: createClientMessaging(
-        createBackgroundVideoScreenshotCacheHandler(
-          { local: legacyArea },
-          { now: () => BASE_TIME },
-          { blobStore }
-        )
+        withEmptyDraftStore({ local: legacyArea }, { now: () => BASE_TIME }, { blobStore })
       )
     });
 
@@ -376,11 +444,7 @@ describe('background-owned video screenshot cache client', () => {
     const blobStore = new MemoryBlobStore();
     const client = createVideoScreenshotCacheClientRepository({
       messaging: createClientMessaging(
-        createBackgroundVideoScreenshotCacheHandler(
-          { local: legacyArea },
-          { now: () => BASE_TIME },
-          { blobStore }
-        )
+        withEmptyDraftStore({ local: legacyArea }, { now: () => BASE_TIME }, { blobStore })
       )
     });
 
@@ -413,11 +477,7 @@ describe('background-owned video screenshot cache client', () => {
     const blobStore = new MemoryBlobStore();
     const client = createVideoScreenshotCacheClientRepository({
       messaging: createClientMessaging(
-        createBackgroundVideoScreenshotCacheHandler(
-          { local: legacyArea },
-          { now: () => BASE_TIME },
-          { blobStore }
-        )
+        withEmptyDraftStore({ local: legacyArea }, { now: () => BASE_TIME }, { blobStore })
       )
     });
 
@@ -449,7 +509,7 @@ describe('background-owned video screenshot cache client', () => {
     let nowMs = BASE_TIME;
     const blobStore = new MemoryBlobStore({ delayPageReads: true });
     const legacyArea = new MemoryStorageArea();
-    const handleMessage = createBackgroundVideoScreenshotCacheHandler(
+    const handleMessage = withEmptyDraftStore(
       { local: legacyArea },
       {
         now: () => nowMs,
@@ -493,7 +553,7 @@ describe('background-owned video screenshot cache client', () => {
 
   it('returns a typed save skip when blob-store writes fail instead of rejecting the runtime message', async () => {
     const screenshot = createScreenshot('shot-a', 'frame-a');
-    const handleMessage = createBackgroundVideoScreenshotCacheHandler(
+    const handleMessage = withEmptyDraftStore(
       { local: new MemoryStorageArea() },
       { now: () => BASE_TIME },
       {
@@ -531,7 +591,7 @@ describe('background-owned video screenshot cache client', () => {
 
   it('distinguishes a read failure from a confirmed miss', async () => {
     const ref = createRef();
-    const handleMessage = createBackgroundVideoScreenshotCacheHandler(
+    const handleMessage = withEmptyDraftStore(
       { local: new MemoryStorageArea() },
       { now: () => BASE_TIME },
       {
@@ -604,4 +664,138 @@ describe('background-owned video screenshot cache client', () => {
 
     await expect(client.removeMany([createRef()])).resolves.toBeUndefined();
   });
+});
+
+it('serializes last-reference cleanup with active, released and unconfirmed video drafts', async () => {
+  const { createSessionDraftStore } =
+    await import('../../../../src/background/services/sessionDraftStore');
+  const { createSessionDraftPageKey, createSessionDraftStorageKey } =
+    await import('@shared/sessionDrafts');
+  const local = new MemoryStorageArea();
+  const blobStore = new MemoryBlobStore();
+  const created = createSessionDraftStore(
+    Object.assign(local, { getAll: () => local.getMany(local.snapshotKeys()) }),
+    {
+      ownerLivenessProbe: () => Promise.resolve<'inactive'>('inactive'),
+      now: () => BASE_TIME,
+      createLeaseId: () => 'lease'
+    }
+  );
+  if (!created.ok) throw Error(created.code);
+  const store = created.store;
+  const client = createVideoScreenshotCacheClientRepository({
+    messaging: createClientMessaging(
+      createBackgroundVideoScreenshotCacheHandler(
+        { local },
+        { now: () => BASE_TIME, withScreenshotReferences: store.withScreenshotReferences },
+        { blobStore }
+      )
+    )
+  });
+  const pageUrl = 'https://example.org/watch?v=one';
+  const pageKey = createSessionDraftPageKey('video', pageUrl);
+  const captureId = 'timestamp';
+  const ref = requireSavedRef(
+    await client.save({
+      pageKey,
+      captureId,
+      screenshot: createScreenshot('shot-shared', 'original')
+    })
+  );
+  const owner = { tabId: 41, frameId: 0 };
+  const draftId = 'retained';
+  const key = createSessionDraftStorageKey({ mode: 'video', pageKey, draftId });
+  const captures = [{ kind: 'timestamp', id: captureId, screenshotRef: { ...ref } }];
+  const attempt = createSessionExportAttempt(sessionExportSnapshotId({ captures }));
+  const draft: import('@shared/sessionDrafts').SessionDraftSaveRequest['draft'] = {
+    mode: 'video',
+    pageUrl,
+    pageTitle: 'Slope',
+    draftId,
+    payload: {
+      captures,
+      exportAttempt: { ...attempt, rebuild: 'video-v1' }
+    }
+  };
+  const saved = await store.save(
+    { operation: 'save', draft, key, requestId: 'first', expectedRevision: null },
+    owner
+  );
+  expect(saved.outcome).toBe('saved');
+  if (saved.outcome !== 'saved' || !saved.envelope) throw Error('expected stored attempt');
+  expect(readSessionExportAttempt(saved.envelope.payload.exportAttempt)).toEqual({
+    ...attempt,
+    rebuild: 'video-v1'
+  });
+  const oldPage = createBackgroundVideoScreenshotCacheHandler(
+    { local },
+    { now: () => BASE_TIME, withScreenshotReferences: store.withScreenshotReferences },
+    { blobStore }
+  );
+  expect(
+    await oldPage({ type: 'AIIOB_VIDEO_SCREENSHOT_CACHE', operation: 'removeMany', refs: [ref] })
+  ).toEqual({ success: true, operation: 'removeMany' });
+  expect(blobStore.peek(ref.key)?.id).toBe(ref.id);
+  await client.removeMany([ref]);
+  expect.soft(blobStore.peek(ref.key)?.id).toBe(ref.id);
+  const result = await store.releaseLease(
+    { operation: 'releaseLease', key, expectedRevision: 1, leaseId: 'lease', requestId: 'release' },
+    owner
+  );
+  expect(result.outcome).toBe('released');
+  await client.remove(ref);
+  expect.soft(blobStore.peek(ref.key)?.id).toBe(ref.id);
+  const claim = await store.selectAndClaim(
+    { operation: 'selectAndClaim', pageUrl, mode: 'video', requestId: 'claim' },
+    owner
+  );
+  expect(claim.outcome).toBe('claimed');
+  if (claim.outcome !== 'claimed' || !claim.envelope) throw Error('expected retained owner');
+  const updated = await store.save(
+    {
+      operation: 'save',
+      key,
+      expectedRevision: claim.envelope.revision,
+      leaseId: 'lease',
+      requestId: 'drop-reference',
+      draft: { ...draft, payload: { captures: [] } }
+    },
+    owner
+  );
+  expect(updated.outcome).toBe('saved');
+  await client.removeMany([ref]);
+  expect(blobStore.peek(ref.key)).toBeNull();
+});
+
+it('protects a referenced legacy frame across expiry, migration and final release', async () => {
+  const local = new MemoryStorageArea();
+  const ref = requireSavedRef(
+    await createVideoScreenshotCacheRepository(local, {
+      now: () => BASE_TIME,
+      ttlMs: 10
+    }).save({
+      pageKey: 'page-x',
+      captureId: 'cap',
+      screenshot: createScreenshot('legacy', 'original')
+    })
+  );
+  const blobStore = new MemoryBlobStore();
+  const references = new Set([ref.key]);
+  const client = createVideoScreenshotCacheClientRepository({
+    messaging: createClientMessaging(
+      createBackgroundVideoScreenshotCacheHandler(
+        { local },
+        { now: () => ref.expiresAt + 1, withScreenshotReferences: (run) => run(references) },
+        { blobStore }
+      )
+    )
+  });
+  const migrated = await client.load(ref);
+  expect(await migrated?.content?.blob.text()).toBe('original');
+  await client.removeMany([ref]);
+  expect(await (await client.load(ref))?.content?.blob.text()).toBe('original');
+  references.clear();
+  await client.removeMany([ref]);
+  expect(blobStore.peek(ref.key)).toBeNull();
+  expect(await local.get(ref.key)).toBeUndefined();
 });

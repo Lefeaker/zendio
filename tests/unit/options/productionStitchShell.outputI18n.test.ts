@@ -69,7 +69,7 @@ describe('mountProductionStitchShell output i18n', () => {
   it('renders Output hero, templates group copy, and reading path options from English messages', () => {
     mountProductionStitchShell({
       controller: asOptionsController(createController()),
-      initialOptions: { domainMappings: {} },
+      initialOptions: {},
       messages: ENGLISH_SENTINEL_MESSAGES,
       language: 'en'
     });
@@ -100,7 +100,7 @@ describe('mountProductionStitchShell output i18n', () => {
   it('renders domain mapping controls and YAML group/filter labels from English messages', () => {
     mountProductionStitchShell({
       controller: asOptionsController(createController()),
-      initialOptions: { domainMappings: {} },
+      initialOptions: {},
       messages: ENGLISH_SENTINEL_MESSAGES,
       language: 'en'
     });

@@ -12,6 +12,7 @@ import {
 } from './videoCaptureMutationTransaction';
 import {
   clearRequestedTimestampScreenshot,
+  missingOriginal,
   hasRequestedTimestampScreenshot,
   setRequestedTimestampScreenshot
 } from './screenshotIntent';
@@ -202,9 +203,16 @@ export async function toggleVideoSessionCaptureScreenshot(
         return null;
       }
       const previousScreenshotState = snapshotTimestampScreenshotState(target);
-      const shouldPrepareScreenshot = !hasRequestedTimestampScreenshot(target);
+      const missing = missingOriginal(target);
+      const shouldPrepareScreenshot = missing
+        ? !target.screenshotRequested
+        : !hasRequestedTimestampScreenshot(target);
       if (shouldPrepareScreenshot) {
+        if (missing) delete target.screenshotRef;
         setRequestedTimestampScreenshot(target, null);
+      } else if (missing) {
+        // Keep the missing reference as a barrier to background recapture.
+        delete target.screenshotRequested;
       } else {
         clearRequestedTimestampScreenshot(target);
       }

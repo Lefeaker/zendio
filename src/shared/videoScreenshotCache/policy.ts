@@ -10,6 +10,7 @@ export interface VideoScreenshotCachePruneOptions {
   maxGlobalEntries: number;
   maxPageEntries: number;
   applyLimits: boolean;
+  protectedKeys?: ReadonlySet<string> | undefined;
 }
 
 export interface VideoScreenshotCachePruneResult {
@@ -50,7 +51,7 @@ export function pruneVideoScreenshotCacheIndexEntries(
 
   const removedKeys: string[] = [];
   let retained = uniqueEntries.filter((entry) => {
-    if (entry.expiresAt <= options.now) {
+    if (entry.expiresAt <= options.now && !options.protectedKeys?.has(entry.key)) {
       removedKeys.push(entry.key);
       return false;
     }
@@ -58,6 +59,13 @@ export function pruneVideoScreenshotCacheIndexEntries(
   });
 
   if (options.applyLimits) {
+    const pruneGroup = (group: VideoScreenshotCacheIndexEntry[], max: number) => {
+      const pinned = group.filter((entry) => options.protectedKeys?.has(entry.key));
+      const others = group.filter((entry) => !options.protectedKeys?.has(entry.key));
+      const available = Math.max(0, max - pinned.length);
+      removedKeys.push(...others.slice(available).map((entry) => entry.key));
+      return pinned.concat(others.slice(0, available));
+    };
     const perPageRetained: VideoScreenshotCacheIndexEntry[] = [];
     const groupedByPage = new Map<string, VideoScreenshotCacheIndexEntry[]>();
 
@@ -72,20 +80,12 @@ export function pruneVideoScreenshotCacheIndexEntries(
 
     for (const pageEntries of groupedByPage.values()) {
       const sorted = sortVideoScreenshotCacheEntriesNewestFirst(pageEntries);
-      perPageRetained.push(...sorted.slice(0, options.maxPageEntries));
-      for (const entry of sorted.slice(options.maxPageEntries)) {
-        removedKeys.push(entry.key);
-      }
+      perPageRetained.push(...pruneGroup(sorted, options.maxPageEntries));
     }
-
-    retained = sortVideoScreenshotCacheEntriesNewestFirst(perPageRetained);
-
-    if (retained.length > options.maxGlobalEntries) {
-      for (const entry of retained.slice(options.maxGlobalEntries)) {
-        removedKeys.push(entry.key);
-      }
-      retained = retained.slice(0, options.maxGlobalEntries);
-    }
+    retained = pruneGroup(
+      sortVideoScreenshotCacheEntriesNewestFirst(perPageRetained),
+      options.maxGlobalEntries
+    );
   }
 
   const finalEntries = sortVideoScreenshotCacheEntriesNewestFirst(retained);

@@ -14,22 +14,71 @@
 }
 
 .clipper-selection-preview {
-  position: relative;
-  padding: var(--clipper-selection-padding-y) var(--clipper-selection-padding-x);
-  border-radius: var(--clipper-selection-radius);
-  border: 1px solid var(--runtime-line);
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.015), rgba(255, 255, 255, 0.03));
-  box-shadow: var(--shadow-runtime-soft);
+  padding-inline-start: 12px;
+  border-inline-start: 3px solid var(--accent);
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  max-height: min(26vh, 180px);
+  overflow-y: auto;
   color: var(--text);
   font-size: var(--clipper-selection-font-size);
-  line-height: var(--clipper-selection-line-height);
-  font-style: italic;
+  line-height: 1.75;
 }
 
+.clipper-tools {
+  display: flex;
+  margin-inline-start: auto;
+  gap: 4px;
+}
+
+.resource-modal--clipper .clipper-tools .btn {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+
+  color: var(--runtime-muted);
+  padding: 0;
+  font-size: 18px;
+  min-width: 30px;
+  width: 30px;
+  min-height: 30px;
+  height: 30px;
+  border-radius: 8px;
+}
+
+.resource-modal--clipper
+  :is(.surface-stage, .resource-modal-stack, .field, .surface-window-body, .clipper-preview-block) {
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.resource-modal--clipper .clipper-footer-bar {
+  border: 0;
+  background: transparent;
+  flex-wrap: wrap;
+}
+.resource-modal--clipper .btn.primary {
+  color: light-dark(white, #171332);
+  background: light-dark(#6349dc, #c0b4ff);
+  border-radius: var(--runtime-action-radius);
+}
+@media (max-height: 530px) {
+  .resource-modal--clipper .clipper-surface-window {
+    overflow: auto;
+  }
+  .resource-modal--clipper .clipper-selection-preview {
+    max-height: 15vh;
+  }
+  .resource-modal--clipper .surface-window-body {
+    padding-block: 6px;
+    gap: 8px;
+  }
+}
 .clipper-comment-textarea {
   box-sizing: border-box;
   display: block;
   width: 100%;
+  padding: 10px 12px;
   height: var(--clipper-comment-height);
   min-height: var(--clipper-comment-height);
   max-height: var(--clipper-comment-height);
@@ -37,7 +86,7 @@
   border: 1px solid var(--runtime-line);
   outline: 0;
   box-shadow: none;
-  background: var(--runtime-panel-2);
+  background: color-mix(in srgb, var(--runtime-panel) 64%, transparent);
   color: var(--text);
   resize: none;
   overflow-y: auto;
@@ -46,7 +95,7 @@
 }
 
 .clipper-comment-textarea:focus {
-  border-color: var(--runtime-line-strong);
+  border-color: var(--accent);
   outline: 0;
   box-shadow: none;
 }

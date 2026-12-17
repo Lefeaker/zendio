@@ -37,6 +37,7 @@ export function timestampDeletion(editor: HTMLElement, remove: (range: NotebookS
   return {
     clear,
     press,
+    generatedRange: generatedTimestampRange,
     confirm(repeat: boolean) {
       if (!target || !armed?.isConnected) return false;
       if (!repeat) {
@@ -47,4 +48,11 @@ export function timestampDeletion(editor: HTMLElement, remove: (range: NotebookS
       return true;
     }
   };
+}
+
+function generatedTimestampRange(source: string, range: NotebookSpan) {
+  const preceding = /(?:^|\n)(\d+\. )$/u.exec(source.slice(0, range.from))?.[1] ?? '';
+  const from = range.from - preceding.length;
+  const to = range.to + (preceding && source[range.to] === ' ' ? 1 : 0);
+  return { from, to };
 }

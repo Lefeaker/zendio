@@ -210,3 +210,147 @@ it('does not append a duplicate clipping after clearing the only inline annotati
   };
   expect(notebookBody('- ==One==' + link, draft, [])).toBe('==One==\n\nRevised');
 });
+
+it('keeps multiline timestamp comments attached to their own frame through replacement and deletion', async () => {
+  const { projectComments } = await import('@content/shared/panels/notebookComments');
+  const row = (id: string, value: string) =>
+    '1. [0:02](https://example.org?t=2) ' + value + '\n\t' + frameToken(id);
+  const old = 'first\nsecond\nthird';
+  const edited = 'first\nsecond plus\nthird';
+  const changes: string[][] = [];
+  const base = row('one', old);
+  const text = row('one', edited);
+  const next = projectComments(text, base, [], (id, value) => changes.push([id, value]), true);
+  expect(changes).toEqual([['one', edited]]);
+  expect(next).toBe(text);
+  const note = { notebook: 'My note\n\n' + text, notebookBase: next };
+  expect(notebookBody(row('one', 'new'), note)).toBe('My note\n\n' + row('one', 'new'));
+  expect(notebookBody('', note)).toBe('My note');
+});
+
+it('keeps numbered time links and quoted examples inside the correct video comment', async () => {
+  const { projectComments } = await import('@content/shared/panels/notebookComments');
+  const row = (i: number, id: string, comment: string) =>
+    i + '. [0:02](https://example.org?t=2) ' + comment + '\n\t' + frameToken(id);
+  const text = 'Keep this introduction\n1. [1:00](https://example.org/) Source\nLast';
+  const first = row(1, 'a', text);
+  const base = first + '\n\n' + row(2, 'b', text);
+  const changes: string[][] = [];
+  const updated = base.replace('Last\n\t' + frameToken('b'), 'Last line\n\t' + frameToken('b'));
+  expect(projectComments(updated, base, [], (id, value) => changes.push([id, value]), true)).toBe(
+    updated
+  );
+  expect(changes).toEqual([['b', text + ' line']]);
+  const note = { notebook: 'Personal\n\n' + updated, notebookBase: updated };
+  expect(notebookBody(first, note)).toBe('Personal\n\n' + first);
+});
+
+it('preserves consecutive blank lines within a video note without adding gaps between records', () => {
+  const comment = 'One\n\n\nTwo\n\n\n\nThree';
+  const first: VideoTimestampCapture = {
+    kind: 'timestamp',
+    id: 'a',
+    timeSec: 2,
+    createdAt: 0,
+    url: 'https://example.org?t=2',
+    comment
+  };
+  const captures = [first, { ...first, id: 'b', comment: 'Last' }];
+  const body = videoBody(captures, DEFAULT_SESSION_MESSAGES, first.url, 'Observation');
+  expect(expandFrames(body, captures).body).toContain(comment + '\n\n2. [0:02]');
+});
+
+it.each(['first', 'middle', 'last'])(
+  'keeps the entire hidden timestamp when editing %s',
+  async (part) => {
+    const { projectComments } = await import('@content/shared/panels/notebookComments');
+    const slot = '\n\t' + frameToken('x');
+    const original = 'first\n\n1. [1:00](https://example.org/) source\nmiddle\nlast';
+    const heading = '## Video timestamps\n\n';
+    const visible = heading + '1. [0:00](https://example.org/t) ' + original + slot;
+    const hidden = heading + original + slot;
+    const changes: string[][] = [];
+    const project = (text: string, base: string) =>
+      projectComments(text, base, [], (id, value) => changes.push([id, value]), true);
+    const base = project(hidden, visible);
+    expect(base).toBe(hidden);
+    expect(project(visible, base)).toBe(visible);
+    const revised = original.replace(part, part + ' edited');
+    const notebook = 'personal\n\n' + heading + revised + slot;
+    const notebookBase = project(notebook, base);
+    expect(changes).toEqual([['x', revised]]);
+    expect(notebookBase).toBe(heading + revised + slot);
+    expect(notebookBody(heading + 'replacement' + slot, { notebook, notebookBase })).toBe(
+      'personal\n\n' + heading + 'replacement' + slot
+    );
+    expect(notebookBody('', { notebook, notebookBase })).toBe('personal');
+  }
+);
+
+it('preserves a numbered link at the beginning of a hidden timestamp comment', async () => {
+  const { projectComments } = await import('@content/shared/panels/notebookComments');
+  const slot = '\n\t' + frameToken('x');
+  const original = '1. [0:10](https://example.org/) source\nlast';
+  const visible = '1. [0:00](https://example.org/t) ' + original + slot;
+  const hidden = original + slot;
+  const changes: string[] = [];
+  const update = (_: string, text: string) => changes.push(text);
+  expect(projectComments(hidden, visible, [], update, true)).toBe(hidden);
+  expect(projectComments(visible, hidden, [], update, true, new Set(['x']))).toBe(visible);
+  const edited = original + ' edited';
+  expect(projectComments(edited + slot, hidden, [], update, true, new Set(['x']))).toBe(
+    edited + slot
+  );
+  expect(changes).toEqual([edited]);
+});
+
+it('preserves a generated timestamp when appended text ends with the original comment', async () => {
+  const { projectComments } = await import('@content/shared/panels/notebookComments');
+  const h = '## 视频时间点\n\n1. [0:00](https://example.org/t) ';
+  const slot = '\n\t' + frameToken('x');
+  const before = h + '结论待定' + slot;
+  const value = '结论待定复核\n结论待定';
+  const changes: string[][] = [];
+  projectComments(h + value + slot, before, [], (id, text) => changes.push([id, text]), true);
+  expect(changes).toEqual([['x', value]]);
+});
+
+it.each([false, true])(
+  'writes the same frame for grouped and split edits with a repeated suffix (hidden=%s)',
+  async (hidden) => {
+    const { projectComments } = await import('@content/shared/panels/notebookComments');
+    const link = '2. [0:02](https://example.org?t=2) ';
+    const header =
+      '## Video\n\n1. [0:02](https://example.org?t=2) first\n\t' + frameToken('a') + '\n\n';
+    const slot = '\n\t' + frameToken('b');
+    const prefix = hidden ? '' : link;
+    const authored = link + 'personal\n';
+    const row = (text: string) => prefix + text + slot;
+    const old = 'verdict';
+    const inserted = ' + 😀\n\n' + old;
+    for (const chunks of [[inserted], [' + 😀', '\n', '\n', old], Array.from(inserted)]) {
+      let base = header + row(old);
+      let notebook = header + authored + row(old);
+      const updates = new Map<string, string>();
+      for (const value of chunks) {
+        const from = notebook.length - slot.length;
+        const before = notebook;
+        notebook = before.slice(0, from) + value + slot;
+        base = projectComments(
+          notebook,
+          base,
+          [],
+          (id, v) => updates.set(id, v),
+          true,
+          new Set(hidden ? ['b'] : []),
+          { before, from, to: from, value }
+        );
+      }
+      expect([...updates]).toEqual([['b', old + inserted]]);
+      expect(base).toBe(header + row(old + inserted));
+      expect(notebookBody(header + row('replacement'), { notebook, notebookBase: base })).toBe(
+        header + authored + row('replacement')
+      );
+    }
+  }
+);

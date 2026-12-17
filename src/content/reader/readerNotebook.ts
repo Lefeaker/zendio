@@ -25,6 +25,10 @@ export function restoreReaderBaseline(note: NotebookDraft, params: ReaderMarkdow
 }
 
 export async function readerNotebookSource(ctx: ReaderSessionOperationContext) {
+  if (ctx.isOriginalDocument?.() === false) {
+    ctx.panelCoordinator.showOriginalPage(ctx.url);
+    throw new Error('READER_SOURCE_CHANGED');
+  }
   const { exporter } = ctx.dependencies;
   const drafts = ctx.panelCoordinator.snapshotCommentDrafts();
   const mode = ctx.state.notebookMeta?.reader ? 'highlights' : ctx.state.readingConfig.exportMode;
@@ -34,6 +38,7 @@ export async function readerNotebookSource(ctx: ReaderSessionOperationContext) {
     const comment = (drafts[record.id] ?? record.comment).trim();
     return {
       id: record.id,
+      ...(record.anchor ? { anchor: record.anchor } : {}),
       selectedHtml: record.selectedHtml,
       selectedText: record.selectedText || ctx.highlightManager.reconstructText(record),
       comment,
@@ -42,7 +47,12 @@ export async function readerNotebookSource(ctx: ReaderSessionOperationContext) {
     };
   });
   if (documentClone) exporter.applyTokens(documentClone, highlights);
+  const inlineMarks: [string, number][] = [];
+  const highlightIds = highlights.map((h) => h.id);
   const payload = await exporter.buildMarkdown({
+    onInlineMark: (id, offset) => {
+      inlineMarks.push([id, offset]);
+    },
     mode,
     pageTitle: ctx.doc.title || new URL(ctx.url).hostname,
     pageUrl: ctx.url,
@@ -51,6 +61,8 @@ export async function readerNotebookSource(ctx: ReaderSessionOperationContext) {
   });
   return {
     body: splitMarkdown(payload.markdown).body,
+    highlightIds,
+    ...(mode === 'full' ? { inlineMarks } : {}),
     ...(mode === 'full'
       ? { base: readerClipBody({ pageTitle: ctx.doc.title, pageUrl: ctx.url, highlights }) }
       : {}),
@@ -71,7 +83,8 @@ export async function buildEditedReaderPayload(
       : notebookBody(
           readerClipBody(params),
           note,
-          params.highlights.filter((h) => h.footnoteIndex).map((h) => h.id ?? '')
+          params.highlights.filter((h) => h.footnoteIndex).map((h) => h.id ?? ''),
+          params.highlights.map((h) => h.id ?? '')
         );
   const payload = buildReaderDocument(params, mode, body);
   await attachImages(payload, body);

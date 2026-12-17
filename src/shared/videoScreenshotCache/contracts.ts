@@ -27,6 +27,7 @@ export type VideoScreenshotCacheSaveResult =
   | { status: 'skipped'; reason: 'serialize-failed'; error: string };
 
 export interface VideoScreenshotCacheRepository {
+  readonly requiresReload?: boolean;
   save(input: VideoScreenshotCacheSaveInput): Promise<VideoScreenshotCacheSaveResult>;
   load(ref: VideoScreenshotCacheRef): Promise<VideoCaptureScreenshot | null>;
   remove(ref: VideoScreenshotCacheRef): Promise<void>;

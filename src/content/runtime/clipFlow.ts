@@ -61,10 +61,16 @@ export function initClipFlow(options: InitClipFlowOptions): ClipFlowHandlers {
 
     try {
       let result: ClipFlowResult | undefined;
+      let reopen: (() => Promise<ClipFlowResult | null>) | undefined;
 
       if (clipMode === 'selection') {
         const { prepareSelectionClip } = await import('./clipFlowSelection');
-        const promptLifecycle = analytics?.createSelectionPromptLifecycle();
+        const promptLifecycle = {
+          ...analytics?.createSelectionPromptLifecycle(),
+          onRetryAvailable: (retry: () => Promise<ClipFlowResult | null>) => {
+            reopen = retry;
+          }
+        };
         result = await prepareSelectionClip(
           doc,
           url,
@@ -81,12 +87,15 @@ export function initClipFlow(options: InitClipFlowOptions): ClipFlowHandlers {
         result = await extractorRegistry.extract({ url, document: doc });
       }
 
-      analytics?.emitExtractionCompleted(result);
-
       const { sendClipResult } = await import('./clipFlowDispatch');
-      const saveResult = await sendClipResult(messaging, result, url);
-      if (!saveResult.success) {
+      while (result) {
+        analytics?.emitExtractionCompleted(result);
+        const saveResult = await sendClipResult(messaging, result, url);
+        if (saveResult.success) break;
         showSupportProgress?.({ value: 100, variant: 'failure', message: saveResult.message });
+        if (!reopen) break;
+        // Reopen the editor, never send again without another explicit submission.
+        result = (await reopen()) ?? undefined;
       }
     } catch (error) {
       const appError = normalizeToAppError(error, {

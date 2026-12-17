@@ -1,3 +1,31 @@
+export function captureSelection(selection: Selection): {
+  selectedText: string;
+  selectedHtml: string;
+  savedRange: Range;
+} {
+  if (!selection.rangeCount) {
+    throw new Error('No text selected');
+  }
+  const selectedText = selection.toString().trim();
+  if (!selectedText) {
+    throw new Error('Selected text is empty');
+  }
+  const range = selection.getRangeAt(0);
+  const savedRange = range.cloneRange();
+  const container = document.createElement('div');
+  container.appendChild(range.cloneContents());
+  return { selectedText, selectedHtml: container.innerHTML, savedRange };
+}
+
+export function sameSelection(a: Range, b: Range): boolean {
+  return (
+    a.startContainer === b.startContainer &&
+    a.startOffset === b.startOffset &&
+    a.endContainer === b.endContainer &&
+    a.endOffset === b.endOffset
+  );
+}
+
 export function resolveContextRange(selectionOrRange?: Selection | Range | null): Range | null {
   if (!selectionOrRange) {
     return null;

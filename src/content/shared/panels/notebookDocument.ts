@@ -1,9 +1,25 @@
+import { reconcileInlineMarks, retainUnlocatedClippings } from './notebookInlineMarks';
+import { notebookRows, type NotebookEdit } from './notebookFrames';
 import type { NotebookMeta } from '@shared/sessionDrafts/notebook';
 import { numberClippings } from './notebookLabels';
 import { protectNotebookLines } from './notebookSyntax';
-import { attachInlineNote, notebookLineKey, reconcileNotebookIdentities } from './notebookIdentity';
+import {
+  clearDeletedInlineMarks,
+  attachInlineNote,
+  notebookLineKey,
+  reconcileNotebookIdentities
+} from './notebookIdentity';
+export type InlineMarks = NonNullable<NotebookMeta['inlineMarks']>;
+export type NotebookSource =
+  | string
+  | {
+      body: string;
+      ids: string[];
+      base?: string;
+      highlightIds?: string[];
+      inlineMarks?: InlineMarks;
+    };
 /** An absent base denotes pre-editor drafts, where notebook was an appended note. */
-export type NotebookSource = string | { body: string; ids: string[]; base?: string };
 export interface NotebookDraft {
   notebookMeta?: NotebookMeta | undefined;
   notebookFootnotes?: string[] | undefined;
@@ -61,12 +77,23 @@ function indexLines(
 
 // Keep edits to the body. Apply new list items and updates to unedited lines only.
 // Equal lines are consumed in order, so repeated clippings remain distinct.
-export function notebookBody(source: string, draft: NotebookDraft, ids?: string[]) {
+export function notebookBody(
+  source: string,
+  draft: NotebookDraft,
+  ids?: string[],
+  highlightIds?: string[]
+) {
   const aligned = numberClippings(source, draft, ids);
-  return mergeNotebook(aligned.source, draft, aligned.ids);
+  return mergeNotebook(aligned.source, draft, aligned.ids, highlightIds);
 }
 
-export function mergeNotebook(source: string, draft: NotebookDraft, ids?: string[]) {
+export function mergeNotebook(
+  source: string,
+  draft: NotebookDraft,
+  ids?: string[],
+  highlightIds?: string[],
+  positions?: InlineMarks
+) {
   const { notebook: edited = '', notebookBase: previous } = draft;
   if (draft.notebookMeta?.detached) return edited;
   if (previous === undefined) return [source, edited].filter(Boolean).join('\n\n');
@@ -80,10 +107,26 @@ export function mergeNotebook(source: string, draft: NotebookDraft, ids?: string
   if (source === edited) return edited;
   if (previous === edited) return source;
   if (!previous) return [edited, source].filter(Boolean).join('\n\n');
-  const lines = edited.split('\n');
-  const old = previous.split('\n').filter(Boolean);
-  const next = source.split('\n').filter(Boolean);
+  const old = notebookRows(previous).filter(Boolean);
+  const lines = notebookRows(edited, old);
+  const next = notebookRows(source).filter(Boolean);
+  const tracked = draft.notebookMeta?.inlineMarks;
+  const originalLines = tracked ? lines.slice() : lines;
   const restoreProtected = protectNotebookLines(lines, old);
+  const updatePositions =
+    tracked && highlightIds
+      ? reconcileInlineMarks(
+          lines,
+          originalLines,
+          tracked,
+          highlightIds,
+          draft.notebookFootnotes,
+          ids,
+          positions
+        )
+      : undefined;
+  if (draft.notebookMeta?.reader && !updatePositions)
+    clearDeletedInlineMarks(lines, old, next, draft.notebookFootnotes, ids);
   const linked = reconcileNotebookIdentities(old, next, lines, draft.notebookFootnotes, ids);
   const seen = new Set<number>();
   const sourceIndex = indexLines(old, notebookLineKey);
@@ -111,7 +154,7 @@ export function mergeNotebook(source: string, draft: NotebookDraft, ids?: string
     seen.add(pos);
     const i = locations[pos] ?? -1;
     if (i >= 0) lines[i] = line;
-    else if (old[pos] !== line) attachInlineNote(lines, old[pos], line);
+    else if (!tracked && old[pos] !== line) attachInlineNote(lines, old[pos], line);
   }
   const removed = old.flatMap((line, i) => (seen.has(i) ? [] : [line]));
   const updating = !linked && removed.length === additions.length;
@@ -123,6 +166,9 @@ export function mergeNotebook(source: string, draft: NotebookDraft, ids?: string
     lines[index] = replacement ?? '';
   }
   restoreProtected();
+  const present = updatePositions?.();
+  if (present && ids)
+    retainUnlocatedClippings(present, ids, draft.notebookFootnotes, next, lines, additions);
   const extra = additions
     .slice(cursor)
     .join('\n\n')
@@ -140,7 +186,7 @@ export function notebookModel(
   },
   source: () => Promise<NotebookSource>,
   changed: () => Promise<void>,
-  project?: (text: string, base: string, ids: string[]) => string
+  project?: (text: string, base: string, ids: string[], edit?: NotebookEdit) => string
 ) {
   return {
     bindFlush(flush: () => Promise<boolean>) {
@@ -158,7 +204,14 @@ export function notebookModel(
     },
     read: () => notebookFields(state),
     source,
-    write(notebook: string, notebookBase: string, ids?: string[]) {
+    write(
+      notebook: string,
+      notebookBase: string,
+      ids?: string[],
+      inlineMarks?: InlineMarks,
+      edit?: NotebookEdit
+    ) {
+      if (inlineMarks) state.notebookMeta = { ...state.notebookMeta, inlineMarks };
       if (state.notebookMeta?.detached) {
         const meta = { ...state.notebookMeta };
         delete meta.detached;
@@ -166,8 +219,22 @@ export function notebookModel(
       }
       state.notebookFootnotes = ids;
       state.notebook = notebook;
-      state.notebookBase = project?.(notebook, notebookBase, ids ?? []) ?? notebookBase;
+      state.notebookBase = project?.(notebook, notebookBase, ids ?? [], edit) ?? notebookBase;
       return changed();
     }
   };
+}
+
+export function prepareNotebook(snapshot: NotebookSource, note: NotebookDraft) {
+  const reader = typeof snapshot === 'string' ? undefined : snapshot;
+  const { source, ids } =
+    typeof snapshot === 'string'
+      ? { source: snapshot, ids: undefined }
+      : numberClippings(snapshot.body, note, snapshot.ids);
+  const inlineMarks = (reader?.inlineMarks ?? note.notebookMeta?.inlineMarks)?.slice();
+  const body =
+    note.notebookBase !== undefined && reader?.base !== undefined
+      ? (note.notebook ?? '')
+      : mergeNotebook(source, note, ids, reader?.highlightIds, inlineMarks);
+  return { body, source: { body: source, ids, base: reader?.base, inlineMarks } };
 }

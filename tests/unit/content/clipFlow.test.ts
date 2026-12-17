@@ -132,6 +132,30 @@ describe('clipFlow support progress', () => {
     expect(showSupportProgress).not.toHaveBeenCalled();
   });
 
+  it('offers manual recovery after a rejected selection and never retries after cancel', async () => {
+    const send = vi.fn().mockResolvedValue(createClipSaveFailure('failed', 'connection', 'note'));
+    const reopen = vi.fn().mockResolvedValue(null);
+    const flow = initClipFlow({
+      document,
+      messaging: { send },
+      runtimeState: createRuntimeState('selection'),
+      selectionTracker: createSelectionTracker(createSelection()),
+      selectionController: {
+        handleSelectionClip: (_doc, _url, _selection, lifecycle) => {
+          lifecycle?.onRetryAvailable?.(reopen);
+          return Promise.resolve({ markdown: 'selected', type: 'clipper' });
+        },
+        handleVideoSelectionClip: vi.fn()
+      },
+      extractorRegistry: { extract: vi.fn() } as never
+    });
+    await flow.handleClip();
+    expect(reopen).toHaveBeenCalledOnce();
+    expect(
+      send.mock.calls.filter(([message]) => hasMessageType(message, 'CLIP_RESULT'))
+    ).toHaveLength(1);
+  });
+
   it('shows support progress only after a selection clip is confirmed', async () => {
     const showSupportProgress = vi.fn();
     const send = createSendMock();

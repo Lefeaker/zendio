@@ -28,6 +28,7 @@ interface VideoControlBarPopoverControllerOptions {
 }
 
 interface VideoControlBarPopoverController {
+  trackPosition(): void;
   close(reason: VideoControlBarPopoverCloseReason): void;
 }
 
@@ -58,6 +59,10 @@ export function createVideoControlBarPopoverController(
 ): VideoControlBarPopoverController {
   const disposeKeyboardIsolation = bindVideoInputKeyboardIsolationBoundary(options.popover);
   popoverKeyboardIsolationDisposers.set(options.popover, disposeKeyboardIsolation);
+  const reposition = () => positionPopover(options.button, options.popover);
+  const view = options.doc.defaultView;
+  const observer =
+    typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(reposition);
   let closed = false;
 
   const closePopover = (reason: VideoControlBarPopoverCloseReason): void => {
@@ -65,7 +70,12 @@ export function createVideoControlBarPopoverController(
       return;
     }
     closed = true;
+    observer?.disconnect();
+    view?.removeEventListener('resize', reposition);
+    view?.removeEventListener('scroll', reposition, true);
+
     options.doc.removeEventListener('pointerdown', handleDocumentPointerDown, true);
+    view?.removeEventListener('keydown', onEscape, true);
     disposeKeyboardIsolation();
     popoverKeyboardIsolationDisposers.delete(options.popover);
     popoverCloseHandlers.delete(options.popover);
@@ -88,12 +98,40 @@ export function createVideoControlBarPopoverController(
     closePopover('outside-dismiss');
   }
 
+  function onEscape(e: KeyboardEvent) {
+    if (e.key !== 'Escape' || e.isComposing || !e.composedPath().includes(options.popover)) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    closePopover('toggle-dismiss');
+    options.button.focus({ preventScroll: true });
+  }
+  view?.addEventListener('keydown', onEscape, true);
   popoverCloseHandlers.set(options.popover, closePopover);
   options.doc.addEventListener('pointerdown', handleDocumentPointerDown, true);
-  return { close: closePopover };
+  return {
+    close: closePopover,
+    trackPosition() {
+      reposition();
+      observer?.observe(options.button);
+      observer?.observe(options.popover);
+      view?.addEventListener('resize', reposition);
+      view?.addEventListener('scroll', reposition, true);
+    }
+  };
 }
 
 function disposePopoverKeyboardIsolation(popover: HTMLElement): void {
   popoverKeyboardIsolationDisposers.get(popover)?.();
   popoverKeyboardIsolationDisposers.delete(popover);
+}
+
+export function positionPopover(button: HTMLButtonElement, popover: HTMLElement): void {
+  const rect = button.getBoundingClientRect();
+  const view = button.ownerDocument.defaultView ?? window;
+  const width = popover.offsetWidth || Math.min(332, view.innerWidth - 16);
+  const height = popover.offsetHeight;
+  const top = rect.top >= height + 12 ? rect.top - height - 12 : rect.bottom + 12;
+  popover.style.left =
+    Math.max(8, Math.min(rect.left + (rect.width - width) / 2, view.innerWidth - width - 8)) + 'px';
+  popover.style.top = Math.max(8, Math.min(top, view.innerHeight - height - 8)) + 'px';
 }

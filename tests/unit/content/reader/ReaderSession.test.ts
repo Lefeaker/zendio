@@ -228,4 +228,21 @@ describe('ReaderSession', () => {
     expect(draft?.expiresAt).toBe((draft?.updatedAt ?? 0) + retentionMs);
     expect(JSON.stringify(draft)).not.toContain('data:image/');
   });
+
+  it('checks the merged notebook after removing the last highlight and keeps independent prose exportable', async () => {
+    const context = createSessionContext();
+    await context.session.initialize();
+    const callbacks = context.getCallbacks();
+    if (!callbacks?.notebook) throw new Error('missing notebook');
+    const base = '- ==First== [^1]\n\n[^1]: edited';
+    await callbacks.notebook.write(base, base, ['one']);
+    await callbacks.onFinish();
+    expect(context.dispatchClipResult).not.toHaveBeenCalled();
+    expect(context.view.updateHint).toHaveBeenLastCalledWith(
+      DEFAULT_SESSION_MESSAGES.hintNoHighlights
+    );
+    await callbacks.notebook.write('Independent note\n\n' + base, base, ['one']);
+    await callbacks.onFinish();
+    expect(context.dispatchClipResult.mock.calls[0]?.[0].markdown).toContain('Independent note');
+  });
 });

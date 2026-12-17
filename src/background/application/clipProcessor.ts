@@ -7,6 +7,8 @@ import {
   type ClipSaveFailure,
   type ClipAttachmentProgress
 } from '../../shared/types/clipResult';
+
+import { confirmedPathMatches, resolveWrittenAttachmentLinks } from './writtenAttachmentLinks';
 import { clipAttachmentPlanId, matchesLegacyClipAttachmentPlanId } from './clipAttachmentPlanId';
 import {
   type LearningExport,
@@ -36,6 +38,7 @@ import {
   type UsageEventParamMap
 } from '../../shared/analytics';
 import { resolveClipRoute, type ResolvedClipRoute } from './clipRouteResolver';
+import { isObjectRecord } from '../../shared/guards/object';
 import { isAppError, normalizeToAppError } from '../../shared/errors';
 import type { AppError } from '../../shared/errors';
 import { getService } from '../../shared/di';
@@ -262,7 +265,7 @@ export async function processClipPayload(
           attachmentProgress.confirmed.some(
             (item, index) =>
               item.id !== routed.prepared.attachments[index]?.id ||
-              item.outputPath !== routed.prepared.attachments[index]?.outputPath
+              !confirmedPathMatches(routed.prepared.attachments[index], item.outputPath, target)
           ) ||
           (previousPlanId !== planId &&
             !(await withRequestDeadline(REST_WRITE_TIMEOUT_MS, requestOptions, (request) =>
@@ -374,14 +377,16 @@ export async function processClipPayload(
     if (attachmentProgress?.confirmed.length) {
       const progress = attachmentProgress;
       await withRequestDeadline(REST_WRITE_TIMEOUT_MS, requestOptions, async (request) => {
-        for (const attachment of routed.prepared.attachments.slice(0, progress.confirmed.length)) {
+        for (const [index, attachment] of routed.prepared.attachments
+          .slice(0, progress.confirmed.length)
+          .entries()) {
           request.check();
           const expected = serializedAttachmentContentToBlob(
             attachment.content,
             attachment.mimeType
           );
           const matches = await routed.writeSession.matchesAttachment(
-            attachment.outputPath,
+            progress.confirmed[index]?.outputPath ?? attachment.outputPath,
             expected
           );
           request.check();
@@ -403,14 +408,14 @@ export async function processClipPayload(
           attachmentProgress?.confirmed.length ?? 0
         )) {
           const blob = serializedAttachmentContentToBlob(attachment.content, attachment.mimeType);
-          await routed.writeSession.writeAttachment(
+          const actual = await routed.writeSession.writeAttachment(
             attachment.outputPath,
             blob,
             attachment.mimeType
           );
           attachmentProgress?.confirmed.push({
             id: attachment.id,
-            outputPath: attachment.outputPath
+            outputPath: actual || attachment.outputPath
           });
         }
       });
@@ -420,15 +425,20 @@ export async function processClipPayload(
       value: 82,
       message: createClipProgressMessage('supportProgressWritingNote')
     });
-    await completeStage('write_markdown', () =>
-      routed.writeSession.writeMarkdown(routed.filePath, finalizeMarkdown(routed.prepared.markdown))
+    const markdown = resolveWrittenAttachmentLinks(
+      payload.markdown,
+      routed.prepared,
+      attachmentProgress?.confirmed
+    );
+    const renamedPath = await completeStage('write_markdown', () =>
+      routed.writeSession.writeMarkdown(routed.filePath, finalizeMarkdown(markdown))
     );
 
     recordSuccess(
       {
         operationId,
         ...(payload.meta?.url ? { sourceUrl: payload.meta.url } : {}),
-        filePath: routed.filePath,
+        filePath: renamedPath || routed.filePath,
         destination: 'vault',
         vaultName: routed.restConfig.vault,
         savedAt: Date.now()
@@ -453,7 +463,7 @@ export async function processClipPayload(
         : undefined;
 
     const result: ClipProcessingResult = {
-      filePath: routed.filePath,
+      filePath: renamedPath || routed.filePath,
       restVault: routed.restConfig.vault,
       destination: 'vault',
       storageTarget: routed.writeSession.target.storageTarget,
@@ -485,7 +495,11 @@ export async function processClipPayload(
     throw withClipProcessingFailureCategory(
       error,
       failureCategory,
-      stage === 'prepare' && !attachmentProgress ? 'failed' : 'unknown',
+      !attachmentProgress &&
+        (stage === 'prepare' ||
+          (stage === 'note' && storageTarget === 'rest_api' && allRestWritesDenied(error)))
+        ? 'failed'
+        : 'unknown',
       stage,
       attachmentProgress
     );
@@ -547,6 +561,21 @@ function toRouteStorageTarget(route: ResolvedClipRoute): StorageTarget {
   return route.destination === 'downloads'
     ? 'downloads'
     : toAnalyticsStorageTarget(route.writeSession.target.storageTarget);
+}
+
+// Only an explicit denial from every attempted endpoint rules out a commit.
+// Mixed failures (e.g. a lost acknowledgement and a 401) remain uncertain.
+function allRestWritesDenied(error: UntrustedValue): boolean {
+  if (!isAppError(error) || error.code !== 'REST_VAULT_UNAVAILABLE') return false;
+  const attempts = error.context?.attempts;
+  return (
+    Array.isArray(attempts) &&
+    attempts.length > 0 &&
+    attempts.every(
+      (attempt) =>
+        isObjectRecord(attempt) && (attempt.statusCode === 401 || attempt.statusCode === 403)
+    )
+  );
 }
 
 function resolveFailureCategory(

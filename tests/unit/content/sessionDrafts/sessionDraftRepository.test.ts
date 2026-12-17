@@ -186,6 +186,51 @@ describe('session draft message repository', () => {
     });
   });
 
+  it('can continue editing after a live draft has been evicted and recreated at revision one', async () => {
+    const draft: SessionDraftEnvelope = {
+      schemaVersion: 2,
+      draftId: 'draft-1',
+      mode: 'reader',
+      pageKey: createSessionDraftPageKey('reader', pageUrl),
+      pageUrl,
+      pageTitle: 'Title',
+      createdAt: 1,
+      updatedAt: 2,
+      expiresAt: 1000,
+      status: 'active',
+      revision: 6,
+      lease: {
+        leaseId: 'old',
+        owner: { tabId: 1, frameId: 0 },
+        renewedAt: 2,
+        leaseExpiresAt: 2 + SESSION_DRAFT_LEASE_DURATION_MS
+      },
+      payload: { commentDrafts: { a: 'old' } }
+    };
+    const requests: SessionDraftRequest[] = [];
+    const repository = createSessionDraftRepository(
+      asType<RuntimeMessageSender>((message: RuntimeMessage) => {
+        const request = SessionDraftRuntimeMessageSchema.parse(message).request;
+        requests.push(request);
+        if (requests.length === 1)
+          return Promise.resolve({ outcome: 'conflict', code: 'DRAFT_NOT_FOUND' });
+        const revision = requests.length - 1;
+        return Promise.resolve({
+          outcome: 'saved',
+          revision,
+          envelope: { ...draft, revision, lease: { ...draft.lease, leaseId: 'new' } }
+        });
+      })
+    );
+    repository.adoptClaimed(draft);
+    await repository.save(draft);
+    await repository.save(draft);
+    expect(requests).toHaveLength(3);
+    expect(requests[1]).toMatchObject({ expectedRevision: null });
+    expect(requests[1]).not.toHaveProperty('leaseId');
+    expect(requests[2]).toMatchObject({ expectedRevision: 1, leaseId: 'new' });
+  });
+
   it('replays the same primary and finalize requests after a lost finalize response', async () => {
     const requests: SessionDraftRequest[] = [];
     let loseFinalizeResponse = true;
@@ -249,4 +294,61 @@ describe('session draft message repository', () => {
     expect(finalizes[1]).toEqual(finalizes[0]);
     expect(finalizes[0]).toMatchObject({ status: 'discarded' });
   });
+});
+
+it('round-trips large comments separately from screenshot metadata, notebook text and pending edits', async () => {
+  const { packLargeComments, unpackLargeComments } =
+    await import('@content/sessionDrafts/largeComments');
+  const text = '海浪🌊'.repeat(75000);
+  const data = {
+    captures: [
+      { id: 'one', comment: text },
+      { id: 'two', comment: '@0' }
+    ],
+    commentDrafts: { one: text + 'end' },
+    notebook: 'user markdown'
+  };
+  const packed = await packLargeComments(data);
+  expect(JSON.stringify(packed).length).toBeLessThan(512 * 1024);
+  expect(packed.notebook).toBe('user markdown');
+  expect(await unpackLargeComments(packed)).toEqual(data);
+});
+
+it('fits high-entropy CJK comments and notebook mirrors into a draft without truncation', async () => {
+  const { packLargeComments, unpackLargeComments } =
+    await import('@content/sessionDrafts/largeComments');
+  let seed = 7;
+  const text = Array.from({ length: 185000 }, () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return String.fromCharCode(0x4e00 + (seed % 20000));
+  }).join('');
+  for (const mirror of [90000, 185000, 0]) {
+    const comment = mirror ? text.slice(0, mirror) + '增补甲' : text;
+    const data = {
+      captures: [{ id: 'one', comment }],
+      ...(mirror ? { notebook: 'note\n' + comment } : {})
+    };
+    const stored = await packLargeComments(data);
+    expect(new TextEncoder().encode(JSON.stringify(stored)).length).toBeLessThan(512 * 1024 - 8192);
+    expect(await unpackLargeComments(stored)).toEqual(data);
+  }
+});
+
+it('restores confirmed and pending edits independently after a large notebook mirror diverges', async () => {
+  const { packLargeComments, unpackLargeComments } =
+    await import('@content/sessionDrafts/largeComments');
+  let seed = 507;
+  const original = Array.from({ length: 185003 }, () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return String.fromCharCode(19968 + Math.floor((seed / 4294967296) * 20000));
+  }).join('');
+  const comment = '新开头' + original.slice(0, 95000) + '中间再改' + original.slice(95000) + '结束';
+  const data = {
+    notebook: 'Section\n' + original + '\n',
+    highlights: [{ id: 'a', comment }],
+    commentDrafts: { a: comment + '终' }
+  };
+  const packed = await packLargeComments(data);
+  expect(new TextEncoder().encode(JSON.stringify(packed)).length).toBeLessThan(512 * 1024 - 8192);
+  expect(await unpackLargeComments(packed)).toEqual(data);
 });

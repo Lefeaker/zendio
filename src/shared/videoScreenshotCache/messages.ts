@@ -8,7 +8,11 @@ import type { VideoScreenshotCacheSaveResult } from './contracts';
 import type { VideoScreenshotCacheRef } from './types';
 import type { VideoCaptureScreenshot } from './types';
 
-export const VIDEO_SCREENSHOT_CACHE_MESSAGE = 'AIIOB_VIDEO_SCREENSHOT_CACHE';
+// An older worker dispatches by type and operation, ignoring extra fields.
+// Even a load can reclaim an expired frame. Never send the legacy type.
+export const VIDEO_SCREENSHOT_CACHE_MESSAGE = 'AIIOB_VIDEO_SCREENSHOT_CACHE_GUARDED';
+const legacyType = 'AIIOB_VIDEO_SCREENSHOT_CACHE';
+type CacheMessageType = typeof VIDEO_SCREENSHOT_CACHE_MESSAGE | typeof legacyType;
 
 const VIDEO_SCREENSHOT_CACHE_SCHEMA_VERSION = 1;
 const VIDEO_SCREENSHOT_CACHE_KEY_PREFIX = 'aiob.videoScreenshotCache';
@@ -27,7 +31,7 @@ export interface SerializedVideoScreenshotCacheScreenshot {
 
 export type VideoScreenshotCacheMessage =
   | {
-      type: typeof VIDEO_SCREENSHOT_CACHE_MESSAGE;
+      type: CacheMessageType;
       operation: 'save';
       input: {
         pageKey: string;
@@ -36,22 +40,22 @@ export type VideoScreenshotCacheMessage =
       };
     }
   | {
-      type: typeof VIDEO_SCREENSHOT_CACHE_MESSAGE;
+      type: CacheMessageType;
       operation: 'load';
       ref: VideoScreenshotCacheRef;
     }
   | {
-      type: typeof VIDEO_SCREENSHOT_CACHE_MESSAGE;
+      type: CacheMessageType;
       operation: 'remove';
       ref: VideoScreenshotCacheRef;
     }
   | {
-      type: typeof VIDEO_SCREENSHOT_CACHE_MESSAGE;
+      type: CacheMessageType;
       operation: 'removeMany';
       refs: VideoScreenshotCacheRef[];
     }
   | {
-      type: typeof VIDEO_SCREENSHOT_CACHE_MESSAGE;
+      type: CacheMessageType;
       operation: 'pruneExpired' | 'pruneToLimits';
     };
 
@@ -197,7 +201,10 @@ function normalizeSerializedScreenshot(
 export function isVideoScreenshotCacheMessage<T>(
   value: T
 ): value is T & VideoScreenshotCacheMessage {
-  if (!isObjectRecord(value) || value.type !== VIDEO_SCREENSHOT_CACHE_MESSAGE) {
+  if (
+    !isObjectRecord(value) ||
+    (value.type !== VIDEO_SCREENSHOT_CACHE_MESSAGE && value.type !== legacyType)
+  ) {
     return false;
   }
 

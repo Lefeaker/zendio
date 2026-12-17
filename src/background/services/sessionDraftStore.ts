@@ -1,3 +1,4 @@
+import { createScreenshotReferenceGuard } from './sessionDraftScreenshotReferences';
 import type * as Storage from '../../platform/interfaces/storage';
 import * as Draft from '../../shared/sessionDrafts';
 import { migrateLegacyVideoCapture } from './sessionDraftLegacyMigration';
@@ -40,8 +41,7 @@ type MutationResult =
 type Failure = Extract<MutationResult, { outcome: 'conflict' | 'recovery_failed' }>;
 const conflict = (code: Draft.SessionDraftConflictCode): Failure => ({ outcome: 'conflict', code });
 function trustedOwner(value: OwnerInput): Draft.SessionDraftTrustedOwnerContext | undefined {
-  const parsed = Draft.SessionDraftTrustedOwnerContextSchema.safeParse(value);
-  return parsed.success ? parsed.data : undefined;
+  return Draft.SessionDraftTrustedOwnerContextSchema.safeParse(value).data;
 }
 async function replayResult(
   request: MutationRequest,
@@ -204,6 +204,7 @@ function queuedStore(context: SessionDraftStoreTransactionContext) {
       : context;
   };
   return {
+    withScreenshotReferences: createScreenshotReferenceGuard(queue, context.storage),
     readExact: (request: Draft.SessionDraftReadExactRequest) =>
       queue.run(() => read(context, request)),
     save: (request: Draft.SessionDraftSaveRequest, owner: OwnerInput, documentId?: string) =>
@@ -253,12 +254,11 @@ export function createSessionDraftStore(
 ): SessionDraftStoreCreationResult {
   if (!('getAll' in area) || typeof area.getAll !== 'function')
     return { ok: false, code: 'SESSION_DRAFT_STORAGE_ENUMERATION_UNAVAILABLE' };
-  const enumerableArea = area as Storage.EnumerableStorageAreaService;
   const now = options.now ?? Date.now;
   return {
     ok: true,
     store: queuedStore({
-      storage: createSessionDraftStoreStorage(enumerableArea, now),
+      storage: createSessionDraftStoreStorage(area as Storage.EnumerableStorageAreaService, now),
       now,
       leaseId: options.createLeaseId ?? (() => globalThis.crypto.randomUUID()),
       probe: options.ownerLivenessProbe,

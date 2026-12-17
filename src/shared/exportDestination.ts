@@ -194,7 +194,7 @@ export function resolveExportPath(
   classification: Partial<ClassificationResult> = {},
   domainMappings?: Record<string, string>
 ): string {
-  const exportStartedAt = payload.meta?.exportStartedAt;
+  const exportStartedAt = payload.meta?.pathTimestamp ?? payload.meta?.exportStartedAt;
   const createdAt = new Date(
     typeof exportStartedAt === 'number' &&
       Number.isInteger(exportStartedAt) &&

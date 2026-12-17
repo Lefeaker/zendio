@@ -592,10 +592,10 @@ async function readReaderDraftEntries(extensionPage: Page): Promise<ReaderDraftE
 
 function readHighlightInputs(page: Page): Promise<string[]> {
   return page
-    .locator('[data-stitch-surface="reader"] input[data-highlight-input]')
+    .locator('[data-stitch-surface="reader"] textarea[data-highlight-input]')
     .evaluateAll((inputs) =>
       inputs.map((input) => {
-        if (!(input instanceof HTMLInputElement)) throw new Error('Expected a highlight input');
+        if (!(input instanceof HTMLTextAreaElement)) throw new Error('Expected a highlight editor');
         return input.value;
       })
     );
@@ -722,7 +722,7 @@ testWithExtension.describe('Reader Panel E2E Flow', () => {
       );
 
       const input = page
-        .locator('[data-stitch-surface="reader"] input[data-highlight-input]')
+        .locator('[data-stitch-surface="reader"] textarea[data-highlight-input]')
         .first();
       const unsavedDraft = 'cancelled reader note';
       await runStage(testInfo, 'fill real reader note before cancel', async () => {
@@ -808,7 +808,7 @@ testWithExtension.describe('Reader Panel E2E Flow', () => {
       );
 
       const firstInput = page
-        .locator('[data-stitch-surface="reader"] input[data-highlight-input]')
+        .locator('[data-stitch-surface="reader"] textarea[data-highlight-input]')
         .first();
       const unsavedDraft = 'note-one';
       await runStage(testInfo, 'fill real reader draft note', async () => {
@@ -945,7 +945,7 @@ testWithExtension.describe('Reader Panel E2E Flow', () => {
       );
       await expect(page.locator('html')).toHaveAttribute('data-aiob-content-runtime', 'true');
       const panel = page.locator('[data-stitch-surface="reader"]');
-      const inputs = panel.locator('input[data-highlight-input]');
+      const inputs = panel.locator('textarea[data-highlight-input]');
       await openReaderFromSelection(
         page,
         extensionPage,
@@ -1010,7 +1010,7 @@ testWithExtension.describe('Reader Panel E2E Flow', () => {
       );
       await expect(page.locator('html')).toHaveAttribute('data-aiob-content-runtime', 'true');
       const panel = page.locator('[data-stitch-surface="reader"]');
-      const inputs = panel.locator('input[data-highlight-input]');
+      const inputs = panel.locator('textarea[data-highlight-input]');
       await openReaderFromSelection(
         page,
         extensionPage,
@@ -1075,7 +1075,7 @@ testWithExtension.describe('Reader Panel E2E Flow', () => {
       );
       await expect(page.locator('html')).toHaveAttribute('data-aiob-content-runtime', 'true');
       const panel = page.locator('[data-stitch-surface="reader"]');
-      const inputs = panel.locator('input[data-highlight-input]');
+      const inputs = panel.locator('textarea[data-highlight-input]');
       await openReaderFromSelection(
         page,
         extensionPage,
@@ -1149,7 +1149,7 @@ testWithExtension.describe('Reader Panel E2E Flow', () => {
       );
 
       const firstInput = page
-        .locator('[data-stitch-surface="reader"] input[data-highlight-input]')
+        .locator('[data-stitch-surface="reader"] textarea[data-highlight-input]')
         .first();
       const editedComment = 'exported reader note';
       await runStage(testInfo, 'fill real reader note before export', async () => {

@@ -14,13 +14,38 @@ export async function findCurrentTabId(extensionPage: Page, url: string): Promis
   return tabId;
 }
 
-export async function injectContentRuntime(extensionPage: Page, tabId: number): Promise<void> {
-  await extensionPage.evaluate(async (targetTabId) => {
-    await chrome.scripting.executeScript({
-      target: { tabId: targetTabId },
-      files: ['content/index.js']
-    });
-  }, tabId);
+export async function injectContentRuntime(
+  extensionPage: Page,
+  tabId: number,
+  options: { waitForReady?: boolean } = {}
+): Promise<void> {
+  await extensionPage.evaluate(
+    async ({ targetTabId, waitForReady }) => {
+      const [injection] = await chrome.scripting.executeScript({
+        target: { tabId: targetTabId },
+        files: ['content/index.js']
+      });
+      if (!waitForReady) return;
+
+      // The loader starts an import. As in injectClipper, wait for that import to
+      // register the message router, then reject a stale runtime in the same document.
+      if (!injection?.documentId || injection.frameId !== 0) {
+        throw new Error('Missing main-frame content injection result');
+      }
+      const [readiness] = await chrome.scripting.executeScript({
+        target: { tabId: targetTabId, documentIds: [injection.documentId] },
+        world: 'ISOLATED',
+        func: async () => {
+          const runtime = globalThis.__AIIINOB_CONTENT_RUNTIME_PROMISE__;
+          if (!runtime) return false;
+          await runtime;
+          return document.documentElement.dataset.aiobContentRuntime === 'true';
+        }
+      });
+      if (!readiness?.result) throw new Error('Content runtime is not ready for messages');
+    },
+    { targetTabId: tabId, waitForReady: options.waitForReady }
+  );
 }
 
 export async function openFixturePage(context: BrowserContext, url: string, html: string) {

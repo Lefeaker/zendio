@@ -30,6 +30,7 @@ export interface LocalVaultWriteRequest {
 }
 
 export interface LocalVaultWriteResponse {
+  filePath?: string;
   ok: boolean;
   error?: string;
   interrupted?: 'timeout' | 'cancelled';

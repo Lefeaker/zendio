@@ -58,6 +58,13 @@
   text-overflow: ellipsis;
 }
 
+.resource-modal--session:not(.is-collapsed) .surface-window-title {
+  flex: 0 1 auto;
+  max-width: 75%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .resource-modal--session .surface-window-subtitle {
   flex: 1 2 auto;
   color: var(--runtime-subtle);
@@ -346,6 +353,12 @@
   outline: 2px solid var(--accent);
 }
 
+.resource-modal--session.floating-bottom-right:not(.is-collapsed):has(
+    .reader-surface-window:not(.session-notebook-open)
+  ):not(:has(.session-item-list > :nth-child(3))) {
+  height: min(330px, var(--session-panel-default-max-height));
+}
+
 .resource-modal--session.floating-bottom-right:has(.session-notebook-open) {
   --session-panel-default-max-height: min(72vh, 720px);
 }
@@ -408,4 +421,19 @@
 .resource-modal--session .session-footer-actions .btn.primary:hover {
   background: var(--session-primary-hover);
   box-shadow: none;
+}
+
+/* Keep the scrollable body and both actions reachable when a translation wraps. */
+@media (max-height: 360px) {
+  .resource-modal--session:not(.is-collapsed) {
+    /* Return spare height gradually to header, body and footer together. */
+    --session-padding-limit: calc(var(--space-1) + max(0px, (100vh - 260px) / 8));
+    --session-header-padding-y: min(var(--session-padding-limit), var(--space-5));
+    --session-body-padding-y: min(var(--session-padding-limit), var(--space-5));
+  }
+  .resource-modal--session:not(.is-collapsed) .session-footer-bar .surface-window-footer {
+    padding-block: min(var(--session-padding-limit), var(--space-2-5))
+      min(var(--session-padding-limit), var(--space-5-5));
+    row-gap: min(var(--session-padding-limit), var(--space-3));
+  }
 }

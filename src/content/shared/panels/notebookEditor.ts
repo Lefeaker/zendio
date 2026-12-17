@@ -1,8 +1,15 @@
+import { deletionBoundary } from './notebookDeletion';
 import { bindNotebookClipboard } from './notebookClipboard';
 import { renderNotebook } from './notebookRender';
 import type { NotebookMode } from './notebookImages';
-import type { NotebookVideoCaptures } from './notebookVideoCaptures';
-import { timestampDeletion, editorSelection, type NotebookSpan } from './notebookTimestampDeletion';
+import {
+  type NotebookVideoCaptures,
+  notebookMediaState,
+  timestampSpans,
+  editTimestamps,
+  type TimestampSpans
+} from './notebookVideoCaptures';
+import { timestampDeletion, type NotebookSpan } from './notebookTimestampDeletion';
 
 export function createNotebookEditor(
   editor: HTMLElement,
@@ -10,11 +17,20 @@ export function createNotebookEditor(
   video: NotebookVideoCaptures | undefined,
   write: (markdown: string, before: string, from: number, to: number, value: string) => void,
   report: () => void,
-  onPasteError: () => void = report
+  onPasteError: () => void = report,
+  checkpoint?: () => (() => void) | undefined
 ) {
+  let timestamps: TimestampSpans = new Map();
   let source = '';
   let map: ReturnType<typeof renderNotebook>;
-  const history: { from: number; removed: string; inserted: string; timestampId?: string }[] = [];
+  const history: {
+    from: number;
+    removed: string;
+    inserted: string;
+    timestampId?: string;
+    timestamps: TimestampSpans;
+    restore?: (() => void) | undefined;
+  }[] = [];
   const redo: typeof history = [];
   let composition: NotebookSpan | null = null;
   const read = () => map.read(source.length);
@@ -28,29 +44,22 @@ export function createNotebookEditor(
     onPasteError
   );
   const deletion = timestampDeletion(editor, remove);
+  const actions = { media, video, remove, timestamp: deletion.press };
   const blocked = () => !editor.isContentEditable || editor.getAttribute('aria-busy') === 'true';
 
   function render(at?: number) {
     deletion.clear();
     const top = editor.scrollTop;
-    map = renderNotebook(editor, source, { media, video, remove, timestamp: deletion.press });
+    map = renderNotebook(editor, source, { ...actions, timestamps });
     media.afterRender();
     editor.scrollTop = top;
-    if (at !== undefined) place(at);
-  }
-  function place(at: number) {
-    map.place(at);
-    const selection = editorSelection(editor);
-    if (!selection?.rangeCount) return;
-    const rect = selection.getRangeAt(0).getBoundingClientRect();
-    const bounds = editor.getBoundingClientRect();
-    if (rect.height && rect.bottom > bounds.bottom)
-      editor.scrollTop += rect.bottom - bounds.bottom + 10;
-    if (rect.height && rect.top < bounds.top) editor.scrollTop -= bounds.top - rect.top + 10;
+    if (at !== undefined) map.placeVisible(at);
   }
   function replace({ from, to }: NotebookSpan, value: string, timestampId?: string) {
     if (blocked()) return;
     history.push({
+      timestamps,
+      restore: checkpoint?.(),
       from,
       removed: source.slice(from, to),
       inserted: value,
@@ -58,14 +67,16 @@ export function createNotebookEditor(
     });
     if (history.length > 80) history.shift();
     redo.length = 0;
+    if (timestampId) video?.hideTimestamp(timestampId, true);
     apply(from, to, value, from + value.length);
   }
-  function apply(from: number, to: number, value: string, at: number) {
+  function apply(from: number, to: number, value: string, at: number, restored?: TimestampSpans) {
+    timestamps = restored ?? editTimestamps(timestamps, from, to, value);
     deletion.clear();
     const before = source;
     const patched = map.editText(from, to, value, source);
     source = source.slice(0, from) + value + source.slice(to);
-    if (patched) place(at);
+    if (patched) map.placeVisible(at);
     else render(at);
     write(source, before, from, to, value);
   }
@@ -81,15 +92,15 @@ export function createNotebookEditor(
     const captureId =
       element instanceof HTMLAnchorElement ? element.dataset.notebookCaptureId : undefined;
     if (captureId && video) {
-      const preceding = /(?:^|\n)(\d+\. )$/u.exec(source.slice(0, range.from))?.[1] ?? '';
-      const from = range.from - preceding.length;
-      const to = range.to + (preceding && source[range.to] === ' ' ? 1 : 0);
-      replace({ from, to }, '', captureId);
-      video.hideTimestamp(captureId, true);
+      replace(deletion.generatedRange(source, range), '', captureId);
     } else replace(range, '');
   }
 
-  function erase(backward: boolean, repeat = false) {
+  function erase(
+    backward: boolean,
+    repeat = false,
+    unit: 'word' | 'line' | 'character' = 'character'
+  ) {
     if (deletion.confirm(repeat)) return;
     const range = read();
     const part = map.parts.find(
@@ -118,14 +129,18 @@ export function createNotebookEditor(
       remove(part);
       return;
     }
+    const at = range.from;
+    const edge = deletionBoundary(source, at, backward, unit);
+    // Modifier deletes may not cross a generated link, marker or media slot.
     if (backward) {
-      const prev = source.codePointAt(range.from - 2);
-      range.from = Math.max(0, range.from - (prev && prev > 65535 ? 2 : 1));
-    } else
-      range.to = Math.min(
-        source.length,
-        range.to + ((source.codePointAt(range.to) ?? 0) > 65535 ? 2 : 1)
-      );
+      range.from = edge;
+      for (const part of map.parts)
+        if (part.atomic && part.to <= at) range.from = Math.max(range.from, part.to);
+    } else {
+      range.to = edge;
+      for (const part of map.parts)
+        if (part.atomic && part.from >= at) range.to = Math.min(range.to, part.from);
+    }
     if (range.from !== range.to) remove(range);
   }
 
@@ -135,9 +150,10 @@ export function createNotebookEditor(
     if (!item) return;
     (reverse ? history : redo).push(item);
     const { from, removed, inserted } = item;
-    if (reverse) apply(from, from + removed.length, inserted, from + inserted.length);
-    else apply(from, from + inserted.length, removed, from);
+    if (!reverse) item.restore?.();
     if (item.timestampId) video?.hideTimestamp(item.timestampId, reverse);
+    if (reverse) apply(from, from + removed.length, inserted, from + inserted.length);
+    else apply(from, from + inserted.length, removed, from, item.timestamps);
   }
 
   editor.onpointerdown = () => {
@@ -158,7 +174,11 @@ export function createNotebookEditor(
       undo(event.shiftKey);
     } else if (['Backspace', 'Delete'].includes(event.key) && event.target === editor) {
       event.preventDefault();
-      erase(event.key === 'Backspace', event.repeat);
+      erase(
+        event.key === 'Backspace',
+        event.repeat,
+        event.metaKey ? 'line' : event.altKey || event.ctrlKey ? 'word' : 'character'
+      );
     }
   };
   editor.addEventListener('beforeinput', (event) => {
@@ -167,7 +187,12 @@ export function createNotebookEditor(
     if (blocked()) return;
     const type = event.inputType;
     if (type === 'historyUndo' || type === 'historyRedo') undo(type === 'historyRedo');
-    else if (type.startsWith('delete')) erase(type.endsWith('Backward'));
+    else if (type.startsWith('delete'))
+      erase(
+        type.endsWith('Backward'),
+        false,
+        type.includes('Word') ? 'word' : type.includes('Line') ? 'line' : 'character'
+      );
     else if (type === 'insertParagraph' || type === 'insertLineBreak') replace(read(), '\n');
     else if (type.startsWith('insert') && event.data !== null) replace(read(), event.data);
   });
@@ -195,21 +220,12 @@ export function createNotebookEditor(
     if (event.type === 'cut' && !blocked()) remove(range);
   };
   render();
-  let previousMedia: Array<string | boolean | Blob | undefined> = [];
+  let previousMedia: ReturnType<typeof notebookMediaState> = [];
   return {
     end: () => map.place(source.length),
-    refresh(value: string) {
+    refresh(value: string, generated = value) {
       if (composition) return;
-      const mediaState =
-        video
-          ?.readCaptures()
-          .flatMap((c) => [
-            c.id,
-            c.screenshotRequested,
-            c.screenshot?.content?.blob,
-            c.screenshot?.dataUrl,
-            c.screenshotPreparationFailed
-          ]) ?? [];
+      const mediaState = notebookMediaState(video);
       if (
         source === value &&
         previousMedia.length === mediaState.length &&
@@ -217,6 +233,7 @@ export function createNotebookEditor(
       )
         return;
       previousMedia = mediaState;
+      timestamps = timestampSpans(video, value, generated);
       const focused = editor.matches(':focus');
       const at = focused ? read().to : undefined;
       if (value !== source) {

@@ -1167,7 +1167,7 @@ for (const surface of PERSISTED_COLLAPSE_SURFACES) {
 
 async function setContentCorrectionLanguage(
   extensionPage: Page,
-  language: 'en' | 'zh-CN'
+  language: 'en' | 'zh-CN' | 'de'
 ): Promise<void> {
   await extensionPage.evaluate(async (nextLanguage) => {
     await chrome.storage.sync.set({ language: nextLanguage });
@@ -1217,6 +1217,68 @@ async function createContentCorrectionFixture(
   await openContentCorrectionSurface(surface, fixture.page, extensionPage);
   return fixture.page;
 }
+
+test('keeps both German video actions fully reachable below a wrapped title', async ({
+  browserName
+}) => {
+  void browserName;
+  const session = await createContentCorrectionExtensionSession();
+  const { context, extensionPage } = session;
+  try {
+    await setContentCorrectionLanguage(extensionPage, 'de');
+    const page = await createContentCorrectionFixture(
+      context,
+      extensionPage,
+      'video',
+      'short-german'
+    );
+    const root = page.locator('[data-stitch-surface="video"]');
+    await expect(root.locator('.surface-window-title')).toHaveText('Video-Erfassungsmodus');
+    await page.setViewportSize({ width: 320, height: 230 });
+    const actions = root.locator('.session-footer-actions button');
+    await expect(actions).toHaveCount(2);
+    for (const action of await actions.all()) {
+      await expect(action).toBeInViewport({ ratio: 1 });
+      await action.click({ trial: true });
+    }
+    const input = root.locator('textarea[data-capture-input]').first();
+    let text = 'Pegelstand 水位 '.repeat(150) + '🌊';
+    await input.fill(text);
+    await input.press('Tab');
+    for (const height of [259, 260, 261, 260, 259]) {
+      await page.setViewportSize({ width: 320, height });
+      const hitLine = () =>
+        input.evaluate((el) => {
+          const rect = el.getBoundingClientRect();
+          const root = el.getRootNode();
+          if (!(root instanceof ShadowRoot || root instanceof Document)) return null;
+          const x = rect.left + rect.width / 2;
+          const hits = Array.from({ length: innerHeight }, (_, y) => y).filter(
+            (y) => root.elementFromPoint(x, y) === el
+          );
+          return hits.length >= Math.ceil(parseFloat(getComputedStyle(el).lineHeight))
+            ? { x, y: hits[Math.floor(hits.length / 2)] }
+            : null;
+        });
+      await expect
+        .poll(hitLine, { message: 'One complete input line at ' + height })
+        .not.toBeNull();
+      const hit = await hitLine();
+      if (!hit) throw new Error('Missing visible input');
+      await page.mouse.click(hit.x, hit.y);
+      await expect(input).toBeFocused();
+      await input.press(process.platform === 'darwin' ? 'Meta+ArrowDown' : 'Control+End');
+      await page.keyboard.insertText('✓');
+      text += '✓';
+      await expect(input).toHaveValue(text);
+      await input.press('Tab');
+      await expect(root.locator('.session-item-close-trigger').first()).toBeFocused();
+      for (const action of await actions.all()) await expect(action).toBeInViewport({ ratio: 1 });
+    }
+  } finally {
+    await closeContentCorrectionExtensionSession(session);
+  }
+});
 
 const COUNTER_LANGUAGES: Array<'en' | 'zh-CN'> = ['zh-CN', 'en'];
 
@@ -1276,6 +1338,27 @@ for (const surface of PERSISTED_COLLAPSE_SURFACES) {
               : `Saved ${count} entries`;
         await expect(counter).toBeVisible();
         await expect(counter).toHaveText(expectedCounter(1));
+        const status = root.locator('[data-session-status]');
+        await expect(status).toHaveText('1');
+        const title = root.locator('.surface-window-title');
+        const originalSize = page.viewportSize();
+        if (!originalSize) throw new Error('Missing viewport');
+        for (const size of [originalSize, { width: 320, height: 568 }]) {
+          await page.setViewportSize(size);
+          await expect(title).toBeVisible();
+          expect(
+            await title.evaluate(
+              (el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight
+            )
+          ).toBe(true);
+          await expect(root.locator('.session-footer-actions .btn.primary')).toBeInViewport();
+        }
+        await page.setViewportSize(originalSize);
+        const toggle = root.locator('.session-notebook-toggle');
+        await toggle.click();
+        await expect(status).toHaveText(language === 'zh-CN' ? '笔记本' : 'Notebook');
+        await toggle.click();
+        await expect(status).toHaveText('1');
         if (surface === 'reader') await waitForReaderCounterDraft(extensionPage, page.url(), 1);
         for (let count = 2; count <= 4; count += 1) {
           if (surface === 'reader') {

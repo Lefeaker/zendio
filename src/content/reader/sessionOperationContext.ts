@@ -12,6 +12,7 @@ export interface ReaderSessionOperationContext {
   session: object;
   doc: Document;
   url: string;
+  isOriginalDocument?: () => boolean;
   clipPrompt?: ClipPromptGateway;
   state: ReaderSessionState;
   highlightManager: ReaderHighlightManager;
@@ -19,6 +20,7 @@ export interface ReaderSessionOperationContext {
   lifecycle: ReaderSessionLifecycle;
   dependencies: ReaderSessionDependencies;
   getExportDestinationMetadata?: () => ExportDestinationMetadata | undefined;
+  refreshDestinationPreview?: () => Promise<void>;
   getExportTargetPreview?: () => { label: string; path: string } | undefined;
   persistDraftMutation?: () => Promise<void>;
   persistExportAttempt?: () => Promise<void>;

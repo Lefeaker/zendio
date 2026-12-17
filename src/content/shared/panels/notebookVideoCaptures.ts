@@ -1,5 +1,6 @@
+import { frameToken, notebookRows, replaceFrameSlots } from './notebookFrames';
 import type { VideoTimestampCapture } from '@content/video/types';
-import { getContentI18nResource } from '@content/i18n/context';
+import { createContentI18nTranslator, getContentI18nResource } from '@content/i18n/context';
 import { RUNTIME_SURFACE_FALLBACK_MESSAGES as messages } from '@i18n/catalog/runtimeSurfaceFallbackMessages';
 
 export interface NotebookVideoCaptures {
@@ -22,16 +23,21 @@ export function createFrame(
     capture.screenshotRequested && !capture.screenshotPreparationFailed
       ? (capture.screenshot?.content?.blob ?? capture.screenshot?.dataUrl)
       : undefined;
-  const labelKey = source
+  const selected = Boolean(
+    source ||
+    (capture.screenshotRequested && capture.screenshotPreparationFailed && capture.screenshotRef)
+  );
+  const labelKey = selected
     ? 'schemaRuntimeVideoRemoveScreenshotLabel'
     : 'schemaRuntimeVideoCaptureScreenshotLabel';
-  const label = getContentI18nResource()?.get(labelKey) ?? messages[labelKey];
+  const translate = createContentI18nTranslator(getContentI18nResource());
+  const label = translate?.(labelKey, messages[labelKey]) ?? messages[labelKey];
   const dot = doc.createElement('button');
   dot.className = 'session-notebook-dot';
   dot.type = 'button';
   dot.title = label;
   dot.setAttribute('aria-label', label);
-  dot.setAttribute('aria-pressed', String(Boolean(source)));
+  dot.setAttribute('aria-pressed', String(selected));
   dot.onclick = () => model.toggleScreenshot(capture.id);
   slot.append(dot);
   if (source) {
@@ -53,4 +59,82 @@ export function createFrame(
     slot.append(photo);
   }
   return slot;
+}
+
+export function notebookMediaState(video: NotebookVideoCaptures | undefined) {
+  return (
+    video
+      ?.readCaptures()
+      .flatMap((c) => [
+        c.id,
+        c.notebookTimestampHidden,
+        c.screenshotRequested,
+        c.screenshot?.content?.blob,
+        c.screenshot?.dataUrl,
+        c.screenshotPreparationFailed
+      ]) ?? []
+  );
+}
+
+// Offsets refer to the generated Markdown, before the editor hides list
+// markers. The generated row includes pending comments as displayed.
+export type TimestampSpans = ReadonlyMap<number, { id: string; end: number }>;
+export function timestampSpans(
+  video: NotebookVideoCaptures | undefined,
+  markdown: string,
+  generated: string
+): TimestampSpans {
+  const owned = new Map<number, { id: string; end: number }>();
+  if (!video) return owned;
+  const visible = new Map(
+    video
+      .readCaptures()
+      .filter((c) => !c.notebookTimestampHidden)
+      .map((c) => [frameToken(c.id), c])
+  );
+  const rows = notebookRows(generated);
+  const byFrame = new Map<string, string>();
+  rows.forEach((row, i) => {
+    if (row.startsWith('\t') && i && visible.has(row.slice(1)))
+      byFrame.set(row.slice(1), rows[i - 1]);
+  });
+  const seen = new Map<string, number>();
+  replaceFrameSlots(markdown, (token, indent, end) => {
+    const row = byFrame.get(token);
+    const capture = visible.get(token);
+    if (!row || !capture || indent !== '\n\t') return;
+    const at = end - row.length;
+    const marker = /^\d+\. /u.exec(row)?.[0];
+    if (!marker || at < 0 || (at > 0 && markdown[at - 1] !== '\n') || !markdown.startsWith(row, at))
+      return;
+    const from = at + marker.length;
+    const time = /^\[\d+:[\d:]+\]/u.exec(row.slice(marker.length))?.[0];
+    if (!time) return;
+    const link = time + '(' + capture.url + ')';
+    if (!row.startsWith(link, marker.length)) return;
+    const other = seen.get(token);
+    if (other !== undefined) owned.delete(other);
+    else {
+      owned.set(from, { id: capture.id, end: from + link.length });
+      seen.set(token, from);
+    }
+    return undefined;
+  });
+  return owned;
+}
+
+export function editTimestamps(
+  spans: TimestampSpans,
+  from: number,
+  to: number,
+  value: string
+): TimestampSpans {
+  if (!spans.size) return spans;
+  const next = new Map<number, { id: string; end: number }>();
+  const shift = value.length - (to - from);
+  for (const [start, span] of spans) {
+    if (span.end <= from) next.set(start, span);
+    else if (start >= to) next.set(start + shift, { id: span.id, end: span.end + shift });
+  }
+  return next;
 }

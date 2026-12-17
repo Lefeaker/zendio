@@ -1,8 +1,12 @@
+import { isDraftTooLarge } from '../sessionDrafts/sessionDraftPersister';
 import { createVideoNotebook } from './videoNotebookModel';
 import { assertSessionDraftRestorePage } from '../sessionDrafts/sessionDraftClientState';
-import { showVideoExportRecovery } from './sessionOperations';
 import { createSessionEndingCoordinator } from '../sessionMutations/sessionEndingCoordinator';
-import { setSessionPanelRecovery } from '../shared/panels/sessionPanelRecovery';
+import { showMissingScreenshot, clearMissingScreenshotNotice } from './videoSessionExportRecovery';
+import {
+  setSessionPanelRecovery,
+  showSessionExportNotice
+} from '../shared/panels/sessionPanelRecovery';
 import { bucketCount } from '../../shared/analytics';
 import type { ReaderHighlightTheme } from '../../shared/types/options';
 import type { VideoAddCaptureSource } from './application/videoPanelModel';
@@ -26,6 +30,8 @@ import {
   cleanupVideoSession,
   finishVideoSession,
   focusVideoSessionCapture,
+  showVideoExportRecovery,
+  syncHydratedVideoPanel,
   handleVideoSessionAddCapture,
   ingestVideoSessionTextCapture
 } from './sessionOperations';
@@ -66,9 +72,12 @@ import { ContentExportDestinationState } from '../shared/exportDestinationState'
 import type { ClipPayload } from '../../shared/types';
 import { VideoCommentEditorPlaybackController } from './videoCommentEditorPlaybackController';
 import { VideoScreenshotPreparationCoordinator } from './videoScreenshotPreparationCoordinator';
-import { applyVideoSessionCommentDrafts } from './videoSessionDraftSync';
+import {
+  applyVideoSessionCommentDrafts,
+  countRequestedDraftScreenshots
+} from './videoSessionDraftSync';
 import { createVideoSessionDestinationPayload } from './videoSessionDestinationPayload';
-import { hasRequestedTimestampScreenshot, setTimestampScreenshotRef } from './screenshotIntent';
+import { missingOriginal, setTimestampScreenshotRef } from './screenshotIntent';
 import { VideoSessionMutationCoordinator } from './videoSessionMutationCoordinator';
 import { emitVideoUsageEvent } from './videoCaptureMutationTransaction';
 import { acquireDocumentMutationHub } from '../runtime/documentMutationHub';
@@ -180,11 +189,12 @@ export class VideoSession {
           }),
           onDraftScreenshotHydrationStart: () =>
             this.screenshotPreparation.suspendPendingRequests(),
-          onDraftScreenshotHydrated: () => this.syncPanel(),
+          onDraftScreenshotHydrated: () => syncHydratedVideoPanel(this.operationContext),
           onDraftScreenshotHydrationSettled: ({ isCurrent }) => {
             this.screenshotPreparation.resumePendingRequests();
             if (isCurrent) {
               this.screenshotPreparation.requestPendingScreenshots();
+              showMissingScreenshot(this.operationContext);
             }
           },
           createPlatformContext: (sharedDocumentMutationHub) =>
@@ -306,7 +316,11 @@ export class VideoSession {
             applyVideoSessionCommentDrafts(this.state, drafts);
             void this.draftController.scheduleSave().catch((error) => {
               console.warn('[VideoSession] Failed to save comment draft:', error);
-              this.applyHint('failure');
+              this.applyHint(
+                isDraftTooLarge(error instanceof Error ? error : undefined)
+                  ? 'draftTooLarge'
+                  : 'draftFailure'
+              );
             });
           }
         },
@@ -323,6 +337,7 @@ export class VideoSession {
     }
 
     if (this.state.exportAttempt) showVideoExportRecovery(this.operationContext);
+    else showMissingScreenshot(this.operationContext);
     beginVideoSessionAnalytics(this.operationContext);
   }
 
@@ -364,7 +379,6 @@ export class VideoSession {
       return;
     }
     if (result.restoreSource === 'none') {
-      this.draftController.clearRestoredDraftKey();
       if (!this.state.captures.length) {
         applyVideoSessionCommentDrafts(this.state, {}, { hydrateDom: true, dom: this.dom });
       }
@@ -407,9 +421,7 @@ export class VideoSession {
     screenshot: NonNullable<VideoTimestampCapture['screenshot']>
   ): Promise<void> {
     const persistPreparedScreenshotCache = this.persistPreparedScreenshotCache;
-    if (!persistPreparedScreenshotCache) {
-      return;
-    }
+    if (!persistPreparedScreenshotCache) return;
 
     let saveResult;
     try {
@@ -419,13 +431,13 @@ export class VideoSession {
       return;
     }
     if (saveResult.status !== 'saved') {
+      if (this.dependencies.screenshotCacheRepository?.requiresReload && !this.state.exportAttempt)
+        showSessionExportNotice(this.doc, 'video', 'videoCacheReloadRequired');
       console.debug('[VideoSession] Skipped prepared screenshot cache persistence:', saveResult);
       return;
     }
 
-    if (capture.screenshot !== screenshot) {
-      return;
-    }
+    if (capture.screenshot !== screenshot) return;
 
     setTimestampScreenshotRef(capture, saveResult.ref);
     try {
@@ -436,17 +448,8 @@ export class VideoSession {
     }
 
     emitVideoUsageEvent(this.dependencies, 'video_screenshot_captured', {
-      screenshot_count_bucket: bucketCount(this.countRequestedScreenshots())
+      screenshot_count_bucket: bucketCount(countRequestedDraftScreenshots(this.state.captures))
     });
-  }
-
-  private countRequestedScreenshots(): number {
-    return this.getTimestampCaptures().filter(
-      (capture) =>
-        hasRequestedTimestampScreenshot(capture) ||
-        capture.screenshot !== undefined ||
-        capture.screenshotRef !== undefined
-    ).length;
   }
 
   ingestTextCapture(
@@ -474,7 +477,10 @@ export class VideoSession {
   async toggleCaptureScreenshot(id: string): Promise<void> {
     if (this.state.ending || this.state.disconnected) return;
     this.screenshotPreparation.cacheRequestedScreenshot(id);
+    const missing = this.getTimestampCaptures().some((c) => c.id === id && missingOriginal(c));
+    if (missing && this.dependencies.screenshotCacheRepository?.requiresReload) return;
     await toggleVideoSessionCaptureScreenshot(this.operationContext, id);
+    if (missing) clearMissingScreenshotNotice(this.operationContext);
   }
 
   private async handleAddCapture(

@@ -9,6 +9,7 @@ export interface ClipPromptRequest {
   readerModeBehavior: 'start' | 'append';
   allowVideoMode?: boolean;
   initialComment?: string;
+  initialDestination?: ExportDestinationMetadata;
 }
 
 export interface ClipPromptResponse {

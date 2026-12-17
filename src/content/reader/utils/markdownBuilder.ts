@@ -32,6 +32,7 @@ import {
 } from './readerMarkdownDom';
 
 export interface ReaderHighlightInput {
+  anchor?: import('../sessionDraftTextResolver').TextAnchor | undefined;
   id?: string;
   selectedHtml: string;
   selectedText: string;
@@ -41,7 +42,10 @@ export interface ReaderHighlightInput {
 }
 
 export interface ReaderMarkdownParams {
+  onInlineMark?: (id: string, offset: number) => void;
   exportIdentity?: ClipperExportIdentity;
+  /** Keep the previewed filename stable without backdating the export or its YAML. */
+  titleTimestamp?: number;
   pageTitle: string;
   pageUrl: string;
   highlights: ReaderHighlightInput[];
@@ -78,7 +82,11 @@ export function buildReaderDocument(
   const identity = params.exportIdentity ?? createClipperExportIdentity();
   const now = new Date(identity.exportStartedAt);
   const clippedAt = formatDateTime(now);
-  const clipTitle = generateClipperTitle(pageTitle, now, identity.operationId);
+  const clipTitle = generateClipperTitle(
+    pageTitle,
+    new Date(params.titleTimestamp ?? identity.exportStartedAt),
+    identity.operationId
+  );
 
   const domain = deriveDomain(pageUrl);
   const normalizedDomain = domain === 'unknown' ? undefined : domain;
@@ -174,8 +182,15 @@ export function buildReaderFullMarkdown(params: ReaderFullMarkdownParams): Reade
   });
 
   let articleMarkdown = turndown.turndown(articleHtml).trim();
-  articleMarkdown = applyHighlightTokens(articleMarkdown);
-
+  const rendered = new Set<string>();
+  articleMarkdown = applyHighlightTokens(articleMarkdown, rendered, params.onInlineMark);
+  // An article extractor may omit entire blocks. Keep their original excerpts
+  // and references separate, without creating a locator to a different quote.
+  const detached = highlights.filter((h) => h.id && !rendered.has(h.id));
+  if (detached.length) {
+    const { body } = buildHighlightSection(pageUrl, detached);
+    articleMarkdown += '\n\n> ' + body.replaceAll('\n', '\n> ');
+  }
   return buildReaderDocument(params, 'full', [articleMarkdown, ...footnotes].join('\n\n'));
 }
 
@@ -231,15 +246,30 @@ function deriveDomain(url: string): string {
   }
 }
 
-function applyHighlightTokens(markdown: string): string {
+function applyHighlightTokens(
+  markdown: string,
+  rendered?: Set<string>,
+  onMark?: ReaderMarkdownParams['onInlineMark']
+): string {
   const unescaped = markdown.replace(/\\\[/g, '[').replace(/\\\]/g, ']').replace(/\\_/g, '_');
 
-  const processedStart = unescaped.replace(/\[\[AIIOB_HL:[^\]:]+:S\]\]\s*/g, '==');
-
-  return processedStart.replace(
-    /\s*\[\[AIIOB_HL:[^\]:]+:E(?::(\d+))?\]\]/g,
-    (_match, footnote?: string) => {
-      return footnote ? `==[^${footnote}]` : '==';
+  if (rendered) {
+    const opened = new Set<string>();
+    for (const [, id, side] of unescaped.matchAll(/\[\[AIIOB_HL:([^\]:]+):([SE])(?::\d+)?\]\]/gu)) {
+      if (!id) continue;
+      if (side === 'S') opened.add(id);
+      else if (opened.has(id)) rendered.add(id.replace(/__\d+$/u, ''));
+    }
+  }
+  // Resolve offsets in the final body, after stripping the token markup.
+  let delta = 0;
+  return unescaped.replace(
+    /\[\[AIIOB_HL:([^\]:]+):S\]\]\s*|\s*\[\[AIIOB_HL:[^\]:]+:E(?::(\d+))?\]\]/gu,
+    (token: string, id: string | undefined, footnote: string | undefined, offset: number) => {
+      if (id) onMark?.(id.replace(/__\d+$/u, ''), offset + delta);
+      const value = footnote ? '==[^' + footnote + ']' : '==';
+      delta += value.length - token.length;
+      return value;
     }
   );
 }

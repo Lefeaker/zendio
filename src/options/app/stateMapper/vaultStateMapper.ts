@@ -37,7 +37,6 @@ export function toVaultRecord(options: CompleteOptions): VaultRecord[] {
 }
 
 export function toRoutingRules(options: CompleteOptions): RoutingRule[] {
-  const vaultById = new Map((options.vaultRouter?.vaults ?? []).map((vault) => [vault.id, vault]));
   const seenIds = new Set<string>();
   const seen = new Set<string>();
   const rules = [
@@ -63,8 +62,7 @@ export function toRoutingRules(options: CompleteOptions): RoutingRule[] {
     type:
       rule.type === 'url-pattern' ? 'URL Pattern' : rule.type === 'keyword' ? 'Keyword' : 'Domain',
     pattern: rule.pattern,
-    target:
-      vaultById.get(rule.vaultId)?.name ?? vaultById.get(rule.vaultId)?.vault ?? options.rest.vault,
+    target: rule.vaultId,
     priority: rule.priority,
     enabled: rule.enabled
   }));

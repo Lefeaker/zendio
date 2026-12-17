@@ -1,3 +1,8 @@
+import {
+  showSessionExportNotice,
+  clearSessionExportNotice
+} from '../shared/panels/sessionPanelRecovery';
+import { missingOriginal } from './screenshotIntent';
 import { notebookFields } from '@content/shared/panels/notebookDocument';
 import { snapshotVideoExportCaptures } from './videoSessionExporter';
 import { sessionExportSnapshotId } from '../../shared/sessionDrafts/exportAttempt';
@@ -58,6 +63,14 @@ function referencedScreenshots(context: SnapshotContext, captures: VideoCapture[
   ).requestedScreenshotCaptures;
 }
 
+export function needsOriginalScreenshot(context: SnapshotContext): boolean {
+  const captures = context.state.captures;
+  return (
+    captures.some((c) => c.kind === 'timestamp' && c.screenshotRequested && missingOriginal(c)) &&
+    referencedScreenshots(context, captures).some(missingOriginal)
+  );
+}
+
 export function canContinueVideoExport(context: SnapshotContext): boolean {
   const { exportAttempt, frozenExportPayload, captures } = context.state;
   if (
@@ -90,4 +103,20 @@ export async function prepareVideoRecoveryCaptures(
   if (requested.some((capture) => !capture.screenshot) || !canContinueVideoExport(context))
     throw new Error('CLIP_EXPORT_SNAPSHOT_UNAVAILABLE');
   return captures;
+}
+
+export function showMissingScreenshot(context: VideoSessionOperationContext): boolean {
+  if (context.state.exportAttempt || !needsOriginalScreenshot(context)) return false;
+  showSessionExportNotice(context.doc, 'video', screenshotRecoveryNotice(context));
+  return true;
+}
+export function clearMissingScreenshotNotice(context: VideoSessionOperationContext) {
+  if (!context.state.exportAttempt && !showMissingScreenshot(context))
+    clearSessionExportNotice(context.doc, 'video');
+}
+
+export function screenshotRecoveryNotice(context: VideoSessionOperationContext) {
+  return context.dependencies.screenshotCacheRepository?.requiresReload
+    ? 'videoCacheReloadRequired'
+    : 'videoOriginalScreenshotUnavailable';
 }

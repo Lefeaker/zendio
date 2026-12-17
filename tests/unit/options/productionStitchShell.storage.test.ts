@@ -24,7 +24,6 @@ import { createInitialStitchState } from '@options/app/productionStitchStateMapp
 import { previewContent } from '@options/stitch/content';
 import { getOutputTemplatePreset } from '@shared/config';
 import { mergeOptions } from '@shared/config/optionsMerger';
-import { DEFAULT_DOMAIN_MAPPINGS } from '@shared/constants';
 import { createMockPlatformServices } from '@shared/di/testHelpers';
 import type { StoredOptions } from '@shared/types';
 import { getTestRestUrls } from '../../fixtures/configTestHelpers';
@@ -829,6 +828,69 @@ describe('mountProductionStitchShell storage', () => {
     }
   );
 
+  it('holds empty and duplicate domain edits outside the committed mapping until corrected', () => {
+    const original = { 'one.test': 'First', 'two.test': 'Second', 'three.test': 'Third' };
+    const mounted = mountProductionStitchShell({
+      controller: asOptionsController(createController()),
+      initialOptions: { domainMappings: original },
+      messages: null,
+      language: 'en'
+    });
+    const field = findInputByValue('two.test');
+    for (const domain of ['', 'one.test', 'renamed.test']) {
+      field.value = domain;
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+      if (domain !== 'renamed.test')
+        expect(mounted.collectDraft().domainMappings).toEqual(original);
+    }
+    expect(mounted.collectDraft().domainMappings).toEqual({
+      'one.test': 'First',
+      'renamed.test': 'Second',
+      'three.test': 'Third'
+    });
+  });
+  it('keeps target IDs and refreshes labels while renaming a vault', () => {
+    const vaults = ['main', 'other'].map((id, i) => ({
+      id,
+      name: 'Same',
+      vault: 'Same',
+      httpsUrl: LOCAL_HTTPS_URL,
+      httpUrl: LOCAL_HTTP_URL,
+      apiKey: '',
+      enabled: true,
+      isDefault: i === 0
+    }));
+    const mounted = mountProductionStitchShell({
+      controller: asOptionsController(createController()),
+      initialOptions: {
+        rest: { vault: 'Same' },
+        vaultRouter: {
+          defaultVaultId: 'main',
+          vaults,
+          rules: [
+            {
+              id: 'r',
+              vaultId: 'other',
+              pattern: 'vault.test',
+              type: 'domain',
+              priority: 10,
+              enabled: true
+            }
+          ]
+        }
+      },
+      messages: null,
+      language: 'en'
+    });
+    const target = findCardByTitle('Routing Rules').querySelectorAll('select')[1];
+    expect(target.value).toBe('other');
+    expect(new Set(Array.from(target.options, (o) => o.text)).size).toBe(2);
+    input('vault.test', 'changed.test', 'change');
+    expect(mounted.collectDraft().vaultRouter?.rules?.[0]?.vaultId).toBe('other');
+    input('Same', 'Renamed');
+    expect(Array.from(target.options, (o) => o.text)).toContain('Renamed');
+    expect(target.value).toBe('other');
+  });
   it('persists domain mapping edits and delete actions', () => {
     const controller = createController();
     const mounted = mountProductionStitchShell({
@@ -853,7 +915,7 @@ describe('mountProductionStitchShell storage', () => {
     expect(mounted.collectDraft().domainMappings).toEqual({});
   });
 
-  it('restores default Domain Mappings rows when mappings are empty', () => {
+  it('preserves an explicitly empty mapping with an editable blank row', () => {
     const controller = createController();
     const mounted = mountProductionStitchShell({
       controller: asOptionsController(controller),
@@ -871,9 +933,8 @@ describe('mountProductionStitchShell storage', () => {
     const values = Array.from(card.querySelectorAll<HTMLInputElement>('input')).map(
       (input) => input.value
     );
-    expect(values).toContain('mp.weixin.qq.com');
-    expect(values).toContain('YouTube');
-    expect(mounted.collectDraft().domainMappings).toEqual(DEFAULT_DOMAIN_MAPPINGS);
+    expect(values).toEqual(['', '']);
+    expect(mounted.collectDraft().domainMappings).toEqual({});
   });
 
   it('keeps an editable Domain Mappings fallback row after deleting all mappings', () => {

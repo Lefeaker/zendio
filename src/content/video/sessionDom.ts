@@ -146,7 +146,10 @@ export class VideoSessionDomController {
       return;
     }
     const handleInput = (event: Event) => {
-      const target = event.target instanceof HTMLInputElement ? event.target : null;
+      const target =
+        event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement
+          ? event.target
+          : null;
       if (!target?.matches('[data-capture-input]')) {
         return;
       }
@@ -228,7 +231,7 @@ export class VideoSessionDomController {
   private mergeRenderedCommentDrafts(): Record<string, string> {
     const next = { ...this.commentDrafts };
     this.getPanelShadowRoot()
-      ?.querySelectorAll<HTMLInputElement>('[data-capture-input]')
+      ?.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('[data-capture-input]')
       .forEach((input) => {
         const id = input.dataset.captureInput;
         if (id) {

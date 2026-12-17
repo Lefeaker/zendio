@@ -79,6 +79,8 @@ describe('vault routing preview and background parity', () => {
     ['example.com', 'research'],
     ['www.example.com', 'research'],
     ['notexample.com', 'default'],
+    ['example.com.outside.test', 'default'],
+    ['sub.example.com.outside.test', 'default'],
     ['example.company', 'default'],
     ['unrelated.test', 'default']
   ])('routes %s to %s before and after preview metadata', (domain, expectedId) => {

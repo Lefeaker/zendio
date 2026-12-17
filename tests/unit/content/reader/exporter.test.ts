@@ -129,3 +129,40 @@ describe('ReaderSessionExporter', () => {
     expect(clone.body.innerHTML).not.toContain('<mark');
   });
 });
+
+it('recovers a redrawn article on the clone and keeps unlocated quotes separate from the article', async () => {
+  const { selectionAnchor } = await import('@content/reader/sessionDraftTextResolver');
+  const { buildReaderFullMarkdown } = await import('@content/reader/utils/markdownBuilder');
+  document.body.innerHTML =
+    '<article><h2>Observations</h2><p>First observation during spring.</p></article>';
+  const anchor = selectionAnchor(document.querySelectorAll('p').item(0), 'First observation');
+  const highlights = [
+    {
+      ...createHighlight('note', 'comment'),
+      selectedText: 'First observation',
+      anchor,
+      footnoteIndex: 1
+    }
+  ];
+  const exporter = new ReaderSessionExporter({});
+  const render = () => {
+    const documentClone = new DOMParser().parseFromString(
+      document.documentElement.outerHTML,
+      'text/html'
+    );
+    exporter.applyTokens(documentClone, highlights);
+    return buildReaderFullMarkdown({
+      pageTitle: 'Page',
+      pageUrl: 'https://example.org',
+      highlights,
+      documentClone
+    }).markdown;
+  };
+  expect(render()).toContain('==First observation==[^1] during spring.');
+  expect(document.querySelector('mark')).toBeNull();
+  document.body.innerHTML = '<article><p>Updated report.</p></article>';
+  const result = render();
+  expect(result).toContain('Updated report.');
+  expect(result).toMatch(/- ==First observation==\s*\[\^1\]/u);
+  expect(result.match(/\[\^1\]/gu)).toHaveLength(2);
+});

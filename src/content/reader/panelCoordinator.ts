@@ -107,6 +107,10 @@ export class ReaderPanelCoordinator {
     return this.view?.element ?? null;
   }
 
+  showOriginalPage(url: string) {
+    this.view?.updateHint('↩ ' + url);
+  }
+
   applyHint(state: ReaderHintState, highlightCount: number): void {
     const result = this.hintManager.apply(state, { highlightCount });
     this.currentHintState = result.state;

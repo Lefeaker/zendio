@@ -380,12 +380,10 @@ describe('Stitch runtime polish CSS contracts', () => {
 
   it('applies the tuned clipper content radii and spacing tokens', () => {
     expect(stitchCss).toContain('--clipper-selection-radius: 5px;');
-    expect(stitchCss).toContain('--clipper-comment-radius: 4px;');
-    expect(stitchCss).toContain('--clipper-comment-height: 40px;');
-    expect(stitchCss).toContain(
-      'padding: var(--clipper-selection-padding-y) var(--clipper-selection-padding-x);'
-    );
-    expect(stitchCss).toContain('border-radius: var(--clipper-selection-radius);');
+    expect(stitchCss).toContain('--clipper-comment-radius: 11px;');
+    expect(stitchCss).toContain('--clipper-comment-height: clamp(44px, 13vh, 90px);');
+    expect(stitchCss).toContain('border-inline-start: 3px solid var(--accent);');
+    expect(stitchCss).toContain('overflow-wrap: anywhere;');
     expect(stitchCss).toContain('height: var(--clipper-comment-height);');
   });
 

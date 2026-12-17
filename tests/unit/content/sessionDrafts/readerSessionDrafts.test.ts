@@ -157,7 +157,13 @@ describe('readerSessionDrafts', () => {
       throw new Error('expected reader session envelope');
     }
 
-    await repository.save(envelope);
+    const saved = await repository.save(envelope);
+    const unrelated = await loadLatestReaderSessionDraftResult(
+      repository,
+      'https://example.com/other',
+      { ...envelope, revision: saved.revision }
+    );
+    expect(unrelated.status).toBe('none');
     const loadedDraft = await loadLatestReaderSessionDraft(
       repository,
       'https://example.com/article'
@@ -549,3 +555,513 @@ it.each([
     configureSessionDraftRuntimeMessenger(null);
   }
 });
+
+it('restores every adjacent paragraph and preserves the selected occurrence of a quote', async () => {
+  const { selectionAnchor } = await import('@content/reader/sessionDraftTextResolver');
+  const html = '<p>Alpha</p><p>Beta</p><h2>2024</h2><p>Repeat</p><h2>2025</h2><p>Repeat</p>';
+  document.body.innerHTML = html;
+  const paragraphs = document.querySelectorAll('p');
+  const records = [0, 1, 3].map((i) => {
+    const p = paragraphs.item(i);
+    const text = p.textContent ?? '';
+    return {
+      id: 'k' + i,
+      selectedText: text,
+      selectedHtml: text,
+      comment: 'note-' + i,
+      createdAt: i,
+      fragmentUrl: '#' + i,
+      anchor: selectionAnchor(p, text)
+    };
+  });
+  document.body.innerHTML = html;
+  const result = restoreReaderSessionDraftHighlights({
+    doc: document,
+    highlightManager: new ReaderHighlightManager(document),
+    highlights: records
+  });
+  expect(result.detachedHighlightIds).toEqual([]);
+  expect(
+    [...document.querySelectorAll('p')].map((p) => p.querySelector('mark')?.textContent)
+  ).toEqual(['Alpha', 'Beta', undefined, 'Repeat']);
+});
+
+it('never reattaches an anchored draft to a surviving quote from a different year', async () => {
+  const { selectionAnchor, createExactTextRangeResolver } =
+    await import('@content/reader/sessionDraftTextResolver');
+  const page = (a: string, b: string) =>
+    '<h2>2024</h2><p>' + a + '</p><h2>2025</h2><p>' + b + '</p>';
+  document.body.innerHTML = page('Repeat', 'Repeat');
+  const anchor = selectionAnchor(document.querySelectorAll('p').item(1), 'Repeat');
+  expect(anchor).toBeDefined();
+  document.body.innerHTML = page('Repeat', 'Revised');
+  expect(createExactTextRangeResolver(document)('Repeat', anchor)).toBeNull();
+  document.body.innerHTML = page('Revised', 'Repeat');
+  expect(
+    createExactTextRangeResolver(document)('Repeat', anchor)?.startContainer.parentElement
+  ).toBe(document.querySelectorAll('p').item(1));
+});
+
+it('rejects a remaining duplicate within the same section and checks context for legacy anchors', async () => {
+  const { selectionAnchor, createExactTextRangeResolver } =
+    await import('@content/reader/sessionDraftTextResolver');
+  document.body.innerHTML = '<h2>Overview</h2><p>Repeat</p><p>Repeat</p>';
+  const anchor = selectionAnchor(document.querySelectorAll('p').item(1), 'Repeat');
+  expect(anchor).toBeDefined();
+  document.body.innerHTML = '<h2>Overview</h2><p>Repeat</p><p>Revised</p>';
+  expect(createExactTextRangeResolver(document)('Repeat', anchor)).toBeNull();
+});
+
+it('checks the local station even when the quote is unique inside its heading', async () => {
+  const { selectionAnchor, createExactTextRangeResolver } =
+    await import('@content/reader/sessionDraftTextResolver');
+  const page = (a: string, b: string) =>
+    '<h1>Report</h1><p><strong>North</strong></p><p>' +
+    a +
+    '</p><p><strong>South</strong></p><p>' +
+    b +
+    '</p>';
+  document.body.innerHTML = page('Rise', 'None');
+  const anchor = selectionAnchor(document.querySelectorAll('p').item(1), 'Rise');
+  expect(anchor?.section).toBeDefined();
+  document.body.innerHTML = page('None', 'Rise');
+  expect(createExactTextRangeResolver(document)('Rise', anchor)).toBeNull();
+  document.body.innerHTML = page('Update: Rise', 'None');
+  expect(createExactTextRangeResolver(document)('Rise', anchor)?.toString()).toBe('Rise');
+});
+
+it.each([10, 79, 240])(
+  'keeps the record label across a new introduction and %i shared characters',
+  async (length) => {
+    const { selectionAnchor, createExactTextRangeResolver } =
+      await import('@content/reader/sessionDraftTextResolver');
+    const record = (name: string, value: string) =>
+      '<section><p><strong>' +
+      name +
+      '站</strong></p><p>' +
+      'x'.repeat(length) +
+      '</p><p>' +
+      value +
+      '</p></section>';
+    const page = (a: string, b: string, prefix = '') =>
+      '<h1>Report</h1>' + prefix + record('甲', a) + record('乙', b);
+    document.body.innerHTML = page('Rise', 'None');
+    const anchor = selectionAnchor(document.querySelectorAll('p').item(2), 'Rise');
+    expect(anchor?.block).toBeDefined();
+    document.body.innerHTML = page('None', 'Rise');
+    expect(createExactTextRangeResolver(document)('Rise', anchor)).toBeNull();
+    document.body.innerHTML = page('Rise', 'None', '<p>New introduction</p>');
+    expect(
+      createExactTextRangeResolver(document)('Rise', anchor)?.startContainer.parentElement
+    ).toBe(document.querySelectorAll('p').item(3));
+  }
+);
+
+it('accepts legacy block hashes only when the record label was covered', async () => {
+  const { selectionAnchor, createExactTextRangeResolver } =
+    await import('@content/reader/sessionDraftTextResolver');
+  const { sha256Hex } = await import('@shared/sessionDrafts/pageIdentity');
+  for (const n of [12, 90]) {
+    const prefix = 'ReportNorth' + 'x'.repeat(n);
+    document.body.innerHTML =
+      '<h1>Report</h1><p><b>North</b></p><p>' + 'x'.repeat(n) + '</p><p>Rise</p>';
+    const anchor = selectionAnchor(document.querySelectorAll('p').item(2), 'Rise');
+    if (!anchor) throw new Error('Missing anchor');
+    const block = sha256Hex(JSON.stringify([prefix.slice(-80), '']));
+    const resolved = createExactTextRangeResolver(document)('Rise', { ...anchor, block });
+    expect(resolved?.toString()).toBe(n === 12 ? 'Rise' : undefined);
+  }
+});
+
+describe.each(['strong', 'plain', 'span', 'generic'])(
+  'record ownership with %s labels',
+  (style) => {
+    it.each(['unchanged', 'swap', 'preface', 'reordered', 'editedContext', 'identical'])(
+      'resolves only inside the original record after %s',
+      async (mode) => {
+        const { selectionAnchor, createExactTextRangeResolver } =
+          await import('@content/reader/sessionDraftTextResolver');
+        const q = '本期观测增加十二毫米。';
+        for (const n of [0, 12, 77, 78, 79, 80, 81, 120, 512]) {
+          const draw = (changed: boolean) => {
+            const row = (id: string, label: string) => {
+              const key = mode === 'identical' ? '某站' : label;
+              const head =
+                style === 'generic'
+                  ? key + '</p><p><strong>通用指标</strong>'
+                  : style === 'plain'
+                    ? key
+                    : '<' + style + '>' + key + '</' + style + '>';
+              const swapped = changed && (mode === 'swap' || mode === 'identical');
+              return (
+                '<section><p>' +
+                head +
+                '</p><p>' +
+                '雨'.repeat(n) +
+                (changed && mode === 'editedContext' ? '修' : '') +
+                '</p><p data-truth="' +
+                id +
+                '">' +
+                ((id === 'a') !== swapped ? q : '暂无') +
+                '</p></section>'
+              );
+            };
+            const a = row('a', '甲站'),
+              b = row('b', '乙站');
+            document.body.innerHTML =
+              '<article><h1>月报</h1>' +
+              (changed && mode === 'preface' ? '<p>前言</p>' : '') +
+              (changed && mode === 'reordered' ? b + a : a + b) +
+              '</article>';
+          };
+
+          draw(false);
+          const anchor = selectionAnchor(
+            document.querySelectorAll<HTMLParagraphElement>('p[data-truth]').item(0),
+            q
+          );
+          expect(anchor).toBeDefined();
+          draw(true);
+          const result = createExactTextRangeResolver(document)(q, anchor);
+          const owner = result?.startContainer.parentElement?.getAttribute('data-truth') ?? null;
+          expect
+            .soft(owner, 'shared length ' + n)
+            .toBe(['swap', 'identical'].includes(mode) ? null : 'a');
+        }
+      }
+    );
+  }
+);
+
+it('tracks the unique owner of identical quotes and rejects conflicting claims before wrapping', async () => {
+  const { selectionAnchor, createExactTextRangeResolver } =
+    await import('@content/reader/sessionDraftTextResolver');
+  const row = (owner: string) => '<section><p>' + owner + '</p><p>same</p></section>';
+  document.body.innerHTML = row('A') + row('B');
+  const anchor = selectionAnchor(document.querySelectorAll('p').item(1), 'same');
+  document.body.innerHTML = row('B') + row('A');
+  expect(createExactTextRangeResolver(document)('same', anchor)?.startContainer.parentElement).toBe(
+    document.querySelectorAll('p').item(3)
+  );
+  const result = restoreReaderSessionDraftHighlights({
+    doc: document,
+    highlightManager: new ReaderHighlightManager(document),
+    highlights: ['a', 'b'].map((id) => ({
+      id,
+      anchor,
+      selectedText: 'same',
+      selectedHtml: 'same',
+      comment: id,
+      createdAt: 1,
+      fragmentUrl: '#' + id
+    }))
+  });
+  expect(result.detachedHighlightIds).toEqual(['a', 'b']);
+  expect(document.querySelector('mark')).toBeNull();
+});
+
+it('does not treat an old common tail as proof of a unique record', async () => {
+  const { createExactTextRangeResolver } = await import('@content/reader/sessionDraftTextResolver');
+  const { sha256Hex } = await import('@shared/sessionDrafts/pageIdentity');
+  const row = (key: string, value: string) =>
+    '<section><p>' + key + '</p><p>' + 'x'.repeat(90) + '</p><p>' + value + '</p></section>';
+  document.body.innerHTML = '<h1>Report</h1>' + row('A', 'None') + row('B', 'Rise');
+  const anchor = {
+    section: sha256Hex('Report'),
+    offset: 97,
+    digest: '0'.repeat(64),
+    block: sha256Hex(JSON.stringify(['x'.repeat(80), '']))
+  };
+  expect(createExactTextRangeResolver(document)('Rise', anchor)).toBeNull();
+});
+
+it.each([
+  ['tr', 'th', 'td'],
+  ['li', 'p', 'p']
+])('follows a leading label after reordering %s records', async (tag, label, value) => {
+  const { selectionAnchor, createExactTextRangeResolver } =
+    await import('@content/reader/sessionDraftTextResolver');
+  const row = (name: string, text: string) =>
+    '<' +
+    tag +
+    '><' +
+    label +
+    '>' +
+    name +
+    '</' +
+    label +
+    '><' +
+    value +
+    '>' +
+    text +
+    '</' +
+    value +
+    '></' +
+    tag +
+    '>';
+  const draw = (rows: string) => {
+    document.body.innerHTML =
+      tag === 'tr' ? '<table>' + rows + '</table>' : '<ul>' + rows + '</ul>';
+  };
+  draw(row('North', 'yes') + row('South', 'no'));
+  const anchor = selectionAnchor(
+    document.querySelectorAll<HTMLElement>(value).item(tag === 'tr' ? 0 : 1),
+    'yes'
+  );
+  draw(row('South', 'no') + row('North', 'yes'));
+  expect(createExactTextRangeResolver(document)('yes', anchor)?.toString()).toBe('yes');
+  draw(row('South', 'yes') + row('North', 'no'));
+  expect(createExactTextRangeResolver(document)('yes', anchor)).toBeNull();
+});
+
+it.each(['1', '前排', '2026-12-16'])(
+  'requires the same subject even at a unique position %s',
+  async (slot) => {
+    const { selectionAnchor, createExactTextRangeResolver } =
+      await import('@content/reader/sessionDraftTextResolver');
+    const row = (rank: string, who: string) =>
+      '<section><p>' + rank + '</p><p><strong>' + who + '</strong></p><p>Report</p></section>';
+    document.body.innerHTML = '<h1>Forecast</h1>' + row(slot, 'East');
+    const anchor = selectionAnchor(document.querySelectorAll('p').item(2), 'Report');
+    expect(anchor).toBeDefined();
+    document.body.innerHTML = '<h1>Forecast</h1>' + row(slot, 'West');
+    expect.soft(createExactTextRangeResolver(document)('Report', anchor)).toBeNull();
+    document.body.innerHTML += row('different', 'East');
+    expect(
+      createExactTextRangeResolver(document)('Report', anchor)?.startContainer.parentElement
+    ).toBe(document.querySelectorAll('p').item(5));
+  }
+);
+
+it('recovers a direct span label after unrelated sidebar edits, but not a replacement subject', async () => {
+  const { selectionAnchor, createExactTextRangeResolver } =
+    await import('@content/reader/sessionDraftTextResolver');
+  const draw = (label: string, ad: string) => {
+    document.body.innerHTML =
+      '<h1>Forecast</h1><section><span>' +
+      label +
+      '</span><p>Report</p></section><aside>' +
+      ad +
+      '</aside>';
+  };
+  draw('East', 'old');
+  const anchor = selectionAnchor(document.querySelectorAll('p').item(0), 'Report');
+  draw('East', 'new');
+  expect(createExactTextRangeResolver(document)('Report', anchor)?.toString()).toBe('Report');
+  draw('West', 'new');
+  expect(createExactTextRangeResolver(document)('Report', anchor)).toBeNull();
+});
+
+it('does not promote a shared bold caption or an old positional digest after an owner change', async () => {
+  const { selectionAnchor, createExactTextRangeResolver } =
+    await import('@content/reader/sessionDraftTextResolver');
+  const { sha256Hex } = await import('@shared/sessionDrafts/pageIdentity');
+  const row = (slot: string, name: string, value: string) =>
+    '<section><p>' +
+    slot +
+    '</p><p>' +
+    name +
+    '</p><p><b>Reading</b></p><p>' +
+    'x'.repeat(120) +
+    '</p><p>' +
+    value +
+    '</p></section>';
+  document.body.innerHTML = '<h1>Today</h1>' + row('A', 'East', 'Rise') + row('B', 'West', 'Fall');
+  const anchor = selectionAnchor(document.querySelectorAll('p').item(4), 'Rise');
+  if (!anchor) throw Error('Missing anchor');
+  expect(anchor.block).toHaveLength(64);
+  expect(createExactTextRangeResolver(document)('Rise', anchor)?.toString()).toBe('Rise');
+  const legacy = { ...anchor, block: 'r1:' + sha256Hex(JSON.stringify(['SECTION', 'A'])).slice(3) };
+  document.body.innerHTML = '<h1>Today</h1>' + row('A', 'West', 'Rise') + row('B', 'East', 'Fall');
+  for (const saved of [anchor, legacy])
+    expect(createExactTextRangeResolver(document)('Rise', saved)).toBeNull();
+});
+
+describe('record identity across changes of presentation and ownership', () => {
+  it.each(['link-first', 'plain-first', 'link-second', 'table'])(
+    'follows the same local subject twice for %s',
+    async (style) => {
+      const { selectionAnchor, createExactTextRangeResolver } =
+        await import('@content/reader/sessionDraftTextResolver');
+      const row = (name: string, n: number) => {
+        const label = style.startsWith('link') ? '<a href="/' + name + '">' + name + '</a>' : name;
+        const rank = '<strong>№ ' + n + '</strong>';
+        const quote = '<p data-owner="' + name + '">Q</p>';
+        return style === 'table'
+          ? '<tr><td>' + label + '</td><th>' + n + '</th><td data-owner="' + name + '">Q</td></tr>'
+          : '<section><p>' +
+              (style === 'link-second' ? rank : label) +
+              '</p><p>' +
+              (style === 'link-second' ? label : rank) +
+              '</p>' +
+              quote +
+              '</section>';
+      };
+      const draw = (reverse: boolean) => {
+        const body = row(reverse ? 'West' : 'East', 1) + row(reverse ? 'East' : 'West', 2);
+        document.body.innerHTML =
+          '<h1>Report</h1>' + (style === 'table' ? '<table>' + body + '</table>' : body);
+      };
+      draw(false);
+      const anchor = selectionAnchor(
+        document.querySelectorAll<HTMLElement>('[data-owner]').item(0),
+        'Q'
+      );
+      expect(anchor).toBeDefined();
+      for (const step of [true, false]) {
+        draw(step);
+        expect
+          .soft(
+            createExactTextRangeResolver(document)('Q', anchor)?.startContainer.parentElement
+              ?.dataset.owner
+          )
+          .toBe('East');
+      }
+    }
+  );
+
+  it.each(['outer', 'repeated', 'changed-link'])(
+    'does not let a surviving slot claim a different subject (%s)',
+    async (mode) => {
+      const { selectionAnchor, createExactTextRangeResolver } =
+        await import('@content/reader/sessionDraftTextResolver');
+      const draw = (change: boolean) => {
+        const row = (who: string, n: number) =>
+          '<section><p>' + n + '</p><p>' + who + '</p><p class="q">Q</p></section>';
+        const east = change ? 'West' : 'East';
+        document.body.innerHTML =
+          '<h1>Report</h1>' +
+          (mode === 'outer'
+            ? '<section><p>' +
+              east +
+              '</p><ul><li><p>Rain</p><p class="q">Q</p></li></ul></section>'
+            : mode === 'changed-link'
+              ? '<section><p><a href="/' + east + '">Station</a></p><p class="q">Q</p></section>'
+              : row(east, 1) + row(change ? 'East' : 'West', 2) + row('East', 3) + row('West', 4));
+      };
+      draw(false);
+      const anchor = selectionAnchor(document.querySelectorAll<HTMLElement>('.q').item(0), 'Q');
+      expect(anchor).toBeDefined();
+      expect(createExactTextRangeResolver(document)('Q', anchor)?.toString()).toBe('Q');
+      draw(true);
+      expect(createExactTextRangeResolver(document)('Q', anchor)).toBeNull();
+    }
+  );
+
+  it('requires actual subject evidence for a short legacy bold caption', async () => {
+    const { createExactTextRangeResolver } =
+      await import('@content/reader/sessionDraftTextResolver');
+    const { sha256Hex } = await import('@shared/sessionDrafts/pageIdentity');
+    const row = (label: string, quote: string) =>
+      '<section><p>' + label + '</p><p><b>Units</b></p><p>short</p><p>' + quote + '</p></section>';
+    const anchor = {
+      section: sha256Hex('Report'),
+      offset: 20,
+      digest: sha256Hex(JSON.stringify(['ReportEastUnitsshort', 'WestUnitsshortN'])),
+      block: sha256Hex(JSON.stringify(['record', 'Units', 'short']))
+    };
+    document.body.innerHTML = '<h1>Report</h1>' + row('East', 'N') + row('West', 'Q');
+    expect(createExactTextRangeResolver(document)('Q', anchor)).toBeNull();
+  });
+});
+
+// Serialized by the original selectionAnchor on the two-record fixture.
+// A generic caption may consume the entire digest without identifying its owner.
+it.each([
+  {
+    style: 'plain',
+    n: 47,
+    anchor: {
+      section: '532eaabd9574880dbf76b9b8cc00832c20a6ec113d682299550d7a6e0f345e25',
+      block: 'b2bfcdc8c66e82a2c9cb4ff3b7113aef64c6ae76b73d94d9c590078bad7c1840',
+      offset: 55,
+      digest: '33e3f299c1a5af01a523b7185eb4633ce052846152ea70b11ef12940478ceb01'
+    }
+  },
+  {
+    style: 'plain',
+    n: 48,
+    anchor: {
+      section: '532eaabd9574880dbf76b9b8cc00832c20a6ec113d682299550d7a6e0f345e25',
+      block: '197373f99201e5d762c740bacecb8267d37fc1faeea7168645e89f69f50a5592',
+      offset: 56,
+      digest: '40aa7568fa24e9b3d9720c986f94c892b1d3e081d273c0de8cfc6e808ff830b5'
+    }
+  },
+  {
+    style: 'plain',
+    n: 49,
+    anchor: {
+      section: '532eaabd9574880dbf76b9b8cc00832c20a6ec113d682299550d7a6e0f345e25',
+      block: 'd0d9a77be83e6c0af56046e6093dccc31e45a13797f7122324444aef74fcc9af',
+      offset: 57,
+      digest: '40aa7568fa24e9b3d9720c986f94c892b1d3e081d273c0de8cfc6e808ff830b5'
+    }
+  },
+  {
+    style: 'generic',
+    n: 47,
+    anchor: {
+      section: '532eaabd9574880dbf76b9b8cc00832c20a6ec113d682299550d7a6e0f345e25',
+      block: '5eea0c527e9264a3174710a5049abbae9e4e4625473a4059794a8b2d18ac017d',
+      offset: 57,
+      digest: '8e9336b5e4fbe459377b8983ca1de873da670757de975fc7822cefa82d83d5ee'
+    }
+  },
+  {
+    style: 'generic',
+    n: 48,
+    anchor: {
+      section: '532eaabd9574880dbf76b9b8cc00832c20a6ec113d682299550d7a6e0f345e25',
+      block: 'b3718faf03c6422c366e6125dd4c95c71bf4a0a50f705ac8fe050dc0c3a321da',
+      offset: 58,
+      digest: '1bfc216b25dd866430671593b104b18ab6c4b4e8d103d1f5f38fb7479c38d9ee'
+    }
+  },
+  {
+    style: 'generic',
+    n: 49,
+    anchor: {
+      section: '532eaabd9574880dbf76b9b8cc00832c20a6ec113d682299550d7a6e0f345e25',
+      block: '6dbb3258bf83e334a8aacb30e2637e2762330c32b6a82913306989fbe7763971',
+      offset: 59,
+      digest: '1bfc216b25dd866430671593b104b18ab6c4b4e8d103d1f5f38fb7479c38d9ee'
+    }
+  }
+])(
+  'requires complete legacy subject evidence for $style at $n characters',
+  async ({ style, n, anchor }) => {
+    const { createExactTextRangeResolver } =
+      await import('@content/reader/sessionDraftTextResolver');
+    const row = (label: string, quote: string) =>
+      '<section><p>' +
+      label +
+      '</p>' +
+      (style === 'generic' ? '<p><b>读数</b></p>' : '') +
+      '<p>' +
+      'x'.repeat(n) +
+      '</p><p>' +
+      quote +
+      '</p></section>';
+    function resolve(a: string, b: string) {
+      document.body.innerHTML = '<h1>Test</h1>' + a + b;
+      return (
+        createExactTextRangeResolver(document)('Q', anchor)?.startContainer.parentElement ?? null
+      );
+    }
+    const original = resolve(row('East', 'Q'), row('West', 'N'));
+    expect
+      .soft(original)
+      .toBe(style === 'plain' ? document.querySelector('section p:last-child') : null);
+    expect(resolve(row('Lake', 'Q'), row('West', 'N'))).toBeNull();
+    expect(resolve(row('East', 'N'), row('West', 'Q'))).toBeNull();
+    expect(resolve(row('East', 'Q'), row('East', 'N'))).toBeNull();
+    expect(resolve(row('East', 'Q'), row('West', 'Q'))).toBeNull();
+    // Only the first 48 characters after Q were retained. A change beyond
+    // that window leaves all available evidence intact.
+    expect(resolve(row('East', 'Q'), row('West', 'Y'))).toBe(
+      style === 'plain' ? document.querySelector('section p:last-child') : null
+    );
+    expect(resolve(row('East', 'Q'), row('Rest', 'N'))).toBeNull();
+  }
+);

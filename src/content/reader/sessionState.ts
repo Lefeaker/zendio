@@ -1,3 +1,4 @@
+import { createClipperExportIdentity } from '../clipper/utils/datetime';
 import type { ReaderHighlightRecord } from './services/highlightManager';
 import type { ReaderSessionMessages } from './sessionMessages';
 import { DEFAULT_SESSION_MESSAGES } from './sessionMessages';
@@ -20,6 +21,7 @@ const AVAILABLE_HIGHLIGHT_THEMES: ReadonlyArray<ReaderHighlightTheme> = [
 ];
 
 export class ReaderSessionState {
+  exportIdentity = createClipperExportIdentity();
   flushNotebook: (() => Promise<boolean>) | undefined;
   notebookMeta: import('@shared/sessionDrafts/notebook').NotebookMeta | undefined;
   notebookFootnotes: string[] | undefined;

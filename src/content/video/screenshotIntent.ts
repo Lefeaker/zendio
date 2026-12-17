@@ -60,3 +60,9 @@ export function markTimestampScreenshotPreparationFailed(capture: VideoTimestamp
 export function clearTimestampScreenshotPreparationFailure(capture: VideoTimestampCapture): void {
   delete capture.screenshotPreparationFailed;
 }
+
+export function missingOriginal(capture: VideoTimestampCapture): boolean {
+  return Boolean(
+    capture.screenshotRef && !capture.screenshot && capture.screenshotPreparationFailed
+  );
+}

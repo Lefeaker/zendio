@@ -98,7 +98,8 @@ export async function pruneLegacyVideoScreenshotCache(
 export async function loadLegacyVideoScreenshotCacheEntry(
   area: StorageAreaService | undefined,
   ref: VideoScreenshotCacheRef,
-  operationTime: number
+  operationTime: number,
+  protectedRef = false
 ): Promise<VideoScreenshotCacheLegacyLoadResult | null> {
   if (!area) {
     return null;
@@ -107,10 +108,10 @@ export async function loadLegacyVideoScreenshotCacheEntry(
   const entry = normalizeVideoScreenshotCacheEntry(await area.get(ref.key));
   if (
     entry === null ||
-    entry.expiresAt <= operationTime ||
+    (!protectedRef && entry.expiresAt <= operationTime) ||
     !isValidSerializedClipAttachmentBinaryContent(entry.content)
   ) {
-    await removeLegacyVideoScreenshotCacheKeys(area, [ref.key], [ref]);
+    if (!protectedRef) await removeLegacyVideoScreenshotCacheKeys(area, [ref.key], [ref]);
     return null;
   }
 

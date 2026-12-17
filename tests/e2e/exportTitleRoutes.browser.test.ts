@@ -49,7 +49,7 @@ destinations.forEach((destination) => {
       await page.reload();
       // Fix Date only: real timers and production save/confirmation paths continue to run.
       await page.clock.setFixedTime(new Date());
-      await injectContentRuntime(extensionPage, tabId);
+      await injectContentRuntime(extensionPage, tabId, { waitForReady: true });
       for (const [index, id] of ['first', 'second'].entries()) {
         await page.locator(`#${id}`).evaluate((element) => {
           const range = document.createRange();
@@ -119,7 +119,7 @@ for (const vaultId of ['default', 'default-vault', 'downloads', 'primary-vault']
         }
       ]);
       await page.reload();
-      await injectContentRuntime(extensionPage, tabId);
+      await injectContentRuntime(extensionPage, tabId, { waitForReady: true });
       await page.locator('#selected').evaluate((element) => {
         const range = document.createRange();
         range.selectNodeContents(element);
@@ -247,7 +247,7 @@ platforms.forEach((platform) => {
         );
         try {
           await page.reload();
-          await injectContentRuntime(extensionPage, tabId);
+          await injectContentRuntime(extensionPage, tabId, { waitForReady: true });
           await expect(page.locator('html')).toHaveAttribute('data-aiob-content-runtime', 'true');
           if (mode !== 'article') {
             await page.locator('#selected').evaluate((element) => {
@@ -348,17 +348,18 @@ test('Reader keeps its real draft after an uncertain REST result and explicitly 
   const sink = await configureSink(extensionPage, 'rest', testInfo.outputPath('downloads'));
   try {
     await page.reload();
-    await injectContentRuntime(extensionPage, tabId);
+    await injectContentRuntime(extensionPage, tabId, { waitForReady: true });
     await page.locator('#selected').evaluate((element) => {
       const range = document.createRange();
       range.selectNodeContents(element);
       window.getSelection()?.removeAllRanges();
       window.getSelection()?.addRange(range);
     });
-    await extensionPage.evaluate(
+    const response: unknown = await extensionPage.evaluate(
       (id) => chrome.tabs.sendMessage(id, { action: 'clipSelection' }),
       tabId
     );
+    expect(response).toMatchObject({ success: true });
     await page.locator('[data-stitch-surface="clipper"] [data-action-id="reader"]').click();
     const highlight = page.locator('[data-role="highlight-item"]');
     await expect(highlight).toHaveCount(1);

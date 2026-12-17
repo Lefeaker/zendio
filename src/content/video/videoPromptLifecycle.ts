@@ -37,6 +37,7 @@ import {
   VIDEO_PROMPT_DEFAULT_SHORTCUT
 } from './videoPromptState';
 import {
+  matchesPromptShortcut,
   resolveControlBarPreferences,
   resolvePromptLabel,
   resolvePromptShortcut,
@@ -91,11 +92,17 @@ let promptShortcut = VIDEO_PROMPT_DEFAULT_SHORTCUT;
 let controlBarPreferences = { ...VIDEO_CONTROL_BAR_DEFAULT_PREFERENCES };
 let controlBarTexts = toControlBarTexts(DEFAULT_RUNTIME_MESSAGES);
 
+function localizedPromptLabel() {
+  return promptButtonLabel === VIDEO_PROMPT_DEFAULT_LABEL
+    ? controlBarTexts.noteAriaLabel
+    : promptButtonLabel;
+}
+
 const promptMountLifecycle = createVideoPromptMountLifecycle({
   getDocument: () => document,
   getWindow: () => window,
   getMessages: () => messages,
-  getLabel: () => promptButtonLabel,
+  getLabel: localizedPromptLabel,
   getShortcut: () => promptShortcut,
   getIconUrl: () => {
     try {
@@ -122,7 +129,7 @@ const controlTargetLifecycle = createVideoPromptControlTargetLifecycle({
   getDocument: () => document,
   getWindow: () => window,
   getUrl: () => window.location.href,
-  getLabel: () => promptButtonLabel,
+  getLabel: localizedPromptLabel,
   getShortcut: () => promptShortcut,
   getTexts: () => controlBarTexts,
   getPreferences: () => controlBarPreferences,
@@ -325,8 +332,26 @@ function setupVideoConfigListenerForTests(): () => void {
   };
 }
 
+function handlePromptShortcut(event: KeyboardEvent): void {
+  if (
+    !promptSettingsReady ||
+    !promptLocaleReady ||
+    !promptEnabled ||
+    promptSuppressed ||
+    sessionStarting ||
+    !matchesPromptShortcut(event, promptShortcut) ||
+    isVideoSessionActive(document)
+  )
+    return;
+  const url = window.location.href;
+  if (!isValidVideoPlayPage(url, detectVideoIdentity(url)) || !hasPlayableVideo()) return;
+  event.preventDefault();
+  void startVideoSession();
+}
+
 async function startPromptWatchers(): Promise<void> {
   if (stopSettingsWatcher) return;
+  document.addEventListener('keydown', handlePromptShortcut);
   const generation = ++watcherGeneration;
   setupVideoConfigListener(() => {
     promptSettingsReady = true;
@@ -378,6 +403,7 @@ function ensureLifecycleListeners(): void {
 }
 
 function teardownPromptWatchers(): void {
+  document.removeEventListener('keydown', handlePromptShortcut);
   watcherGeneration += 1;
   promptSettingsReady = false;
   promptLocaleReady = false;

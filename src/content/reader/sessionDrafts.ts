@@ -1,3 +1,5 @@
+import { matchesSessionDraftRecordPageIdentity } from '@shared/sessionDrafts/pageIdentity';
+import { unpackLargeComments } from '../sessionDrafts/largeComments';
 import { notebookPayloadSchema } from '@shared/sessionDrafts/notebook';
 import { restoreNotebook } from '@content/shared/panels/notebookStorage';
 import { readSessionExportAttempt } from '../../shared/sessionDrafts/exportAttempt';
@@ -19,7 +21,7 @@ import {
 import type { SessionDraftMessageRepository } from '../sessionDrafts/sessionDraftRepository';
 import type { ReaderHighlightManager, ReaderHighlightRecord } from './services/highlightManager';
 import { createDetachedReaderHighlight } from './sessionOperationSelection';
-import { createExactTextRangeResolver } from './sessionDraftTextResolver';
+import { resolveHighlightRanges } from './sessionDraftTextResolver';
 import {
   ReaderDraftHighlightSchema,
   buildReaderSessionDraftEnvelope,
@@ -139,6 +141,8 @@ async function loadReaderDraftCandidate(
     throw new Error('SESSION_DRAFT_REVISION_INVALID');
   }
   if (parsedInitial?.success) {
+    if (!matchesSessionDraftRecordPageIdentity(parsedInitial.data, { mode: 'reader', pageUrl }))
+      return { kind: 'none' };
     repository.adoptClaimed?.(parsedInitial.data);
   }
   const selected: SessionDraftSelectAndClaimResult = initialClaimedDraft
@@ -179,7 +183,8 @@ async function loadReaderDraftCandidate(
     pageKey: stored.pageKey,
     draftId: stored.draftId
   });
-  const parsed = ReaderDraftPayloadSchema.safeParse(stored.payload);
+  const unpacked = await unpackLargeComments(stored.payload);
+  const parsed = ReaderDraftPayloadSchema.safeParse(unpacked);
   if (!parsed.success) {
     const highlightCount = countStoredReaderDraftHighlights(stored.payload);
     try {
@@ -196,7 +201,7 @@ async function loadReaderDraftCandidate(
     ...(readSessionExportAttempt(parsed.data.exportAttempt)
       ? { exportAttempt: readSessionExportAttempt(parsed.data.exportAttempt)! }
       : {}),
-    ...restoreNotebook(stored.payload),
+    ...restoreNotebook(unpacked),
     url: parsed.data.url,
     title: parsed.data.title,
     highlights: parsed.data.highlights,
@@ -258,12 +263,13 @@ export function restoreReaderSessionDraftHighlights(args: {
   highlightManager: ReaderHighlightManager;
   highlights: ReaderSessionDraftHighlightPayload[];
 }): RestoredReaderHighlights {
-  const resolveRange = createExactTextRangeResolver(args.doc);
   const restored: ReaderHighlightRecord[] = [];
   const detachedHighlightIds: string[] = [];
 
-  for (const storedHighlight of args.highlights) {
-    const range = resolveRange(storedHighlight.selectedText);
+  // Resolve live ranges before wrapping splits text nodes in the document.
+  const ranges = resolveHighlightRanges(args.doc, args.highlights);
+  for (const [index, storedHighlight] of args.highlights.entries()) {
+    const range = ranges[index];
     const createdHighlight =
       range &&
       args.highlightManager.createHighlight({
@@ -289,6 +295,7 @@ export function restoreReaderSessionDraftHighlights(args: {
       );
 
     highlight.createdAt = storedHighlight.createdAt;
+    if (storedHighlight.anchor) highlight.anchor = storedHighlight.anchor;
     restored.push(highlight);
     if (!createdHighlight) {
       detachedHighlightIds.push(storedHighlight.id);

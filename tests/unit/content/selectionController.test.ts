@@ -19,6 +19,7 @@ import {
   registerReaderSession,
   registerVideoSession
 } from '@content/runtime/contentSessionRegistry';
+import type { SelectionPromptLifecycleHandlers } from '@content/runtime/clipFlowTypes';
 import type { VideoSessionStartOptions } from '@content/video/application/videoSessionPort';
 
 const getContentI18nResourceMock = vi.hoisted(() => vi.fn(() => null));
@@ -137,6 +138,53 @@ describe('content selectionController service', () => {
       videoSessionIngest
     };
   }
+
+  it('reopens a failed submission with its original text and destination without resending', async () => {
+    const { controller } = await createController();
+    const destination = { kind: 'vault' as const, vaultId: 'qa' };
+    promptMock
+      .mockResolvedValueOnce({ action: 'clip', comment: 'My note', destination })
+      .mockResolvedValueOnce({ action: 'cancel', comment: '' });
+    extractSelectionClipMock.mockImplementationOnce(extractSelectionClip);
+    const retry = vi.fn<NonNullable<SelectionPromptLifecycleHandlers['onRetryAvailable']>>();
+    const original = createSelection('Original');
+    await controller.handleSelectionClip(document, document.location.href, original, {
+      onRetryAvailable: retry
+    });
+    await retry.mock.calls[0]?.[0]();
+    expect(promptMock).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        selectedText: 'Original',
+        initialComment: 'My note',
+        initialDestination: destination
+      })
+    );
+    promptMock.mockResolvedValue({ action: 'cancel', comment: '' });
+    await controller.handleSelectionClip(
+      document,
+      document.location.href,
+      createSelection('Original')
+    );
+    expect(promptMock.mock.lastCall?.[0].initialComment).toBeUndefined();
+    await controller.handleSelectionClip(document, document.location.href, original);
+    expect(promptMock.mock.lastCall?.[0].initialComment).toBe('My note');
+    expect(extractSelectionClipMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('ignores a stale failure after another selection has started', async () => {
+    const { controller } = await createController();
+    promptMock
+      .mockResolvedValueOnce({ action: 'clip', comment: 'Old' })
+      .mockResolvedValueOnce({ action: 'cancel', comment: '' });
+    extractSelectionClipMock.mockImplementationOnce(extractSelectionClip);
+    const retry = vi.fn<NonNullable<SelectionPromptLifecycleHandlers['onRetryAvailable']>>();
+    await controller.handleSelectionClip(document, document.location.href, createSelection('One'), {
+      onRetryAvailable: retry
+    });
+    await controller.handleSelectionClip(document, document.location.href, createSelection('Two'));
+    expect(await retry.mock.calls[0]?.[0]()).toBeNull();
+    expect(promptMock).toHaveBeenCalledTimes(2);
+  });
 
   it('returns null when dialog is cancelled', async () => {
     promptMock.mockResolvedValue({ action: 'cancel', comment: '' });

@@ -1,10 +1,9 @@
+import { transitionDraftEnvelope } from './sessionDraftEnvelopeTransition';
 import type * as Draft from '../../shared/sessionDrafts';
 import * as Identity from '../../shared/sessionDrafts/keys';
 import {
   claimSessionDraftTransition,
   describeSessionDraftEnvelopeMutation,
-  mutateSessionDraftLeaseTransition,
-  saveSessionDraftTransition,
   validateSessionDraftRemoveTransition,
   type SessionDraftEnvelopeMutationRequest
 } from './sessionDraftStoreMutations';
@@ -77,17 +76,7 @@ export async function runReadySessionDraftEnvelopeMutation(
     state.snapshot.records,
     request
   );
-  const mutationContext = {
-    now: context.now(),
-    retentionMs: context.retention.retentionMs,
-    owner,
-    newLeaseId: context.leaseId(),
-    documentId: context.documentId
-  };
-  const transitioned =
-    request.operation === 'save'
-      ? saveSessionDraftTransition(current, request, mutationContext)
-      : mutateSessionDraftLeaseTransition(current, request, mutationContext);
+  const transitioned = transitionDraftEnvelope(current, request, owner, context, state.receipts);
   if (transitioned.outcome === 'conflict') return transitioned;
   const accepted = validateSessionDraftEnvelope(transitioned.envelope, context.maxBytes);
   if (accepted.outcome === 'conflict') return accepted;
@@ -101,7 +90,9 @@ export async function runReadySessionDraftEnvelopeMutation(
     },
     envelope: accepted.envelope,
     ...(migratedKey && migratedKey !== request.key ? { removedKeys: [migratedKey] } : {}),
-    applyRetention: request.operation === 'save'
+    applyRetention:
+      request.operation === 'save' ||
+      (request.operation === 'releaseLease' && Boolean(request.afterSave))
   });
   return saved.ok
     ? {

@@ -1,4 +1,4 @@
-import { linkedNotes, codeLines } from './notebookSyntax';
+import { linkedNotes, codeLines, inlineMarkPattern } from './notebookSyntax';
 // The full article already contains this clipping inline. Its first list
 // comment adds a reference to that mark, not a second clipping.
 export function attachInlineNote(lines: string[], old: string | undefined, next: string) {
@@ -20,6 +20,69 @@ export function attachInlineNote(lines: string[], old: string | undefined, next:
   const line = lines[found];
   if (line !== undefined) lines[found] = line.replace(mark, () => mark + ref);
 }
+// An edited full article stores its marks inline, but its baseline consists
+// of generated list entries. Remove the delimiters, never the article text.
+// Caller has protected fenced code and independent definitions.
+export function clearDeletedInlineMarks(
+  lines: string[],
+  old: string[],
+  next: string[],
+  previousIds?: string[],
+  currentIds?: string[]
+) {
+  const kept = new Set<string>();
+  const unlabeled = new Set<string>();
+  for (const row of next) {
+    kept.add(notebookLineKey(row));
+    if (!/==[ \t]*\[\^\d+\]/u.test(row)) unlabeled.add(notebookLineKey(row));
+  }
+  const removed = new Set<string>();
+  const owned = linkedNotes(lines, old);
+  for (const row of old) {
+    const match = /^- (==.+?==)(?:[ \t]*\[\^(\d+)\])? {4}\[\]\(/u.exec(row);
+    if (!match) continue;
+    const [, mark, id] = match;
+    if (!mark || (id && !owned.has(id))) continue;
+    const key = notebookLineKey(row);
+    const priorId = id && previousIds?.[Number(id) - 1];
+    // Clearing a comment leaves the highlight. Repeated quotes with comments
+    // can share a locator, so prefer the stable capture ID where available.
+    if (priorId && currentIds ? currentIds.includes(priorId) || unlabeled.has(key) : kept.has(key))
+      continue;
+    removed.add(mark + (id ? '[^' + id + ']' : ''));
+  }
+  if (!removed.size) return;
+  // Drafts predating inline IDs cannot distinguish a handwritten copy.
+  // Only unwrap a legacy token if there is a single possible owner.
+  const unique = new Map<string, { line: number; column: number } | null>();
+  for (const [i, line] of lines.entries()) {
+    if (line.includes('    [](') || line.startsWith('[^')) continue;
+    for (const match of line.matchAll(inlineMarkPattern)) {
+      const [, literal, mark, id] = match;
+      if (literal || !mark) continue;
+      const key = mark + (id ? '[^' + id + ']' : '');
+      if (removed.has(key))
+        unique.set(key, unique.has(key) ? null : { line: i, column: match.index });
+    }
+  }
+  lines.forEach((line, i) => {
+    lines[i] = line.replace(
+      inlineMarkPattern,
+      (
+        token: string,
+        code: string | undefined,
+        mark: string,
+        id: string | undefined,
+        column: number
+      ) => {
+        if (code) return token;
+        const owner = unique.get(mark + (id ? '[^' + id + ']' : ''));
+        return owner?.line === i && owner.column === column ? mark.slice(2, -2) : token;
+      }
+    );
+  });
+}
+
 // Numbers are presentation. Preserve identity across reordering, including identical highlights.
 const reference = /==[ \t]*\[\^(\d+)\]/gu;
 const frame = /^\t!\[Screenshot\]\(zendio-frame:[^)]+\)$/u;

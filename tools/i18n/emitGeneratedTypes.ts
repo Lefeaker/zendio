@@ -25,13 +25,10 @@ function renderPackedArray(values: string[], indent = '  ', groupSize = 6): stri
 export function emitGeneratedTypes(compiled: CompiledCatalog): string {
   return [
     FILE_HEADER,
-    '',
     'export const GENERATED_MESSAGE_KEYS = [',
     ...renderPackedArray(compiled.messageKeys),
     '] as const;',
-    '',
     'export type GeneratedMessageKey = (typeof GENERATED_MESSAGE_KEYS)[number];',
-    '',
     'export type GeneratedMessages = Record<GeneratedMessageKey, string>;',
     ''
   ].join('\n');

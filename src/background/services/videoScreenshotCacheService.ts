@@ -105,16 +105,21 @@ async function serializeScreenshot(
 
 export function createBackgroundVideoScreenshotCacheHandler(
   storage: BackgroundVideoScreenshotCacheStorage,
-  options: VideoScreenshotCacheRepositoryOptions = {},
+  options: VideoScreenshotCacheRepositoryOptions & {
+    withScreenshotReferences?: import('./sessionDraftStore').SessionDraftStore['withScreenshotReferences'];
+  } = {},
   dependencies: BackgroundVideoScreenshotCacheHandlerDependencies = {}
 ): BackgroundVideoScreenshotCacheHandler {
-  const repository = createVideoScreenshotCacheRepository(
-    {
-      blobStore: dependencies.blobStore ?? createVideoScreenshotCacheIndexedDbStore(),
-      legacyArea: storage.local
-    },
-    options
-  );
+  const blobStore = dependencies.blobStore ?? createVideoScreenshotCacheIndexedDbStore();
+  const scoped = (protectedKeys: ReadonlySet<string>) =>
+    createVideoScreenshotCacheRepository(
+      {
+        blobStore,
+        protectedKeys,
+        legacyArea: storage.local
+      },
+      options
+    );
   let queue: Promise<void> = Promise.resolve();
 
   function enqueue<Result>(operation: () => Promise<Result>): Promise<Result> {
@@ -127,6 +132,7 @@ export function createBackgroundVideoScreenshotCacheHandler(
   }
 
   async function handleSave(
+    repository: ReturnType<typeof scoped>,
     message: Extract<VideoScreenshotCacheMessage, { operation: 'save' }>
   ): Promise<VideoScreenshotCacheResponse> {
     let screenshot: VideoCaptureScreenshot;
@@ -154,6 +160,7 @@ export function createBackgroundVideoScreenshotCacheHandler(
   }
 
   async function handleLoad(
+    repository: ReturnType<typeof scoped>,
     message: Extract<VideoScreenshotCacheMessage, { operation: 'load' }>
   ): Promise<VideoScreenshotCacheResponse> {
     const screenshot = await repository.load(message.ref);
@@ -167,13 +174,15 @@ export function createBackgroundVideoScreenshotCacheHandler(
   }
 
   async function handleMessage(
-    message: VideoScreenshotCacheMessage
+    message: VideoScreenshotCacheMessage,
+    protectedKeys: ReadonlySet<string>
   ): Promise<VideoScreenshotCacheResponse> {
+    const repository = scoped(protectedKeys);
     switch (message.operation) {
       case 'save':
-        return handleSave(message);
+        return handleSave(repository, message);
       case 'load':
-        return handleLoad(message);
+        return handleLoad(repository, message);
       case 'remove':
         await repository.remove(message.ref);
         return { success: true, operation: 'remove' };
@@ -196,7 +205,9 @@ export function createBackgroundVideoScreenshotCacheHandler(
     }
 
     try {
-      return await enqueue(() => handleMessage(message));
+      const guard = options.withScreenshotReferences;
+      if (!guard) return toMessageError('VIDEO_SCREENSHOT_CACHE_GUARD_UNAVAILABLE');
+      return await enqueue(() => guard((keys) => handleMessage(message, keys)));
     } catch (error) {
       return toMessageError(error instanceof Error ? error : String(error));
     }

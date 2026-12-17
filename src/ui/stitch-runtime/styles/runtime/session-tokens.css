@@ -43,8 +43,8 @@
 }
 
 .resource-modal--session .surface-window {
-  --glass-light-opacity: 80%;
-  --glass-dark-opacity: 84%;
+  --glass-light-opacity: 78%;
+  --glass-dark-opacity: 81%;
   --text: light-dark(#18192a, #fafaff);
   --runtime-muted: light-dark(#37384d, #e1e1ee);
   --runtime-subtle: light-dark(#494b60, #c9cadc);

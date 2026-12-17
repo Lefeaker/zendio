@@ -1,15 +1,20 @@
+import { isDraftTooLarge } from '../sessionDrafts/sessionDraftPersister';
 import { createReaderNotebook, restoredReaderNotebook } from './readerNotebookModel';
 import { notebookFields } from '@content/shared/panels/notebookDocument';
 import { assertSessionDraftRestorePage } from '../sessionDrafts/sessionDraftClientState';
 import { createSessionEndingCoordinator } from '../sessionMutations/sessionEndingCoordinator';
-import { setSessionPanelRecovery } from '../shared/panels/sessionPanelRecovery';
+import {
+  setSessionPanelRecovery,
+  showSessionExportNotice
+} from '../shared/panels/sessionPanelRecovery';
 import type { ClipPromptGateway } from '../clipper/application/clipPromptGateway';
+import { generateClipperTitle } from '../clipper/utils/datetime';
 import { DEFAULT_FRAGMENT_CONFIG } from '../clipper/services/fragmentConfig';
 import { handleReaderKeydown, isNodeInsideReaderUi } from './sessionDom';
 import { ReaderSessionState, resolveReadingConfig } from './sessionState';
 import type { ExternalHighlightPayload, ReaderBootstrapHighlight } from './types';
 import type { ReaderSelectionPayload } from './services/selectionController';
-import type { ReaderHighlightManager, ReaderHighlightRecord } from './services/highlightManager';
+import type { ReaderHighlightManager } from './services/highlightManager';
 import type { ReaderPanelCoordinator } from './panelCoordinator';
 import type { ReaderSelectionController } from './services/selectionController';
 import type { ReaderEnvironmentController } from './environmentController';
@@ -40,6 +45,7 @@ import {
   submitReaderHighlightEdit,
   trackReaderUsageEvent
 } from './sessionOperations';
+import { sameReaderLocation } from './sessionOperationSelection';
 import { restoreReaderSessionDraftHighlights } from './sessionDrafts';
 import { ReaderSessionDraftController } from './readerSessionDraftController';
 import { getSessionDraftRuntimeMessenger } from '../sessionDrafts/sessionDraftTabContext';
@@ -65,11 +71,14 @@ export class ReaderSession {
   private get draftStorageKey(): string | null {
     return this.draftController?.identity.draftStorageKey ?? null;
   }
+  private readonly initialLocation: string;
+  private readonly initialTitle: string;
   private get operationContext() {
     return {
       session: this,
       doc: this.doc,
       url: this.url,
+      isOriginalDocument: () => sameReaderLocation(this.initialLocation, this.doc),
       clipPrompt: this.clipPrompt,
       state: this.state,
       highlightManager: this.highlightManager,
@@ -78,6 +87,7 @@ export class ReaderSession {
       dependencies: this.dependencies,
       getExportDestinationMetadata: () => this.destinationState.metadata,
       getExportTargetPreview: () => this.destinationState.currentPreview,
+      refreshDestinationPreview: () => this.refreshDestinationPreview(),
       persistDraftMutation: () => this.persistDraftMutation(),
       persistExportAttempt: async () => {
         if (!this.draftController) throw new Error('SESSION_DRAFT_UNAVAILABLE');
@@ -103,6 +113,8 @@ export class ReaderSession {
     private readonly clipPrompt: ClipPromptGateway,
     private readonly dependencies: FullReaderSessionDependencies
   ) {
+    this.initialLocation = this.doc.location?.href;
+    this.initialTitle = this.doc.title;
     this.highlightManager = this.dependencies.createHighlightManager(this.doc);
     this.panelCoordinator = this.dependencies.createPanelCoordinator({
       viewFactory: this.dependencies.viewFactory,
@@ -194,8 +206,11 @@ export class ReaderSession {
           getExportAttempt: () => this.state.exportAttempt,
           getCommentDrafts: () => this.panelCoordinator.snapshotCommentDrafts(),
           getDestinationMetadata: () => this.destinationState.metadata,
-          onPersistenceFailure: () =>
-            this.panelCoordinator.applyHint('failure', this.state.highlights.length),
+          onPersistenceFailure: (error) =>
+            this.panelCoordinator.applyHint(
+              isDraftTooLarge(error) ? 'draftTooLarge' : 'draftFailure',
+              this.state.highlights.length
+            ),
           ...(this.dependencies.sessionDraftLeaseOwners
             ? { leaseOwnerRegistry: this.dependencies.sessionDraftLeaseOwners }
             : {}),
@@ -386,6 +401,8 @@ export class ReaderSession {
         this.panelCoordinator.hydrateCommentDrafts(loadedDraft.payload.commentDrafts);
         this.state.highlights = [...restored.highlights, ...this.state.highlights];
         this.syncHighlightsUi();
+        if (restored.detachedHighlightIds.length && !this.state.exportAttempt)
+          showSessionExportNotice(this.doc, 'reader', 'readerUnlocatedHighlights');
         void trackReaderUsageEvent(this.operationContext, 'reader_draft_restored', {
           highlight_count_bucket: bucketCount(loadedDraftResult.highlightCount),
           outcome: 'completed',
@@ -525,44 +542,38 @@ export class ReaderSession {
   }
 
   private createDestinationPayload(): ClipPayload {
-    const parsedUrl = this.parseCurrentUrl();
-    const title = this.doc.title || parsedUrl?.hostname || 'Untitled';
+    const parsedUrl = URL.canParse(this.url) ? new URL(this.url) : null;
+    const title = this.getDraftPageTitle();
+    const identity = this.state.exportIdentity;
     const domain = parsedUrl?.hostname ?? '';
     const markdown = this.state.highlights
       .map((highlight) => this.highlightManager.reconstructText(highlight))
       .join('\n\n');
     return {
       markdown: markdown || title,
-      title,
+      title: generateClipperTitle(title, new Date(identity.exportStartedAt), identity.operationId),
       type: 'clipper',
       meta: {
         url: this.url,
         sourceUrl: this.url,
         resolvedUrl: this.url,
         ...(domain ? { domain } : {}),
+        ...identity,
         readerMode: true
       }
     };
-  }
-
-  private parseCurrentUrl(): URL | null {
-    try {
-      return new URL(this.url);
-    } catch {
-      return null;
-    }
   }
 
   private cancel(source?: 'button'): void {
     void this.runEnding(() => cancelReaderSession(this.operationContext, source));
   }
 
-  private buildDraftEnvelope(status: Parameters<ReaderSessionDraftController['buildEnvelope']>[0]) {
-    return this.draftController?.buildEnvelope(status) ?? null;
-  }
-
   private getDraftPageTitle(): string {
-    return this.doc.title || this.parseCurrentUrl()?.hostname || 'Untitled';
+    return (
+      (this.initialLocation === this.doc.location?.href ? this.doc.title : this.initialTitle) ||
+      (URL.canParse(this.url) ? new URL(this.url).hostname : null) ||
+      'Untitled'
+    );
   }
 
   private async persistDraftMutation(): Promise<void> {
@@ -640,9 +651,5 @@ export class ReaderSession {
     if (!saved) {
       throw new Error('Failed to save reader highlight edit.');
     }
-  }
-
-  private findHighlight(id: string): ReaderHighlightRecord | undefined {
-    return this.state.highlights.find((highlight) => highlight.id === id);
   }
 }

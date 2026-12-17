@@ -41,6 +41,7 @@ export interface BackgroundStartupDependencies {
 function unavailableSessionDraftStore(code: string): SessionDraftStore {
   const reject = () => Promise.reject(new Error(code));
   return {
+    withScreenshotReferences: reject,
     readExact: reject,
     save: reject,
     finalizeExact: reject,

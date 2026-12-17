@@ -133,3 +133,41 @@ it('reconnects a detached draft after a fresh edit without reimporting old text'
   await model.write('new words', 'baseline');
   expect(notebookBody('baseline\nnew selection', state)).toBe('new words\n\nnew selection');
 });
+
+it.each([-1, 0, 1])(
+  'validates the full UTF-8 envelope with mark and attachment metadata at 512 KiB plus %i byte(s)',
+  async (delta) => {
+    const { SessionDraftEnvelopeSchema } = await import('@shared/sessionDrafts');
+    const prefix = '==水🌊==\n![diagram](aiob-attachment:ai-image-' + 'a'.repeat(64) + ')\n';
+    const envelope = buildReaderSessionDraftEnvelope({
+      draftId: 'edge',
+      createdAt: 1,
+      now: 2,
+      pageUrl: 'https://example.org/budget',
+      pageTitle: 'Field',
+      status: 'restorable',
+      highlights: [],
+      commentDrafts: {},
+      notebook: prefix,
+      notebookBase: 'source',
+      notebookMeta: { reader: true, inlineMarks: [['a', 0]] }
+    });
+    if (!envelope) throw new Error('Missing envelope');
+    const record = { ...envelope, revision: 1 };
+    const size = SESSION_DRAFT_MAX_ENVELOPE_BYTES + delta;
+    const notebook = prefix + 'x'.repeat(size - measureSessionDraftValueBytes(record));
+    const candidate = { ...record, payload: { ...record.payload, notebook } };
+    expect(new TextEncoder().encode(JSON.stringify(candidate)).length).toBe(size);
+    const result = SessionDraftEnvelopeSchema.safeParse(JSON.parse(JSON.stringify(candidate)));
+    expect(result.success).toBe(delta <= 0);
+    if (result.success) {
+      expect(restoreNotebook(result.data.payload)).toMatchObject({
+        notebook,
+        notebookMeta: { inlineMarks: [['a', 0]] }
+      });
+    } else
+      expect(result.error.issues.map((issue) => issue.message)).toContain(
+        'SESSION_DRAFT_PAYLOAD_TOO_LARGE'
+      );
+  }
+);

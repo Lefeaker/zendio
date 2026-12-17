@@ -28,6 +28,39 @@ describe('clipProcessor errors', () => {
     restoreClipProcessorHarnessMocks();
   });
 
+  it.each([
+    { statuses: [401, 403], outcome: 'failed' },
+    { statuses: [undefined, 401], outcome: 'unknown' }
+  ])(
+    'only reports a definite failure for explicit denials from every endpoint $statuses',
+    async ({ statuses, outcome }) => {
+      const rest = { baseUrl: 'https://default', vault: 'Vault', apiKey: 'test-key' };
+      getOptionsMock.mockResolvedValue({ templates: templateOptions, domainMappings: {}, rest });
+      selectVaultMock.mockReturnValue({ vault: null, restConfig: rest, context: {} });
+      classifyClipMock.mockResolvedValue({
+        type: 'article',
+        topics: [],
+        tags: [],
+        status: 'success'
+      });
+      resolvePathMock.mockReturnValue('Articles/foo.md');
+      const { restErrors } = await import('@shared/errors/restErrors');
+      writeMarkdownMock.mockRejectedValue(
+        restErrors.vaultUnavailable({ attempts: statuses.map((statusCode) => ({ statusCode })) })
+      );
+      const { processClipPayload, clipProcessingFailureResult } =
+        await import('../../../src/background/application/clipProcessor');
+      expect(
+        await processClipPayload(createPayload()).catch(clipProcessingFailureResult)
+      ).toMatchObject({
+        success: false,
+        stage: 'note',
+        outcome,
+        failureCategory: 'connection'
+      });
+    }
+  );
+
   it('logs usage stats failures without throwing', async () => {
     getOptionsMock.mockResolvedValue({
       templates: templateOptions,

@@ -24,8 +24,21 @@ export function updateDialogPosition(
 ): { x: number; y: number } {
   const currentX = Number(container.dataset.dx ?? 0);
   const currentY = Number(container.dataset.dy ?? 0);
-  const nextX = relative ? currentX + deltaX : deltaX;
-  const nextY = relative ? currentY + deltaY : deltaY;
+  const rect = container.getBoundingClientRect();
+  const fit = (target: number, origin: number, size: number, limit: number) =>
+    size > 0 ? Math.max(8 - origin, Math.min(target, limit - 8 - origin - size)) : target;
+  const nextX = fit(
+    relative ? currentX + deltaX : deltaX,
+    rect.left - currentX,
+    rect.width,
+    window.innerWidth
+  );
+  const nextY = fit(
+    relative ? currentY + deltaY : deltaY,
+    rect.top - currentY,
+    rect.height,
+    window.innerHeight
+  );
   applyDialogPosition(container, nextX, nextY);
   return { x: nextX, y: nextY };
 }

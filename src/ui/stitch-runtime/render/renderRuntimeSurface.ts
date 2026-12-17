@@ -51,6 +51,7 @@ export function renderRuntimeSurface<
       ]
         .filter(Boolean)
         .join(' '),
+      dataset: view.dataset,
       onClick: () => ctx.dispatch('resource:close')
     },
     ctx.el(

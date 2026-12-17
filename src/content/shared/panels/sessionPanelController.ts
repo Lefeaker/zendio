@@ -1,3 +1,5 @@
+import { getContentI18nResource } from '../../i18n/context';
+import { RUNTIME_FALLBACK_MESSAGES } from '@i18n/catalog/runtimeFallbackMessages';
 import { bindLearningUpdateNotice } from './learningUpdateNotice';
 import { bindSessionPanelFirstUseGuide } from './sessionPanelFirstUseGuide';
 import { refreshSessionPanelRecovery } from './sessionPanelRecovery';
@@ -63,10 +65,12 @@ export class SessionPanelController {
     const { host, mode, callbacks } = options;
     const shadow = host.attachShadow({ mode: 'open' });
     prepareStyleHost(host);
+    const appData = options.content();
     this.handle = renderStitchRuntimeSessionSurface({
       surfaceId: mode,
-      appData: options.content()
+      appData
     });
+    this.updateStatus(appData);
     shadow.replaceChildren(this.handle.root);
     const initial = collectItems(this.handle.itemList, mode);
     this.items = createKeyedSessionList({
@@ -129,12 +133,14 @@ export class SessionPanelController {
   update(): void {
     if (this.disposed) return;
     const { mode } = this.options;
+    const appData = this.options.content();
     const nextRoot = renderStitchRuntimeSessionTemplate({
       surfaceId: mode,
-      appData: this.options.content()
+      appData
     });
     preserveSessionPanelIcon(this.handle.root, nextRoot);
     this.handle.patchChrome(nextRoot);
+    this.updateStatus(appData);
     reconcileExportDestinationRow(this.handle.root, nextRoot);
     const nextList = requireItemList(nextRoot);
     this.items.reconcile(collectItems(nextList, mode));
@@ -161,6 +167,29 @@ export class SessionPanelController {
     this.handle.dispose();
     this.styleAttachment.dispose();
     this.options.host.remove();
+  }
+
+  private updateStatus(data: RuntimeSurfaceContent) {
+    const { mode } = this.options;
+    const { status } = this.handle;
+    const messages = getContentI18nResource()?.messages ?? RUNTIME_FALLBACK_MESSAGES;
+    const hint = data[mode].hint;
+    const count = mode === 'reader' ? data.reader.highlights.length : data.video.captures.length;
+    const normal =
+      mode === 'reader'
+        ? hint === messages.readerPanelHint
+        : hint === messages.videoHintReady || hint === messages.videoPanelHint;
+    if (normal && count) {
+      status.dataset.sessionCount = String(count);
+      status.textContent = String(count);
+      status.dataset.sessionHint = hint;
+      status.title = hint;
+    } else {
+      delete status.dataset.sessionCount;
+      delete status.dataset.sessionHint;
+      status.removeAttribute('title');
+      if (hint) status.textContent = hint;
+    }
   }
 
   private applyPresentation(source: HTMLElement): void {

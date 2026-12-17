@@ -4,7 +4,10 @@ import {
 } from '@content/stitch/runtimeSurfaceRenderer';
 import { createRootActionDispatcher } from '@ui/stitch-runtime/render/rootActionDispatcher';
 import type { ReaderPanelCallbacks, ReaderPanelHighlight } from '../application/readerPanelModel';
-import type { SessionCommentDraftController } from '@content/shared/panels/sessionCommentDrafts';
+import type {
+  SessionCommentField,
+  SessionCommentDraftController
+} from '@content/shared/panels/sessionCommentDrafts';
 import type { SessionPanelCollapsePersistence } from '@content/shared/panels/sessionPanelCollapsePersistence';
 
 const INTERACTIVE_TARGET_SELECTOR =
@@ -18,11 +21,11 @@ export interface ReaderDialogPanelEventHandlers {
   toggleCollapse(): void;
   selectDestination(id: string): void;
   deleteHighlight(id: string): void;
-  saveHighlight(id: string, input: HTMLInputElement): void;
+  saveHighlight(id: string, input: SessionCommentField): void;
   focusHighlight(id: string): void;
   focusInput(id: string): void;
-  input(id: string, input: HTMLInputElement): void;
-  keydown(id: string, input: HTMLInputElement, event: KeyboardEvent): void;
+  input(id: string, input: SessionCommentField): void;
+  keydown(id: string, input: SessionCommentField, event: KeyboardEvent): void;
 }
 
 export function createReaderDialogPanelEventHandlers(options: {
@@ -88,18 +91,27 @@ export function bindReaderDialogPanelEvents(
       }
     }),
     dispatcher.register(handle.sessionWindow, 'input', (event) => {
-      const input = event.target instanceof HTMLInputElement ? event.target : null;
+      const input =
+        event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement
+          ? event.target
+          : null;
       const id = input?.dataset.highlightInput;
       if (input && id) handlers.input(id, input);
     }),
     dispatcher.register(handle.sessionWindow, 'focusin', (event) => {
-      const input = event.target instanceof HTMLInputElement ? event.target : null;
+      const input =
+        event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement
+          ? event.target
+          : null;
       const id = input?.dataset.highlightInput;
       if (id) handlers.focusInput(id);
     }),
     dispatcher.register(handle.sessionWindow, 'keydown', (event) => {
       if (!(event instanceof KeyboardEvent)) return;
-      const input = event.target instanceof HTMLInputElement ? event.target : null;
+      const input =
+        event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement
+          ? event.target
+          : null;
       const id = input?.dataset.highlightInput;
       if (input && id) handlers.keydown(id, input, event);
     })
@@ -143,7 +155,7 @@ function routeAction(target: HTMLElement, handlers: ReaderDialogPanelEventHandle
     case 'reader:save': {
       const item = target.closest<HTMLElement>('[data-highlight-id]');
       const id = target.dataset.highlightId ?? item?.dataset.highlightId;
-      const input = item?.querySelector<HTMLInputElement>('[data-highlight-input]') ?? null;
+      const input = item?.querySelector<SessionCommentField>('[data-highlight-input]') ?? null;
       if (id && input) handlers.saveHighlight(id, input);
     }
   }

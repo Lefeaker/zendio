@@ -1,3 +1,7 @@
+import {
+  clearVideoScreenshotCacheIndexedDb,
+  readVideoScreenshotCacheIndexedDbSummary
+} from './utils/videoScreenshotCacheIndexedDb';
 import type { VideoSessionDraftPayloadShape } from '../../src/content/video/sessionDrafts';
 import { readSessionExportAttempt } from '../../src/shared/sessionDrafts/exportAttempt';
 import { configureSink, patchSinkOptions } from './utils/exportTitleSinks';
@@ -321,11 +325,11 @@ test('actual Finish retries a lost committed removal reply without downloading t
       extensionPage.evaluate(async () => (await chrome.downloads.search({}))[0]?.state)
     )
     .toBe('complete');
-  const artifact = await extensionPage.evaluate(
-    async () => (await chrome.downloads.search({}))[0]?.filename
-  );
-  if (!artifact) throw new Error('Completed download missing');
-  expect(await readFile(artifact, 'utf8')).toContain('Export this note exactly once');
+  const artifact = await extensionPage.evaluate(async () => (await chrome.downloads.search({}))[0]);
+  if (!artifact?.filename) throw new Error('Completed download missing');
+  const text = await readFile(artifact.filename, 'utf8');
+  expect(text.match(/Export this note exactly once/gu)).toHaveLength(1);
+  await expect(page.locator('html')).toHaveAttribute('data-recovery-fault', 'removeExact');
   await expect(page.locator('#aiob-reader-panel')).toHaveAttribute(
     'data-session-recovery',
     'retry'
@@ -339,6 +343,12 @@ test('actual Finish retries a lost committed removal reply without downloading t
   await expect(page.locator('#aiob-reader-panel')).toHaveCount(0);
   const downloads = await extensionPage.evaluate(() => chrome.downloads.search({}));
   expect(downloads).toHaveLength(1);
+  expect(downloads[0]).toMatchObject({
+    id: artifact.id,
+    filename: artifact.filename,
+    state: 'complete'
+  });
+  expect(await readFile(artifact.filename, 'utf8')).toBe(text);
 });
 
 test('completed Downloads returns the Reader ACK while native notification never replies', async ({
@@ -722,6 +732,63 @@ async function openTwoAttachmentRecoveryVideo(
   return { page, tabId, url };
 }
 
+test('missing original screenshots require explicit omission before a restored video can finish', async ({
+  context,
+  extensionPage
+}) => {
+  const { page, tabId, url } = await openTwoAttachmentRecoveryVideo(context, extensionPage, 9999);
+  const refs = async () => {
+    const draft = (await recoveryDrafts(extensionPage, url))[0]?.record.payload as
+      | VideoSessionDraftPayloadShape
+      | undefined;
+    return (
+      draft?.captures.flatMap((c) =>
+        c.kind === 'timestamp' && c.screenshotRef ? [c.screenshotRef.key] : []
+      ) ?? []
+    );
+  };
+  await expect.poll(refs).toHaveLength(2);
+  const prior = await refs();
+  await clearVideoScreenshotCacheIndexedDb(extensionPage);
+  await page.reload();
+  await installVideoScreenshotProbe(extensionPage, tabId);
+  await injectContentRuntime(extensionPage, tabId);
+  await expandVideoPanel(page);
+  const notice = page.locator('[data-session-export-notice="video"]');
+  await expect(notice).toContainText('Original screenshot unavailable');
+  const expectNoCapture = async () =>
+    expect(await readVideoScreenshotProbe(extensionPage, tabId)).toMatchObject({
+      currentTimeWrites: 0,
+      drawImageCalls: 0,
+      toBlobCalls: 0,
+      toDataUrlCalls: 0,
+      pendingBlobCallbacks: 0
+    });
+  await expectNoCapture();
+  const finish = page.locator('[data-action-id="video:finish"]');
+  await finish.click();
+  await expect(notice).toContainText('Original screenshot unavailable');
+  await expectNoCapture();
+  expect(await refs()).toEqual(prior);
+  expect(await extensionPage.evaluate(() => chrome.downloads.search({}))).toHaveLength(0);
+  await expect(page.locator('#aiob-support-prompt')).toHaveCount(0);
+  const toggles = page.locator('[data-action-id="video:toggle-screenshot"]');
+  for (const item of [toggles.first(), toggles.last()]) {
+    await item.click();
+    await expect(item).toHaveAttribute('data-screenshot-state', 'off');
+  }
+  await expect(notice).toHaveCount(0);
+  await expectNoCapture();
+  await finish.click();
+  await expect(page.locator('#aiob-video-panel')).toHaveCount(0);
+  const files = await extensionPage.evaluate(() => chrome.downloads.search({ state: 'complete' }));
+  expect(files).toHaveLength(1);
+  const content = await readFile(files[0].filename, 'utf8');
+  expect(content).toContain('First attachment note');
+  expect(content).toContain('Second attachment note');
+  expect(content).not.toContain('![Screenshot]');
+});
+
 async function attachmentWriteAttempts(extensionPage: Page): Promise<string[]> {
   return extensionPage.evaluate(async () => {
     const value: unknown = (await chrome.storage.local.get('testAttachmentWriteAttempts'))
@@ -908,6 +975,13 @@ for (const scenario of [
           );
           if (!result.success) throw new Error('Cache fixture removal failed');
         }, refs);
+        // Normal cleanup must leave references in an unconfirmed export intact.
+        const cache = await readVideoScreenshotCacheIndexedDbSummary(extensionPage);
+        expect(cache.cacheKeys.sort()).toEqual(refs.map((ref) => ref.key).sort());
+        await clearVideoScreenshotCacheIndexedDb(extensionPage);
+        expect(
+          (await readVideoScreenshotCacheIndexedDbSummary(extensionPage)).cacheEntryCount
+        ).toBe(0);
       } else if (scenario === 'reload-destination-plan') {
         await extensionPage.evaluate((options) => chrome.storage.sync.set({ options }), {
           ...createOptionsFixture(),
@@ -948,6 +1022,10 @@ for (const scenario of [
       await expect(notice.locator('[data-attachment-progress]')).toContainText('1/2', {
         timeout: 15_000
       });
+      if (scenario === 'reload-missing-cache') {
+        await expect(notice).toContainText('unavailable or changed');
+        await expect(notice.locator('[data-export-recovery="continue"]')).toHaveCount(0);
+      }
       await expandVideoPanel(page);
       await page.locator('[data-action-id="video:finish"]').click();
       expect(await attachmentWriteAttempts(extensionPage)).toHaveLength(2);
@@ -1875,6 +1953,18 @@ test('failed image paste blocks Finish until acknowledged even after switching v
   await expect(panel).toHaveCount(0);
 });
 
+// The limit applies after compression. Exercise both sides of it with
+// deterministic text so a successful compact save cannot masquerade as a rejection.
+function oversizedNotebookText() {
+  let seed = 507;
+  return (
+    Array.from({ length: 240000 }, () => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return String.fromCharCode(0x4e00 + Math.floor((seed / 4294967296) * 20000));
+    }).join('') + ' END'
+  );
+}
+
 test('oversized notebook exposes the full unsaved text and recovers after shortening', async ({
   context,
   extensionPage
@@ -1897,7 +1987,7 @@ test('oversized notebook exposes the full unsaved text and recovers after shorte
   await panel.locator('.session-notebook-toggle').click();
   const editor = panel.locator('.session-notebook-editor');
   await expect(editor).toBeFocused();
-  const tooLarge = '超'.repeat(180000) + ' END';
+  const tooLarge = oversizedNotebookText();
   await editor.fill(tooLarge);
   const backup = panel.locator('.session-notebook-sheet textarea');
   await expect(backup).toBeVisible();
@@ -1978,7 +2068,7 @@ test('new highlights do not resurrect replaced paragraphs or import page changes
     tabId
   );
   await page.locator('[data-action-id="reader"]').click();
-  const inputs = panel.locator('input[data-highlight-input]');
+  const inputs = panel.locator('textarea[data-highlight-input]');
   await expect(inputs).toHaveCount(2);
   await inputs.last().fill('New annotation');
   await inputs.last().press('Enter');
@@ -2137,7 +2227,7 @@ async function openEditedArticle(context: BrowserContext, extensionPage: Page, c
   await panel.locator('[data-destination-id="downloads"]').click();
   const toggle = panel.locator('.session-notebook-toggle'),
     editor = panel.locator('.session-notebook-editor'),
-    input = panel.locator('input[data-highlight-input]').first();
+    input = panel.locator('textarea[data-highlight-input]').first();
   if (comment) {
     await input.fill(comment);
     await input.press('Enter');
@@ -2268,7 +2358,7 @@ test('Notebook ordinary MIME lists persist and Cancel discards a rejected edit',
   const text = 'Accepted formats: data:image/png, data:image/jpeg, and others.';
   await editor.fill(text);
   await expect.poll(current).toMatchObject({ notebook: text });
-  await editor.fill('超'.repeat(180000) + ' END');
+  await editor.fill(oversizedNotebookText());
   const backup = panel.locator('.session-notebook-sheet textarea');
   await expect(backup).toBeVisible();
   // The backdrop also requests a close. A rejected draft must survive that
@@ -2320,6 +2410,85 @@ async function openEditableTimestamp(context: BrowserContext, extensionPage: Pag
   const current = async () => (await recoveryDrafts(extensionPage, page.url()))[0]?.record.payload;
   return { page, tabId, panel, toggle, editor, input, current, finish, link };
 }
+test('Notebook appends a multiline repeated suffix to one visible timestamp through undo and export', async ({
+  context,
+  extensionPage
+}) => {
+  const { page, link, editor, current, toggle, input, finish } = await openEditableTimestamp(
+    context,
+    extensionPage
+  );
+  const value = 'Original message + review\nOriginal message';
+  await link.evaluate((el) => {
+    const text = el.nextSibling;
+    if (!text?.textContent) throw new Error('Missing comment');
+    el.ownerDocument.getSelection()?.collapse(text, text.textContent.length);
+  });
+  await page.keyboard.insertText(' + review\nOriginal message');
+  await expect.poll(current).toMatchObject({ captures: [{ comment: value }] });
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect.poll(current).toMatchObject({ captures: [{ comment: 'Original message' }] });
+  await page.keyboard.press('ControlOrMeta+Shift+z');
+  await expect.poll(current).toMatchObject({ captures: [{ comment: value }] });
+  await expect(editor.locator('.session-notebook-link')).toHaveCount(1);
+  await toggle.click();
+  await expect(input).toHaveValue(value);
+  const markdown = await finish();
+  expect(markdown.match(/\[\d+:\d{2}\]\(/gu)).toHaveLength(1);
+  expect(markdown.split(') ').at(-1)).toBe(value);
+});
+
+test('Notebook leaves a numbered same-URL link unowned when hiding and undoing a timestamp', async ({
+  context,
+  extensionPage
+}) => {
+  const { page, editor, toggle, link, input, finish, tabId, current } = await openEditableTimestamp(
+    context,
+    extensionPage
+  );
+  const url = await link.getAttribute('href');
+  const time = await link.textContent();
+  const hand = '1. [' + time + '](' + url + ') handwritten';
+  const text = 'Preserve this line\n' + hand;
+  await toggle.click();
+  await input.fill(text);
+  await input.press('Tab');
+  await toggle.click();
+  const links = editor.locator('.session-notebook-link');
+  const owned = editor.locator('a[data-notebook-capture-id]');
+  await expect(links).toHaveCount(2);
+  const id = await input.getAttribute('data-capture-input');
+  if (!id) throw new Error('Missing capture id');
+  await expect(links.first()).toHaveAttribute('data-notebook-capture-id', id);
+  await expect(owned).toHaveCount(1);
+  await link.focus();
+  await link.press('Backspace');
+  await link.press('Backspace');
+  await expect(links).toHaveCount(1);
+  await expect(owned).toHaveCount(0);
+  await editor.focus();
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(links.first()).toHaveAttribute('data-notebook-capture-id', id);
+  await expect(owned).toHaveCount(1);
+  await page.keyboard.press('ControlOrMeta+Shift+z');
+  await expect(links).toHaveCount(1);
+  await expect(owned).toHaveCount(0);
+  await toggle.click();
+  await expect(input).toHaveValue(text);
+  await page.reload();
+  await injectContentRuntime(extensionPage, tabId);
+  await expandVideoPanel(page);
+  await expect(input).toHaveValue(text);
+  await toggle.click();
+  await expect(links).toHaveCount(1);
+  await expect(owned).toHaveCount(0);
+  const restored = (await current()) as VideoSessionDraftPayloadShape;
+  expect(restored.captures).toMatchObject([{ id, notebookTimestampHidden: true }]);
+  expect(restored.notebook).toContain(text);
+  expect(restored.notebookBase).toContain(text);
+  expect((await finish()).split('\n\n').at(-1)).toBe(text);
+});
+
 test('Notebook hidden timestamp comment list change', async ({ context, extensionPage }) => {
   const { page, editor, toggle, link, input, finish } = await openEditableTimestamp(
     context,
@@ -2463,7 +2632,7 @@ test('Notebook video cancel removes a previously owned draft after quota rejecti
   const { panel, editor, current } = await openEditableTimestamp(context, extensionPage);
   await editor.fill('Preceding video draft');
   await expect.poll(current).toMatchObject({ notebook: 'Preceding video draft' });
-  await editor.fill('超'.repeat(180000) + ' END');
+  await editor.fill(oversizedNotebookText());
   const backup = panel.locator('.session-notebook-sheet textarea');
   await expect(backup).toBeVisible();
   // The backdrop also requests a close. A rejected draft must survive that
@@ -2505,7 +2674,7 @@ async function addSecondAnnotation(
     tabId
   );
   await page.locator('[data-action-id="reader"]').click();
-  const inputs = panel.locator('input[data-highlight-input]');
+  const inputs = panel.locator('textarea[data-highlight-input]');
   await expect(inputs).toHaveCount(2);
   await inputs.last().fill(comment);
   await inputs.last().press('Enter');
@@ -2804,3 +2973,90 @@ installedTest(
     expect(await finish()).toBe('Replacement after removal');
   }
 );
+
+test('compressible notebook text above 512 KiB survives a reader reload and export', async ({
+  context,
+  extensionPage
+}) => {
+  const { page, tabId, editor, current, toggle, finish } = await openEditedArticle(
+    context,
+    extensionPage
+  );
+  const text = '超'.repeat(180000) + ' END';
+  await editor.fill(text);
+  await expect.poll(current).toMatchObject({ compressedComments: expect.any(String) });
+  await page.reload();
+  await injectContentRuntime(extensionPage, tabId);
+  await toggle.click();
+  await expect.poll(async () => (await editor.innerText()).trim() === text).toBe(true);
+  expect((await finish()).includes(text)).toBe(true);
+});
+
+test('hands a redo to the same draft on reload before the committed undo save callback', async ({
+  context,
+  extensionPage
+}) => {
+  const { page, editor, toggle, link, tabId, current, finish } = await openEditableTimestamp(
+    context,
+    extensionPage
+  );
+  const owned = editor.locator('a[data-notebook-capture-id]');
+  const payload = async () => {
+    const draft = await current();
+    if (
+      !draft ||
+      !('captures' in draft) ||
+      !Array.isArray(draft.captures) ||
+      !('notebook' in draft)
+    )
+      throw Error('Missing persisted notebook');
+    return { captures: draft.captures, notebook: draft.notebook };
+  };
+  const id = await link.getAttribute('data-notebook-capture-id');
+  expect(id).toBeTruthy();
+  await link.focus();
+  await link.press('Backspace');
+  await link.press('Backspace');
+  // The first durable capture can precede its notebook. Let the poll
+  // observe that intermediate state, then use strict reads from here on.
+  await expect
+    .poll(async () => {
+      const draft = await current();
+      return {
+        captures: draft && 'captures' in draft ? draft.captures : undefined,
+        hasNote:
+          !!draft &&
+          'notebook' in draft &&
+          typeof draft.notebook === 'string' &&
+          draft.notebook.includes('Original message')
+      };
+    })
+    .toMatchObject({ captures: [{ id, notebookTimestampHidden: true }], hasNote: true });
+  const [hidden] = await recoveryDrafts(extensionPage, page.url());
+  await interceptRecoveryReply(extensionPage, tabId, 'save', 'delay');
+  await editor.focus();
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(page.locator('html')).toHaveAttribute('data-recovery-fault', 'save');
+  const [undo] = await recoveryDrafts(extensionPage, page.url());
+  expect(undo.key).toBe(hidden.key);
+  expect(undo.record.revision).toBe(Number(hidden.record.revision) + 1);
+  expect((await payload()).captures[0]).not.toHaveProperty('notebookTimestampHidden');
+  expect((await payload()).notebook).toContain(') Original message');
+  await expect(owned).toHaveCount(1);
+  await page.keyboard.press('ControlOrMeta+Shift+z');
+  await expect(owned).toHaveCount(0);
+  await page.reload();
+  await injectContentRuntime(extensionPage, tabId);
+  await expandVideoPanel(page);
+  const drafts = await recoveryDrafts(extensionPage, page.url());
+  expect(drafts.map((d) => d.key)).toEqual([undo.key]);
+  expect(drafts[0].record.revision).toBeGreaterThan(Number(undo.record.revision));
+  await toggle.click();
+  await expect(editor).toContainText('Original message');
+  await expect(owned).toHaveCount(0);
+  expect(await payload()).toMatchObject({ captures: [{ id, notebookTimestampHidden: true }] });
+  expect((await finish()).split('\n\n').at(-1)).toBe('Original message');
+  expect(
+    await extensionPage.evaluate(() => chrome.downloads.search({ state: 'complete' }))
+  ).toHaveLength(1);
+});

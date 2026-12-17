@@ -92,7 +92,9 @@ export function createVideoScreenshotCacheIndexedDbStore(
             store.index(PAGE_CAPTURE_INDEX).getAllKeys([normalized.pageKey, normalized.captureId]),
             'Failed to find replaced screenshot keys.'
           );
-          const removed = replaced.filter(isNonEmptyString).filter((key) => key !== normalized.key);
+          const canRemove = (key: RuntimePropertyValue): key is string =>
+            isNonEmptyString(key) && !policy.protectedKeys?.has(key);
+          const removed = replaced.filter(canRemove).filter((key) => key !== normalized.key);
           await deleteKeys(store, removed);
           await requestToPromise(store.put(normalized), 'Failed to write screenshot.');
           const expired = (
@@ -100,7 +102,7 @@ export function createVideoScreenshotCacheIndexedDbStore(
               store.index(EXPIRES_AT_INDEX).getAllKeys(IDBKeyRange.upperBound(policy.now)),
               'Failed to find expired screenshot keys.'
             )
-          ).filter(isNonEmptyString);
+          ).filter(canRemove);
           await deleteKeys(store, expired);
           removed.push(...expired);
           if (policy.applyLimits) {

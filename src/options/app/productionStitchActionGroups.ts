@@ -1,3 +1,5 @@
+import { vaultConfigurationSnapshot } from './productionStitchStorageSave';
+import { RestOptionsSchema } from '@shared/schemas/options.schema';
 import type { ActionRegistry } from '@options/schema-runtime/actionRuntime';
 import type { PreviewContent, PreviewStoreState } from '@options/stitch/types';
 import type { Messages } from '@i18n';
@@ -39,13 +41,12 @@ export function createProductionRoutingActions(
   return {
     'routing:add': () => {
       const state = context.getState();
-      const draft = context.getDraft();
       state.routingRules = [
         ...state.routingRules,
         {
           type: 'Domain',
           pattern: '',
-          target: context.getAppData().storage.vaults[0]?.name ?? draft.rest.vault,
+          target: context.ensureVaultRouter().defaultVaultId ?? context.getDraft().rest.vault,
           priority: 50,
           enabled: true
         }
@@ -148,23 +149,19 @@ export function createProductionStorageActions(
     'storage:testConnection': () => {
       context.ensureVaultRouter();
       const generation = ++connectionGeneration;
-      const snapshot = () =>
-        JSON.stringify(
-          context
-            .getDraft()
-            .vaultRouter?.vaults.map((vault) => [
-              vault.id,
-              vault.name,
-              vault.vault,
-              vault.apiKey,
-              vault.httpsUrl,
-              vault.httpUrl,
-              vault.localFolderId,
-              vault.localFolderName,
-              vault.enabled,
-              vault.isDefault
-            ])
-        );
+      if (!RestOptionsSchema.shape.apiKey.safeParse(context.getDraft().rest.apiKey).success) {
+        context.setConnectionNotice({
+          title: resolveSchemaMessage(context.getMessages(), 'schemaStorageConnectionNoticeTitle'),
+          body:
+            resolveSchemaMessage(context.getMessages(), 'schemaStorageVaultApiKeyColumnLabel') +
+            ' ≥ 10',
+          variant: 'danger'
+        });
+        context.refreshAppData();
+        context.render('storage');
+        return;
+      }
+      const snapshot = () => vaultConfigurationSnapshot(context.getDraft());
       const testedConfiguration = snapshot();
       const isCurrent = () =>
         context.isActive() &&

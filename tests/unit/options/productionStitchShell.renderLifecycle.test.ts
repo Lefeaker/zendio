@@ -946,6 +946,46 @@ describe('mountProductionStitchShell renderLifecycle', () => {
     expect(vi.mocked(controller.scheduleAutoSave)).not.toHaveBeenCalled();
   });
 
+  it('keeps the displayed mapping order across a sorted storage echo', () => {
+    const mounted = mountProductionStitchShell({
+      controller: asOptionsController(createController()),
+      initialOptions: { domainMappings: { 'z.test': 'Z', 'a.test': 'A' } },
+      messages: null,
+      language: 'en'
+    });
+    const next = mergeOptions({ domainMappings: { 'a.test': 'A', 'z.test': 'Z' } });
+    mounted.rebaseOptions(next, { changedPaths: [], dirtyPathKeys: [] });
+    const alias = findInputByValue('Z');
+    alias.value = 'Updated';
+    alias.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(mounted.collectDraft().domainMappings).toEqual({ 'z.test': 'Updated', 'a.test': 'A' });
+  });
+
+  it('keeps keyboard navigation in a resource and restores the opener', () => {
+    mountProductionStitchShell({
+      controller: asOptionsController(createController()),
+      initialOptions: {},
+      messages: null,
+      language: 'en'
+    });
+    const opener = queryRequired<HTMLButtonElement>('[data-footer-panel="changelog"]');
+    opener.focus();
+    opener.click();
+    const dialog = queryRequired<HTMLElement>('.resource-modal-overlay [role="dialog"]');
+    const tab = new KeyboardEvent('keydown', {
+      key: 'Tab',
+      shiftKey: true,
+      bubbles: true,
+      cancelable: true
+    });
+    dialog.dispatchEvent(tab);
+    expect(tab.defaultPrevented).toBe(true);
+    expect(dialog.contains(document.activeElement)).toBe(true);
+    dialog.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(dialog.isConnected).toBe(false);
+    expect(document.activeElement).toBe(opener);
+  });
+
   it('uses schema controls as the single source for storage/domain and keeps only the structured YAML widget mounted', async () => {
     const controller = createController();
     mountProductionStitchShell({

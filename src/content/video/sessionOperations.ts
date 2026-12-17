@@ -1,7 +1,10 @@
-import { notebookFields } from '@content/shared/panels/notebookDocument';
+import { notebookFields, notebookBody } from '@content/shared/panels/notebookDocument';
 import { snapshotVideoExportCaptures } from './videoSessionExporter';
 import {
   canContinueVideoExport,
+  needsOriginalScreenshot,
+  screenshotRecoveryNotice,
+  showMissingScreenshot,
   prepareVideoRecoveryCaptures,
   videoExportSnapshotId
 } from './videoSessionExportRecovery';
@@ -252,6 +255,21 @@ export function focusVideoSessionCapture(context: VideoSessionOperationContext, 
   }
 }
 
+// A restored panel can render before the cache answers. Revoke an invalid
+// continuation when the required frame is known to be missing.
+export function syncHydratedVideoPanel(context: VideoSessionOperationContext): void {
+  context.syncPanel();
+  const { state } = context;
+  if (
+    state.exportAttempt?.attachmentProgress &&
+    !state.exporting &&
+    !state.exportDispatched &&
+    !canContinueVideoExport(context)
+  ) {
+    showVideoExportRecovery(context);
+  }
+}
+
 export function showVideoExportRecovery(context: VideoSessionOperationContext): void {
   showSessionExportNotice(
     context.doc,
@@ -275,7 +293,7 @@ export async function finishVideoSession(
   if (context.state.exporting || context.state.saving) {
     return;
   }
-  if (!context.state.captures.length && !context.state.notebook?.trim()) {
+  if (!context.state.captures.length && !notebookBody('', context.state, []).trim()) {
     context.applyHint('noCaptures');
     return;
   }
@@ -321,6 +339,7 @@ export async function finishVideoSession(
       return;
     }
   }
+  if (!context.state.exportDispatched && showMissingScreenshot(context)) return;
   clearSessionExportNotice(context.doc, 'video');
   let writeRequested = false;
   context.state.exporting = true;
@@ -394,22 +413,29 @@ export async function finishVideoSession(
           : context.exporter.export(exportInput))
       );
       if (!result.success) throw new ClipSaveError(result);
-      if (videoExportSnapshotId(context) !== attempt.snapshotId) {
+      if (videoExportSnapshotId(context) === attempt.snapshotId) {
+        context.state.exportDispatched = true;
+        context.state.exportAttempt = {
+          ...attempt,
+          outcome: 'saved',
+          ...(result.filePath ? { filePath: result.filePath } : {})
+        };
+        await persistVideoExportAttempt(context);
+        context.drafts.syncCommentDrafts();
+      }
+      context.state.frozenExportPayload = undefined;
+      // A delayed confirmation can outlive an edit made after the PUT.
+      if (
+        !context.state.exportDispatched ||
+        videoExportSnapshotId(context) !== attempt.snapshotId
+      ) {
+        context.state.exportDispatched = false;
         context.state.exportAttempt = undefined;
-        context.state.frozenExportPayload = undefined;
         await persistVideoExportAttempt(context);
         showSessionExportNotice(context.doc, 'video', 'saveRecoveryChanged');
         context.state.exporting = false;
         return;
       }
-      context.state.exportDispatched = true;
-      context.state.exportAttempt = {
-        ...attempt,
-        outcome: 'saved',
-        ...(result.filePath ? { filePath: result.filePath } : {})
-      };
-      await persistVideoExportAttempt(context);
-      context.state.frozenExportPayload = undefined;
     }
     const terminalized = await context.drafts.finalizeTerminal('exported');
     if (!terminalized) {
@@ -467,11 +493,13 @@ export async function finishVideoSession(
       showSessionExportNotice(
         context.doc,
         'video',
-        error instanceof Error && error.message === 'CLIP_EXPORT_SNAPSHOT_UNAVAILABLE'
-          ? 'saveContinuationUnavailable'
-          : !writeRequested && failure.message.key === 'saveFailureGeneric'
-            ? 'saveFailureWrite'
-            : failure.message.key,
+        !writeRequested && !previousAttempt && needsOriginalScreenshot(context)
+          ? screenshotRecoveryNotice(context)
+          : error instanceof Error && error.message === 'CLIP_EXPORT_SNAPSHOT_UNAVAILABLE'
+            ? 'saveContinuationUnavailable'
+            : !writeRequested && failure.message.key === 'saveFailureGeneric'
+              ? 'saveFailureWrite'
+              : failure.message.key,
         failure.outcome === 'unknown' ? context.resumeExport : undefined,
         context.state.exportAttempt,
         canContinueVideoExport(context)

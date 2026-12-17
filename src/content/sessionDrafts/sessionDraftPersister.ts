@@ -5,6 +5,10 @@ import type {
 
 // Only a validated, definitive rejection may supersede an unacknowledged save.
 export class DraftPayloadRejected extends Error {}
+
+export function isDraftTooLarge(error: Error | undefined) {
+  return error instanceof DraftPayloadRejected && error.message === 'PAYLOAD_TOO_LARGE';
+}
 type MaybePromise<T> = T | Promise<T>;
 export interface SessionDraftPersisterOptions<
   TEnvelope extends SessionDraftClientEnvelope = SessionDraftClientEnvelope,
@@ -21,6 +25,10 @@ export interface SessionDraftPersisterOptions<
 }
 export interface SessionDraftPersister {
   hasPending(): boolean;
+  handoffPending?(
+    transfer: (id: string) => Promise<void> | undefined,
+    dirty: boolean
+  ): Promise<void> | undefined;
   scheduleSave(): Promise<void>;
   flushNow(): Promise<void>;
   dispose(options?: { flush?: boolean }): Promise<void>;
@@ -75,6 +83,30 @@ export function createSessionDraftPersister<
   let rejected = false;
   let scheduledGeneration = 0;
   let activeRun = false;
+  let handedOffThrough = -1;
+  let handoff: Promise<void> | undefined;
+
+  function handoffPending(transfer: (id: string) => Promise<void> | undefined, dirty: boolean) {
+    if (handoff) return handoff;
+    if (!activeRun || !retryRequestId || (!dirty && scheduledGeneration <= retryGeneration)) return;
+    const generation = scheduledGeneration;
+    const result = transfer(retryRequestId);
+    if (!result) return;
+    handoff = result
+      .then(() => {
+        handedOffThrough = generation;
+        if (generation === scheduledGeneration && pending) {
+          if (timer) clearTimeout(timer);
+          timer = null;
+          pending.resolve();
+          pending = null;
+        }
+      })
+      .finally(() => {
+        handoff = undefined;
+      });
+    return handoff;
+  }
 
   function ensurePending(): Deferred {
     pending ??= createDeferred();
@@ -107,6 +139,8 @@ export function createSessionDraftPersister<
 
     pending = null;
     const run = async (): Promise<void> => {
+      if (handoff) await handoff.catch(() => undefined);
+      if (scheduledGeneration <= handedOffThrough) return;
       activeRun = true;
       try {
         const targetGeneration = scheduledGeneration;
@@ -127,9 +161,13 @@ export function createSessionDraftPersister<
           retryRequestId = null;
           retryEnvelope = null;
           retryGeneration = 0;
-          onPersistedEnvelope?.(persisted);
+          if (targetGeneration > handedOffThrough) onPersistedEnvelope?.(persisted);
         }
-        if (replayEnvelope && targetGeneration > replayGeneration) {
+        if (
+          replayEnvelope &&
+          targetGeneration > replayGeneration &&
+          targetGeneration > handedOffThrough
+        ) {
           const latestEnvelope = await buildOrRemoveEmpty();
           if (latestEnvelope) {
             retryRequestId = createRequestId();
@@ -141,7 +179,7 @@ export function createSessionDraftPersister<
             retryRequestId = null;
             retryEnvelope = null;
             retryGeneration = 0;
-            onPersistedEnvelope?.(persisted);
+            if (targetGeneration > handedOffThrough) onPersistedEnvelope?.(persisted);
           }
         }
       } catch (error) {
@@ -163,6 +201,7 @@ export function createSessionDraftPersister<
   }
 
   return {
+    handoffPending,
     hasPending: () => Boolean(timer || pending || retryEnvelope || activeRun),
     scheduleSave(): Promise<void> {
       if (disposed) {

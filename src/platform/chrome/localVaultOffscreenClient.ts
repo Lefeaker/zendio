@@ -145,7 +145,7 @@ export async function ensureLocalVaultOffscreenDocument(signal?: AbortSignal): P
 
 export async function writeLocalVaultFileInOffscreen(
   options: WriteLocalVaultFileOptions
-): Promise<void> {
+): Promise<string | void> {
   const deadlineAt = options.deadlineAt ?? Date.now() + REST_WRITE_TIMEOUT_MS;
   return withRequestDeadline(REST_WRITE_TIMEOUT_MS, { ...options, deadlineAt }, async (request) => {
     const chromeApi = getChromeOffscreenApi();
@@ -179,6 +179,7 @@ export async function writeLocalVaultFileInOffscreen(
       if (response?.interrupted)
         throw new RequestInterruptedError(response.interrupted === 'timeout');
       if (!response?.ok) throw new Error(response?.error || 'Local vault offscreen writer failed.');
+      return response.filePath;
     } catch (error) {
       // Invalidate the legacy hint for the next operation. Never replay a write.
       if (!acknowledged && chromeApi?.offscreen) createdHere.delete(chromeApi.offscreen);

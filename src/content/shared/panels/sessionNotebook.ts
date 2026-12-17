@@ -1,10 +1,15 @@
+import type { NotebookEdit } from './notebookFrames';
 import { SESSION_DRAFT_MAX_ENVELOPE_BYTES } from '@shared/sessionDrafts/types';
-import { readerAnnotations } from './readerAnnotations';
+import { readerProjection } from './readerAnnotations';
 import { createPrimitiveButtonElement } from '@ui/primitives/button';
 import type { NotebookVideoCaptures } from './notebookVideoCaptures';
 import { createNotebookEditor } from './notebookEditor';
-import { numberClippings, rebaseMark } from './notebookLabels';
-import { mergeNotebook, type NotebookSource, type NotebookDraft } from './notebookDocument';
+import {
+  prepareNotebook,
+  type InlineMarks,
+  type NotebookSource,
+  type NotebookDraft
+} from './notebookDocument';
 import type { NotebookMode } from './notebookImages';
 import { createContentI18nTranslator, getContentI18nResource } from '@content/i18n/context';
 import { RUNTIME_SURFACE_FALLBACK_MESSAGES as messages } from '@i18n/catalog/runtimeSurfaceFallbackMessages';
@@ -15,7 +20,13 @@ export interface NotebookModel {
   read(): NotebookDraft;
   source(): Promise<NotebookSource>;
   setPasteFailure?(failed: boolean): Promise<void>;
-  write(markdown: string, base: string, ids?: string[]): void | Promise<void>;
+  write(
+    markdown: string,
+    base: string,
+    ids?: string[],
+    inlineMarks?: InlineMarks,
+    edit?: NotebookEdit
+  ): void | Promise<void>;
   video?: NotebookVideoCaptures;
 }
 
@@ -56,7 +67,7 @@ export function bindSessionNotebook(
   sheet.append(editor, error, dismiss, warning, recovery, retention);
   let base = '';
   let ids: string[] | undefined;
-  let layout: ReturnType<typeof readerAnnotations> | undefined;
+  let layout: ReturnType<typeof readerProjection> | undefined;
   let revision = 0;
   const report = () => {
     error.textContent = getContentI18nResource()?.get('saveFailureExtraction') ?? '⚠';
@@ -68,8 +79,10 @@ export function bindSessionNotebook(
     mode,
     model.video,
     (markdown, before, from, to, value) => {
-      if (layout) base = rebaseMark(base, before, from, to, value);
-      const text = layout ? layout.serialize(markdown, base) : markdown;
+      const edit = { before, from, to, value };
+      const projected = layout?.apply(markdown, base, edit);
+      const text = projected?.text ?? markdown;
+      base = projected?.base ?? base;
       revision++;
       const version = ++saveVersion;
       if (!recovery.hidden) recovery.value = text;
@@ -79,7 +92,13 @@ export function bindSessionNotebook(
           projecting = true;
           let saving;
           try {
-            saving = model.write(text, base, ids);
+            saving = model.write(
+              text,
+              base,
+              ids,
+              projected?.inlineMarks,
+              mode === 'video' ? edit : undefined
+            );
           } finally {
             projecting = false;
           }
@@ -106,7 +125,8 @@ export function bindSessionNotebook(
     () => {
       report();
       void model.setPasteFailure?.(true).catch(report);
-    }
+    },
+    () => layout?.checkpoint()
   );
   dismiss.onclick = () => {
     documentEditor.dismiss();
@@ -143,18 +163,9 @@ export function bindSessionNotebook(
       const snapshot = await model.source();
       if (current !== revision || sheet.hidden) return;
       const note = model.read();
-      const initial = typeof snapshot !== 'string' && snapshot.base !== undefined;
-      const aligned =
-        typeof snapshot === 'string'
-          ? { source: snapshot, ids: undefined }
-          : numberClippings(snapshot.body, note, snapshot.ids);
-      const next = aligned.source;
-      ids = aligned.ids;
-      base = typeof snapshot === 'string' ? next : (snapshot.base ?? next);
-      const body =
-        note.notebookBase !== undefined && initial
-          ? (note.notebook ?? '')
-          : mergeNotebook(next, note, ids);
+      const { body, source } = prepareNotebook(snapshot, note);
+      base = source.base ?? source.body;
+      ids = source.ids;
       if (note.notebookMeta?.pasteFailed) report();
       const limited = note.notebookMeta?.limited;
       retention.textContent = limited
@@ -163,8 +174,9 @@ export function bindSessionNotebook(
           limited.join(' / ')
         : '';
       if (note.notebookMeta?.detached) report();
-      layout = mode === 'reader' ? readerAnnotations(body, next) : undefined;
-      documentEditor.refresh(layout?.text ?? body);
+      layout =
+        mode === 'reader' ? readerProjection(body, source.body, source.inlineMarks) : undefined;
+      documentEditor.refresh(layout?.text ?? body, base);
       const entering = editor.getAttribute('aria-busy') === 'true';
       editor.removeAttribute('aria-busy');
       if (entering) {
@@ -190,7 +202,9 @@ export function bindSessionNotebook(
     toggle.setAttribute('aria-label', toggle.title);
     editor.setAttribute('aria-label', notebook);
     const key = mode === 'reader' ? 'readerPanelStatus' : 'videoPanelStatus';
-    const hint = getContentI18nResource()?.get(key);
+    if (status.dataset.sessionHint)
+      status.title = sheet.hidden ? status.dataset.sessionHint : notebook;
+    const hint = status.dataset.sessionCount ?? getContentI18nResource()?.get(key);
     if (!sheet.hidden && status.textContent === hint) status.textContent = notebook;
     else if (sheet.hidden && hint && status.textContent === notebook) status.textContent = hint;
   }

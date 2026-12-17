@@ -64,6 +64,23 @@ async function waitForHarnessEvent(
 }
 
 describe('localVaultCore writeIntoDirectory', () => {
+  it('allocates a free sibling without opening an existing note for writing', async () => {
+    const root = createDirectoryHandle('Vault');
+    const original = createWritable();
+    const next = createWritable();
+    root.getFileHandle.mockImplementation((name, options) => {
+      if (name === 'note.md' || name === 'note (1).md')
+        return Promise.resolve(createFileHandle(original.handle));
+      if (!options?.create) return Promise.reject(new DOMException('missing', 'NotFoundError'));
+      return Promise.resolve(createFileHandle(next.handle));
+    });
+    expect(await writeIntoDirectory(root.handle, 'note.md', 'new', {}, { uniquify: true })).toBe(
+      'note (2).md'
+    );
+    expect(original.write).not.toHaveBeenCalled();
+    expect(next.write).toHaveBeenCalledWith('new');
+  });
+
   it('aborts an uncommitted stream after write failure without closing it', async () => {
     const root = createDirectoryHandle('Vault');
     const failure = new Error('disk write failed');

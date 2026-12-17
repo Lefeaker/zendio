@@ -171,7 +171,7 @@ export class ReaderSessionDraftController {
   autosaveCommentDraftMutation(): void {
     void this.persistMutation().catch((error) => {
       console.warn('[ReaderSession] Failed to persist session draft:', error);
-      this.options.onPersistenceFailure();
+      this.options.onPersistenceFailure(error instanceof Error ? error : undefined);
     });
   }
 
