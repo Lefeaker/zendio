@@ -34,7 +34,7 @@ const REQUIRED_EQUAL_COMPARISONS = new Set([
   'production source options/index.html vs latest built options/index.html'
 ]);
 const STANDALONE = 'current generated standalone preview';
-const STANDALONE_SHA256 = 'febe6aa4fdfbf14c60bc03ba3eccdb827393fa2d1d2021601917f734026b4eda';
+const STANDALONE_SHA256 = '74a133804c39e3d57dab8a482e7cfd9bdc48de265e1059e926d85fa7c7304d02';
 const ALLOWED_PREVIEW_DRIFT = new Map([
   [
     'original reference index.html vs current generated preview index.html',
@@ -125,7 +125,9 @@ const ALLOWED_PREVIEW_DRIFT = new Map([
       ].join(' '),
       leftSha256: '9020ccbd91acd691eccd3fdf568b9a90efbddf0a35d79f36ef1caba702fa0c07',
       // 0.4.0 adds language metadata, guide links, session controls and the release entry.
-      rightSha256: 'c5b9fa2e32f68dd30af8bc57aeba3618f67e8bbcb47d22f014fba8e6c6bb049f'
+      // The JS bundle and standalone page also include vault IDs, path timestamps,
+      // recovery messages, overlay data, multiline notes and clipper header controls.
+      rightSha256: 'cfd6d77fcc5c951d712513596ba3ef73d3139104898b918e11064da35a991d81'
     }
   ]
 ]);
