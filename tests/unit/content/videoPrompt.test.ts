@@ -83,6 +83,7 @@ const getContentMessagesMock = vi.hoisted(() =>
   vi.fn<(...args: []) => Promise<Record<string, string>>>(() =>
     Promise.resolve({
       videoPromptTitle: 'Clip video',
+      videoPromptAction: 'Start video mode',
       videoControlBarNotePlaceholder: 'Add note',
       videoControlBarNoteAriaLabel: 'Add video note',
       videoControlBarAutoPauseLabel: 'Pause video while editing',
@@ -489,7 +490,7 @@ describe('video prompt', () => {
 
     const prompt = getPromptFromShadowDom();
     expect(prompt).not.toBeNull();
-    expect(lastRendererConfig.current?.label).toBe('Add video note');
+    expect(lastRendererConfig.current?.label).toBe('Start video mode');
     expect(lastRendererConfig.current?.shortcut).toBe('CTRL+SHIFT+V');
     expect(lastRendererConfig.current?.getIconUrl?.()).toBe(
       `chrome-extension://mock/${VIDEO_MODE_PANEL_ICON_PATH}`

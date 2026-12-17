@@ -1,3 +1,4 @@
+import { isMacPlatform } from './dialogShortcuts';
 import { DragController } from '../shared/dragController';
 export type KeyboardMove = { handled: true; deltaX: number; deltaY: number } | { handled: false };
 
@@ -27,6 +28,7 @@ export function setupClipperControls(
     move(x: number, y: number): void;
     clamp(this: void): void;
     showHint(): void;
+    shortcutsEnabled?: boolean;
     label(key: 'clipDialogInstructions' | 'cancelButton'): string;
   }
 ) {
@@ -43,6 +45,10 @@ export function setupClipperControls(
     drag.attach();
   }
 
+  const submit = surface.querySelector<HTMLElement>('[data-action-id="clip"]');
+  if (submit && actions.shortcutsEnabled) {
+    submit.dataset.shortcut = isMacPlatform() ? '⌘ ↵' : 'Alt ↵';
+  }
   const help = surface.querySelector<HTMLButtonElement>('[data-role="shortcut-help"]');
   if (help) {
     help.setAttribute('aria-label', actions.label('clipDialogInstructions'));

@@ -152,7 +152,10 @@ async function expectBottomRightRuntimeSurface(
     throw new Error('missing runtime surface rect');
   }
   expect(rect.x + rect.width).toBeGreaterThan(viewport.width - 48);
-  expect(rect.y + rect.height).toBeGreaterThan(viewport.height - 48);
+  // Reserve room for playback controls without moving a maximally resized panel off screen.
+  const video = (await surface.getAttribute('data-stitch-surface')) === 'video';
+  const bottomInset = video ? Math.min(72, Math.max(20, viewport.height / 10 - 12)) : 20;
+  expect(viewport.height - rect.y - rect.height).toBeCloseTo(bottomInset, 0);
 
   const styles = await surface.evaluate((element) => {
     const overlay = window.getComputedStyle(element);
@@ -444,16 +447,13 @@ test.describe('Stitch runtime surface alignment', () => {
       } else {
         await expect(panel.locator('.session-footer-actions .btn.primary')).toHaveCSS(
           'min-height',
-          '32px'
+          '38px'
         );
       }
       const glassSupported = await page.evaluate(supportsGlass);
       if (glassSupported) {
         await expect(panel).toHaveCSS('backdrop-filter', 'blur(32px) saturate(1.3)');
-        await expect(panel).toHaveCSS(
-          'background-color',
-          feedback ? 'rgba(21, 21, 36, 0.86)' : 'rgba(21, 21, 36, 0.81)'
-        );
+        await expect(panel).toHaveCSS('background-color', 'rgba(21, 21, 36, 0.81)');
       }
       await page.emulateMedia({ contrast: 'more' });
       await expect(panel).toHaveCSS('backdrop-filter', 'none');
@@ -537,7 +537,7 @@ test.describe('Stitch runtime surface alignment', () => {
   test('video floating prompt preview and production share the Stitch schema contract', async ({
     page
   }, testInfo) => {
-    await page.goto(pathToFileURL(generatedPreview.build()).toString());
+    await page.goto(getRuntimePreviewUrl());
     await page.waitForSelector('.app');
     await page.locator('[data-footer-panel="video-floating-prompt"]').click();
     const previewPrompt = page.locator('.video-floating-prompt').first();
@@ -569,7 +569,7 @@ test.describe('Stitch runtime surface alignment', () => {
   test('video floating prompt preview and production share the light Stitch runtime theme', async ({
     page
   }) => {
-    await page.goto(pathToFileURL(generatedPreview.build()).toString());
+    await page.goto(getRuntimePreviewUrl());
     await page.waitForSelector('.app');
     await page.evaluate(() => {
       document.documentElement.dataset.previewTheme = 'light';
@@ -949,7 +949,8 @@ test.describe('Stitch runtime surface alignment', () => {
     expect(Math.abs(centerX(chipBox) - centerX(indexBox))).toBeLessThanOrEqual(1);
     expect(Math.abs(centerY(chipBox) - centerY(dotBox))).toBeLessThanOrEqual(1);
     expect(Math.abs(centerY(chipBox) - centerY(inputBox))).toBeLessThanOrEqual(1);
-    expect(fragmentBox.y - (timestampBox.y + timestampBox.height)).toBeCloseTo(1, 0);
+    expect(fragmentBox.y - (timestampBox.y + timestampBox.height)).toBeCloseTo(0, 0);
+    await expect(fragment).toHaveCSS('border-top-width', '1px');
     await expect(fragment.locator('.session-item-marker-index')).toHaveText('1');
     const fragmentInput = fragment.locator('[data-capture-input]');
     await expect(fragmentInput).toHaveAttribute('placeholder', /note|批注/i);

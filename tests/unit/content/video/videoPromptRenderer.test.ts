@@ -65,9 +65,13 @@ describe('videoPromptRenderer', () => {
     expect(onDismiss).toHaveBeenCalled();
     expect(icon?.style.getPropertyValue('--video-floating-prompt-icon')).toContain('/icon.svg');
     expect(icon?.style.backgroundImage).toContain('/icon.svg');
-    expect(container.querySelector('.video-floating-prompt__hint')?.textContent).toBe(
-      'Capture now · Alt+V'
+    const shortcut = container.querySelector('.video-floating-prompt__shortcut');
+    expect(container.querySelector('.video-floating-prompt__label')?.textContent).toBe(
+      'Capture now'
     );
+    expect(shortcut?.textContent).toBe('Alt V');
+    updatePromptLabels(container, 'Capture now', '');
+    expect(shortcut?.textContent).toBe('');
   });
 
   it('renders the configured label as readable prompt text by default', () => {
@@ -86,7 +90,8 @@ describe('videoPromptRenderer', () => {
     expect(bubble?.textContent).toContain('Quick clip');
     expect(hint).not.toBeNull();
     expect(hint?.dataset.baseTitle).toBe('Quick clip');
-    expect(hint?.textContent).toBe('Quick clip · Alt+Q');
+    expect(hint?.querySelector('.video-floating-prompt__label')?.textContent).toBe('Quick clip');
+    expect(hint?.querySelector('.video-floating-prompt__shortcut')?.textContent).toBe('Alt Q');
   });
 
   it('ignores runtime icon failures and ignores clicks immediately after drag commit', () => {

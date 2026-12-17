@@ -70,15 +70,15 @@ function initializeClipperRuntime(): void {
     window,
     runtime: extensionRuntime
   });
-  const showSupportProgress = (progress: SupportProgressUpdate): void => {
-    const variant = progress.variant ?? 'progress';
-    const status = variant === 'progress' ? 'progress' : variant;
+  const showSupportProgress = ({
+    receipt,
+    variant = 'progress',
+    ...progress
+  }: SupportProgressUpdate): void => {
     void supportPrompt.show({
-      status,
-      progress: {
-        ...progress,
-        variant
-      }
+      status: variant,
+      ...(variant === 'success' && receipt),
+      progress: { ...progress, variant }
     });
   };
   const createReaderSession = createLazyReaderSessionFactory({

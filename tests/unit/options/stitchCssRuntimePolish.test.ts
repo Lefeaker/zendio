@@ -203,12 +203,18 @@ describe('Stitch runtime polish CSS contracts', () => {
     );
   });
 
-  it('makes the clipper destination selector full-bleed and square-cornered', () => {
-    expect(stitchCss).toContain("[data-stitch-surface='clipper'] .export-destination-row");
-    expect(stitchCss).toContain('margin-inline: calc(var(--space-7) * -1);');
-    expect(stitchCss).toContain('width: calc(100% + (var(--space-7) * 2));');
-    expect(stitchCss).toContain("[data-stitch-surface='clipper'] .export-destination-summary");
-    expect(stitchCss).toContain('border-radius: 0;');
+  it('aligns the destination with the clipper editor and keeps the menu above the selector', () => {
+    expect(stitchCss).toContain('--clipper-body-padding-x: 20px;');
+    expect(stitchCss).toMatch(
+      /\.resource-modal--clipper \.export-destination-row\s*{[^}]*margin-block:\s*calc\(-1 \* var\(--clipper-body-gap\)\);/
+    );
+    expect(stitchCss).toMatch(
+      /\.export-destination-summary\s*{[^}]*grid-template-columns:\s*19px minmax\(0, 1fr\);[^}]*min-height:\s*53px;/
+    );
+    expect(stitchCss).toMatch(
+      /\.export-destination-options\s*{[^}]*bottom:\s*calc\(100% \+ var\(--space-2\)\);/
+    );
+    expect(stitchCss).toContain('.export-destination-options .export-destination-setup-link');
   });
 
   it('keeps runtime surface fills clipped to their rounded borders', () => {
@@ -305,8 +311,12 @@ describe('Stitch runtime polish CSS contracts', () => {
     expect(stitchCss).toContain('.domain-mapping-table-scroll');
     expect(stitchCss).toContain('max-height: 360px;');
     expect(stitchCss).toContain('.domain-mapping-table-scroll thead th');
-    expect(stitchCss).toContain('.resource-modal--session.is-collapsed .surface-window-header');
-    expect(stitchCss).toContain('grid-template-columns: minmax(0, max-content);');
+    expect(stitchCss).toContain(
+      '.resource-modal--session.is-collapsed .surface-window-header::after'
+    );
+    expect(stitchCss).toContain('.surface-window-subtitle[data-session-count]');
+    expect(stitchCss).toMatch(/\.video-floating-prompt__shortcut:empty\s*{[^}]*display:\s*none;/);
+    expect(stitchCss).toContain('grid-template-columns: minmax(0, max-content) 17px;');
     expect(stitchCss).toContain('justify-content: center;');
     expect(stitchCss).toContain('justify-items: center;');
     expect(stitchCss).toMatch(
@@ -316,7 +326,7 @@ describe('Stitch runtime polish CSS contracts', () => {
       /\.resource-modal--session\.is-collapsed\s+\.surface-window-icon\s*{[^}]*flex:\s*0\s+0\s+var\(--session-header-icon-size\);[^}]*transform:\s*none;/
     );
     expect(stitchCss).toMatch(
-      /\.resource-modal--session\.is-collapsed\s+\.surface-window-title\s*{[^}]*left:\s*auto;[^}]*top:\s*auto;[^}]*text-align:\s*center;/
+      /\.resource-modal--session\.is-collapsed\s+\.surface-window-title\s*{[^}]*font-size:\s*14px;[^}]*font-weight:\s*500;[^}]*text-align:\s*center;/
     );
   });
 
@@ -328,7 +338,7 @@ describe('Stitch runtime polish CSS contracts', () => {
     expect(stitchCss).toContain('var(--warning)');
     expect(stitchCss).toContain('.video-timestamp-marker');
     expect(stitchCss).toContain('gap: 0;');
-    expect(stitchCss).toContain('--session-video-screenshot-dot-size: 8px;');
+    expect(stitchCss).toContain('--session-video-screenshot-dot-size: 12px;');
     expect(stitchCss).toContain('--session-video-screenshot-hit-size: 24px;');
     expect(stitchCss).toContain('--session-video-screenshot-hit-inset: 8px;');
     expect(stitchCss).toContain('var(--session-video-screenshot-dot-offset, -2px) -');
@@ -341,12 +351,12 @@ describe('Stitch runtime polish CSS contracts', () => {
     expect(stitchCss).toContain('transform: translateY(-50%);');
   });
 
-  it('keeps video timestamp rows centered and uses one gap into fragments', () => {
-    expect(stitchCss).toContain('--session-comment-height: 27px;');
-    expect(stitchCss).toContain('--session-reader-highlight-weight: 610;');
+  it('centers timestamp rows and uses one divider between entries', () => {
+    expect(stitchCss).toContain('--session-comment-height: 21px;');
+    expect(stitchCss).toContain('--session-reader-highlight-weight: 500;');
     expect(stitchCss).toContain('--session-video-fragment-weight: 480;');
-    expect(stitchCss).toContain('--session-video-timestamp-row-min-height: 28px;');
-    expect(stitchCss).toContain('--session-video-timestamp-adjacent-gap: 1px;');
+    expect(stitchCss).toContain('--session-video-timestamp-row-min-height: 29px;');
+    expect(stitchCss).toContain('--session-video-timestamp-adjacent-gap: 0;');
     expect(stitchCss).toMatch(
       /\.session-item-card\[data-capture-kind='timestamp'\]\s+\+\s+\.session-item-card\[data-capture-kind='timestamp'\]/
     );
@@ -357,9 +367,9 @@ describe('Stitch runtime polish CSS contracts', () => {
     expect(stitchCss).toContain('min-height: var(--session-video-timestamp-row-min-height, 28px);');
   });
 
-  it('keeps the video add-note row aligned with timestamp note inputs', () => {
+  it('centers the video note launcher beside the add button', () => {
     expect(stitchCss).toMatch(
-      /\.video-surface-window\s+\.session-add-capture-card\s*{[^}]*grid-template-columns:\s*var\(--session-video-marker-track-width,\s*40px\)\s+minmax\(0,\s*1fr\);/
+      /\.video-surface-window\s+\.session-add-capture-card\s*{[^}]*grid-template-columns:\s*29px\s+minmax\(0,\s*1fr\);/
     );
     expect(stitchCss).toMatch(
       /\.video-surface-window\s+\.session-add-capture-card\s*{[^}]*align-items:\s*center;/
@@ -382,7 +392,9 @@ describe('Stitch runtime polish CSS contracts', () => {
     expect(stitchCss).toContain('--clipper-selection-radius: 5px;');
     expect(stitchCss).toContain('--clipper-comment-radius: 11px;');
     expect(stitchCss).toContain('--clipper-comment-height: clamp(44px, 13vh, 90px);');
-    expect(stitchCss).toContain('border-inline-start: 3px solid var(--accent);');
+    expect(stitchCss).toContain(
+      'border-inline-start: 3px solid color-mix(in srgb, var(--accent) 76%, transparent);'
+    );
     expect(stitchCss).toContain('overflow-wrap: anywhere;');
     expect(stitchCss).toContain('height: var(--clipper-comment-height);');
   });

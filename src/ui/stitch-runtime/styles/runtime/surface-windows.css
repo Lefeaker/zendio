@@ -30,9 +30,31 @@
 }
 
 .resource-modal-overlay--clipper {
-  background: rgba(20, 20, 42, 0.16);
+  padding: 12px;
+  background: transparent;
   backdrop-filter: none;
-  -webkit-backdrop-filter: none;
+}
+
+/* A filter on the overlay itself would block the panel from blurring the page. */
+.resource-modal-overlay--clipper::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: light-dark(#14132d28, #05031245);
+}
+
+@media (prefers-reduced-transparency: no-preference) and (prefers-contrast: no-preference) {
+  .resource-modal-overlay--clipper::before {
+    backdrop-filter: blur(1.5px);
+  }
+}
+
+/* Leave the player's bottom controls accessible, including with a 90vh manual panel. */
+.resource-modal-overlay.floating-bottom-right:has(.video-surface-window),
+.resource-modal-overlay.floating-bottom-right:has(.task-success-window[data-on-video]) {
+  padding-bottom: clamp(20px, 10vh - 12px, 72px);
 }
 
 .resource-modal {
@@ -82,7 +104,7 @@
 }
 
 .resource-modal--clipper {
-  width: min(528px, calc(100vw - 32px));
+  width: min(528px, calc(100vw - 24px));
   max-height: none;
 }
 
@@ -115,12 +137,9 @@
 .resource-modal--session.floating-bottom-right {
   --session-panel-max-width: min(576px, calc(100vw - var(--surface-side-gap)));
   --session-panel-min-width: min(346px, calc(100vw - var(--surface-side-gap)));
-  --session-panel-default-max-height: min(max(50vh, 240px), calc(100vh - 40px));
+  --session-panel-default-max-height: min(max(50vh, 329px), calc(100vh - 40px));
   --session-panel-manual-max-height: min(90vh, calc(100vh - var(--space-16)));
-  --session-panel-min-height: calc(
-    var(--surface-session-item-min-height) + var(--surface-session-item-min-height) +
-      var(--surface-session-item-min-height) + 152px
-  );
+  --session-panel-min-height: 314px;
 
   position: relative;
   display: flex;
@@ -189,6 +208,7 @@
 }
 
 .resource-modal--session .resource-modal-body {
+  overflow: visible;
   height: 100%;
   min-height: 0;
   display: flex;
@@ -290,6 +310,24 @@
   overflow: hidden;
 }
 
+.resource-modal--clipper .surface-window,
+.resource-modal--session .surface-window {
+  --glass-light-opacity: 78%;
+  --glass-dark-opacity: 81%;
+  --text: light-dark(#18192a, #fafaff);
+  --runtime-muted: light-dark(#37384d, #e1e1ee);
+  --runtime-subtle: light-dark(#494b60, #c9cadc);
+  --runtime-line: light-dark(#34324b21, #ffffff26);
+  --accent: light-dark(#523bb9, #c0b4ff);
+  --success: light-dark(#09856d, #6bdfc6);
+  --warning: light-dark(#ce6707, #ffaf59);
+  --radius-xl: var(--runtime-panel-radius);
+  --session-primary-text: light-dark(#fff, #171332);
+  --session-primary-background: light-dark(#6349dc, #c0b4ff);
+  --session-primary-hover: light-dark(#523bb9, #d0c7ff);
+  --session-editor-background: light-dark(#ffffff9e, #100f2252);
+}
+
 .clipper-surface-window {
   --glass-light-opacity: 78%;
   --glass-dark-opacity: 81%;
@@ -297,10 +335,10 @@
   min-width: 0;
   width: 100%;
   max-height: calc(100dvh - 28px);
-  max-width: min(528px, calc(100vw - 32px));
+  max-width: min(528px, calc(100vw - 24px));
   margin: 0 auto;
   border-radius: var(--radius-xl);
-  border-color: var(--runtime-line);
+  border: 0;
   background: var(--runtime-panel);
   box-shadow: var(--runtime-glass-shadow);
   overflow: visible;
@@ -329,10 +367,12 @@
     .resource-modal--clipper .surface-window,
     .resource-modal--session .surface-window,
     .task-success-window {
-      background: light-dark(
-        rgb(var(--runtime-glass-light) / var(--glass-light-opacity)),
-        rgb(var(--runtime-glass-dark) / var(--glass-dark-opacity))
-      );
+      background:
+        var(--runtime-glass-sheen),
+        light-dark(
+          rgb(var(--runtime-glass-light) / var(--glass-light-opacity)),
+          rgb(var(--runtime-glass-dark) / var(--glass-dark-opacity))
+        );
       backdrop-filter: var(--runtime-glass-filter);
     }
   }
@@ -476,23 +516,23 @@
 }
 
 .resource-modal--clipper {
-  --clipper-header-padding-x: 18px;
+  --clipper-header-padding-x: 20px;
   --clipper-header-padding-y: 16px;
-  --clipper-body-padding-x: 18px;
-  --clipper-body-padding-y: 16px;
-  --clipper-body-gap: 14px;
-  --clipper-icon-size: 28px;
+  --clipper-body-padding-x: 20px;
+  --clipper-body-padding-y: 20px;
+  --clipper-body-gap: 17px;
+  --clipper-icon-size: 23px;
   --clipper-selection-padding-x: 16px;
   --clipper-selection-padding-y: 14px;
   --clipper-selection-radius: 5px;
-  --clipper-selection-font-size: 14px;
+  --clipper-selection-font-size: 15px;
   --clipper-selection-line-height: 23px;
   --clipper-comment-height: clamp(44px, 13vh, 90px);
   --clipper-comment-line-height: 20px;
   --clipper-comment-font-size: 14px;
   --clipper-comment-radius: 11px;
-  --clipper-footer-padding-x: 18px;
-  --clipper-footer-padding-y: 10px;
+  --clipper-footer-padding-x: 20px;
+  --clipper-footer-padding-y: 0px;
   --clipper-footer-gap: 10px;
 }
 
@@ -500,7 +540,7 @@
   flex-direction: row;
   align-items: center;
   gap: 8px;
-  padding: var(--clipper-header-padding-y) var(--clipper-header-padding-x);
+  padding: 17px var(--clipper-header-padding-x) var(--clipper-header-padding-y);
   border-bottom: 0;
   border-radius: var(--radius-xl) var(--radius-xl) 0 0;
   border-color: var(--runtime-line);
@@ -510,7 +550,7 @@
 .resource-modal--clipper .surface-window-body {
   min-width: 0;
   gap: var(--clipper-body-gap);
-  padding: var(--clipper-body-padding-y) var(--clipper-body-padding-x);
+  padding: 3px var(--clipper-body-padding-x) var(--clipper-body-padding-y);
   border-radius: 0 0 var(--radius-xl) var(--radius-xl);
   background: transparent;
 }
@@ -540,8 +580,10 @@
 .resource-modal--clipper .surface-window-title,
 .resource-modal--session .surface-window-title {
   color: var(--text);
-  font-weight: 700;
-  letter-spacing: var(--tracking-tight);
+  font-size: 16px;
+  line-height: 1.4;
+  font-weight: 600;
+  letter-spacing: -0.025em;
 }
 
 .resource-modal--clipper .surface-window-subtitle {

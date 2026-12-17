@@ -20,6 +20,7 @@ export type ClipData = ClipPayload;
 export interface ClipResult {
   success: boolean;
   filePath?: string;
+  destinationLabel?: string;
   error?: string;
   failureCategory?: FailureCategory;
   outcome?: ClipSaveResult['outcome'];

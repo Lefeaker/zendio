@@ -33,7 +33,7 @@
 
 .reader-session-item-card {
   align-items: start;
-  gap: var(--space-3);
+  gap: var(--session-item-column-gap);
   min-height: max-content;
 }
 
@@ -57,15 +57,9 @@
   transform: none;
 }
 
-.session-item-card:not(:last-child) .session-item-marker::after {
-  content: '';
-  position: absolute;
-  top: 28px;
-  bottom: -10px;
-  left: 50%;
-  width: 1px;
-  transform: translateX(-50%);
-  background: var(--runtime-line);
+.session-item-card:not(.session-add-capture-card) {
+  padding-block: 14px;
+  border-top: 1px solid var(--runtime-line);
 }
 
 .session-item-marker-time,
@@ -73,15 +67,25 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: var(--session-video-marker-chip-height, 24px);
-  padding: 0 var(--space-2-5);
-  border-radius: 7px;
-  background: var(--runtime-chip);
-  border: 1px solid var(--runtime-line-strong);
   color: var(--accent);
-  font-size: 10px;
-  font-weight: 500;
-  letter-spacing: var(--tracking-compact);
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.session-item-marker-index {
+  min-width: 21px;
+  height: 21px;
+  margin-top: 1px;
+  padding-inline: 4px;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  font-size: 12px;
+}
+
+.reader-session-item-card:nth-child(even) .session-item-marker-index {
+  color: light-dark(#7d4a00, #ffe1a6);
+  background: light-dark(#f3c55d47, #f7bd4850);
 }
 
 .video-timestamp-marker {
@@ -92,7 +96,7 @@
 }
 
 .video-screenshot-toggle {
-  --session-video-screenshot-dot-size: 8px;
+  --session-video-screenshot-dot-size: 12px;
   --session-video-screenshot-hit-size: 24px;
   --session-video-screenshot-hit-inset: 8px;
   appearance: none;
@@ -125,14 +129,15 @@
   left: var(--session-video-screenshot-hit-inset, 8px);
   width: var(--session-video-screenshot-dot-size, 8px);
   height: var(--session-video-screenshot-dot-size, 8px);
-  border: 1px solid transparent;
+  border: 1.5px solid var(--runtime-subtle);
   border-radius: var(--radius-full);
-  background: var(--runtime-subtle);
+  background: transparent;
   box-sizing: border-box;
   transform: translateY(-50%);
 }
 
 .video-screenshot-toggle.is-on::before {
+  border-color: var(--success);
   background: var(--success);
 }
 
@@ -156,14 +161,14 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 24px;
-  height: 24px;
+  width: 29px;
+  height: 29px;
   padding: 0;
-  border: 1px solid var(--runtime-line-strong);
+  border: 0;
   border-radius: 7px;
-  background: var(--runtime-chip);
+  background: transparent;
   color: var(--accent);
-  font-size: 14px;
+  font-size: 19px;
   font-weight: 400;
   line-height: 1;
   cursor: pointer;
@@ -176,25 +181,20 @@
   outline: 0;
 }
 
-/* Leave room for the screenshot hit area next to the left resize handle. */
-.video-surface-window .session-item-list {
-  padding-left: var(--space-3);
-}
-
-.video-surface-window .session-item-card,
-.video-surface-window .reader-session-item-card,
-.video-surface-window .session-add-capture-card {
-  grid-template-columns: var(--session-video-marker-track-width, 40px) minmax(0, 1fr) 22px;
-}
-
-.video-surface-window .session-add-capture-button {
-  margin-inline: auto;
+.video-surface-window .session-item-card:not(.session-add-capture-card) {
+  grid-template-columns: var(--session-video-marker-track-width) minmax(0, 1fr) 25px;
+  padding: 10px 0 10px 31px;
+  min-height: 50px;
 }
 
 .video-surface-window .session-add-capture-card {
-  grid-template-columns: var(--session-video-marker-track-width, 40px) minmax(0, 1fr);
+  grid-template-columns: 29px minmax(0, 1fr);
+  gap: 4px;
   align-items: center;
-  min-height: var(--session-video-timestamp-row-min-height, 28px);
+  min-height: 39px;
+  padding: 5px 7px;
+  background: var(--session-editor-background);
+  border-radius: 11px;
 }
 
 .video-surface-window .session-add-capture-card .session-item-marker,
@@ -361,9 +361,9 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 22px;
-  height: 22px;
-  margin-top: 1px;
+  width: 25px;
+  height: 25px;
+  margin-top: 0;
   padding: 0;
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
@@ -371,7 +371,7 @@
   color: var(--runtime-subtle);
   font-size: 15px;
   line-height: 1;
-  opacity: 0.72;
+  opacity: 0.85;
   cursor: pointer;
 }
 
@@ -465,14 +465,25 @@
   field-sizing: content;
   min-width: 0;
   height: auto;
-  min-height: 1.7em;
+  min-height: var(--session-comment-height);
   max-height: max(96px, 40vh);
   overflow: auto;
   resize: none;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  line-height: 1.65;
-  padding: 1px;
+  line-height: var(--session-comment-line-height);
+  padding: 0;
+}
+
+.video-surface-window .session-item-card textarea.session-item-comment-input {
+  font-size: 14px;
+  line-height: 23px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .session-item-card:not(:hover, :focus-within) .session-item-close-trigger {
+    opacity: 0;
+  }
 }
 .session-item-card textarea.session-item-comment-input:focus-visible {
   background: var(--session-editor-background);

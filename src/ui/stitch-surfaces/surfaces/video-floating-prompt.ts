@@ -7,7 +7,6 @@ const schema: ResourceSchema = {
     const prompt = ctx.appData.videoFloatingPrompt;
     const label = ctx.t?.('videoPromptAction', prompt.label) ?? prompt.label;
     const dismissLabel = ctx.t?.('videoPromptDismiss', prompt.dismissLabel) ?? prompt.dismissLabel;
-    const readableLabel = prompt.shortcut ? `${label} · ${prompt.shortcut}` : label;
 
     return {
       id: 'video-floating-prompt',
@@ -34,14 +33,20 @@ const schema: ResourceSchema = {
               className: 'video-floating-prompt__icon',
               dataset: { role: 'video-floating-prompt-icon' }
             }),
-            element('span', {
-              className: 'video-floating-prompt__hint',
-              text: readableLabel,
-              dataset: {
-                role: 'video-floating-prompt-hint',
-                baseTitle: label
-              }
-            })
+            element(
+              'span',
+              {
+                className: 'video-floating-prompt__hint',
+                dataset: { role: 'video-floating-prompt-hint', baseTitle: label }
+              },
+              [
+                element('span', { className: 'video-floating-prompt__label', text: label }),
+                element('span', {
+                  className: 'video-floating-prompt__shortcut',
+                  text: promptShortcutText(prompt.shortcut)
+                })
+              ]
+            )
           ]
         ),
         element('button', {
@@ -55,5 +60,9 @@ const schema: ResourceSchema = {
     };
   }
 };
+
+export function promptShortcutText(shortcut: string): string {
+  return shortcut.replace(/^alt\+/i, 'Alt ');
+}
 
 export default schema;

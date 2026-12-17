@@ -202,11 +202,12 @@ export function bindSessionNotebook(
     toggle.setAttribute('aria-label', toggle.title);
     editor.setAttribute('aria-label', notebook);
     const key = mode === 'reader' ? 'readerPanelStatus' : 'videoPanelStatus';
+    const showNotebook = !sheet.hidden && !sessionWindow.classList.contains('is-collapsed');
     if (status.dataset.sessionHint)
-      status.title = sheet.hidden ? status.dataset.sessionHint : notebook;
+      status.title = showNotebook ? notebook : status.dataset.sessionHint;
     const hint = status.dataset.sessionCount ?? getContentI18nResource()?.get(key);
-    if (!sheet.hidden && status.textContent === hint) status.textContent = notebook;
-    else if (sheet.hidden && hint && status.textContent === notebook) status.textContent = hint;
+    if (showNotebook && status.textContent === hint) status.textContent = notebook;
+    else if (!showNotebook && hint && status.textContent === notebook) status.textContent = hint;
   }
 
   toggle.onclick = () => {

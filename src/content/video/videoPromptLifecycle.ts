@@ -94,7 +94,7 @@ let controlBarTexts = toControlBarTexts(DEFAULT_RUNTIME_MESSAGES);
 
 function localizedPromptLabel() {
   return promptButtonLabel === VIDEO_PROMPT_DEFAULT_LABEL
-    ? controlBarTexts.noteAriaLabel
+    ? messages.videoPromptAction
     : promptButtonLabel;
 }
 

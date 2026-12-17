@@ -120,6 +120,7 @@ export class SupportPrompt implements UiMountable<
       ...appData.taskSuccess,
       status: promptStatus,
       statusMessage: statusMessage.text + (statusMessage.codeSuffix ?? ''),
+      ...(promptStatus === 'success' && options?.savedPath && { savedPath: options.savedPath }),
       statusDetail: statusMessage.extraLine ?? '',
       progress: resolvedProgress,
       feedbackLabel: messages.feedbackGroupLabel,
@@ -167,6 +168,9 @@ export class SupportPrompt implements UiMountable<
         }
       }
     });
+    if (options?.onVideo) {
+      surface.querySelector('.task-success-window')?.setAttribute('data-on-video', '');
+    }
     this.decorateSurface(surface);
     const host = this.doc.createElement('div');
     host.id = 'aiob-support-prompt';

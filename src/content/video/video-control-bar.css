@@ -59,18 +59,18 @@
   /* This popover lives in the player document, outside the panel shadow root. */
   --aiob-video-control-accent: #8b5cf6;
   --aiob-video-control-border: 1px solid light-dark(#33304e26, #ffffff29);
-  --aiob-video-control-inset: light-dark(#ffffffad, #ffffff18);
+  --aiob-video-control-inset: light-dark(#ffffff9e, #100f2252);
   position: fixed;
   z-index: 2147483647;
   display: grid;
-  gap: 10px;
+  row-gap: 1px;
   box-sizing: border-box;
   width: 332px;
   max-width: calc(100vw - 16px);
   max-height: calc(100dvh - 16px);
   overflow: auto;
   color-scheme: light dark;
-  padding: 16px;
+  padding: 15px 16px 12px;
   border: var(--aiob-video-control-border);
   border-radius: 17px;
   background: light-dark(#fbfbff, #151524);
@@ -91,14 +91,15 @@
   min-height: 45px;
   grid-area: 1 / 1;
   min-width: 0;
-  padding: 7px 9px;
+  margin-bottom: 9px;
+  padding: 7px 12px;
   padding-inline-end: 36px;
   border: var(--aiob-video-control-border);
-  border-radius: 8px;
+  border-radius: 11px;
   background: var(--aiob-video-control-inset);
   color: light-dark(#18192a, #fafaff);
   font:
-    13px/1.35 system-ui,
+    14px/1.35 system-ui,
     sans-serif;
 }
 
@@ -107,8 +108,7 @@
 }
 
 .aiob-video-control-bar-popover__note-input:focus-visible {
-  border-color: var(--aiob-video-control-accent);
-  box-shadow: 0 0 0 2px rgba(139, 92, 246, 0.28);
+  border-color: color-mix(in srgb, var(--aiob-video-control-accent) 34%, transparent);
   outline: 0;
 }
 
@@ -117,8 +117,9 @@
   place-self: center end;
   display: grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
+  width: 31px;
+  height: 31px;
+  margin-bottom: 9px;
   margin-inline-end: 4px;
   padding: 0;
   border: 0;
@@ -141,7 +142,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 24px;
+  min-height: 31px;
   color: inherit;
 }
 
@@ -151,7 +152,7 @@
   order: 1;
   flex: none;
   width: 32px;
-  height: 18px;
+  height: 19px;
   border-radius: 12px;
   border: 0;
   background: radial-gradient(circle at 9px center, white 6px, transparent 7px), #818396;
@@ -164,12 +165,15 @@
   cursor: pointer;
 }
 .aiob-video-control-bar-popover__option input:checked {
-  background: radial-gradient(circle at 23px center, white 6px, transparent 7px), #5b42ce;
+  background:
+    radial-gradient(circle at 23px center, white 6px, transparent 7px), light-dark(#523bb9, #7b62de);
 }
 @media (prefers-contrast: no-preference) and (prefers-reduced-transparency: no-preference) {
   @supports (backdrop-filter: blur(1px)) {
     .aiob-video-control-bar-popover {
-      background: light-dark(rgb(251 251 255 / 78%), rgb(21 21 36 / 84%));
+      background:
+        linear-gradient(145deg, light-dark(#ffffff2c, #ffffff09), transparent 58%),
+        light-dark(rgb(251 251 255 / 78%), rgb(21 21 36 / 81%));
       backdrop-filter: blur(32px) saturate(130%);
     }
   }

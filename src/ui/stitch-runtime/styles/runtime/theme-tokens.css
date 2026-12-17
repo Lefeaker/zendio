@@ -161,13 +161,14 @@ html[data-preview-theme='dark'] {
   --runtime-glass-filter: blur(32px) saturate(130%);
   --runtime-panel-radius: 19px;
   --runtime-feedback-radius: var(--runtime-panel-radius);
-  --runtime-action-radius: 10px;
+  --runtime-action-radius: 11px;
   --runtime-action-size: var(--control-height-lg);
   --runtime-icon-size: 18px;
   --runtime-feedback-icon-size: 20px;
   --runtime-glass-shadow:
-    inset 0 0 0 1px light-dark(#ffffffab, #ffffff26), 0 14px 36px -8px #11122933,
-    0 3px 8px #15152d0c;
+    0 18px 42px -10px light-dark(#11122933, #06051b4a), 0 3px 8px light-dark(#15152d0c, #06041918),
+    inset 0 1px 0 light-dark(#ffffffb0, #ffffff21), inset 0 0 0 1px light-dark(#ffffffb0, #ffffff16);
+  --runtime-glass-sheen: linear-gradient(145deg, light-dark(#ffffff2c, #ffffff09), transparent 58%);
   --blur-sidebar: blur(22px);
   --blur-modal: blur(18px);
   --motion-fast: var(--zendio-stitch-motion-fast);

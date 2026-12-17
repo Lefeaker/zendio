@@ -17,6 +17,8 @@ export interface SupportPromptProgress {
 
 export interface SupportPromptOptions {
   vaultName?: string;
+  savedPath?: string;
+  onVideo?: boolean;
   status?: PromptStatus;
   errorMessage?: string;
   error?: AppError;

@@ -1336,8 +1336,19 @@ for (const surface of PERSISTED_COLLAPSE_SURFACES) {
             : surface === 'reader'
               ? `Collected ${count} highlights`
               : `Saved ${count} entries`;
-        await expect(counter).toBeVisible();
-        await expect(counter).toHaveText(expectedCounter(1));
+        const checkCounters = async (count: number) => {
+          await expect(counter).toBeVisible();
+          if (surface === 'video') {
+            const screenshots = await root.locator('.video-screenshot-toggle.is-on').count();
+            await expect(counter).toHaveText(
+              language === 'zh-CN' ? `${screenshots} 张截图` : `Screenshots ${screenshots}`
+            );
+            await expect(counter).toHaveAttribute('title', expectedCounter(count));
+          } else {
+            await expect(counter).toHaveText(expectedCounter(count));
+          }
+        };
+        await checkCounters(1);
         const status = root.locator('[data-session-status]');
         await expect(status).toHaveText('1');
         const title = root.locator('.surface-window-title');
@@ -1356,7 +1367,13 @@ for (const surface of PERSISTED_COLLAPSE_SURFACES) {
         await page.setViewportSize(originalSize);
         const toggle = root.locator('.session-notebook-toggle');
         await toggle.click();
-        await expect(status).toHaveText(language === 'zh-CN' ? '笔记本' : 'Notebook');
+        const notebook = language === 'zh-CN' ? '笔记本' : 'Notebook';
+        await expect(status).toHaveText(notebook);
+        await root.locator('[data-action-id="session:toggleCollapse"]').click();
+        await expect(status).toBeVisible();
+        await expect(status).toHaveText('1');
+        await root.locator('.surface-window-header').click({ position: { x: 8, y: 15 } });
+        await expect(status).toHaveText(notebook);
         await toggle.click();
         await expect(status).toHaveText('1');
         if (surface === 'reader') await waitForReaderCounterDraft(extensionPage, page.url(), 1);
@@ -1382,8 +1399,7 @@ for (const surface of PERSISTED_COLLAPSE_SURFACES) {
             await expect(root.locator('[data-role="capture-item"]')).toHaveCount(count);
             await expandVideoPanel(page);
           }
-          await expect(counter).toBeVisible();
-          await expect(counter).toHaveText(expectedCounter(count));
+          await checkCounters(count);
           if (surface === 'reader')
             await waitForReaderCounterDraft(extensionPage, page.url(), count);
         }
@@ -1392,8 +1408,7 @@ for (const surface of PERSISTED_COLLAPSE_SURFACES) {
           .screenshot({ path: testInfo.outputPath(`${surface}-counter-${language}.png`) });
         for (let count = 3; count >= 0; count -= 1) {
           await root.locator(`[data-action-id="${surface}:delete"]`).first().click();
-          await expect(counter).toBeVisible();
-          await expect(counter).toHaveText(expectedCounter(count));
+          await checkCounters(count);
         }
       } finally {
         await closeContentCorrectionExtensionSession(session);
@@ -2257,16 +2272,18 @@ for (const matrixCase of F07_CASES) {
       expect(openLayout.row.display).toBe('flex');
       expect(openLayout.summary).toMatchObject({
         display: 'grid',
-        padding: '8px 10px',
+        padding: '0px',
         cursor: 'pointer'
       });
       expect(openLayout.marker.listStyleType).toBe('none');
-      expect(openLayout.eyebrow.fontSize).toBe('10px');
+      expect(openLayout.eyebrow.fontSize).toBe('12px');
+      expect(openLayout.summaryRect.bottom - openLayout.summaryRect.top).toBe(53);
+      const narrow = openLayout.viewport.width <= 440;
       expect(openLayout.label).toMatchObject({
-        fontSize: '11px',
-        fontWeight: '650',
+        fontSize: narrow ? '12px' : '12.5px',
+        fontWeight: '550',
         whiteSpace: 'nowrap',
-        flexShrink: '0',
+        flexShrink: '1',
         maxWidth: 'none'
       });
       expect(openLayout.labelScrollWidth).toBeLessThanOrEqual(openLayout.labelClientWidth);
@@ -2282,7 +2299,7 @@ for (const matrixCase of F07_CASES) {
         expect(option.title).toBe(option.text);
       }
       expect(openLayout.path).toMatchObject({
-        fontSize: '10px',
+        fontSize: narrow ? '11.8px' : '12px',
         overflow: 'hidden',
         textOverflow: 'ellipsis',
         whiteSpace: 'nowrap'
@@ -2290,7 +2307,7 @@ for (const matrixCase of F07_CASES) {
       expect(openLayout.options).toMatchObject({
         display: 'grid',
         position: 'absolute',
-        zIndex: '2'
+        zIndex: '6'
       });
       expect(openLayout.pathScrollWidth).toBeGreaterThan(openLayout.pathClientWidth);
       expect(openLayout.pathHeight).toBeLessThanOrEqual(
@@ -2302,11 +2319,7 @@ for (const matrixCase of F07_CASES) {
       expect(openLayout.optionsRect.right).toBeLessThanOrEqual(openLayout.viewport.width + 1);
       expect(openLayout.optionsRect.top).toBeGreaterThanOrEqual(-1);
       expect(openLayout.optionsRect.bottom).toBeLessThanOrEqual(openLayout.viewport.height + 1);
-      if (matrixCase.surface === 'clipper') {
-        expect(openLayout.optionsRect.top).toBeGreaterThanOrEqual(openLayout.summaryRect.bottom);
-      } else {
-        expect(openLayout.optionsRect.bottom).toBeLessThanOrEqual(openLayout.summaryRect.top);
-      }
+      expect(openLayout.optionsRect.bottom).toBeLessThanOrEqual(openLayout.summaryRect.top);
       const selectedColor = await target.evaluate(
         (element) => getComputedStyle(element).backgroundColor
       );

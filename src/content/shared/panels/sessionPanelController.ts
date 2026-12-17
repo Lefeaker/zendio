@@ -179,7 +179,7 @@ export class SessionPanelController {
       mode === 'reader'
         ? hint === messages.readerPanelHint
         : hint === messages.videoHintReady || hint === messages.videoPanelHint;
-    if (normal && count) {
+    if (normal) {
       status.dataset.sessionCount = String(count);
       status.textContent = String(count);
       status.dataset.sessionHint = hint;

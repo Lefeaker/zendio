@@ -6,8 +6,8 @@ import type {
   SupportChannel
 } from '@ui/stitch-runtime';
 import { actionRow, surfaceBody, surfaceStage, surfaceWindow } from '../builders/surfaces';
+import { surfaceMessage } from '../builders/surfaceMessage';
 import { div, element, strong } from '../builders/primitives';
-import { RUNTIME_SURFACE_FALLBACK_MESSAGES } from '@i18n/catalog/runtimeSurfaceFallbackMessages';
 
 type TaskSuccessSurface = RuntimeSurfaceContent['taskSuccess'];
 
@@ -16,9 +16,7 @@ const schema: ResourceSchema = {
   createView(ctx) {
     const surface = ctx.appData.taskSuccess;
     const supportLinks = localizeSupportLinks(surface.supportChannels, ctx);
-    const supportTitle =
-      ctx.t?.('supportPromptTitle', RUNTIME_SURFACE_FALLBACK_MESSAGES.supportPromptTitle) ??
-      RUNTIME_SURFACE_FALLBACK_MESSAGES.supportPromptTitle;
+    const supportTitle = surfaceMessage(ctx.t, 'supportPromptTitle');
     const statusMessage = resolveStatusMessage(surface, ctx);
     const likeLabel = ctx.t?.('supportPromptLikeLabel', surface.likeLabel) ?? surface.likeLabel;
     const dislikeLabel =
@@ -31,25 +29,14 @@ const schema: ResourceSchema = {
           surface.statusDetail)
         : surface.statusDetail
       : null;
-    const progressAriaLabel =
-      ctx.t?.(
-        'schemaRuntimeTaskSuccessProgressAriaLabel',
-        RUNTIME_SURFACE_FALLBACK_MESSAGES.schemaRuntimeTaskSuccessProgressAriaLabel
-      ) ?? RUNTIME_SURFACE_FALLBACK_MESSAGES.schemaRuntimeTaskSuccessProgressAriaLabel;
+    const savedPath = surface.status === 'success' ? surface.savedPath : undefined;
+    const progressAriaLabel = surfaceMessage(ctx.t, 'schemaRuntimeTaskSuccessProgressAriaLabel');
 
     return {
       id: 'task-success',
       kind: 'modal',
-      title:
-        ctx.t?.(
-          'schemaRuntimeTaskSuccessTitle',
-          RUNTIME_SURFACE_FALLBACK_MESSAGES.schemaRuntimeTaskSuccessTitle
-        ) ?? RUNTIME_SURFACE_FALLBACK_MESSAGES.schemaRuntimeTaskSuccessTitle,
-      description:
-        ctx.t?.(
-          'schemaRuntimeTaskSuccessDescription',
-          RUNTIME_SURFACE_FALLBACK_MESSAGES.schemaRuntimeTaskSuccessDescription
-        ) ?? RUNTIME_SURFACE_FALLBACK_MESSAGES.schemaRuntimeTaskSuccessDescription,
+      title: surfaceMessage(ctx.t, 'schemaRuntimeTaskSuccessTitle'),
+      description: surfaceMessage(ctx.t, 'schemaRuntimeTaskSuccessDescription'),
       surfacePlacement: 'floating-bottom-right',
       surfaceSkin: 'task-success',
       children: [
@@ -59,13 +46,20 @@ const schema: ResourceSchema = {
               div('surface-window-header task-success-header', [
                 div('task-status-copy', [
                   element('span', { className: 'task-header-status', text: statusMessage }),
-                  statusDetail
-                    ? element('span', {
-                        className: 'task-status-detail',
-                        text: statusDetail
-                      })
-                    : null
-                ])
+                  savedPath
+                    ? savedFile(savedPath)
+                    : statusDetail
+                      ? element('span', { className: 'task-status-detail', text: statusDetail })
+                      : null
+                ]),
+                element('button', {
+                  className: 'task-receipt-close',
+                  type: 'button',
+                  text: '×',
+                  ariaLabel: surfaceMessage(ctx.t, 'contactModalCloseButton'),
+                  dataset: { actionId: 'resource:close' },
+                  onClick: { id: 'resource:close' }
+                })
               ]),
               taskProgress(surface.progress, progressAriaLabel),
               surfaceBody('task-success-body', [
@@ -90,6 +84,14 @@ const schema: ResourceSchema = {
     };
   }
 };
+
+function savedFile(path: string): NodeSchema {
+  const name = path.split('/').at(-1) || path;
+  return element('details', { className: 'task-status-detail task-saved-file' }, [
+    element('summary', { title: path }, [element('span', { text: name })]),
+    element('div', { className: 'task-saved-path', text: path })
+  ]);
+}
 
 function taskProgress(
   progress: { value: number; variant: string } | undefined,

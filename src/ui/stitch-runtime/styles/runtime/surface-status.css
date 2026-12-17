@@ -41,19 +41,35 @@
   color: var(--runtime-subtle);
 }
 
-/* Floating video prompt */
+/* The whole bubble remains draggable, with a separate, persistent dismiss target. */
 .video-floating-prompt {
   position: fixed;
   right: var(--space-6);
   bottom: var(--space-6);
   z-index: 2147483645;
-  overflow: visible;
-  color: var(--on-dark);
-  font-family: var(--font-family);
-  pointer-events: none;
-  transition:
-    transform 0.24s cubic-bezier(0.22, 0.61, 0.36, 1),
-    opacity 0.2s ease;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  max-width: calc(100vw - 32px);
+  padding: 8px 10px 8px 14px;
+  border-radius: 16px;
+  background: var(--runtime-panel);
+  color: light-dark(#18192a, #fafaff);
+  box-shadow: var(--runtime-glass-shadow);
+  font-family: var(--font-ui);
+  pointer-events: auto;
+  transition: transform 0.24s ease;
+}
+
+@supports (backdrop-filter: blur(1px)) {
+  @media (prefers-reduced-transparency: no-preference) and (prefers-contrast: no-preference) {
+    .video-floating-prompt {
+      background:
+        var(--runtime-glass-sheen),
+        light-dark(rgb(var(--runtime-glass-light) / 78%), rgb(var(--runtime-glass-dark) / 81%));
+      backdrop-filter: var(--runtime-glass-filter);
+    }
+  }
 }
 
 .video-floating-prompt--no-transition,
@@ -61,134 +77,80 @@
   transition: none;
 }
 
-.video-floating-prompt__bubble {
-  position: relative;
+.video-floating-prompt__bubble,
+.video-floating-prompt__close {
   display: inline-flex;
-  isolation: isolate;
-  min-height: 38px;
-  max-width: 240px;
   align-items: center;
-  gap: var(--space-2);
+  justify-content: center;
+  min-width: 0;
+  min-height: 34px;
+  padding: 0;
   border: 0;
-  border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--bg) 88%, var(--accent-soft));
-  box-shadow:
-    0 0 0 2px color-mix(in srgb, var(--accent) 45%, transparent),
-    0 0 18px color-mix(in srgb, var(--accent-2) 35%, transparent);
-  color: var(--on-dark);
-  cursor: grab;
-  padding: var(--space-1) var(--space-2);
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: 500 14px/1.3 var(--font-ui);
   pointer-events: auto;
+}
+
+.video-floating-prompt__bubble {
+  gap: 9px;
+  max-width: min(300px, calc(100vw - 94px));
+  cursor: grab;
   touch-action: none;
-  transition:
-    transform 0.2s ease,
-    box-shadow 0.2s ease,
-    background 0.2s ease;
 }
-
-.video-floating-prompt__bubble::before {
-  position: absolute;
-  z-index: -1;
-  inset: -8px;
-  border-radius: inherit;
-  background: radial-gradient(
-    circle at 50% 50%,
-    color-mix(in srgb, var(--accent) 32%, transparent) 0%,
-    color-mix(in srgb, var(--accent-2) 12%, transparent) 55%,
-    transparent 80%
-  );
-  content: '';
-  opacity: 0.75;
-  transition: opacity 0.2s ease;
-}
-
-.video-floating-prompt__bubble:hover,
-.video-floating-prompt__bubble:focus-visible {
-  box-shadow:
-    0 0 0 3px color-mix(in srgb, var(--accent) 55%, transparent),
-    0 0 24px color-mix(in srgb, var(--accent-2) 45%, transparent);
-  outline: 2px solid color-mix(in srgb, var(--accent) 90%, transparent);
-  outline-offset: 3px;
-  transform: translateY(-1px) scale(1.02);
-}
-
-.video-floating-prompt__bubble:hover::before,
-.video-floating-prompt__bubble:focus-visible::before {
-  opacity: 1;
-}
-
 .video-floating-prompt__bubble--grabbing {
   cursor: grabbing;
 }
-
 .video-floating-prompt__icon {
-  width: 30px;
-  height: 30px;
-  flex-shrink: 0;
-  border-radius: var(--radius-pill);
-  background-color: color-mix(in srgb, var(--runtime-panel) 82%, var(--accent-soft));
-  background-image: var(--video-floating-prompt-icon);
-  background-position: center;
-  background-repeat: no-repeat;
-  background-size: 70%;
+  flex: 0 0 21px;
+  height: 21px;
+  background: var(--video-floating-prompt-icon) center / contain no-repeat;
 }
-
 .video-floating-prompt__hint {
+  display: flex;
+  align-items: center;
+  gap: 9px;
   min-width: 0;
+}
+.video-floating-prompt__label,
+.video-floating-prompt__shortcut {
   overflow: hidden;
-  color: var(--on-dark);
-  font-size: var(--font-size-xs);
-  font-weight: 600;
-  line-height: 1rem;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-
+.video-floating-prompt__shortcut {
+  flex-shrink: 0;
+  max-width: 50%;
+  padding: 4px 6px;
+  border-radius: 5px;
+  color: light-dark(#494b60, #c9cadc);
+  background: light-dark(#f2f1f9, #302c46);
+  font:
+    500 11px/1.3 ui-monospace,
+    monospace;
+}
+.video-floating-prompt__shortcut:empty {
+  display: none;
+}
 .video-floating-prompt__close {
-  position: absolute;
-  top: calc(var(--space-2) * -1);
-  right: calc(var(--space-2) * -1);
-  width: var(--space-5);
-  height: var(--space-5);
-  border: 0;
-  border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--bg) 90%, var(--accent-soft));
-  box-shadow: 0 6px 14px rgba(17, 22, 45, 0.35);
-  color: var(--on-dark);
+  flex: 0 0 30px;
+  color: light-dark(#494b60, #c9cadc);
+  font-size: 19px;
+  font-weight: 400;
   cursor: pointer;
-  font-size: var(--font-size-sm);
-  line-height: var(--space-5);
-  opacity: 0;
-  padding: 0;
-  pointer-events: none;
-  text-align: center;
-  transform: scale(0.8);
-  transition:
-    opacity 0.2s ease,
-    transform 0.2s ease,
-    background 0.2s ease;
 }
-
-.video-floating-prompt:hover .video-floating-prompt__close,
-.video-floating-prompt:focus-within .video-floating-prompt__close {
-  opacity: 1;
-  pointer-events: auto;
-  transform: scale(1);
+.video-floating-prompt__close:hover {
+  background: var(--runtime-chip);
 }
-
-.video-floating-prompt__close:hover,
-.video-floating-prompt__close:focus-visible {
-  background: color-mix(in srgb, var(--bg-elev-2) 82%, var(--accent-soft));
+.video-floating-prompt button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
-
 @media (max-width: 980px) {
   .video-floating-prompt {
     right: var(--space-4);
     bottom: var(--space-4);
-  }
-
-  .video-floating-prompt__bubble {
-    max-width: calc(100vw - (var(--space-4) * 2));
   }
 }
 
