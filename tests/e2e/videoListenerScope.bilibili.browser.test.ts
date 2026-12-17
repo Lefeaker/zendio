@@ -1,5 +1,6 @@
 import { expect, type BrowserContext, type Page } from '@playwright/test';
 import { openFixtureWithRuntime } from './utils/contentRuntime';
+import { recoveryDrafts } from './utils/sessionRecoveryHarness';
 import { testWithExtension } from './utils/extensionFixture';
 import { createOptionsFixture } from './utils/extensionOptions';
 import {
@@ -335,32 +336,60 @@ export function registerVideoListenerScopeBilibiliTests(): void {
         )
       );
 
-      await openVideoPanelFromControlBar(page, 'Bilibili seed capture');
-      const initialCount = await page.locator('[data-role="capture-item"]').count();
+      const seed = 'Bilibili seed capture';
+      await openVideoPanelFromControlBar(page, seed);
+      const captures = page.locator('[data-role="capture-item"]');
+      // The panel mounts before the control-bar timestamp is added.
+      await expect(captures).toHaveCount(1);
+      await expect(captures.locator('[data-capture-input]')).toHaveValue(seed);
+      const panel = page.locator('.video-surface-window');
+      await expect(panel).toHaveClass(/is-collapsed/);
+      const finishClicks = await panel.evaluateHandle((element) => {
+        let count = 0;
+        element.addEventListener('click', (event) => {
+          if (!(event.target instanceof Element)) return;
+          if (event.target.closest('[data-action-id="video:finish"]')) count++;
+        });
+        return () => count;
+      });
 
       await dragSelectBilibiliRichText(page, 'main-rich-text');
-      await expect(page.locator('[data-role="capture-item"]')).toHaveCount(initialCount + 1);
+      await expect(captures).toHaveCount(2);
       await expandVideoPanel(page);
-      await expect(page.locator('[data-role="capture-item"]').last()).toContainText(
-        BILIBILI_MAIN_COMMENT_TEXT
-      );
+      await expect(captures.last()).toContainText(BILIBILI_MAIN_COMMENT_TEXT);
       await expect.poll(() => countBilibiliRichTextHighlights(page, 'main-rich-text')).toBe(1);
       await expect
         .poll(() => isBilibiliRichTextHighlightVisible(page, 'main-rich-text'))
         .toBe(true);
+      expect(await finishClicks.evaluate((read) => read())).toBe(0);
 
       await page.locator('[data-action-id="session:toggleCollapse"]').click();
-      await expect(page.locator('.video-surface-window').first()).toHaveClass(/is-collapsed/);
+      await expect(panel).toHaveClass(/is-collapsed/);
       await dragSelectBilibiliRichText(page, 'reply-rich-text');
-      await expect(page.locator('[data-role="capture-item"]')).toHaveCount(initialCount + 2);
+      await expect(captures).toHaveCount(3);
       await expandVideoPanel(page);
-      await expect(page.locator('[data-role="capture-item"]').last()).toContainText(
-        BILIBILI_REPLY_COMMENT_TEXT
-      );
+      await expect(captures.last()).toContainText(BILIBILI_REPLY_COMMENT_TEXT);
       await expect.poll(() => countBilibiliRichTextHighlights(page, 'reply-rich-text')).toBe(1);
       await expect
         .poll(() => isBilibiliRichTextHighlightVisible(page, 'reply-rich-text'))
         .toBe(true);
+
+      await expect
+        .poll(async () =>
+          (await recoveryDrafts(extensionPage, BILIBILI_URL)).map((draft) => draft.record.payload)
+        )
+        .toMatchObject([
+          {
+            captures: [
+              { kind: 'timestamp', comment: seed, screenshotRequested: true },
+              { kind: 'fragment', selectedText: BILIBILI_MAIN_COMMENT_TEXT },
+              { kind: 'fragment', selectedText: BILIBILI_REPLY_COMMENT_TEXT }
+            ]
+          }
+        ]);
+      expect(await finishClicks.evaluate((read) => read())).toBe(0);
+      await expect(page.locator('#aiob-support-prompt')).toHaveCount(0);
+      expect(await extensionPage.evaluate(() => chrome.downloads.search({}))).toHaveLength(0);
     }
   );
 

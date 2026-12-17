@@ -816,7 +816,14 @@ export async function expandVideoPanel(page: Page): Promise<void> {
     element.classList.contains('is-collapsed')
   );
   if (isCollapsed) {
-    await surfaceWindow.click();
+    // Auto-expansion can put Finish under the old window center. Click the header
+    // padding so the next Shift-drag also has no selection anchor in the title.
+    const header = surfaceWindow.locator('.surface-window-header');
+    const position = await header.evaluate((element) => ({
+      x: parseFloat(getComputedStyle(element).paddingLeft) / 2,
+      y: element.clientHeight / 2
+    }));
+    await header.click({ position });
     await expect(surfaceWindow).not.toHaveClass(/is-collapsed/);
   }
 }
