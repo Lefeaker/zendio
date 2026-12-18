@@ -254,9 +254,13 @@
   font-size: 0;
 }
 .resource-modal--session:not(.is-collapsed) .session-panel-collapse-trigger::after {
-  transform: rotate(180deg);
+  content: '';
+  width: var(--icon-size-sm);
+  height: var(--icon-size-sm);
+  background: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linejoin='round' stroke-linecap='round'%3E%3Cpath d='m7 6 5 5 5-5M7 13l5 5 5-5'/%3E%3C/svg%3E")
+    center / contain no-repeat;
 }
-.resource-modal--session:not(.is-collapsed) .session-panel-collapse-trigger::after,
 .resource-modal--session.is-collapsed .surface-window-header::after {
   content: '';
   width: 17px;
@@ -343,8 +347,10 @@
 
 .session-notebook-toggle,
 .resource-modal--session:not(.is-collapsed) .session-panel-collapse-trigger {
-  display: inline-grid;
-  place-items: center;
+  /* Keep the fallback text and the chevrons on a single centered line. */
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   align-self: center;
   width: 30px;
   height: 30px;
@@ -353,7 +359,7 @@
   background: transparent;
   border-radius: var(--radius-md);
   cursor: pointer;
-  color: var(--runtime-muted);
+  color: var(--runtime-subtle);
 }
 
 .session-notebook-toggle > span:empty,
@@ -367,8 +373,8 @@
 }
 
 .session-notebook-toggle svg {
-  width: var(--runtime-icon-size);
-  height: var(--runtime-icon-size);
+  width: var(--icon-size-sm);
+  height: var(--icon-size-sm);
   stroke-width: 1.8;
 }
 

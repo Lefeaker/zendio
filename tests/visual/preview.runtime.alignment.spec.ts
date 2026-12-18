@@ -395,7 +395,18 @@ test.describe('Stitch runtime surface alignment', () => {
             await root.locator('.clipper-comment-textarea').fill(' ');
             await compare('.clipper-comment-textarea', 'comment');
           } else {
+            const title = await root.locator('.surface-window-title').boundingBox();
+            if (!title) throw new Error('Missing session title');
+            for (const selector of [
+              '.session-notebook-toggle svg',
+              '.session-panel-collapse-trigger'
+            ]) {
+              const icon = await root.locator(selector).boundingBox();
+              if (!icon) throw new Error('Missing header control ' + selector);
+              expect(icon.y + icon.height / 2).toBeCloseTo(title.y + title.height / 2, 0);
+            }
             await compare('.session-notebook-toggle', 'notebook');
+            await compare('.session-panel-collapse-trigger', 'collapse');
           }
         }
       });

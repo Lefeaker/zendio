@@ -209,11 +209,12 @@ describe('Stitch runtime polish CSS contracts', () => {
       /\.resource-modal--clipper \.export-destination-row\s*{[^}]*margin-block:\s*calc\(-1 \* var\(--clipper-body-gap\)\);/
     );
     expect(stitchCss).toMatch(
-      /\.export-destination-summary\s*{[^}]*grid-template-columns:\s*19px minmax\(0, 1fr\);[^}]*min-height:\s*53px;/
+      /\.export-destination-summary\s*{[^}]*grid-template-columns:\s*minmax\(0, 1fr\);[^}]*min-height:\s*53px;/
     );
     expect(stitchCss).toMatch(
       /\.export-destination-options\s*{[^}]*bottom:\s*calc\(100% \+ var\(--space-2\)\);/
     );
+    expect(stitchCss).not.toContain('.export-destination-summary::before');
     expect(stitchCss).toContain('.export-destination-options .export-destination-setup-link');
   });
 

@@ -2062,6 +2062,7 @@ async function readF07DestinationLayout(page: Page, surface: F07Surface) {
       path: style('.export-destination-path'),
       options: style('.export-destination-options'),
       summaryRect: rect('.export-destination-summary'),
+      eyebrowRect: rect('.export-destination-eyebrow'),
       labelRect: rect('.export-destination-label'),
       pathRect: rect('.export-destination-path'),
       pathTitle: path.getAttribute('title'),
@@ -2276,6 +2277,7 @@ for (const matrixCase of F07_CASES) {
         cursor: 'pointer'
       });
       expect(openLayout.marker.listStyleType).toBe('none');
+      expect(openLayout.eyebrowRect.left).toBeCloseTo(openLayout.summaryRect.left, 1);
       expect(openLayout.eyebrow.fontSize).toBe('12px');
       expect(openLayout.summaryRect.bottom - openLayout.summaryRect.top).toBe(53);
       const narrow = openLayout.viewport.width <= 440;
