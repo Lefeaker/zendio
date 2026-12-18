@@ -1,72 +1,60 @@
 [English](README.md) | [中文](README.zh-CN.md)
 
 <p align="center">
-  <img src="marketing/banner.png" alt="Zendio Banner" width="600"/>
+  <a href="https://zendio.sxnian.com/ja/"><img src="marketing/banner.png" alt="Zendio — 心を落ち着けて学び、考えを形に。" width="100%" /></a>
 </p>
 
-## Zendio をインストール
+# Zendio 0.4.0
 
-[公式サイト](https://zendio.sxnian.com/ja/) · [GitHub Releases](https://github.com/Lefeaker/zendio/releases) · [問題を報告](https://github.com/Lefeaker/zendio/issues)
+**21 の講座サイト** · **57 の言語・地域設定** · **ローカル保存の Markdown ノート**
 
-**リリース候補 v0.4.0** 現在公開されているバージョンは、下記の公式ストアページでご確認ください。
+オンライン講座やビデオポッドキャストを見ながら、再生位置、スライドの画像、疑問に思ったことを一緒に記録できます。復習するときはノートのリンクから元の講義に戻れます。記事やハイライト、AI との会話も、編集可能な Markdown ファイルとして手元の Obsidian 保管庫やダウンロードフォルダーに保存できます。
 
-| ブラウザ        | ストア                                                                                                           | 現在のバージョン     |
-| --------------- | ---------------------------------------------------------------------------------------------------------------- | -------------------- |
-| Google Chrome   | [Chrome ウェブストアからインストール](https://chromewebstore.google.com/detail/eoohmbhdepgknfemajanfaejmonckgmo) | ストアページで確認。 |
-| Mozilla Firefox | [Firefox Add-ons からインストール](https://addons.mozilla.org/firefox/addon/zendio/)                             | ストアページで確認。 |
-| Microsoft Edge  | [Microsoft Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/oogaldhpamhgeeloehndhcgjkijkbocm)     | ストアページで確認。 |
+**[Chrome 版をインストール](https://chromewebstore.google.com/detail/eoohmbhdepgknfemajanfaejmonckgmo) · [Edge 版をインストール](https://microsoftedge.microsoft.com/addons/detail/oogaldhpamhgeeloehndhcgjkijkbocm)**
 
-ブラウザー別のパッケージは [最新の GitHub Release](https://github.com/Lefeaker/zendio/releases/latest) から選んでください。Chrome または Edge には対応する ZIP、Firefox には署名済み XPI が必要です。
+[公式サイト](https://zendio.sxnian.com/ja/) · [0.4.0 のリリースノート](https://github.com/Lefeaker/zendio/releases/tag/zendio-0.4.0) · [問題を報告](https://github.com/Lefeaker/zendio/issues)
 
-**Vivaldi、Opera、Perplexity Comet、Brave のデスクトップ版**では、同じ [Chrome ウェブストアのページ](https://chromewebstore.google.com/detail/eoohmbhdepgknfemajanfaejmonckgmo) を使用します。手動でインストールする場合は Chrome 用 ZIP を解凍し、拡張機能の管理画面でデベロッパーモードを有効にしてフォルダーを読み込みます。
+Chrome と Edge では更新の配信時期が異なります。インストールできるバージョンは各ストアでご確認ください。[Firefox Add-ons](https://addons.mozilla.org/firefox/addon/zendio/) では今回の講座連携を含まない旧版を提供しています。
 
-ストレージ設定の最初の行でローカルフォルダーを選べる場合は、Vault のルートフォルダーへのアクセスを許可し、接続をテストしてください。選択できない場合は [Obsidian Local REST API](https://github.com/coddingtonbear/obsidian-local-rest-api) を設定するか、ダウンロードフォルダーに保存できます。今回の macOS 版 Brave の標準設定では選択できませんでした。拡張機能にアクセスを許可した通常のウェブページでお試しください。ブラウザーの内部ページと Comet 内蔵アシスタントのサイドバーは対象外です。
+## オンライン講座でノートを取る
+
+1. Chrome または Edge で対応する講義ページを開きます。入力欄の外をクリックして **Alt+V** を押すと、動画パネルが開きます。
+2. 気になるスライドが表示されたら、再生位置と質問を記録し、スクリーンショットを残すかどうかを選びます。
+3. パネル右上の **⇄** で Markdown 本文に切り替え、注釈を編集したり画像を貼り付けたりできます。元に戻す操作とやり直しにも対応しています。
+4. セッションを終了し、保存したノートを開きます。タイムスタンプのリンクから元の講義に戻れます。
+
+<details>
+<summary>対応する 21 の講座サイトを見る</summary>
+
+- **オンライン講座** — Coursera、Udemy、edX、Khan Academy、Udacity、LinkedIn Learning、Pluralsight
+- **公開講座とプログラミング** — MIT OpenCourseWare、Open Yale Courses、Harvard CS50、freeCodeCamp、NTU OpenCourseWare、NTHU OpenCourseWare
+- **クリエイティブスキル** — Domestika、Skillshare、MasterClass
+- **中国語の学習サイト** — 中国大学 MOOC、学堂在线、慕课网、智慧树、国家中小学智慧教育平台
+
+</details>
+
+利用できる機能は講義ページやプレーヤーによって異なります。ログインや契約が必要な講座もあります。保護された動画ではスクリーンショットを撮れない場合があります。
+
+> **ソースからビルドする場合**　0.4.0 の講座連携は Chrome と Edge のストア版に含まれます。公開リポジトリと GitHub が自動生成する **Source code** アーカイブには含まれません。[リリースページ](https://github.com/Lefeaker/zendio/releases/tag/zendio-0.4.0) には更新内容とストアへのリンクがあり、インストーラーの配布はありません。
 
 ## v0.4.0 の変更点
 
+- Chrome と Edge のストア版で 21 の講座サイトに対応し、講義の再生位置や画像、元の講義へのリンクを保存できます。
+- 読書・動画パネルで抜粋一覧と Markdown ノートを切り替えられます。書き出す前に本文や注釈を編集し、画像を貼り付けられます。手入力した脚注の番号も保持されます。
+- 対応する動画ページでは入力欄の外で Alt+V を押すと動画モードが開きます。設定のリソースダイアログは Esc で閉じられます。
+- 下書きを開き直すと、タイムスタンプとスクリーンショットが元の動画に対応した状態で復元されます。下書きが 512 KiB を超えた場合は、ページを閉じる前に本文をコピーし、画像を別途保存してください。
 - ローカルフォルダーに同名のノートがある場合は、同じ URL でも `ノート (1).md` のように連番を付けて保存します。REST では引き続き設定したパスに書き込みます。
 - 選択範囲の保存に失敗すると、コメント欄が再び開きます。結果が不明な場合は再試行の前に保存先を確認してください。ページを再読み込みすると一時的なコメントは消えます。
-- 対応する動画ページでは入力欄の外で Alt+V を押すと動画モードが開きます。設定のリソースダイアログは Esc で閉じられます。
-- 読書・動画パネルで抜粋一覧と Markdown ノートを切り替えられます。書き出す前に本文や注釈を編集し、画像を貼り付けられます。手入力した脚注の番号も保持されます。
-- 下書きを開き直すと、タイムスタンプとスクリーンショットが元の動画に対応した状態で復元されます。下書きが 512 KiB を超えた場合は、ページを閉じる前に本文をコピーし、画像を別途保存してください。
-- 画面の表示言語は 57 種類から選べ、右から左への表示にも対応します。Chromium 系デスクトップブラウザーでは、ストレージ設定で利用できる保管庫の接続方法を確認できます。
+- 画面の表示言語は 地域別に 57 種類から選べ、右から左への表示にも対応します。Chromium 系デスクトップブラウザーでは、ストレージ設定で利用できる保管庫の接続方法を確認できます。
 
-## v0.3.5 の変更点
-
-AI チャットの保存を改善し、画像も一緒に保存できるようになりました。
-
-- grok.com の通常の会話の保存に対応し、ChatGPT と Grok の長い会話をより漏れなく取得できるようにしました。
-- ページから取得できるアップロード画像や生成画像をローカル添付として保存できます。画像だけのメッセージやギャラリーにも対応し、同じ保存処理内では同一ファイルを1つにまとめながら、各画像の位置を保持します。
-- ChatGPT、Kimi などで本文の見出し、役割を表す語、引用、コードが誤って削除される問題と、メッセージの欠落や重複を招く境界判定を修正しました。
-- 保存の進捗と失敗の表示を改善しました。必要な本文や画像が不足している場合は明確なエラーを表示し、不完全な保存を防ぎます。
-- 読書・動画の保存で、明示的な続行と結果確認をより確実に行えるようにしました。条件を満たす動画の保存は、開き直した後も元のスクリーンショット、時刻、確認済み添付を使って続行できます。結果が不明な場合は先に確認し、自動では繰り返し保存しません。
-
-## v0.3.4 の変更点
-
-新しく来てくれた皆さん、こんにちは。
-
-- 初めて Vault を接続するときに実際の保存を練習し、保存結果とファイルパスを確認できます。フォルダーアクセスに対応する Chromium ではローカルフォルダーを指定するだけで使え、REST アドレスや API キーは不要です。
-- 読書・動画の保存失敗や結果不明時に下書きを保持します。再度開いて保存先を確認してから復旧操作を選べます。途中から保存を続ける際は、完了済みの添付を保持します。
-- 保存前に添付を検証し、欠落や無効なデータによる不完全な出力を防ぎます。通常のリンク、タイトル、参照定義、コード内の添付の例はそのまま保持し、特殊なファイル名やブラウザーによる改名も正しく処理します。
-- 保存先プレビューと実際の振り分けを統一しました。接続テストはサービスと認証を確認し、期限で待機を終了します。設定変更前の結果で新しい状態を上書きしません。
-- 診断情報ではキーや非公開の設定を隠します。明示的に出力する完全バックアップには全設定を保持します。
-- Firefox でページ機能が起動しない問題と保存の問題を修正しました。複数添付の検証を非同期にし、ダウンロード完了の重複確認を削減しました。
-
-## 概要
-
-- **ワンラインピッチ**: Zendio は、Web ページ、選択フラグメント、読書セッション、動画ノート、AI チャット会話を Obsidian 向けの構造化 Markdown として保存するブラウザ拡張機能です。
-- **解決する課題**:
-  - Web、動画、会話の内容を手作業でコピーする負担を減らす
-  - ソースリンク、注釈、タイムスタンプ、スクリーンショット、YAML メタデータをまとめて保持する
-  - ルーティングルール、パステンプレート、YAML フィールドを Obsidian Bases、Dataview、[Sidebar Highlights](https://github.com/trevware/obsidian-sidebar-highlights) に合わせて調整できる
-- **対象ユーザー**: 研究者、エンジニア、ライター、ナレッジワーカー、Obsidian のヘビーユーザー。
+[過去のリリース](https://github.com/Lefeaker/zendio/releases)
 
 ## 現在の機能
 
 - 設定と初回セットアップは 57 の言語・地域設定、ライト / ダーク / システム連動テーマ、画面幅に応じたレイアウトに対応しています。
 - Chrome と Edge は選択したローカルフォルダに直接保存できます。フォルダだけで有効な Vault として使え、REST URL や API キーは不要です。Firefox の直接書き込みには Obsidian Local REST API を使用します。
 - Vault を接続せずに Markdown をダウンロードすることもできます。
-- 動画モードは YouTube と Bilibili のタイムスタンプノート、テキストフラグメント、スクリーンショット状態ドット、エクスポート時の添付画像に対応しています。
+- YouTube と Bilibili の長編動画やビデオポッドキャストに対応しています。Chrome と Edge のストア版ではオンライン講座にも使えます。
 - 未保存の読書・動画ドラフトは直近 48 時間、最新 5 ページ、各ページ最大 20 件まで復元できます。
 - 記事、動画、フラグメント、読書セッション、AI チャットにはそれぞれ専用のパステンプレートと YAML プレビューがあります。
 - サポート、フィードバック、連絡先、更新履歴、利用規約、プライバシーポリシーは Options と初回セットアップから同じように開けます。
@@ -95,7 +83,7 @@ AI チャットの保存を改善し、画像も一緒に保存できるよう�
 
 ### 動画ノート
 
-- 対応する YouTube と Bilibili ページでタイムスタンプノートを保存。
+- 対応する講義や動画のページで再生位置を記録し、ノートからその場面に戻れます。
 - コメント、字幕、選択テキストをジャンプバックリンク付きで保存。
 - 各タイムスタンプにスクリーンショットがあるかをドットで表示し、クリックで状態を切り替え。
 - スクリーンショット添付の保存先、ファイル名、Markdown URL を個別に設定可能。
@@ -122,7 +110,7 @@ AI チャットの保存を改善し、画像も一緒に保存できるよう�
 
 ### ローカライズ
 
-- リリース UI 言語: English、简体中文、繁體中文、日本語、Deutsch、Français、Español、Español latinoamericano、Italiano、한국어、Português brasileiro、Русский。
+- [57 の言語・地域設定](src/i18n/catalog/releaseLanguageNames.ts)から選べます。アラビア語、ヘブライ語、ペルシア語、ウルドゥー語では右から左への表示に対応します。
 - 言語選択メニューでは各言語名をその言語の表記で表示します。
 
 ## インストールとセットアップ
@@ -134,7 +122,7 @@ AI チャットの保存を改善し、画像も一緒に保存できるよう�
    - **ダウンロード**：Obsidian や Vault に接続せず Markdown を保存できます。
 3. **好みに合わせて設定**：言語とテーマを選び、必要に応じて Vault ルーティング、保存パス、YAML フィールド、添付画像、モデルプロバイダーを設定します。任意の利用統計とエラー診断のスイッチも確認してください。
 
-ブラウザー用パッケージは [最新の GitHub Release](https://github.com/Lefeaker/zendio/releases/latest) の各バージョンの添付ファイルを確認してください。検証済みの Chrome / Edge ZIP を解凍し、`chrome://extensions` または `edge://extensions` でデベロッパーモードを有効にしてフォルダーを読み込みます。Firefox には署名済み XPI が必要です。GitHub が自動生成する **Source code** アーカイブは、そのまま拡張機能としてインストールできません。
+Vivaldi、Opera、Perplexity Comet、Brave のデスクトップ版では Chrome ウェブストアをご利用ください。ストレージ設定でローカルフォルダーを選べない場合は、ダウンロードまたは Obsidian Local REST API を使えます。拡張機能にアクセスを許可した通常のページでお試しください。ブラウザーの内部ページや Comet 内蔵アシスタントのサイドバーは対象外です。
 
 ソースからのビルドは、[エンジニアリングガイド](docs/engineering-entrypoints.md)の固定環境とコマンドに従ってください。[Edge のビルド手順](docs/engineering-entrypoints.md#microsoft-edge-distribution)も同じガイドにあります。
 
@@ -150,6 +138,8 @@ AI チャットの保存を改善し、画像も一緒に保存できるよう�
   - `npm run build`
 
 ## 権限
+
+Chrome と Edge のストア版では、講義ページと新しいタブで開いた埋め込み動画を関連付け、元の講義へのリンクを残すために `webNavigation` 権限を使います。更新時にブラウザーから権限の確認を求められる場合があります。
 
 | 権限                                      | 目的                                                                                        | プライバシー境界                          |
 | ----------------------------------------- | ------------------------------------------------------------------------------------------- | ----------------------------------------- |
@@ -171,7 +161,7 @@ AI チャットの保存を改善し、画像も一緒に保存できるよう�
 2. 浮動パネルでコメント、タグ、保存先 Vault を追加。
 3. 動画ページでは Zendio の動画パネルでタイムスタンプノートとスクリーンショット状態を追加。
 4. 読書または動画セッションを終了し、Markdown ノートと添付をエクスポート。
-5. Obsidian で保存されたノート、YAML メタデータ、関連アセットを確認。
+5. 保管庫またはダウンロードフォルダーで Markdown ファイルを開き、出典リンクと添付画像を確認します。
 
 ## YAML 例
 
@@ -214,7 +204,7 @@ tags: [video]
 ---
 type: fragment
 source_title: '元ページのタイトル'
-source_url: 'https://example.com#~:text=fragment'
+source_url: 'https://example.com/#:~:text=fragment'
 comment: '自分の注釈'
 clipped_at: '2026-06-20T12:10:00'
 route: 'Research Vault'
@@ -261,14 +251,14 @@ compiled_at: '2026-06-20T14:00:00'
 
 ## サポートとフィードバック
 
-- 公式サイト: [zendio.sxnian.com/en](https://zendio.sxnian.com/en/)
+- 公式サイト: [zendio.sxnian.com/ja](https://zendio.sxnian.com/ja/)
 - Ko-fi: [ko-fi.com/xiannian](https://ko-fi.com/xiannian)
 - WeChat Reward: Zendio のサポートモーダルから表示できます
 - フィードバック: [GitHub Issues](https://github.com/Lefeaker/zendio/issues)、[Reddit](https://www.reddit.com/user/sxnian/)、または [email](mailto:zendio@sxnian.com)
 
 ## クレジットとライセンス
 
-- インスピレーション: [Readwise](https://github.com/readwiseio/obsidian-readwise)、[Sidebar Highlights](https://github.com/trevware/obsidian-sidebar-highlights)、[Dataview](https://github.com/blacksmithgu/obsidian-dataview)、[Obsidian Bases](https://github.com/hadynz/obsidian-bases)
+- インスピレーション: [Readwise](https://github.com/readwiseio/obsidian-readwise)、[Sidebar Highlights](https://github.com/trevware/obsidian-sidebar-highlights)、[Dataview](https://github.com/blacksmithgu/obsidian-dataview)、[Obsidian Bases](https://obsidian.md/help/bases)
 - サードパーティコンポーネント: [AI Chat Exporter](https://github.com/revivalstack/chatgpt-exporter)、[Obsidian Web Clipper](https://github.com/obsidianmd/obsidian-clipper)、[Mozilla Readability](https://github.com/mozilla/readability)、[Turndown](https://github.com/mixmark-io/turndown)
 - ライセンス: MIT。`LICENSE` を参照してください。
-- 連絡先: [website](https://zendio.sxnian.com/en/)、[GitHub](https://github.com/Lefeaker/zendio)、[Reddit](https://www.reddit.com/user/sxnian/)、または [zendio@sxnian.com](mailto:zendio@sxnian.com)
+- 連絡先: [website](https://zendio.sxnian.com/ja/)、[GitHub](https://github.com/Lefeaker/zendio)、[Reddit](https://www.reddit.com/user/sxnian/)、または [zendio@sxnian.com](mailto:zendio@sxnian.com)

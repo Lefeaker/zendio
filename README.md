@@ -1,72 +1,60 @@
 [中文](README.zh-CN.md) | [日本語](README.ja-JP.md)
 
 <p align="center">
-  <img src="marketing/banner.png" alt="Zendio Banner" width="600"/>
+  <a href="https://zendio.sxnian.com/en/"><img src="marketing/banner.png" alt="Zendio — Mindful Input. Thoughtful Output." width="100%" /></a>
 </p>
 
-## Get Zendio
+# Zendio 0.4.0
 
-[Website](https://zendio.sxnian.com/en/) · [GitHub Releases](https://github.com/Lefeaker/zendio/releases) · [Report an issue](https://github.com/Lefeaker/zendio/issues)
+**21 course platforms** · **57 languages and regional variants** · **Local Markdown files**
 
-**Source candidate v0.4.0** Use the official store pages below to check the currently published version.
+Take notes while watching an online course or a video podcast. Save a timestamp, a slide and your question together, then follow the link back to the lesson. Zendio also turns articles, highlights and AI conversations into editable Markdown files on your device. Save them to Obsidian or Downloads.
 
-| Browser         | Store                                                                                                        | Current version     |
-| --------------- | ------------------------------------------------------------------------------------------------------------ | ------------------- |
-| Google Chrome   | [Install from Chrome Web Store](https://chromewebstore.google.com/detail/eoohmbhdepgknfemajanfaejmonckgmo)   | See the store page. |
-| Mozilla Firefox | [Install from Firefox Add-ons](https://addons.mozilla.org/firefox/addon/zendio/)                             | See the store page. |
-| Microsoft Edge  | [Microsoft Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/oogaldhpamhgeeloehndhcgjkijkbocm) | See the store page. |
+**[Install for Chrome](https://chromewebstore.google.com/detail/eoohmbhdepgknfemajanfaejmonckgmo) · [Install for Edge](https://microsoftedge.microsoft.com/addons/detail/oogaldhpamhgeeloehndhcgjkijkbocm)**
 
-For browser-specific packages, see the [latest GitHub Release](https://github.com/Lefeaker/zendio/releases/latest). Choose the asset for your browser: a ZIP for Chrome or Edge, or a signed XPI for Firefox.
+[Website](https://zendio.sxnian.com/en/) · [0.4.0 release notes](https://github.com/Lefeaker/zendio/releases/tag/zendio-0.4.0) · [Report an issue](https://github.com/Lefeaker/zendio/issues)
 
-**Vivaldi, Opera, Perplexity Comet and Brave (desktop)** use the same [Chrome Web Store listing](https://chromewebstore.google.com/detail/eoohmbhdepgknfemajanfaejmonckgmo). For a manual install, extract the Chrome ZIP and load the folder from the browser’s extensions manager in developer mode.
+Chrome and Edge roll out updates separately. Check the version in your store. [Firefox Add-ons](https://addons.mozilla.org/firefox/addon/zendio/) offers an earlier release without the new course integrations.
 
-Open Storage and check the first vault row. If **Choose Local Folder** is available, grant access to the vault root and test the connection. If the picker is unavailable (including on Brave with default settings in our macOS test), configure [Obsidian Local REST API](https://github.com/coddingtonbear/obsidian-local-rest-api) or save to Downloads. Test on a normal web page with site access enabled. Browser-internal pages and Comet’s built-in assistant panel are outside the scope of web clipping.
+## Take notes on a course
+
+1. Open a supported lesson in Chrome or Edge. Click outside any text field and press **Alt+V** to open the video panel.
+2. When a slide raises a question, add a timestamp, type the question and choose whether to keep a screenshot.
+3. Use **⇄** in the upper-right corner to review the Markdown, edit annotations or paste images. You can undo and redo edits.
+4. Finish the session and open the saved note. Follow the timestamp link to revisit the lesson.
+
+<details>
+<summary>All 21 supported course platforms</summary>
+
+- **Online courses** — Coursera, Udemy, edX, Khan Academy, Udacity, LinkedIn Learning, Pluralsight
+- **Open courses and programming** — MIT OpenCourseWare, Open Yale Courses, Harvard CS50, freeCodeCamp, NTU OpenCourseWare, NTHU OpenCourseWare
+- **Creative skills** — Domestika, Skillshare, MasterClass
+- **Other learning platforms** — China University MOOC, XuetangX, imooc, Zhihuishu, Smart Education of China (K–12)
+
+</details>
+
+Support depends on the lesson page and player. Some courses require a login or subscription. Protected video may block screenshots.
+
+> **Building from source?** The 0.4.0 course integrations are included in the Chrome and Edge store builds. This public repository and GitHub’s **Source code** archives do not include those integrations. The [release page](https://github.com/Lefeaker/zendio/releases/tag/zendio-0.4.0) links to the stores and has no browser installers.
 
 ## What’s new in v0.4.0
 
+- Take timestamped notes on supported lessons across 21 course platforms in the Chrome and Edge store builds.
+- Switch between clippings and the Markdown notebook in Reader and Video. Edit the text, paste images, and review annotations before export. Handwritten footnotes keep their numbers.
+- Use Alt+V on a supported video page outside text fields. Press Escape to close a settings resource dialog.
+- When you reopen a draft, timestamps and screenshots stay with their video. If a draft exceeds 512 KiB, copy the text and save images separately before closing the page.
 - A local folder keeps existing notes. If the requested name is taken, Zendio saves a numbered copy such as `Notes (1).md`, even for the same URL. REST writes still use the configured path.
 - If a selection save fails, review your comment in the reopened dialog. Check the destination before retrying an uncertain save. This temporary comment is lost on page reload.
-- Use Alt+V on a supported video page outside text fields. Press Escape to close a settings resource dialog.
-- Switch between clippings and the Markdown notebook in Reader and Video. Edit the text, paste images, and review annotations before export. Handwritten footnotes keep their numbers.
-- When you reopen a draft, timestamps and screenshots stay with their video. If a draft exceeds 512 KiB, copy the text and save images separately before closing the page.
-- The interface now supports 57 language choices, including right-to-left layouts. On desktop Chromium browsers, check Storage to see which vault connections are available.
+- The interface now supports 57 languages and regional variants, including right-to-left layouts. On desktop Chromium browsers, check Storage to see which vault connections are available.
 
-## What's New in v0.3.5
-
-More complete AI chat saves, with images included.
-
-- Save standard Grok conversations on grok.com, with more complete collection of long ChatGPT and Grok chats.
-- Save uploaded and generated images available from the page as local attachments, including image-only messages and galleries. Within each save, identical files are stored once while every image position is preserved.
-- Preserve body headings, role labels used in message text, quotations, and code in ChatGPT, Kimi, and other supported chats; fix message boundaries that could omit or duplicate content.
-- Show saving progress and failures more accurately. Report missing required conversation content or images as an error to prevent incomplete saves.
-- Reader and Video handle explicit continuation and result confirmation more reliably. Eligible Video saves can resume after reopening, retaining the original screenshots, timestamps, and confirmed attachments. Uncertain results require a check before continuing and are not retried automatically.
-
-## What's New in v0.3.4
-
-Hello to everyone who's new here.
-
-- Practice a real save when connecting your first vault and see the saved file path. Chromium browsers with directory access can use a bound local folder without a REST address or API key.
-- Reader and Video keep drafts when saving fails or the result is uncertain. After reopening, check the destination and choose a recovery action; continuing a partial save keeps attachments already confirmed.
-- Validate attachments before saving to prevent incomplete exports from missing or invalid data. Attachment examples in ordinary links, titles, reference definitions and code stay literal, while special filenames and browser renaming are handled correctly.
-- Destination previews match actual routing. Connection tests check the service and authentication, stop waiting at the deadline and discard old results after settings change.
-- Diagnostics hide secrets and private configuration. Explicitly exported full backups still retain all settings.
-- Fix Firefox page-feature startup and saving. Batch attachments use asynchronous validation and fewer duplicate download-completion checks.
-
-## Introduction
-
-- **One-line pitch**: Zendio is a browser extension for saving web pages, selected fragments, reading sessions, video notes, and AI chat conversations as structured Markdown for Obsidian.
-- **What it solves**:
-  - Reduces manual copy and paste across pages, videos, and conversations
-  - Keeps source links, annotations, timestamps, screenshots, and YAML metadata together
-  - Provides route rules, path templates, and YAML fields that fit Obsidian Bases, Dataview, and [Sidebar Highlights](https://github.com/trevware/obsidian-sidebar-highlights)
-- **Who it is for**: researchers, engineers, writers, knowledge workers, and heavy Obsidian users.
+[Earlier releases](https://github.com/Lefeaker/zendio/releases)
 
 ## Current Capabilities
 
 - Settings and first-run setup support 57 languages and regional variants, light/dark/system themes, and responsive controls.
 - Chrome and Edge can save directly to a folder you select. A local folder alone is a valid vault target; no REST URL or API key is required. Firefox uses the Obsidian Local REST API for direct vault writes.
 - Markdown downloads are available when you do not want to connect a vault.
-- Video mode supports YouTube and Bilibili timestamp notes, captured text fragments, screenshot status dots, and screenshot attachments on export.
+- Use video mode for long videos and video podcasts on YouTube and Bilibili, and for supported lessons in the Chrome and Edge store builds.
 - In a reading or video session, use ⇄ next to the collapse button to switch between clippings and a full-panel Markdown notebook. The editor renders the export body, including highlights, comments, timestamps and screenshots. Edit in place or paste images at the cursor. Drafts retain your edits. Export preserves their order and adds the configured YAML header and image files. In a video notebook, press Delete twice to remove a timestamp link. Delete a selected screenshot to hide it and click the orange dot to restore it.
 - Recent unsaved reader and video drafts can be restored for the latest 48 hours, up to the latest 5 pages and 20 recoverable items per page.
 - Article, video, fragment, reading-session, and AI-chat notes each have dedicated path templates and YAML preview behavior.
@@ -96,7 +84,7 @@ Hello to everyone who's new here.
 
 ### Video Notes
 
-- Capture timestamp notes from supported YouTube and Bilibili pages.
+- Save a timestamp on a supported lesson or video page to revisit it from your notes.
 - Save comment, subtitle, or selected text fragments with jump-back links.
 - Track whether each timestamp already has a screenshot; clicking the dot toggles the screenshot state.
 - Export screenshot attachments with configurable location, filename, and Markdown URL templates.
@@ -123,7 +111,7 @@ Hello to everyone who's new here.
 
 ### Localization
 
-- Release UI languages: English, Simplified Chinese, Traditional Chinese, Japanese, German, French, Spanish (Spain), Spanish (Latin America), Italian, Korean, Portuguese (Brazil), and Russian.
+- Choose from [57 languages and regional variants](src/i18n/catalog/releaseLanguageNames.ts), including Arabic, Hebrew, Persian and Urdu with right-to-left layouts.
 - Language names are displayed in their native form in the language selector.
 
 ## Install And Setup
@@ -135,7 +123,7 @@ Hello to everyone who's new here.
    - **Download:** save Markdown without connecting Obsidian or a vault.
 3. **Make it yours**: choose your language and theme, then configure vault routing, note paths, YAML fields, screenshot attachments and optional providers. Review the optional usage-statistics and error-diagnostics switches.
 
-For browser packages, check the [latest GitHub Release](https://github.com/Lefeaker/zendio/releases/latest) and choose the asset for your browser. Extract a verified Chrome or Edge ZIP and load its folder from `chrome://extensions` or `edge://extensions` with Developer mode enabled. Firefox requires a signed XPI. GitHub’s automatically generated **Source code** archives are not installable extension packages.
+On desktop Vivaldi, Opera, Perplexity Comet and Brave, use the Chrome Web Store. If **Choose Local Folder** is unavailable in Storage, use Downloads or Obsidian Local REST API. Test on a regular web page with site access enabled. Browser-internal pages and Comet’s built-in assistant panel are outside the scope of clipping.
 
 To build from source, follow the pinned environment and bounded commands in [the engineering guide](docs/engineering-entrypoints.md), including its [Edge instructions](docs/engineering-entrypoints.md#microsoft-edge-distribution).
 
@@ -155,6 +143,8 @@ To build from source, follow the pinned environment and bounded commands in [the
 - Firefox AMO automation lives in `.github/workflows/release-firefox-amo.yml`. Its credential-free prepare job binds the exact release SHA, CI provenance and immutable artifact, then runs repository static checks plus a pinned geckodriver `0.37.1` WebDriver BiDi exact-XPI smoke. The protected submit job is the only credentialed mutation boundary and uses the first-party AMO API v5 adapter for listed/unlisted submission, upload validation, source upload and signed-XPI retrieval.
 
 ## Permissions
+
+The Chrome and Edge store builds also request `webNavigation` to associate a lesson with an embedded video opened in a new tab. This keeps the source link pointing to the original lesson. Your browser may ask you to confirm the permission when updating.
 
 | Permission                                | Purpose                                                                                      | Privacy boundary                                        |
 | ----------------------------------------- | -------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
@@ -176,7 +166,7 @@ Local folder access is optional and Chromium-only. Zendio cannot write to arbitr
 2. Add comments, tags, or a target vault in the floating panel.
 3. For videos, use the Zendio video panel to add timestamp notes and screenshot states.
 4. Finish a reading or video session to export the Markdown note and attachments.
-5. Open Obsidian and review the saved note, YAML metadata, and linked assets.
+5. Open the Markdown file in your vault or Downloads and check the source link and attachments.
 
 ## YAML Examples
 
@@ -219,7 +209,7 @@ tags: [video]
 ---
 type: fragment
 source_title: 'Original Page Title'
-source_url: 'https://example.com#~:text=fragment'
+source_url: 'https://example.com/#:~:text=fragment'
 comment: 'My annotation'
 clipped_at: '2026-06-20T12:10:00'
 route: 'Research Vault'
@@ -273,7 +263,7 @@ compiled_at: '2026-06-20T14:00:00'
 
 ## Credits And License
 
-- Inspiration: [Readwise](https://github.com/readwiseio/obsidian-readwise), [Sidebar Highlights](https://github.com/trevware/obsidian-sidebar-highlights), [Dataview](https://github.com/blacksmithgu/obsidian-dataview), [Obsidian Bases](https://github.com/hadynz/obsidian-bases)
+- Inspiration: [Readwise](https://github.com/readwiseio/obsidian-readwise), [Sidebar Highlights](https://github.com/trevware/obsidian-sidebar-highlights), [Dataview](https://github.com/blacksmithgu/obsidian-dataview), [Obsidian Bases](https://obsidian.md/help/bases)
 - Third-party components: [AI Chat Exporter](https://github.com/revivalstack/chatgpt-exporter), [Obsidian Web Clipper](https://github.com/obsidianmd/obsidian-clipper), [Mozilla Readability](https://github.com/mozilla/readability), [Turndown](https://github.com/mixmark-io/turndown)
 - License: MIT. See `LICENSE`.
 - Contact: [website](https://zendio.sxnian.com/en/), [GitHub](https://github.com/Lefeaker/zendio), [Reddit](https://www.reddit.com/user/sxnian/), or [zendio@sxnian.com](mailto:zendio@sxnian.com)
