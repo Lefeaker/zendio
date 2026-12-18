@@ -10,6 +10,14 @@
       "status": "active"
     },
     {
+      "path": "CHANGELOG.md",
+      "status": "active"
+    },
+    {
+      "path": "CONTRIBUTING.md",
+      "status": "active"
+    },
+    {
       "path": "README.ja-JP.md",
       "status": "active"
     },
@@ -203,6 +211,18 @@
     },
     {
       "path": "docs/google-analytics-dashboard-setup.md",
+      "status": "active"
+    },
+    {
+      "path": "docs/guide.ja-JP.md",
+      "status": "active"
+    },
+    {
+      "path": "docs/guide.md",
+      "status": "active"
+    },
+    {
+      "path": "docs/guide.zh-CN.md",
       "status": "active"
     },
     {
