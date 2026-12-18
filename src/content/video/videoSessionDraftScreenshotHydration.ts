@@ -1,3 +1,5 @@
+import { withRequestDeadline } from '../../shared/utils/requestDeadline';
+import type { VideoSessionState } from './sessionState';
 import type { VideoCapture } from './types';
 import type { VideoSessionDraftControllerOptions } from './videoSessionRuntimePorts';
 import { restoreVideoDraftCachedScreenshots } from './videoSessionDraftScreenshotCache';
@@ -23,11 +25,34 @@ interface RestoredVideoDraftScreenshotHydrationArgs {
   scheduleSave: () => Promise<void>;
 }
 
+// Only Finish needs to join the cache read. Rendering and Cancel stay independent.
+const pending = new WeakMap<VideoCapture[], Promise<boolean>>();
+const RESTORE_WAIT_MS = 15_000;
+
+export async function waitForRestoredFrames(state: VideoSessionState): Promise<boolean> {
+  const captures = state.captures;
+  const read = pending.get(captures);
+  if (
+    !read ||
+    !captures.some(
+      (c) => c.kind === 'timestamp' && c.screenshotRequested && c.screenshotRef && !c.screenshot
+    )
+  )
+    return true;
+  const current = await withRequestDeadline(RESTORE_WAIT_MS, {}, () => read);
+  return current && state.captures === captures && !state.disconnected;
+}
+
 export function scheduleRestoredVideoDraftScreenshotHydration(
   args: RestoredVideoDraftScreenshotHydrationArgs
 ): void {
   args.onScreenshotHydrationStart?.();
-  void hydrateRestoredScreenshots(args);
+  const read = hydrateRestoredScreenshots(args);
+  pending.set(args.captures, read);
+  const clear = () => {
+    if (pending.get(args.captures) === read) pending.delete(args.captures);
+  };
+  void read.then(clear, clear);
 }
 
 async function hydrateRestoredScreenshots({
@@ -39,7 +64,7 @@ async function hydrateRestoredScreenshots({
   onScreenshotHydrationChange,
   onScreenshotHydrationSettled,
   scheduleSave
-}: RestoredVideoDraftScreenshotHydrationArgs): Promise<void> {
+}: RestoredVideoDraftScreenshotHydrationArgs): Promise<boolean> {
   let isHydrationCurrent = false;
   let settledResult: Omit<RestoredVideoDraftScreenshotHydrationSettledResult, 'isCurrent'> = {
     hydratedCount: 0,
@@ -54,7 +79,7 @@ async function hydrateRestoredScreenshots({
     settledResult = result;
     isHydrationCurrent = isCurrent();
     if (!isHydrationCurrent) {
-      return;
+      return false;
     }
 
     const removedRefCount = result.invalidRefCount + result.staleRefCount;
@@ -69,6 +94,7 @@ async function hydrateRestoredScreenshots({
         );
       });
     }
+    return true;
   } finally {
     onScreenshotHydrationSettled?.({
       isCurrent: isHydrationCurrent,

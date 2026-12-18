@@ -51,10 +51,23 @@
   }
 }
 
-/* Leave the player's bottom controls accessible, including with a 90vh manual panel. */
+/* Use the normal margin without a player button. When controls are present,
+   constrain the displayed height without changing the persisted resize preference. */
 .resource-modal-overlay.floating-bottom-right:has(.video-surface-window),
 .resource-modal-overlay.floating-bottom-right:has(.task-success-window[data-on-video]) {
-  padding-bottom: clamp(20px, 10vh - 12px, 72px);
+  --video-bottom: max(clamp(20px, 10vh - 12px, 72px), var(--aiob-video-control-inset, 0px));
+  padding-bottom: var(--video-bottom);
+}
+.resource-modal--session.floating-bottom-right:not(.is-collapsed):has(.video-surface-window) {
+  --video-available: calc(
+    100dvh - var(--video-bottom) - max(12px, var(--aiob-video-control-top, 0px))
+  );
+  --video-limit: min(
+    var(--video-available),
+    var(--aiob-session-panel-max-height, var(--session-panel-default-max-height))
+  );
+  min-height: min(var(--session-panel-min-height), var(--video-limit));
+  max-height: var(--video-limit);
 }
 
 .resource-modal {

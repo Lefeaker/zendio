@@ -1,3 +1,4 @@
+import { trackDraftRestore } from './contentSessionRegistry';
 import {
   createSessionDraftStorageKey,
   DEFAULT_SESSION_DRAFT_STORAGE_POLICY,
@@ -105,6 +106,7 @@ export function startSessionDraftAutoRestore(
           queueRestore();
         }
       });
+    trackDraftRestore(options.document, restoreRun);
   };
 
   const stopDraftStorageWatcher = options.storage.local.watchAll((changes) => {

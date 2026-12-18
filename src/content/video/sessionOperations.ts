@@ -1,3 +1,4 @@
+import { waitForRestoredFrames } from './videoSessionDraftScreenshotHydration';
 import { videoSaveReceipt } from '../runtime/supportProgress';
 import { notebookFields, notebookBody } from '@content/shared/panels/notebookDocument';
 import { snapshotVideoExportCaptures } from './videoSessionExporter';
@@ -291,9 +292,8 @@ export async function finishVideoSession(
   context: VideoSessionOperationContext,
   onCleanup: () => void
 ): Promise<void> {
-  if (context.state.exporting || context.state.saving) {
-    return;
-  }
+  const { state } = context;
+  if (state.exporting || state.saving || !(await waitForRestoredFrames(state))) return;
   if (!context.state.captures.length && !notebookBody('', context.state, []).trim()) {
     context.applyHint('noCaptures');
     return;

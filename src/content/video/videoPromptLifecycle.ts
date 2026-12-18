@@ -24,10 +24,11 @@ import {
   DRAG_ACTIVATE_DISTANCE,
   type PromptSide
 } from './videoPromptPosition';
-import { watchVideoNavigation, type VideoNavigationWatcher } from './videoNavigationWatcher';
+import { watchVideoPromptContext, type VideoNavigationWatcher } from './videoNavigationWatcher';
 import { applySideClass, deriveSideFromPosition } from './videoPromptLayout';
 import {
   clearVideoSession,
+  pendingDraftRestore,
   getVideoSession,
   isVideoSessionActive
 } from '../runtime/contentSessionRegistry';
@@ -147,7 +148,7 @@ const controlTargetLifecycle = createVideoPromptControlTargetLifecycle({
   onPrimaryAction: (preferences, payload) => {
     promptSuppressed = true;
     promptMountLifecycle.removePrompt();
-    return captureFromControlBar(preferences, payload);
+    return startVideoSession(preferences, payload);
   },
   onTargetObserved: () => evaluatePrompt(true),
   incrementSyncCount: () => {
@@ -183,7 +184,7 @@ function refreshForNavigationChange(): void {
 
 function setupNavigationWatcher(): void {
   navigationWatcher?.stop();
-  navigationWatcher = watchVideoNavigation(document, refreshForNavigationChange);
+  navigationWatcher = watchVideoPromptContext(document, refreshForNavigationChange);
 }
 
 function evaluatePrompt(force = false): void {
@@ -256,59 +257,47 @@ function evaluatePrompt(force = false): void {
   }
 }
 
-async function startVideoSession(): Promise<void> {
-  if (sessionStarting || getVideoSession()) {
-    return;
-  }
-
-  sessionStarting = true;
-  try {
-    console.info('[VideoPrompt] Starting video session…');
-    const session = getVideoPromptDependencies().createVideoSession(document);
-    await session.start();
-    console.info('[VideoPrompt] Video session started.');
-    evaluatePrompt(true);
-  } catch (error) {
-    console.warn('[VideoPrompt] Failed to start video session:', error);
-    clearVideoSession(undefined, document);
-    promptSuppressed = false;
-    evaluatePrompt(true);
-  } finally {
-    sessionStarting = false;
-  }
-}
-
-async function captureFromControlBar(
-  preferences: VideoControlBarPreferences,
+async function startVideoSession(
+  preferences?: VideoControlBarPreferences,
   payload?: VideoControlBarNotePayload
 ): Promise<void> {
-  if (sessionStarting) {
-    return;
+  const restore = pendingDraftRestore(document);
+  if (restore) {
+    const generation = watcherGeneration;
+    const url = window.location.href;
+    await restore;
+    if (generation !== watcherGeneration || url !== window.location.href) return;
   }
 
-  const existingSession = getVideoSession<VideoPromptSessionLike>();
-  if (existingSession) {
-    await existingSession.addCurrentTimestamp?.(
-      payload?.source ?? 'button',
-      toControlBarCaptureOptions(preferences, payload)
-    );
+  if (sessionStarting) return;
+  const existing = getVideoSession<VideoPromptSessionLike>();
+  if (existing) {
+    if (preferences) {
+      await existing.addCurrentTimestamp?.(
+        payload?.source ?? 'button',
+        toControlBarCaptureOptions(preferences, payload)
+      );
+    }
     return;
   }
 
   sessionStarting = true;
+  let created: VideoPromptSessionLike | undefined;
   try {
-    console.info('[VideoPrompt] Starting video session from control bar…');
-    const session = getVideoPromptDependencies().createVideoSession(document);
-    await session.start({ initialCollapsed: true });
-    await session.addCurrentTimestamp?.(payload?.source ?? 'button', {
-      ...toControlBarCaptureOptions(preferences, payload),
-      collapseAfterCapture: false
-    });
-    console.info('[VideoPrompt] Video session started from control bar.');
+    created = getVideoPromptDependencies().createVideoSession(document);
+    if (preferences) {
+      await created.start({ initialCollapsed: true });
+      await created.addCurrentTimestamp?.(payload?.source ?? 'button', {
+        ...toControlBarCaptureOptions(preferences, payload),
+        collapseAfterCapture: false
+      });
+    } else {
+      await created.start();
+    }
     evaluatePrompt(true);
   } catch (error) {
-    console.warn('[VideoPrompt] Failed to start video session from control bar:', error);
-    clearVideoSession(undefined, document);
+    console.warn('[VideoPrompt] Failed to start video session or capture a note:', error);
+    if (created) clearVideoSession(created, document);
     promptSuppressed = false;
     evaluatePrompt(true);
   } finally {

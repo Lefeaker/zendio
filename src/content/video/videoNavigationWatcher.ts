@@ -46,3 +46,23 @@ export function watchVideoNavigation(doc: Document, onChange: () => void): Video
     }
   };
 }
+
+// Auto-restore may register a session after its floating shortcut has mounted.
+// Only the prompt should react to this flag, not the navigation/restore pipeline.
+export function watchVideoPromptContext(
+  doc: Document,
+  onChange: () => void
+): VideoNavigationWatcher {
+  const navigation = watchVideoNavigation(doc, onChange);
+  const observer = new MutationObserver(onChange);
+  observer.observe(doc.documentElement, {
+    attributes: true,
+    attributeFilter: ['data-aiob-video-active']
+  });
+  return {
+    stop() {
+      observer.disconnect();
+      navigation.stop();
+    }
+  };
+}

@@ -20,6 +20,50 @@ import {
 
 export function registerVideoListenerScopeYouTubeTests(): void {
   testWithExtension(
+    'keeps quick notes clickable above the player edge with a folded or expanded video panel',
+    async ({ context, extensionPage }) => {
+      const { page } = await openFixtureWithRuntime(
+        context,
+        extensionPage,
+        YOUTUBE_URL,
+        youtubeFixtureHtml()
+      );
+      await page.setViewportSize({ width: 928, height: 640 });
+      await page.addStyleTag({
+        content:
+          '.ytp-right-controls {position:fixed;right:34px;bottom:41px;height:48px;display:flex;align-items:center}'
+      });
+      const button = page.locator('[data-aiob-video-control-bar-button="true"]');
+      const panel = page.locator('.video-surface-window');
+      const checkClearance = async () => {
+        await expect
+          .poll(async () => {
+            const control = await button.boundingBox();
+            const box = await panel.boundingBox();
+            if (!control || !box || control.x < box.x || box.y < 0) return -1;
+            return control.y - box.y - box.height;
+          })
+          .toBeGreaterThanOrEqual(8);
+        await button.click({ trial: true });
+      };
+      const options = { captureScreenshotEnabled: false };
+      await openVideoPanelFromControlBar(page, 'First note', options);
+      await expect(panel).toHaveClass(/is-collapsed/);
+      await checkClearance();
+      await expandVideoPanel(page);
+      await checkClearance();
+      await page.setViewportSize({ width: 1280, height: 866 });
+      await checkClearance();
+      await page.setViewportSize({ width: 928, height: 640 });
+      await checkClearance();
+      await submitControlBarNote(page, 'Second note', options);
+      await expect(panel).toHaveClass(/is-collapsed/);
+      await expandVideoPanel(page);
+      await expect(panel.locator('[data-role="capture-item"]')).toHaveCount(2);
+    }
+  );
+
+  testWithExtension(
     'keeps YouTube control-bar geometry and popover clamp parity in Chromium',
     async ({ context, extensionPage }) => {
       const { page } = await openFixtureWithRuntime(

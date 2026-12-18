@@ -2,6 +2,7 @@ import {
   clearVideoScreenshotCacheIndexedDb,
   readVideoScreenshotCacheIndexedDbSummary
 } from './utils/videoScreenshotCacheIndexedDb';
+import { VIDEO_SCREENSHOT_CACHE_MESSAGE } from '../../src/shared/videoScreenshotCache/messages';
 import type { VideoSessionDraftPayloadShape } from '../../src/content/video/sessionDrafts';
 import { readSessionExportAttempt } from '../../src/shared/sessionDrafts/exportAttempt';
 import { configureSink, patchSinkOptions } from './utils/exportTitleSinks';
@@ -732,6 +733,52 @@ async function openTwoAttachmentRecoveryVideo(
   return { page, tabId, url };
 }
 
+test('Alt+V joins a pending video draft claim and removes the floating shortcut until exit', async ({
+  context,
+  extensionPage
+}) => {
+  const url = YOUTUBE_URL + '&recovery=prompt';
+  const { page, tabId } = await openFixtureWithRuntime(
+    context,
+    extensionPage,
+    url,
+    youtubeFixtureHtml()
+  );
+  const note = 'Keep the existing draft when Alt+V overlaps restore';
+  await openVideoPanelFromControlBar(page, note, { captureScreenshotEnabled: false });
+  await expect
+    .poll(async () => JSON.stringify(await recoveryDrafts(extensionPage, url)))
+    .toContain(note);
+  await page.route(url, (route) =>
+    route.fulfill({
+      contentType: 'text/html',
+      body: youtubeFixtureHtml().replace('<div class="ytp-right-controls"></div>', '')
+    })
+  );
+  await page.reload();
+  await interceptRecoveryReply(extensionPage, tabId, 'selectAndClaim', 'delay');
+  await injectContentRuntime(extensionPage, tabId);
+  const shortcut = page.locator('.video-floating-prompt__bubble');
+  try {
+    await expect(page.locator('html')).toHaveAttribute('data-recovery-fault', 'selectAndClaim');
+    await expect(shortcut).toBeVisible();
+    await page.keyboard.press('Alt+v');
+  } finally {
+    await releaseRecoveryReply(extensionPage, tabId);
+  }
+  await expect(page.locator('.video-surface-window')).toHaveCount(1);
+  await expandVideoPanel(page);
+  await expect(page.locator('[data-capture-input]')).toHaveValue(note);
+  await expect(shortcut).toHaveCount(0);
+  await page.locator('.session-panel-collapse-trigger').click();
+  await expect(page.locator('.video-surface-window')).toHaveClass(/is-collapsed/);
+  await expect(shortcut).toHaveCount(0);
+  await expandVideoPanel(page);
+  await page.locator('[data-action-id="video:finish"]').click();
+  await expect(page.locator('#aiob-video-panel')).toHaveCount(0);
+  await expect(shortcut).toBeVisible();
+});
+
 test('missing original screenshots require explicit omission before a restored video can finish', async ({
   context,
   extensionPage
@@ -1228,11 +1275,20 @@ for (const failure of preparationFailures) {
     expect(retained).not.toContain('"phase":"terminal"');
     // Reload removes the isolated-world fault and restores the existing durable draft/cache.
     await page.reload();
+    const delayed = failure.mode === 'capacity';
+    const cacheLoad = VIDEO_SCREENSHOT_CACHE_MESSAGE + ':load';
+    if (delayed) await interceptRecoveryReply(extensionPage, tabId, cacheLoad, 'delay');
     await injectContentRuntime(extensionPage, tabId);
     await expect(page.locator('#aiob-video-panel')).toBeVisible();
     await expandVideoPanel(page);
     await expect(page.locator('[data-capture-input]').first()).toHaveValue('First attachment note');
+    if (delayed)
+      await expect(page.locator('html')).toHaveAttribute('data-recovery-fault', cacheLoad);
     await page.locator('[data-action-id="video:finish"]').click();
+    if (delayed) {
+      expect(await extensionPage.evaluate(() => chrome.downloads.search({}))).toHaveLength(0);
+      await releaseRecoveryReply(extensionPage, tabId);
+    }
     await expect
       .poll(
         async () =>
