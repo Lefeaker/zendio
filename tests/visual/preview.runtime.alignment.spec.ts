@@ -441,6 +441,20 @@ test.describe('Stitch runtime surface alignment', () => {
     });
   }
 
+  test('uses the compact clipper radius only through 440px', async ({ page }) => {
+    const root = await openProductionSurface(
+      page,
+      'Open Clipper Dialog',
+      'ClipperDialog opened',
+      'clipper'
+    );
+    const panel = root.locator('.clipper-surface-window');
+    await page.setViewportSize({ width: 440, height: 800 });
+    await expect(panel).toHaveCSS('border-radius', '17px');
+    await page.setViewportSize({ width: 441, height: 800 });
+    await expect(panel).toHaveCSS('border-radius', '19px');
+  });
+
   for (const surface of PRODUCTION_SURFACES) {
     test(`${surface.stitchSurface} uses an opaque panel when higher contrast is requested`, async ({
       page
@@ -453,7 +467,10 @@ test.describe('Stitch runtime surface alignment', () => {
       );
       const panel = root.locator(`.${surface.windowClass}`);
       const feedback = surface.stitchSurface === 'task-success';
-      await expect(panel).toHaveCSS('border-radius', '19px');
+      const compactClipper =
+        surface.stitchSurface === 'clipper' &&
+        (await page.evaluate(() => window.matchMedia('(max-width: 440px)').matches));
+      await expect(panel).toHaveCSS('border-radius', compactClipper ? '17px' : '19px');
       if (surface.stitchSurface === 'clipper') {
         await expect(panel.locator('.clipper-comment-textarea')).toHaveCSS('border-radius', '11px');
       } else if (feedback) {
