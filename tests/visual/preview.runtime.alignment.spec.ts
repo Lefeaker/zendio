@@ -188,6 +188,13 @@ async function expectBottomRightRuntimeSurface(
   expect(styles.modalOverflow).toBe('visible');
 }
 
+async function expectFloatingShortcut(root: import('@playwright/test').Locator): Promise<void> {
+  const shortcut = root.locator('.video-floating-prompt__shortcut');
+  await expect(shortcut).toHaveText('Alt V');
+  await expect(shortcut).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  await expect(shortcut).toHaveCSS('border-inline-start-width', '1px');
+}
+
 async function collectFloatingPromptContract(root: import('@playwright/test').Locator) {
   const bubble = root.locator('.video-floating-prompt__bubble').first();
   const hint = root.locator('.video-floating-prompt__hint').first();
@@ -560,6 +567,7 @@ test.describe('Stitch runtime surface alignment', () => {
     await page.getByRole('button', { name: 'Show Video Floating Prompt' }).click();
     await expect(page.getByText('Video floating prompt mounted')).toBeVisible({ timeout: 10000 });
     const productionPrompt = page.locator('[data-stitch-surface="video-floating-prompt"]').first();
+    await expectFloatingShortcut(productionPrompt);
     const production = await collectFloatingPromptContract(productionPrompt);
     await saveRuntimeScreenshot(page, testInfo, 'video-floating-prompt-production-runtime');
 
@@ -600,6 +608,7 @@ test.describe('Stitch runtime surface alignment', () => {
     await expect(page.getByText('Video floating prompt mounted')).toBeVisible({ timeout: 10000 });
     const productionPrompt = page.locator('[data-stitch-surface="video-floating-prompt"]').first();
     await expect(productionPrompt).toHaveAttribute('data-preview-theme', 'light');
+    await expectFloatingShortcut(productionPrompt);
     const production = await collectFloatingPromptContract(productionPrompt);
 
     expect(production.legacyStyleBridgeCounts).toEqual(ZERO_LEGACY_STYLE_BRIDGES);

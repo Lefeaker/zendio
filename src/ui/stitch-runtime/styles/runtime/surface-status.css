@@ -122,13 +122,10 @@
 .video-floating-prompt__shortcut {
   flex-shrink: 0;
   max-width: 50%;
-  padding: 4px 6px;
-  border-radius: 5px;
-  color: light-dark(#494b60, #c9cadc);
-  background: light-dark(#f2f1f9, #302c46);
-  font:
-    500 11px/1.3 ui-monospace,
-    monospace;
+  padding-inline: 11px 4px;
+  border-inline-start: 1px solid light-dark(#34324b38, #ffffff38);
+  color: light-dark(#41435a, #d2d2e4);
+  font: 500 12px/1.2 var(--font-ui);
 }
 .video-floating-prompt__shortcut:empty {
   display: none;
