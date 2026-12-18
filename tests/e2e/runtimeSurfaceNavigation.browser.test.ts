@@ -106,6 +106,9 @@ test('keeps the clipper comment focus border quiet and opens Options from clippe
   await expectPanelIcon(clipper, 'clipt');
   await clipper.screenshot({ path: testInfo.outputPath('clipper-focus-and-icon.png') });
   await expectNewOptionsTab(context, clipper.locator('a.surface-window-icon'), page);
+  await expect(clipper.locator('.export-destination-setup-link')).toBeHidden();
+  await clipper.locator('.export-destination-summary').click();
+  await expect(clipper.locator('.export-destination-setup-link')).toBeVisible();
   await expectVaultSettingsTab(context, clipper.locator('.export-destination-setup-link'), page);
   await expect(comment).toHaveValue('Keep this note while opening settings.');
   await clipper.locator('[data-action-id="reader"]').click();

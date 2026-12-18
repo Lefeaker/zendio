@@ -6,6 +6,27 @@ type ContentSessionRegistryState = {
 
 const states = new WeakMap<Document, ContentSessionRegistryState>();
 
+// A second selectAndClaim on the same page can see OWNER_ACTIVE while the
+// first request owns the draft but has not registered its session yet.
+const pendingRestores = new WeakMap<Document, Promise<void>>();
+
+export function trackDraftRestore(doc: Document, run: Promise<void>): void {
+  pendingRestores.set(doc, run);
+  const clear = () => {
+    if (pendingRestores.get(doc) === run) pendingRestores.delete(doc);
+  };
+  void run.then(clear, clear);
+}
+
+export function pendingDraftRestore(doc: Document): Promise<void> | undefined {
+  const run = pendingRestores.get(doc);
+  // The lazy module can hand off to a real claim during this wait.
+  return run?.then(() => {
+    const next = pendingRestores.get(doc);
+    if (next !== run) return next;
+  });
+}
+
 function getState(doc: Document = document): ContentSessionRegistryState {
   let state = states.get(doc);
   if (!state) {
@@ -93,6 +114,7 @@ export function isVideoSessionActive(doc: Document = document): boolean {
 
 export function __resetContentSessionRegistryForTests(doc: Document = document): void {
   const state = getState(doc);
+  pendingRestores.delete(doc);
   state.runtimeInitialized = false;
   state.readerSession = null;
   state.videoSession = null;

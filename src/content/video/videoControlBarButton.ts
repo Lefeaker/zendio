@@ -276,6 +276,7 @@ export function ensureVideoControlBarButton(options: VideoControlBarButtonOption
   if (!button) {
     button = createControlBarButton(options.doc);
     target.insertBefore(button, target.firstChild);
+    options.doc.dispatchEvent(new Event('aiob-video-control-change'));
   }
 
   updateButton(button, options);

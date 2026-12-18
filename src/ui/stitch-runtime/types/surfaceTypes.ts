@@ -171,6 +171,7 @@ export interface RuntimeSurfaceContent {
     status: string;
     statusMessage: string;
     statusDetail?: string;
+    savedPath?: string;
     progress?: {
       value: number;
       variant: 'progress' | 'success' | 'failure' | 'warning';

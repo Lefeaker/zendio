@@ -20,6 +20,109 @@ import {
 
 export function registerVideoListenerScopeYouTubeTests(): void {
   testWithExtension(
+    'keeps quick notes clickable above the player edge with a folded or expanded video panel',
+    async ({ context, extensionPage }) => {
+      const { page } = await openFixtureWithRuntime(
+        context,
+        extensionPage,
+        YOUTUBE_URL,
+        youtubeFixtureHtml()
+      );
+      await page.setViewportSize({ width: 928, height: 640 });
+      await page.addStyleTag({
+        content:
+          '.ytp-right-controls {position:fixed;right:34px;bottom:41px;height:48px;display:flex;align-items:center}'
+      });
+      const button = page.locator('[data-aiob-video-control-bar-button="true"]');
+      const panel = page.locator('.video-surface-window');
+      const checkClearance = async () => {
+        await expect
+          .poll(async () => {
+            const control = await button.boundingBox();
+            const box = await panel.boundingBox();
+            if (!control || !box || control.x < box.x || box.y < 0) return -1;
+            return control.y - box.y - box.height;
+          })
+          .toBeGreaterThanOrEqual(8);
+        await button.click({ trial: true });
+      };
+      const options = { captureScreenshotEnabled: false };
+      await openVideoPanelFromControlBar(page, 'First note', options);
+      await expect(panel).toHaveClass(/is-collapsed/);
+      await checkClearance();
+      await expandVideoPanel(page);
+      await checkClearance();
+      await page.setViewportSize({ width: 1280, height: 866 });
+      await checkClearance();
+      await page.setViewportSize({ width: 928, height: 640 });
+      await checkClearance();
+      await submitControlBarNote(page, 'Second note', options);
+      await expect(panel).toHaveClass(/is-collapsed/);
+      await expandVideoPanel(page);
+      await expect(panel.locator('[data-role="capture-item"]')).toHaveCount(2);
+    }
+  );
+
+  testWithExtension(
+    'keeps the focused video panel anchored as the player controls scroll past mid-screen',
+    async ({ context, extensionPage }) => {
+      const { page } = await openFixtureWithRuntime(
+        context,
+        extensionPage,
+        YOUTUBE_URL,
+        youtubeFixtureHtml()
+      );
+      await page.setViewportSize({ width: 928, height: 640 });
+      await page.addStyleTag({
+        content: `
+        body { min-height: 1500px }
+        .ytp-right-controls { position:absolute;left:625px;top:475px;height:48px;display:flex;align-items:center }
+      `
+      });
+      const button = page.locator('[data-aiob-video-control-bar-button="true"]');
+      const panel = page.locator('.video-surface-window');
+      await openVideoPanelFromControlBar(page, 'Editing while scrolling', {
+        captureScreenshotEnabled: false
+      });
+      await button.click({ trial: true });
+      await expandVideoPanel(page);
+      const editor = panel.locator('[data-capture-input]').first();
+      await editor.click();
+      await expect(editor).toBeFocused();
+      const original = await panel.boundingBox();
+      if (!original) throw new Error('Missing video panel');
+      expect(original.x + original.width).toBeCloseTo(908, 0);
+      expect(original.y + original.height).toBeCloseTo(475, 0);
+      // The button top crosses 320px (half the viewport) between these two scroll positions.
+      for (const y of [163, 164, 163, 0]) {
+        await page.evaluate(async (scrollY) => {
+          window.scrollTo(0, scrollY);
+          // Allow the scroll event and a scheduled layout frame to run before measuring.
+          await new Promise<void>((resolve) =>
+            requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+          );
+        }, y);
+        expect((await button.boundingBox())?.y).toBeCloseTo(483.5 - y, 0);
+        expect(await panel.boundingBox()).toEqual(original);
+        expect((await button.boundingBox())?.x).toBeCloseTo(y ? original.x - 39 : 633, 0);
+        await button.click({ trial: true });
+        await expect(editor).toBeFocused();
+        await expect(editor).toHaveValue('Editing while scrolling');
+      }
+      await page.evaluate(() => {
+        const native = document.createElement('button');
+        native.id = 'host-volume';
+        native.style.cssText = 'position:absolute;top:482px;left:420px;width:34px;height:34px';
+        document.body.append(native);
+        window.scrollTo(0, 164);
+      });
+      await page.locator('#host-volume').click({ trial: true });
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await button.click({ trial: true });
+    }
+  );
+
+  testWithExtension(
     'keeps YouTube control-bar geometry and popover clamp parity in Chromium',
     async ({ context, extensionPage }) => {
       const { page } = await openFixtureWithRuntime(
@@ -135,11 +238,12 @@ export function registerVideoListenerScopeYouTubeTests(): void {
         )
       ).toBeLessThanOrEqual(1.5);
 
-      await page.locator('[data-action-id="video:add-note"]').click();
+      await addNoteInput.click();
+      // Type before waiting for the new row. A read-only launcher loses the leading keys.
+      await page.keyboard.type('lm test');
       const input = page.locator('[data-capture-input]').last();
       await expect(input).toBeVisible();
       await expect(input).toBeFocused();
-      await page.keyboard.type('lm test');
 
       const after = await readHostShortcutCounters(page);
       expect(after.l).toBe(before.l);

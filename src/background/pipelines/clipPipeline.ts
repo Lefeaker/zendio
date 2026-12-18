@@ -2,7 +2,11 @@ import { getOptions } from '../store';
 import { notifyClipFailure, notifyClipSuccess, notifyClipWarning } from '../services/notifications';
 import type { ClipResultMessage, ClipResultResponse } from '../../shared/types';
 import { processClipPayload, clipProcessingFailureResult } from '../application/clipProcessor';
-import { createClipSaveFailure, type ClipSaveFailure } from '../../shared/types/clipResult';
+import {
+  createClipSaveFailure,
+  receiptPath,
+  type ClipSaveFailure
+} from '../../shared/types/clipResult';
 import { runBestEffortEffect } from '../../shared/errors/bestEffortEffect';
 import type { TabsService } from '../../platform/interfaces/tabs';
 import { createAnalyticsOperationId } from '../../shared/analytics';
@@ -23,6 +27,7 @@ import {
 import {
   requestCurrentPageLocalVaultPermission,
   dispatchSupportPrompt,
+  receiptDestination,
   type ClipPipelineDependencies,
   type SupportPromptOptions
 } from './clipPipelineSupport';
@@ -177,10 +182,13 @@ export async function handleClipResult(
       });
     }
 
-    const supportVault =
-      result.destination === 'downloads' ? undefined : (result.vaultName ?? result.restVault);
+    const supportVault = receiptDestination(result);
     dispatchSupportPrompt(dependencies, tabId, {
       ...buildSupportOptions(supportStatus, payload, supportVault),
+      ...(supportStatus === 'success' &&
+        result.filePath && {
+          savedPath: receiptPath(result.filePath)
+        }),
       progress: {
         value: 100,
         variant: supportStatus

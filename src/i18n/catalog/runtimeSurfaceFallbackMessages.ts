@@ -32,6 +32,7 @@ type RuntimeSurfaceFallbackMessageKey =
   | 'videoPanelAdd'
   | 'videoPanelFinish'
   | 'videoPanelCancel'
+  | 'videoPanelScreenshotCount'
   | 'videoPanelCounter'
   | 'videoPanelCounterZero'
   | 'videoCaptureEditPlaceholder'
@@ -39,6 +40,7 @@ type RuntimeSurfaceFallbackMessageKey =
   | 'supportPromptTitle'
   | 'supportPromptLikeLabel'
   | 'supportPromptDislikeLabel'
+  | 'contactModalCloseButton'
   | 'supportPromptDismiss'
   | 'supportPromptStatusFailure'
   | 'supportPromptStatusWarning'
@@ -105,6 +107,7 @@ export const RUNTIME_SURFACE_FALLBACK_MESSAGES = {
   videoPanelAdd: 'Capture current timestamp',
   videoPanelFinish: 'Finish & export',
   videoPanelCancel: 'Cancel',
+  videoPanelScreenshotCount: 'Screenshots {count}',
   videoPanelCounter: 'Saved {count} entries',
   videoPanelCounterZero: 'Saved 0 entries',
   videoCaptureEditPlaceholder: 'Add a note for this timestamp...',
@@ -112,6 +115,7 @@ export const RUNTIME_SURFACE_FALLBACK_MESSAGES = {
   supportPromptTitle: 'Support Zendio',
   supportPromptLikeLabel: 'Thumbs up',
   supportPromptDislikeLabel: 'Thumbs down',
+  contactModalCloseButton: 'Close',
   supportPromptDismiss: 'Click anywhere outside to close',
   supportPromptStatusFailure: 'Send failed',
   supportPromptStatusWarning: 'Saved, but classification fell back',

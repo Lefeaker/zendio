@@ -2,7 +2,11 @@
 
 import { VideoScreenshotPreparationCaptureIndex } from '@content/video/videoScreenshotPreparationCaptureIndex';
 import { describe, expect, it, vi } from 'vitest';
-import { scheduleRestoredVideoDraftScreenshotHydration } from '@content/video/videoSessionDraftScreenshotHydration';
+import { VideoSessionState } from '@content/video/sessionState';
+import {
+  waitForRestoredFrames,
+  scheduleRestoredVideoDraftScreenshotHydration
+} from '@content/video/videoSessionDraftScreenshotHydration';
 import type { VideoCaptureScreenshot, VideoTimestampCapture } from '@content/video/types';
 import {
   createVideoScreenshotCacheStorageKey,
@@ -74,7 +78,8 @@ async function flushAsyncWork(turns = 8): Promise<void> {
 
 describe('videoSessionDraftScreenshotHydration', () => {
   it('still reports settled for stale hydration runs so callers can release suspension', async () => {
-    const capture = createRestoredCapture();
+    const state = new VideoSessionState('gradient');
+    state.captures = [createRestoredCapture()];
     const deferred = createDeferred<VideoCaptureScreenshot | null>();
     const onStart = vi.fn();
     const onChange = vi.fn();
@@ -82,7 +87,7 @@ describe('videoSessionDraftScreenshotHydration', () => {
     const scheduleSave = vi.fn().mockResolvedValue(undefined);
 
     scheduleRestoredVideoDraftScreenshotHydration({
-      captures: [capture],
+      captures: state.captures,
       screenshotCache: {
         load: vi.fn(() => deferred.promise),
         removeMany: vi.fn()
@@ -94,7 +99,9 @@ describe('videoSessionDraftScreenshotHydration', () => {
       scheduleSave
     });
 
+    const waiting = waitForRestoredFrames(state);
     deferred.resolve(createScreenshot(42));
+    await expect(waiting).resolves.toBe(false);
     await flushAsyncWork();
 
     expect(onStart).toHaveBeenCalledTimes(1);

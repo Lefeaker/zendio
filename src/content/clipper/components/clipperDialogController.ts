@@ -309,6 +309,7 @@ export class ClipperDialog {
 
     if (this.textarea?.value.trim()) this.syncTextareaHeight();
     this.dragController = setupClipperControls(surface, {
+      shortcutsEnabled: this.keyboardShortcutsEnabled,
       move: (x, y) => this.updatePosition(x, y),
       clamp: this.onViewportChange,
       showHint: () => this.renderShortcutHint(),

@@ -702,6 +702,55 @@ testWithExtension.describe('Reader Panel E2E Flow', () => {
   );
 
   testWithExtension(
+    'starts a fresh Shift drag on the page while the previous reader comment still has focus',
+    async ({ page, context, extensionPage }, testInfo) => {
+      const options = createOptionsFixture();
+      options.fragmentClipper.selectionTriggerMode = 'modifier';
+      options.fragmentClipper.selectionModifierKeys = ['shift'];
+      await seedOptions(extensionPage, testInfo, options);
+      const tabId = await openReaderFixtureWithRuntime(
+        page,
+        context,
+        extensionPage,
+        testInfo,
+        REAL_READER_FIXTURE_URL
+      );
+      await openReaderFromSelection(
+        page,
+        extensionPage,
+        tabId,
+        { elementId: 'p1', endOffset: 10 },
+        testInfo
+      );
+      const notes = page.locator('textarea[data-highlight-input]');
+      await notes.first().fill('Keep this note');
+      await expect(notes.first()).toBeFocused();
+
+      // Constructing a Range here would bypass the native Shift+mousedown anchor.
+      const box = await page.locator('#p2').boundingBox();
+      if (!box) throw new Error('Missing second paragraph');
+      const y = box.y + box.height / 2;
+      await page.mouse.move(box.x + 1, y);
+      await page.keyboard.down('Shift');
+      try {
+        await page.mouse.down();
+        await page.mouse.move(box.x + 460, y, { steps: 12 });
+        await page.mouse.up();
+      } finally {
+        await page.keyboard.up('Shift');
+      }
+
+      await expect(notes).toHaveCount(2);
+      await expect(notes.nth(1)).toBeFocused();
+      await page.keyboard.type('Second note');
+      await expect(page.locator('#p2 mark.aiob-reader-highlight')).toHaveText(
+        'Lambda Mu Nu Xi Omicron Pi Rho Sigma Tau Upsilon.'
+      );
+      expect(await readHighlightInputs(page)).toEqual(['Keep this note', 'Second note']);
+    }
+  );
+
+  testWithExtension(
     'cancels a drafted reader session without leaving an active draft behind',
     async ({ page, context, extensionPage }, testInfo) => {
       await seedOptions(extensionPage, testInfo);

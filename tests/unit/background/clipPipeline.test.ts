@@ -189,10 +189,36 @@ describe('background clipPipeline', () => {
       expect.objectContaining({
         type: SHOW_SUPPORT_PROMPT,
         status: 'success',
+        savedPath: 'Articles/foo.md',
+        vaultName: 'Secondary Vault',
         progress: expect.objectContaining({ value: 100, variant: 'success' })
       })
     );
   });
+
+  it.each([
+    ['Notes/clip (1).md', 'Notes/clip (1).md'],
+    ['/private/Downloads/clip (2).md', 'clip (2).md'],
+    ['C:\\Users\\private\\clip.md', 'clip.md'],
+    ['../../private/clip.md', 'clip.md']
+  ])(
+    'shows the acknowledged download without a private root for %s',
+    async (filePath, savedPath) => {
+      processClipPayloadMock.mockResolvedValue({
+        filePath,
+        destination: 'downloads',
+        storageTarget: 'downloads',
+        classification: { status: 'success', topics: [], tags: [] }
+      });
+      const { handleClipResult, dependencies } = await loadPipeline();
+      await handleClipResult(createMessage(), 11, dependencies);
+      expect(sendMessageMock).toHaveBeenLastCalledWith(
+        11,
+        expect.objectContaining({ status: 'success', savedPath, vaultName: 'Downloads' })
+      );
+      expect(JSON.stringify(sendMessageMock.mock.calls)).not.toContain('private');
+    }
+  );
 
   it('rejects payloads without markdown', async () => {
     const { handleClipResult, dependencies } = await loadPipeline();

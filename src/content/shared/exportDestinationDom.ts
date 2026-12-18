@@ -130,7 +130,7 @@ function reconcileOptions(
   return true;
 }
 function setupLinkParent(row: HTMLElement) {
-  return row.querySelector('.session-footer-bar .export-destination-options') ?? row;
+  return row.querySelector('.export-destination-options') ?? row;
 }
 function syncSetupLinkFromPreview(
   row: HTMLElement,

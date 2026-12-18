@@ -1,3 +1,5 @@
+import { waitForRestoredFrames } from './videoSessionDraftScreenshotHydration';
+import { videoSaveReceipt } from '../runtime/supportProgress';
 import { notebookFields, notebookBody } from '@content/shared/panels/notebookDocument';
 import { snapshotVideoExportCaptures } from './videoSessionExporter';
 import {
@@ -290,9 +292,8 @@ export async function finishVideoSession(
   context: VideoSessionOperationContext,
   onCleanup: () => void
 ): Promise<void> {
-  if (context.state.exporting || context.state.saving) {
-    return;
-  }
+  const { state } = context;
+  if (state.exporting || state.saving || !(await waitForRestoredFrames(state))) return;
   if (!context.state.captures.length && !notebookBody('', context.state, []).trim()) {
     context.applyHint('noCaptures');
     return;
@@ -342,6 +343,7 @@ export async function finishVideoSession(
   if (!context.state.exportDispatched && showMissingScreenshot(context)) return;
   clearSessionExportNotice(context.doc, 'video');
   let writeRequested = false;
+  let receipt: ReturnType<typeof videoSaveReceipt>;
   context.state.exporting = true;
   context.applyHint('exporting');
   context.dependencies.showSupportProgress?.({
@@ -413,6 +415,7 @@ export async function finishVideoSession(
           : context.exporter.export(exportInput))
       );
       if (!result.success) throw new ClipSaveError(result);
+      receipt = videoSaveReceipt(result);
       if (videoExportSnapshotId(context) === attempt.snapshotId) {
         context.state.exportDispatched = true;
         context.state.exportAttempt = {
@@ -449,7 +452,8 @@ export async function finishVideoSession(
     }
     context.dependencies.showSupportProgress?.({
       value: 100,
-      variant: 'success'
+      variant: 'success',
+      ...(receipt && { receipt })
     });
     emitVideoUsageEvent(context.dependencies, 'video_exported', {
       platform: mapVideoAnalyticsPlatform(context.state.platform),

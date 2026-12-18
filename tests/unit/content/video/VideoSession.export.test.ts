@@ -578,6 +578,35 @@ describe('VideoSession export', () => {
     vi.useRealTimers();
   });
 
+  it('shows the confirmed video destination and browser-assigned filename after export', async () => {
+    const dependencies = createDependencies();
+    const session = new VideoSession(document, dependencies);
+    const api = toSessionTestApi(session);
+    await session.start();
+    api.state.captures = [
+      {
+        kind: 'timestamp',
+        id: 'video-receipt',
+        timeSec: 12,
+        comment: '',
+        url: 'https://video.example/watch?t=12',
+        createdAt: 1
+      }
+    ];
+    const result = {
+      success: true,
+      filePath: 'Clips/lesson (1).md',
+      destinationLabel: 'Downloads'
+    };
+    exportMock.mockResolvedValueOnce(result);
+    await api.finish();
+    expect(dependencies.showSupportProgress).toHaveBeenLastCalledWith({
+      value: 100,
+      variant: 'success',
+      receipt: { savedPath: result.filePath, vaultName: result.destinationLabel, onVideo: true }
+    });
+  });
+
   it('exports through the exporter and cleans up on success', async () => {
     const dependencies = createDependencies();
     const session = new VideoSession(document, dependencies);

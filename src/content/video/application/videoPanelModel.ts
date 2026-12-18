@@ -3,7 +3,7 @@ export type VideoScreenshotState = 'off' | 'pending' | 'on';
 
 export interface VideoPanelCallbacks {
   notebook?: import('@content/shared/panels/sessionNotebook').NotebookModel;
-  onAddCapture: (source?: VideoAddCaptureSource) => void | Promise<void>;
+  onAddCapture: (source?: VideoAddCaptureSource) => void | Promise<string | void>;
   onFinish: () => void | Promise<void>;
   onCancel: (source?: 'button') => void;
   onSelectDestination?: (id: string) => void | Promise<void>;

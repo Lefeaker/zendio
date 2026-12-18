@@ -1,3 +1,4 @@
+import { trackDraftRestore } from './contentSessionRegistry';
 import type { StorageService } from '../../platform/interfaces/storage';
 import type { ReaderSessionAdapter } from '../clipper/services/selectionController';
 import type { VideoSessionAdapter } from '../video/application/videoSessionPort';
@@ -46,11 +47,12 @@ export function startLazyDraftRestore(
   let stopped = false;
   let dispose: SessionDraftAutoRestoreDisposer | undefined;
 
-  void load().then(({ startSessionDraftAutoRestore }) => {
+  const loading = load().then(({ startSessionDraftAutoRestore }) => {
     if (!stopped) {
       dispose = startSessionDraftAutoRestore(options);
     }
   }, onLoadError);
+  trackDraftRestore(options.document, loading);
 
   return () => {
     stopped = true;

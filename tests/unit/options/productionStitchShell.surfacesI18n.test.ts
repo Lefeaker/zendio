@@ -64,6 +64,7 @@ const ENGLISH_SENTINEL_MESSAGES = {
   videoPanelTitle: 'Video Panel Title Sentinel',
   videoPanelStatus: 'Video Status Sentinel',
   videoPanelCounter: 'Video Counter Sentinel {count}',
+  videoPanelScreenshotCount: 'Screenshots Sentinel {count}',
   videoCaptureEditPlaceholder: 'Video Note Placeholder Sentinel',
   videoCaptureDeleteLabel: 'Video Delete Sentinel',
   videoPanelAdd: 'Video Add Sentinel',
@@ -273,7 +274,7 @@ describe('mountProductionStitchShell runtime surface i18n', () => {
     expect(video.querySelector('.video-surface-window .surface-window-subtitle')?.textContent).toBe(
       'Video Status Sentinel'
     );
-    expect(video.querySelector('.session-counter')?.textContent?.trim()).toBe(
+    expect(video.querySelector('.session-counter')?.getAttribute('title')).toBe(
       'Video Counter Sentinel 3'
     );
     expect(
@@ -314,9 +315,10 @@ describe('mountProductionStitchShell runtime surface i18n', () => {
   it('renders the floating video prompt from English runtime messages', () => {
     const prompt = renderRuntimeSurface('video-floating-prompt');
 
-    expect(prompt.querySelector('.video-floating-prompt__hint')?.textContent).toBe(
-      'Video Prompt Action Sentinel · Alt+V'
+    expect(prompt.querySelector('.video-floating-prompt__label')?.textContent).toBe(
+      'Video Prompt Action Sentinel'
     );
+    expect(prompt.querySelector('.video-floating-prompt__shortcut')?.textContent).toBe('Alt V');
     expect(
       queryRequired<HTMLButtonElement>('.video-floating-prompt__bubble', prompt).getAttribute(
         'aria-label'

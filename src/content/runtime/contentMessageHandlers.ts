@@ -50,31 +50,15 @@ export function showSupportPrompt(
   supportPrompt: SupportPromptLike,
   message: SupportPromptMessage
 ): void {
-  const status = message.status;
-  const rawError = message.error;
-  const error = isAppError(rawError) ? rawError : undefined;
-  const errorMessage = message.errorMessage;
-  const progress = message.progress;
-  const supportPromptOptions: SupportPromptOptions = {};
-
-  const vaultName = message.vaultName;
-  if (vaultName !== undefined) {
-    supportPromptOptions.vaultName = vaultName;
-  }
-  if (status !== undefined) {
-    supportPromptOptions.status = status;
-  }
-  if (error !== undefined) {
-    supportPromptOptions.error = error;
-  }
-  if (errorMessage !== undefined) {
-    supportPromptOptions.errorMessage = errorMessage;
-  }
-  if (progress !== undefined) {
-    supportPromptOptions.progress = progress;
-  }
-
-  void supportPrompt.show(supportPromptOptions);
+  const { status, error, errorMessage, progress, vaultName, savedPath } = message;
+  void supportPrompt.show({
+    ...(vaultName !== undefined && { vaultName }),
+    ...(status !== undefined && { status }),
+    ...(status === 'success' && savedPath && { savedPath }),
+    ...(isAppError(error) && { error }),
+    ...(errorMessage !== undefined && { errorMessage }),
+    ...(progress !== undefined && { progress })
+  });
 }
 
 export function requestLocalVaultPermission(

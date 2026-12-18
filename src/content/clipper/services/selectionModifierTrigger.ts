@@ -87,6 +87,38 @@ export class SelectionModifierTrigger {
     return this.pointerGestureArmed;
   }
 
+  beginSessionGesture(config: SelectionTriggerConfig, event: MouseEvent): boolean {
+    const armed = this.beginPointerGesture(config, event);
+    if (
+      armed &&
+      config.selectionTriggerMode === 'modifier' &&
+      config.selectionModifierKeys.includes('shift') &&
+      event.target instanceof Element &&
+      !event
+        .composedPath()
+        .some(
+          (node) =>
+            node instanceof HTMLElement &&
+            (node.isContentEditable ||
+              node.matches(
+                'input,textarea,select,button,a[href],[role="textbox"],#aiob-reader-panel,#aiob-video-panel'
+              ))
+        )
+    ) {
+      // Shift+mousedown extends even a collapsed caret left by the last note.
+      // Clear it before native selection starts, keeping real page selections extendable.
+      const doc = event.target.ownerDocument;
+      const selection = doc.getSelection();
+      if (
+        selection?.isCollapsed ||
+        doc.activeElement?.matches('#aiob-reader-panel,#aiob-video-panel')
+      ) {
+        selection?.removeAllRanges();
+      }
+    }
+    return armed;
+  }
+
   canTrigger(config: SelectionTriggerConfig, source?: ModifierSource): boolean {
     if (source) {
       this.updateModifierState(source);

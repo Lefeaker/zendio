@@ -2,6 +2,7 @@ import {
   handleRuntimeOptionsLink,
   type RuntimeSurfaceHandle
 } from '@content/stitch/runtimeSurfaceRenderer';
+import { createVideoNoteEntry } from './videoNoteEntry';
 import type { VideoPanelCallbacks, VideoPanelCapture } from '../application/videoPanelModel';
 import type {
   SessionCommentField,
@@ -39,15 +40,17 @@ export function createVideoDialogPanelEventHandlers(options: {
   setEditing(id: string | null): void;
   cancelActiveEditor(): void;
 }): VideoDialogPanelEventHandlers {
+  const entry = createVideoNoteEntry(options);
   return {
     isCollapsed: () => options.collapse.value,
     expandCollapsedPanel: () => options.collapse.set(false, { persist: true }),
     addCapture: (source) => {
-      void options.drafts.runAfterFlush(() => options.callbacks.onAddCapture(source));
+      if (source === 'note-input') return entry.start();
+      void options.drafts.runAfterFlush(async () => {
+        await options.callbacks.onAddCapture(source);
+      });
     },
-    finish: () => {
-      void options.drafts.runAfterFlush(() => options.callbacks.onFinish());
-    },
+    finish: entry.finish,
     cancel: (source) => {
       options.cancelActiveEditor();
       options.callbacks.onCancel(source);
@@ -117,6 +120,7 @@ export function bindVideoDialogPanelEvents(
       const input = asInput(event.target);
       const id = input?.dataset.captureInput;
       if (input && id) handlers.input(id, input);
+      else if (input?.dataset.role === 'add-note-input') handlers.addCapture('note-input');
     }),
     bindEvent(handle.sessionWindow, 'focusin', (event) => {
       const input = asInput(event.target);
@@ -134,6 +138,15 @@ export function bindVideoDialogPanelEvents(
       const input = asInput(event.target);
       const id = input?.dataset.captureInput;
       if (input && id) handlers.keydown(id, input, event);
+      else if (
+        input?.dataset.role === 'add-note-input' &&
+        event.key === 'Enter' &&
+        !event.isComposing &&
+        !event.shiftKey
+      ) {
+        event.preventDefault();
+        if (!event.repeat) handlers.addCapture('note-input');
+      }
     })
   ];
 

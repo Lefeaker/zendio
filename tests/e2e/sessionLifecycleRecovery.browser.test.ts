@@ -2,6 +2,7 @@ import {
   clearVideoScreenshotCacheIndexedDb,
   readVideoScreenshotCacheIndexedDbSummary
 } from './utils/videoScreenshotCacheIndexedDb';
+import { VIDEO_SCREENSHOT_CACHE_MESSAGE } from '../../src/shared/videoScreenshotCache/messages';
 import type { VideoSessionDraftPayloadShape } from '../../src/content/video/sessionDrafts';
 import { readSessionExportAttempt } from '../../src/shared/sessionDrafts/exportAttempt';
 import { configureSink, patchSinkOptions } from './utils/exportTitleSinks';
@@ -732,6 +733,52 @@ async function openTwoAttachmentRecoveryVideo(
   return { page, tabId, url };
 }
 
+test('Alt+V joins a pending video draft claim and removes the floating shortcut until exit', async ({
+  context,
+  extensionPage
+}) => {
+  const url = YOUTUBE_URL + '&recovery=prompt';
+  const { page, tabId } = await openFixtureWithRuntime(
+    context,
+    extensionPage,
+    url,
+    youtubeFixtureHtml()
+  );
+  const note = 'Keep the existing draft when Alt+V overlaps restore';
+  await openVideoPanelFromControlBar(page, note, { captureScreenshotEnabled: false });
+  await expect
+    .poll(async () => JSON.stringify(await recoveryDrafts(extensionPage, url)))
+    .toContain(note);
+  await page.route(url, (route) =>
+    route.fulfill({
+      contentType: 'text/html',
+      body: youtubeFixtureHtml().replace('<div class="ytp-right-controls"></div>', '')
+    })
+  );
+  await page.reload();
+  await interceptRecoveryReply(extensionPage, tabId, 'selectAndClaim', 'delay');
+  await injectContentRuntime(extensionPage, tabId);
+  const shortcut = page.locator('.video-floating-prompt__bubble');
+  try {
+    await expect(page.locator('html')).toHaveAttribute('data-recovery-fault', 'selectAndClaim');
+    await expect(shortcut).toBeVisible();
+    await page.keyboard.press('Alt+v');
+  } finally {
+    await releaseRecoveryReply(extensionPage, tabId);
+  }
+  await expect(page.locator('.video-surface-window')).toHaveCount(1);
+  await expandVideoPanel(page);
+  await expect(page.locator('[data-capture-input]')).toHaveValue(note);
+  await expect(shortcut).toHaveCount(0);
+  await page.locator('.session-panel-collapse-trigger').click();
+  await expect(page.locator('.video-surface-window')).toHaveClass(/is-collapsed/);
+  await expect(shortcut).toHaveCount(0);
+  await expandVideoPanel(page);
+  await page.locator('[data-action-id="video:finish"]').click();
+  await expect(page.locator('#aiob-video-panel')).toHaveCount(0);
+  await expect(shortcut).toBeVisible();
+});
+
 test('missing original screenshots require explicit omission before a restored video can finish', async ({
   context,
   extensionPage
@@ -801,6 +848,7 @@ async function attachmentWriteAttempts(extensionPage: Page): Promise<string[]> {
 
 for (const scenario of [
   'second-attachment',
+  'stale-final-download',
   'note',
   'edit',
   'destination-plan',
@@ -1072,6 +1120,29 @@ for (const scenario of [
           : undefined
       ).toEqual(attempt);
     }
+    if (scenario === 'stale-final-download') {
+      const worker = context.serviceWorkers()[0];
+      if (!worker) throw new Error('Background worker missing');
+      await worker.evaluate(() => {
+        // All three files are real. Only the first terminal lookup for the
+        // Markdown returns the previous snapshot, without a synthetic event.
+        const search = chrome.downloads.search.bind(chrome.downloads);
+        let stale = true;
+        Object.defineProperty(chrome.downloads, 'search', {
+          configurable: true,
+          value: async (query: chrome.downloads.DownloadQuery) => {
+            const items = await search(query);
+            const item = items[0];
+            if (stale && item?.state === 'complete' && item.filename.endsWith('.md')) {
+              stale = false;
+              await chrome.storage.local.set({ testStaleDownloadId: item.id });
+              return [{ ...item, state: 'in_progress' }];
+            }
+            return items;
+          }
+        });
+      });
+    }
     await notice.locator('[data-export-recovery="continue"]').click();
     if (
       scenario === 'edit' ||
@@ -1112,11 +1183,59 @@ for (const scenario of [
       await notice.locator('[data-export-recovery="confirm-saved"]').click();
       await expect(page.locator('#aiob-video-panel')).toHaveCount(0);
       expect(await attachmentWriteAttempts(extensionPage)).toHaveLength(4);
-    } else await expect(page.locator('#aiob-video-panel')).toHaveCount(0);
+    } else {
+      try {
+        await expect(page.locator('#aiob-video-panel')).toHaveCount(0);
+      } catch (error) {
+        // A file can already exist before Downloads acknowledges it. Distinguish a
+        // missing ACK from a rejected edit or a pending terminal draft cleanup.
+        const drafts = await recoveryDrafts(extensionPage, url);
+        console.error(
+          'attachment-recovery-close',
+          JSON.stringify({
+            scenario,
+            operationId: attempt.operationId,
+            panel: await page
+              .locator('#aiob-video-panel')
+              .evaluateAll((nodes) => nodes.map((n) => n.getAttribute('data-session-recovery'))),
+            notice: await notice.allTextContents(),
+            downloads: await extensionPage.evaluate(async () =>
+              (await chrome.downloads.search({})).map(({ id, state, error }) => ({
+                id,
+                state,
+                error
+              }))
+            ),
+            writes: (await attachmentWriteAttempts(extensionPage)).length,
+            drafts: drafts.map(({ record }) => {
+              const saved =
+                'exportAttempt' in record.payload
+                  ? readSessionExportAttempt(record.payload.exportAttempt)
+                  : undefined;
+              return {
+                status: record.status,
+                revision: record.revision,
+                outcome: saved?.outcome,
+                sameSnapshot: saved?.snapshotId === attempt.snapshotId,
+                blocked: saved?.attachmentProgress?.blocked
+              };
+            })
+          })
+        );
+        throw error;
+      }
+    }
     const files = await extensionPage.evaluate(() => chrome.downloads.search({}));
     expect(files).toHaveLength(3);
     const note = files.find((file) => file.filename.endsWith('.md'));
     if (!note) throw new Error('Final Markdown missing');
+    if (scenario === 'stale-final-download') {
+      expect(
+        await extensionPage.evaluate(
+          async () => (await chrome.storage.local.get('testStaleDownloadId')).testStaleDownloadId
+        )
+      ).toBe(note.id);
+    }
     if (scenario === 'clock-boundary') {
       expect(note.filename).toContain('2026-10-15_235959_');
       expect(note.filename).not.toContain('2026-10-16_000001_');
@@ -1228,11 +1347,20 @@ for (const failure of preparationFailures) {
     expect(retained).not.toContain('"phase":"terminal"');
     // Reload removes the isolated-world fault and restores the existing durable draft/cache.
     await page.reload();
+    const delayed = failure.mode === 'capacity';
+    const cacheLoad = VIDEO_SCREENSHOT_CACHE_MESSAGE + ':load';
+    if (delayed) await interceptRecoveryReply(extensionPage, tabId, cacheLoad, 'delay');
     await injectContentRuntime(extensionPage, tabId);
     await expect(page.locator('#aiob-video-panel')).toBeVisible();
     await expandVideoPanel(page);
     await expect(page.locator('[data-capture-input]').first()).toHaveValue('First attachment note');
+    if (delayed)
+      await expect(page.locator('html')).toHaveAttribute('data-recovery-fault', cacheLoad);
     await page.locator('[data-action-id="video:finish"]').click();
+    if (delayed) {
+      expect(await extensionPage.evaluate(() => chrome.downloads.search({}))).toHaveLength(0);
+      await releaseRecoveryReply(extensionPage, tabId);
+    }
     await expect
       .poll(
         async () =>

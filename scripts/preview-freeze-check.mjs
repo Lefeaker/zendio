@@ -34,7 +34,7 @@ const REQUIRED_EQUAL_COMPARISONS = new Set([
   'production source options/index.html vs latest built options/index.html'
 ]);
 const STANDALONE = 'current generated standalone preview';
-const STANDALONE_SHA256 = '74a133804c39e3d57dab8a482e7cfd9bdc48de265e1059e926d85fa7c7304d02';
+const STANDALONE_SHA256 = '4a1ba9ffb6eaae713ff8becb621a517a46b4fefa932da94caa1fb4ce17adb15f';
 const ALLOWED_PREVIEW_DRIFT = new Map([
   [
     'original reference index.html vs current generated preview index.html',
@@ -124,10 +124,13 @@ const ALLOWED_PREVIEW_DRIFT = new Map([
         'The 2026-11-01 v0.3.5 release reconciles the registered v0.3.4 bundle (543fc684) with the verified ea65d969 integration preview (5e29ce2929b66ec655883298f72b29c9397484dc9dfe0e7fb0c2a95db4cc3f46): Grok identity/capture-source metadata, two extraction errors, the shared clip payload budget and task-success progress/failure copy. The release-only bundle delta then changes versionNumber, six changelog keys/values, the current version pill and the new entry. Two independent Node 24.21.0 builds produced seven byte-identical artifacts and the exact JS digest below. The index/onboarding HTML entry files and styles.css are byte-identical across all three versions; standalone HTML changes only with its embedded JS. Original references, build/fixture owners and strict comparison rules remain unchanged. Mounted and installed Options checks verify the new and retained historical entries separately.'
       ].join(' '),
       leftSha256: '9020ccbd91acd691eccd3fdf568b9a90efbddf0a35d79f36ef1caba702fa0c07',
+      // The runtime design pass separates the shortcut, counts screenshots, places setup
+      // in the destination menu and adds an expandable save receipt with a close action.
+      // Preserve text entered before the video timestamp save resolves in a native textarea.
       // 0.4.0 adds language metadata, guide links, session controls and the release entry.
       // The JS bundle and standalone page also include vault IDs, path timestamps,
       // recovery messages, overlay data, multiline notes and clipper header controls.
-      rightSha256: 'cfd6d77fcc5c951d712513596ba3ef73d3139104898b918e11064da35a991d81'
+      rightSha256: '938818f972f5793da8c797e704a700d926e84291a003236f868bcb9d93328568'
     }
   ]
 ]);

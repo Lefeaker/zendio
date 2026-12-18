@@ -486,15 +486,14 @@ export class VideoSession {
   private async handleAddCapture(
     source: VideoAddCaptureSource = 'button',
     options: VideoSessionAddCaptureOptions = {}
-  ): Promise<void> {
+  ): Promise<string | undefined> {
     const pauseVideo = options.pauseVideo ?? source === 'note-input';
-    const capture = await handleVideoSessionAddCapture(this.operationContext, {
-      ...options,
-      pauseVideo
-    });
+    const input = { ...options, pauseVideo };
+    const capture = await handleVideoSessionAddCapture(this.operationContext, input);
     if (capture && pauseVideo && options.beginEditing !== false) {
       this.commentEditorPlayback.markAddNoteTransaction(capture.id);
     }
+    return capture?.id;
   }
 
   private applyHighlightTheme = (theme: ReaderHighlightTheme): void => {

@@ -1,3 +1,4 @@
+import { promptShortcutText } from '@ui/stitch-surfaces/surfaces/video-floating-prompt';
 import type { Messages } from '@i18n';
 import { createVideoFloatingPromptSurfaceContent } from '@content/stitch/runtimeSurfaceContent';
 import { renderStitchRuntimeSurface } from '@content/stitch/runtimeSurfaceRenderer';
@@ -55,6 +56,7 @@ export function createPromptElement(options: PromptElementOptions): PromptElemen
   if (!bubble) {
     throw new Error('Video floating prompt schema did not render a bubble action');
   }
+  updatePromptLabels(container, options.label, options.shortcut);
   bubble.addEventListener('contextmenu', (event) => {
     event.preventDefault();
     options.onDismiss();
@@ -277,14 +279,12 @@ export function attachDragHandlers(options: DragHandlersOptions): void {
 }
 
 export function updatePromptLabels(root: HTMLElement, label: string, shortcut: string): void {
-  const bubble = root.querySelector<HTMLButtonElement>('.video-floating-prompt__bubble');
-  if (bubble) {
-    bubble.setAttribute('aria-label', label);
-  }
-  const hint = root.querySelector<HTMLSpanElement>('.video-floating-prompt__hint');
-  if (hint) {
-    hint.dataset.baseTitle = label;
-    const baseTitle = label || hint.dataset.baseTitle || hint.textContent || '';
-    hint.textContent = shortcut ? `${baseTitle} · ${shortcut}` : baseTitle;
-  }
+  root.querySelector('.video-floating-prompt__bubble')?.setAttribute('aria-label', label);
+  const hint = root.querySelector<HTMLElement>('.video-floating-prompt__hint');
+  if (!hint) return;
+  hint.dataset.baseTitle = label;
+  const title = hint.querySelector('.video-floating-prompt__label');
+  const keys = hint.querySelector('.video-floating-prompt__shortcut');
+  if (title) title.textContent = label;
+  if (keys) keys.textContent = promptShortcutText(shortcut);
 }

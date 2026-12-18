@@ -14,6 +14,7 @@ import type { ExportDestinationSurfacePreview } from '@ui/stitch-runtime';
 import { queueContentDialogElementByDataset } from '@ui/hosts/content/contentDialogFocus';
 import { createInvalidationScope } from '@ui/stitch-runtime/render/invalidation';
 import { bindVideoInputKeyboardIsolationBoundary } from '../videoInputEventIsolation';
+import { bindVideoPanelPlacement } from './videoPanelPlacement';
 import { createVideoDialogSurfaceContent } from './videoDialogSurface';
 import {
   bindVideoDialogPanelEvents,
@@ -86,9 +87,11 @@ export class VideoDialogPanel implements UiMountable<
           },
           cancelActiveEditor: () => this.cancelActiveEditor()
         });
+        const releasePlacement = bindVideoPanelPlacement(handle.root);
         const releaseEvents = bindVideoDialogPanelEvents(handle, handlers);
         return () => {
           releaseEvents();
+          releasePlacement();
           releaseKeyboard();
         };
       }
@@ -219,7 +222,7 @@ export class VideoDialogPanel implements UiMountable<
       active.dataset.captureInput
     )
       return active.dataset.captureInput !== id;
-    return Boolean(active?.closest('.session-notebook-sheet'));
+    return Boolean(active?.closest('.session-notebook-sheet, [data-role="add-note-input"]'));
   }
   private queueCaptureInputFocus(id: string): void {
     const token = this.invalidation.capture();

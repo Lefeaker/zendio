@@ -52,7 +52,13 @@ export interface ClipSaveFailure {
   attachmentProgress?: ClipAttachmentProgress;
 }
 export type ClipSaveResult =
-  | { success: true; outcome: 'saved'; filePath?: string; operationId?: string }
+  | {
+      success: true;
+      outcome: 'saved';
+      filePath?: string;
+      destinationLabel?: string;
+      operationId?: string;
+    }
   | ClipSaveFailure;
 
 const FAILURE_MESSAGES = {
@@ -106,6 +112,9 @@ export function readClipSaveResult(value: unknown): ClipSaveResult {
     return {
       success: true,
       outcome: 'saved',
+      ...(typeof value.destinationLabel === 'string' && {
+        destinationLabel: value.destinationLabel
+      }),
       ...(typeof value.filePath === 'string' ? { filePath: value.filePath } : {})
     };
   }
@@ -164,4 +173,13 @@ export async function awaitClipSaveResult(action: () => Promise<unknown>): Promi
   } finally {
     if (timer !== undefined) clearTimeout(timer);
   }
+}
+
+// Keep relative note folders but never send a local filesystem root to the page.
+export function receiptPath(path: string): string {
+  const normalized = path.replaceAll('\\', '/');
+  const parts = normalized.split('/');
+  return /^(?:\/|[a-z]+:|~\/)/i.test(normalized) || parts.includes('..')
+    ? (parts.at(-1) ?? '')
+    : normalized;
 }

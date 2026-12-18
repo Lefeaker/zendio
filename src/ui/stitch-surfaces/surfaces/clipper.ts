@@ -62,7 +62,7 @@ const schema: ResourceSchema = {
                   t?.('commentPlaceholder', surface.commentPlaceholder) ??
                     surface.commentPlaceholder
                 ),
-                exportDestinationRow(surface.destination, t) ?? sourceMetaRow(surface.source),
+                exportDestinationRow(surface.destination, t, true) ?? sourceMetaRow(surface.source),
                 clipperActionBar(actions)
               ])
             ])

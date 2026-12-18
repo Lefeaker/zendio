@@ -5,6 +5,7 @@ import {
 import { handleClipResult } from '../pipelines/clipPipeline';
 import {
   dispatchSupportPrompt,
+  receiptDestination,
   requestCurrentPageLocalVaultPermission,
   type ClipPipelineDependencies
 } from '../pipelines/clipPipelineSupport';
@@ -131,7 +132,13 @@ async function processRepositoryClipPayload(
       requestLocalVaultPermission: (request, signal) =>
         requestCurrentPageLocalVaultPermission(pipeline, tabId, request, signal)
     });
-    return { success: true, outcome: 'saved', filePath: result.filePath };
+    const destinationLabel = parsedPayload.type === 'video' && receiptDestination(result);
+    return {
+      success: true,
+      outcome: 'saved',
+      filePath: result.filePath,
+      ...(destinationLabel && { destinationLabel })
+    };
   } catch (error) {
     return toMessagePayload(clipProcessingFailureResult(error));
   }

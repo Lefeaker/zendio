@@ -83,6 +83,7 @@ const getContentMessagesMock = vi.hoisted(() =>
   vi.fn<(...args: []) => Promise<Record<string, string>>>(() =>
     Promise.resolve({
       videoPromptTitle: 'Clip video',
+      videoPromptAction: 'Start video mode',
       videoControlBarNotePlaceholder: 'Add note',
       videoControlBarNoteAriaLabel: 'Add video note',
       videoControlBarAutoPauseLabel: 'Pause video while editing',
@@ -475,6 +476,60 @@ describe('video prompt', () => {
     expect(deps.createVideoSession).toHaveBeenCalledTimes(1);
   });
 
+  it('removes an already mounted shortcut during auto-restore and returns it on exit', async () => {
+    const runtime = await loadPromptModule();
+    currentTestUtils = runtime.__videoPromptTestUtils;
+    currentTestUtils.setDependenciesForTests(createTestDependencies());
+    await runtime.initVideoPrompt();
+    observerCallbacks.forEach((callback) => callback());
+    await flushMicrotasks();
+    expect(getPromptFromShadowDom()).not.toBeNull();
+
+    const { clearVideoSession, registerVideoSession } =
+      await import('../../../src/content/runtime/contentSessionRegistry');
+    const restored = {};
+    registerVideoSession(restored, document);
+    try {
+      await flushMicrotasks();
+      expect(getPromptFromShadowDom()).toBeNull();
+    } finally {
+      clearVideoSession(restored, document);
+    }
+    await flushMicrotasks();
+    expect(getPromptFromShadowDom()).not.toBeNull();
+  });
+
+  it('joins an in-flight restore instead of opening a second session for the same page', async () => {
+    const runtime = await loadPromptModule();
+    currentTestUtils = runtime.__videoPromptTestUtils;
+    const deps = createTestDependencies();
+    await runtime.initVideoPrompt(deps);
+    observerCallbacks.forEach((callback) => callback());
+    await flushMicrotasks();
+    const { clearVideoSession, registerVideoSession, trackDraftRestore } =
+      await import('../../../src/content/runtime/contentSessionRegistry');
+    let release!: () => void;
+    trackDraftRestore(
+      document,
+      new Promise<void>((resolve) => {
+        release = resolve;
+      })
+    );
+    lastRendererConfig.current?.onPrimaryAction();
+    await flushMicrotasks();
+    expect(deps.createVideoSession).not.toHaveBeenCalled();
+    const restored = {};
+    registerVideoSession(restored, document);
+    try {
+      release();
+      await flushMicrotasks();
+      expect(deps.createVideoSession).not.toHaveBeenCalled();
+      expect(getPromptFromShadowDom()).toBeNull();
+    } finally {
+      clearVideoSession(restored, document);
+    }
+  });
+
   it('mounts prompt when evaluation passes and persists drag position', async () => {
     const module = await loadPromptModule();
     currentTestUtils = module.__videoPromptTestUtils;
@@ -489,7 +544,7 @@ describe('video prompt', () => {
 
     const prompt = getPromptFromShadowDom();
     expect(prompt).not.toBeNull();
-    expect(lastRendererConfig.current?.label).toBe('Add video note');
+    expect(lastRendererConfig.current?.label).toBe('Start video mode');
     expect(lastRendererConfig.current?.shortcut).toBe('CTRL+SHIFT+V');
     expect(lastRendererConfig.current?.getIconUrl?.()).toBe(
       `chrome-extension://mock/${VIDEO_MODE_PANEL_ICON_PATH}`
@@ -694,6 +749,47 @@ describe('video prompt', () => {
       });
     } finally {
       clearVideoSession(existingSession, document);
+    }
+  });
+
+  it('forwards both quick notes to the recovered session while the first capture is pending', async () => {
+    const controls = document.body.appendChild(document.createElement('div'));
+    controls.className = 'ytp-right-controls';
+    controlTargetState.current = controls;
+    const runtime = await loadPromptModule();
+    currentTestUtils = runtime.__videoPromptTestUtils;
+    const deps = createTestDependencies();
+    await runtime.initVideoPrompt(deps);
+    await flushMicrotasks();
+    const { clearVideoSession, registerVideoSession, trackDraftRestore } =
+      await import('../../../src/content/runtime/contentSessionRegistry');
+    const capture = vi
+      .fn<(source: string, options: { comment: string }) => Promise<void>>()
+      .mockResolvedValue(undefined);
+    let finish!: () => void;
+    capture.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          finish = resolve;
+        })
+    );
+    const restored = { addCurrentTimestamp: capture };
+    const submit = ensureVideoControlBarButtonMock.mock.calls.at(-1)?.[0]?.onPrimaryAction;
+    const prefs = { autoPauseEnabled: true, captureScreenshotEnabled: true };
+    trackDraftRestore(
+      document,
+      Promise.resolve().then(() => registerVideoSession(restored, document))
+    );
+    try {
+      const first = submit?.(prefs, { comment: 'first', source: 'note-input' });
+      const second = submit?.(prefs, { comment: 'second', source: 'note-input' });
+      await flushMicrotasks();
+      expect(capture.mock.calls.map((args) => args[1].comment)).toEqual(['first', 'second']);
+      expect(deps.createVideoSession).not.toHaveBeenCalled();
+      finish();
+      await Promise.all([first, second]);
+    } finally {
+      clearVideoSession(restored, document);
     }
   });
 

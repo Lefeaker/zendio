@@ -56,6 +56,8 @@ AI 对话的文档准备阶段持有来源页面与快照。它在导出的克�
 - Options modal 由 `src/options/stitch/render/renderStitchView.ts` 经 neutral runtime 渲染
 - Clipper host 由 `src/content/clipper/components/clipperDialogHostAdapter.ts` feature-local 挂载；Reader / Video panel 分别由 `src/content/reader/ui/ReaderDialogPanel.ts` 与 `src/content/video/ui/VideoDialogPanel.ts` 拥有
 - 阅读和视频面板共用 `src/content/shared/panels/sessionPanelController.ts`。它负责挂载、样式加载、折叠恢复、列表更新和资源释放。两个业务面板注入内容和事件绑定，分别处理高亮与视频采集。完成操作依次等待批注草稿、笔记编辑器的待处理内容，再调用业务导出回调。
+- 视频面板的新增备注框在创建时间点时就可输入。等待保存和输入法组合结束后，`src/content/video/ui/videoNoteEntry.ts` 只向本次创建返回的记录 ID 移交文字和选区。期间刷新列表要保留新增框内容，切换到其他编辑器时不能抢回焦点。创建失败时保留当前面板内的输入供重试，并阻止遗漏这段文字的导出。
+- 视频面板在没有记录时显示计数 0，新增行展示输入提示。无视频、保存失败和恢复操作的提示仍由各自的状态处理。
 - `src/ui/stitch-surfaces/builders/sessionView.ts` 组装标题栏、列表和底栏。`src/ui/stitch-runtime/styles/session.css` 汇总阅读与视频的样式依赖，面板专用变量集中在 `runtime/session-tokens.css`。播放器速记浮窗直接挂在宿主文档中，样式变量限定在浮窗内。
 - `scripts/build-preview.mjs` 生成的 `runtime.html` 使用当前 Options 样式入口，与扩展按面板打包的样式做浏览器对照。`index.html` 及原有独立预览继续使用冻结的参考样式。
 - Reader / Video session panel 的固定 shell、named refs 与 keyed item reconciliation 继续由 `src/ui/stitch-runtime/render/{renderRuntimeSurface,keyedSessionList}.ts` 提供；Reader 使用 `src/ui/stitch-runtime/render/rootActionDispatcher.ts`，Video 的 cross-realm-safe event bindings 由 `src/content/video/ui/videoDialogPanelEvents.ts` feature owner 持有；feature facade 只注入 surface content、回调与生命周期，routine update 不得替换 shadow root、完整 window 或未变化 item
@@ -108,6 +110,9 @@ AI 对话的文档准备阶段持有来源页面与快照。它在导出的克�
 - Reader 和普通剪藏通过同一发送函数核对消息预算与保存回执。Video 按自身信封检查。目标写入与回执之间中断时保留未知状态和草稿，普通完成操作不得自动重写。
 
 - 视频笔记用 `zendio-frame:` 标记中的记录 ID 关联时间戳、备注与截图。相同秒数和相同链接可以对应多条记录。即使没有截图，也要保留标记到导出前，单条删除与草稿合并都要区分这些记录。
+- 当自动恢复正在为当前文档领取草稿时，视频悬浮入口、快捷键和控制栏速记等待领取完成并复用已有会话。会话存在时隐藏悬浮入口，保留控制栏速记，面板按按钮位置避让。普通播放器按页面未滚动时的按钮位置预留空间，避免正文滚动时面板在编辑中突然换边。
+- 阅读和视频模式使用 Shift 划词时，正文中的新拖选从鼠标按下处开始。保留表单、编辑区和链接的原生操作，避免将面板中上次编辑的光标当作新摘录的起点。
+- 恢复草稿可先显示备注。导出在生成快照前等待本次恢复所需的原图读取完成，超时或原图不可用时保留草稿。切换页面后不允许旧读取触发新会话的导出。
 - 截图只使用已解码画面的原生尺寸。隐藏播放器有 1 像素的布局框，不能据此判断视频已经就绪。主动截图时，当前画面与取整后的时间戳在同一秒即可使用。需要跳转时只能调整隐藏播放器，并等待定位完成。
 - `src/shared/videoScreenshotCache/` 拥有截图值模型、缓存引用、仓储端口、消息协议和纯索引策略；不依赖 content、background 或 storage adapter。截图与页面 capture 的组合仍在 `src/content/video/types.ts`。
 - `src/infrastructure/videoScreenshotCache/` 实现仓储、IndexedDB Blob store 和旧 storage.local 适配器。旧索引读写及串行队列属于该适配器；共享 policy 只计算保留/移除集合。数据库名、版本、storage key 与消息格式保持兼容。

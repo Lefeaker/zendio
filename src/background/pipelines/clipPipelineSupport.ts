@@ -19,9 +19,18 @@ import {
   type UserVisibleMessageDescriptor
 } from '../../shared/i18n/userVisibleMessageDescriptor';
 
+export function receiptDestination(
+  result: import('../application/clipProcessor').ClipProcessingResult
+): string {
+  return result.destination === 'downloads'
+    ? 'Downloads'
+    : (result.localFolderName ?? result.vaultName ?? result.restVault);
+}
+
 export interface SupportPromptOptions {
   source?: string;
   vaultName?: string;
+  savedPath?: string;
   status: 'success' | 'failure' | 'warning' | 'progress';
   failure?: ClipSaveFailure;
   progress?: {
@@ -38,6 +47,7 @@ export interface SupportPromptMessage {
   type: typeof SHOW_SUPPORT_PROMPT;
   source?: string;
   vaultName?: string;
+  savedPath?: string;
   status: SupportPromptStatus;
   error?: AppError;
   progress?: SupportPromptOptions['progress'];
@@ -129,6 +139,7 @@ export function dispatchSupportPrompt(
     type: SHOW_SUPPORT_PROMPT,
     status: options.status,
     ...(options.source !== undefined && { source: options.source }),
+    ...(options.status === 'success' && options.savedPath && { savedPath: options.savedPath }),
     ...(options.vaultName !== undefined && { vaultName: options.vaultName }),
     ...(serializableError !== undefined && { error: serializableError }),
     ...(serializableProgress !== undefined ? { progress: serializableProgress } : {})

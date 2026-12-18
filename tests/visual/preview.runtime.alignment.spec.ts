@@ -152,7 +152,10 @@ async function expectBottomRightRuntimeSurface(
     throw new Error('missing runtime surface rect');
   }
   expect(rect.x + rect.width).toBeGreaterThan(viewport.width - 48);
-  expect(rect.y + rect.height).toBeGreaterThan(viewport.height - 48);
+  // Reserve room for playback controls without moving a maximally resized panel off screen.
+  const video = (await surface.getAttribute('data-stitch-surface')) === 'video';
+  const bottomInset = video ? Math.min(72, Math.max(20, viewport.height / 10 - 12)) : 20;
+  expect(viewport.height - rect.y - rect.height).toBeCloseTo(bottomInset, 0);
 
   const styles = await surface.evaluate((element) => {
     const overlay = window.getComputedStyle(element);
@@ -183,6 +186,13 @@ async function expectBottomRightRuntimeSurface(
   expect(styles.modalBorderTopWidth).toBe('0px');
   expect(styles.modalBoxShadow).toBe('none');
   expect(styles.modalOverflow).toBe('visible');
+}
+
+async function expectFloatingShortcut(root: import('@playwright/test').Locator): Promise<void> {
+  const shortcut = root.locator('.video-floating-prompt__shortcut');
+  await expect(shortcut).toHaveText('Alt V');
+  await expect(shortcut).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  await expect(shortcut).toHaveCSS('border-inline-start-width', '1px');
 }
 
 async function collectFloatingPromptContract(root: import('@playwright/test').Locator) {
@@ -392,7 +402,18 @@ test.describe('Stitch runtime surface alignment', () => {
             await root.locator('.clipper-comment-textarea').fill(' ');
             await compare('.clipper-comment-textarea', 'comment');
           } else {
+            const title = await root.locator('.surface-window-title').boundingBox();
+            if (!title) throw new Error('Missing session title');
+            for (const selector of [
+              '.session-notebook-toggle svg',
+              '.session-panel-collapse-trigger'
+            ]) {
+              const icon = await root.locator(selector).boundingBox();
+              if (!icon) throw new Error('Missing header control ' + selector);
+              expect(icon.y + icon.height / 2).toBeCloseTo(title.y + title.height / 2, 0);
+            }
             await compare('.session-notebook-toggle', 'notebook');
+            await compare('.session-panel-collapse-trigger', 'collapse');
           }
         }
       });
@@ -420,6 +441,20 @@ test.describe('Stitch runtime surface alignment', () => {
     });
   }
 
+  test('uses the compact clipper radius only through 440px', async ({ page }) => {
+    const root = await openProductionSurface(
+      page,
+      'Open Clipper Dialog',
+      'ClipperDialog opened',
+      'clipper'
+    );
+    const panel = root.locator('.clipper-surface-window');
+    await page.setViewportSize({ width: 440, height: 800 });
+    await expect(panel).toHaveCSS('border-radius', '17px');
+    await page.setViewportSize({ width: 441, height: 800 });
+    await expect(panel).toHaveCSS('border-radius', '19px');
+  });
+
   for (const surface of PRODUCTION_SURFACES) {
     test(`${surface.stitchSurface} uses an opaque panel when higher contrast is requested`, async ({
       page
@@ -432,7 +467,10 @@ test.describe('Stitch runtime surface alignment', () => {
       );
       const panel = root.locator(`.${surface.windowClass}`);
       const feedback = surface.stitchSurface === 'task-success';
-      await expect(panel).toHaveCSS('border-radius', '19px');
+      const compactClipper =
+        surface.stitchSurface === 'clipper' &&
+        (await page.evaluate(() => window.matchMedia('(max-width: 440px)').matches));
+      await expect(panel).toHaveCSS('border-radius', compactClipper ? '17px' : '19px');
       if (surface.stitchSurface === 'clipper') {
         await expect(panel.locator('.clipper-comment-textarea')).toHaveCSS('border-radius', '11px');
       } else if (feedback) {
@@ -444,16 +482,13 @@ test.describe('Stitch runtime surface alignment', () => {
       } else {
         await expect(panel.locator('.session-footer-actions .btn.primary')).toHaveCSS(
           'min-height',
-          '32px'
+          '38px'
         );
       }
       const glassSupported = await page.evaluate(supportsGlass);
       if (glassSupported) {
         await expect(panel).toHaveCSS('backdrop-filter', 'blur(32px) saturate(1.3)');
-        await expect(panel).toHaveCSS(
-          'background-color',
-          feedback ? 'rgba(21, 21, 36, 0.86)' : 'rgba(21, 21, 36, 0.81)'
-        );
+        await expect(panel).toHaveCSS('background-color', 'rgba(21, 21, 36, 0.81)');
       }
       await page.emulateMedia({ contrast: 'more' });
       await expect(panel).toHaveCSS('backdrop-filter', 'none');
@@ -537,7 +572,7 @@ test.describe('Stitch runtime surface alignment', () => {
   test('video floating prompt preview and production share the Stitch schema contract', async ({
     page
   }, testInfo) => {
-    await page.goto(pathToFileURL(generatedPreview.build()).toString());
+    await page.goto(getRuntimePreviewUrl());
     await page.waitForSelector('.app');
     await page.locator('[data-footer-panel="video-floating-prompt"]').click();
     const previewPrompt = page.locator('.video-floating-prompt').first();
@@ -549,6 +584,7 @@ test.describe('Stitch runtime surface alignment', () => {
     await page.getByRole('button', { name: 'Show Video Floating Prompt' }).click();
     await expect(page.getByText('Video floating prompt mounted')).toBeVisible({ timeout: 10000 });
     const productionPrompt = page.locator('[data-stitch-surface="video-floating-prompt"]').first();
+    await expectFloatingShortcut(productionPrompt);
     const production = await collectFloatingPromptContract(productionPrompt);
     await saveRuntimeScreenshot(page, testInfo, 'video-floating-prompt-production-runtime');
 
@@ -569,7 +605,7 @@ test.describe('Stitch runtime surface alignment', () => {
   test('video floating prompt preview and production share the light Stitch runtime theme', async ({
     page
   }) => {
-    await page.goto(pathToFileURL(generatedPreview.build()).toString());
+    await page.goto(getRuntimePreviewUrl());
     await page.waitForSelector('.app');
     await page.evaluate(() => {
       document.documentElement.dataset.previewTheme = 'light';
@@ -589,6 +625,7 @@ test.describe('Stitch runtime surface alignment', () => {
     await expect(page.getByText('Video floating prompt mounted')).toBeVisible({ timeout: 10000 });
     const productionPrompt = page.locator('[data-stitch-surface="video-floating-prompt"]').first();
     await expect(productionPrompt).toHaveAttribute('data-preview-theme', 'light');
+    await expectFloatingShortcut(productionPrompt);
     const production = await collectFloatingPromptContract(productionPrompt);
 
     expect(production.legacyStyleBridgeCounts).toEqual(ZERO_LEGACY_STYLE_BRIDGES);
@@ -949,7 +986,8 @@ test.describe('Stitch runtime surface alignment', () => {
     expect(Math.abs(centerX(chipBox) - centerX(indexBox))).toBeLessThanOrEqual(1);
     expect(Math.abs(centerY(chipBox) - centerY(dotBox))).toBeLessThanOrEqual(1);
     expect(Math.abs(centerY(chipBox) - centerY(inputBox))).toBeLessThanOrEqual(1);
-    expect(fragmentBox.y - (timestampBox.y + timestampBox.height)).toBeCloseTo(1, 0);
+    expect(fragmentBox.y - (timestampBox.y + timestampBox.height)).toBeCloseTo(0, 0);
+    await expect(fragment).toHaveCSS('border-top-width', '1px');
     await expect(fragment.locator('.session-item-marker-index')).toHaveText('1');
     const fragmentInput = fragment.locator('[data-capture-input]');
     await expect(fragmentInput).toHaveAttribute('placeholder', /note|批注/i);

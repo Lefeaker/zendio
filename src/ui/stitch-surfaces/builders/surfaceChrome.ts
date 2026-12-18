@@ -229,12 +229,17 @@ export function sessionFooterBar(
   counter: string,
   actions: Array<SurfaceAction & { role?: string }>,
   destination: ExportDestinationSurfacePreview | undefined,
-  t: RuntimeSurfaceContext['t']
+  t: RuntimeSurfaceContext['t'],
+  entryCount?: string
 ): NodeSchema {
   return div(classNames.session.footerBar, [
     exportDestinationRow(destination, t, true),
     surfaceFooter([
-      div(classNames.session.footerCounter, [counter]),
+      element('div', {
+        className: classNames.session.footerCounter,
+        text: counter,
+        ...(entryCount && { title: entryCount })
+      }),
       div(
         classNames.session.footerActions,
         actions.map(({ label, variant, id, role }) =>

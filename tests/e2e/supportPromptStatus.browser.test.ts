@@ -193,7 +193,15 @@ languages.forEach((language) => {
       expect(writes[0]?.markdown).toContain('Question sentinel');
       expect(writes[0]?.markdown).toContain('Answer sentinel');
       expect(writes[0]?.markdown).toContain('chatgpt');
-      await expect(page.locator('#aiob-support-prompt')).toHaveCount(1);
+      const receipt = page.locator('#aiob-support-prompt');
+      await expect(receipt).toHaveCount(1);
+      const file = receipt.locator('.task-saved-file summary');
+      await expect(file).toHaveText('feedback-regression.md');
+      await file.click();
+      await expect(receipt.locator('.task-saved-path')).toBeVisible();
+      await expect(receipt.locator('.task-saved-path')).toHaveText('AI/feedback-regression.md');
+      await receipt.locator('.task-receipt-close').click();
+      await expect(receipt).toHaveCount(0);
     } finally {
       pendingResponse?.end('{}');
       await new Promise<void>((resolve, reject) =>

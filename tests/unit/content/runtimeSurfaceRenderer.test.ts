@@ -195,7 +195,8 @@ describe('runtimeSurfaceRenderer content translation context', () => {
         expect([
           reader.querySelector('.session-counter')?.textContent,
           video.querySelector('.session-counter')?.textContent
-        ]).toEqual([readerCounter, videoCounter]);
+        ]).toEqual([readerCounter, messages.videoPanelScreenshotCount.replace('{count}', '0')]);
+        expect(video.querySelector('.session-counter')?.getAttribute('title')).toBe(videoCounter);
         for (const panel of [reader, video]) {
           expect(panel.lang).toBe(language);
           expect(panel.dir).toBe(['ar', 'fa', 'he', 'ur'].includes(language) ? 'rtl' : 'ltr');
@@ -288,7 +289,7 @@ describe('runtimeSurfaceRenderer content translation context', () => {
 
     const rendered = renderStitchRuntimeSurface({ surfaceId: 'video', appData });
 
-    expect(rendered.querySelector('.session-counter')?.textContent).toBe('few items');
+    expect(rendered.querySelector('.session-counter')?.getAttribute('title')).toBe('few items');
   });
 
   it('keeps repeated destination action IDs outside the generic chrome patcher', () => {

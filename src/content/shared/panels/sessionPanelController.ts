@@ -178,8 +178,10 @@ export class SessionPanelController {
     const normal =
       mode === 'reader'
         ? hint === messages.readerPanelHint
-        : hint === messages.videoHintReady || hint === messages.videoPanelHint;
-    if (normal && count) {
+        : hint === messages.videoHintReady ||
+          hint === messages.videoPanelHint ||
+          (count === 0 && hint === messages.videoHintNoCaptures);
+    if (normal) {
       status.dataset.sessionCount = String(count);
       status.textContent = String(count);
       status.dataset.sessionHint = hint;
@@ -221,5 +223,11 @@ function collectItems(list: HTMLElement, mode: RuntimeSessionSurfaceId): Session
 function patchAddCaptureCard(currentList: HTMLElement, nextList: HTMLElement): void {
   const current = currentList.querySelector<HTMLElement>('.session-add-capture-card');
   const next = nextList.querySelector<HTMLElement>('.session-add-capture-card');
-  if (current && next) patchSessionElement(current, next);
+  if (!current || !next) return;
+  // The launcher can hold uncommitted text while a timestamp is being saved.
+  const selector = '[data-role="add-note-input"]';
+  const field = current.querySelector<HTMLTextAreaElement>(selector);
+  const template = next.querySelector<HTMLTextAreaElement>(selector);
+  if (field && template) template.value = field.value;
+  patchSessionElement(current, next);
 }

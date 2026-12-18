@@ -14,8 +14,9 @@
 }
 
 .clipper-selection-preview {
-  padding-inline-start: 12px;
-  border-inline-start: 3px solid var(--accent);
+  padding: 1px 0 1px 11px;
+  font-weight: 450;
+  border-inline-start: 3px solid color-mix(in srgb, var(--accent) 76%, transparent);
   min-width: 0;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
@@ -29,7 +30,7 @@
 .clipper-tools {
   display: flex;
   margin-inline-start: auto;
-  gap: 4px;
+  gap: 3px;
 }
 
 .resource-modal--clipper .clipper-tools .btn {
@@ -40,6 +41,7 @@
   color: var(--runtime-muted);
   padding: 0;
   font-size: 18px;
+  font-weight: 400;
   min-width: 30px;
   width: 30px;
   min-height: 30px;
@@ -54,14 +56,43 @@
 }
 .resource-modal--clipper .clipper-footer-bar {
   border: 0;
+  margin: 0;
+  padding: 2px 0 0;
+  min-height: 40px;
   background: transparent;
   flex-wrap: wrap;
 }
+.resource-modal--clipper .surface-window-brand {
+  --surface-window-icon-size: var(--clipper-icon-size);
+  gap: 11px;
+}
+
+.resource-modal--clipper .surface-window-brand > .surface-heading-copy {
+  transform: none;
+}
+
+.resource-modal--clipper .export-destination-row {
+  margin-block: calc(-1 * var(--clipper-body-gap));
+}
+
 .resource-modal--clipper .btn.primary {
+  gap: 10px;
+  box-shadow: 0 3px 8px #35257418;
+  border: 0;
+  min-height: 38px;
+  padding: 0 17px;
+  font-size: 14px;
+  font-weight: 550;
   color: light-dark(white, #171332);
   background: light-dark(#6349dc, #c0b4ff);
   border-radius: var(--runtime-action-radius);
 }
+.resource-modal--clipper .btn.primary[data-shortcut]::after {
+  content: attr(data-shortcut);
+  font-size: 12px;
+  font-weight: 500;
+}
+
 @media (max-height: 530px) {
   .resource-modal--clipper .clipper-surface-window {
     overflow: auto;
@@ -71,7 +102,8 @@
   }
   .resource-modal--clipper .surface-window-body {
     padding-block: 6px;
-    gap: 8px;
+    --clipper-body-gap: 8px;
+    gap: var(--clipper-body-gap);
   }
 }
 .clipper-comment-textarea {
@@ -81,23 +113,27 @@
   padding: 10px 12px;
   height: var(--clipper-comment-height);
   min-height: var(--clipper-comment-height);
-  max-height: var(--clipper-comment-height);
+  max-height: max(var(--clipper-comment-height), 30vh);
   border-radius: var(--clipper-comment-radius);
   border: 1px solid var(--runtime-line);
   outline: 0;
   box-shadow: none;
-  background: color-mix(in srgb, var(--runtime-panel) 64%, transparent);
+  background: var(--session-editor-background);
   color: var(--text);
-  resize: none;
+  resize: vertical;
   overflow-y: auto;
   font-size: var(--clipper-comment-font-size);
   line-height: var(--clipper-comment-line-height);
 }
 
 .clipper-comment-textarea:focus {
-  border-color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 18%, var(--runtime-line));
   outline: 0;
   box-shadow: none;
+}
+
+.clipper-comment-textarea::placeholder {
+  color: var(--runtime-muted);
 }
 
 .clipper-source-row {
@@ -167,12 +203,24 @@
 }
 
 .clipper-footer-primary .btn.primary {
-  min-width: 94px;
+  min-width: 102px;
 }
 
-.clipper-footer-secondary .btn.ghost {
-  border: 1px solid var(--runtime-line);
+.resource-modal--clipper .clipper-footer-secondary .btn {
+  border: 0;
+  padding: 0;
+  font-size: 14px;
+  font-weight: 500;
   background: transparent;
+}
+
+.clipper-footer-secondary [data-action-id='reader']::before {
+  content: '';
+  width: 18px;
+  height: 18px;
+  background: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6' stroke-linejoin='round'%3E%3Cpath d='M12 6Q8 3 2 5v14q6-2 10 1 4-3 10-1V5q-6-2-10 1v14'/%3E%3C/svg%3E")
+    center / contain no-repeat;
 }
 
 .clipper-footer-secondary .btn.ghost + .btn.ghost {
@@ -373,4 +421,36 @@
   text-align: center;
   white-space: nowrap;
   opacity: 0.8;
+}
+
+@media (max-width: 440px) {
+  .resource-modal--clipper {
+    --clipper-header-padding-x: 15px;
+    --clipper-body-padding-x: 15px;
+    --clipper-selection-font-size: 14px;
+    --clipper-comment-font-size: 16px;
+    --clipper-body-padding-y: 15px;
+  }
+  .resource-modal--clipper .surface-window {
+    border-radius: 17px;
+  }
+  .resource-modal--clipper .btn.primary[data-shortcut]::after {
+    display: none;
+  }
+  .resource-modal--clipper .clipper-footer-primary .btn.primary {
+    min-width: 64px;
+  }
+}
+
+.resource-modal--clipper .clipper-tools [data-role='shortcut-help'] {
+  font-size: 0;
+}
+
+.resource-modal--clipper .clipper-tools [data-role='shortcut-help']::before {
+  content: '';
+  width: 17px;
+  height: 17px;
+  background: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round'%3E%3Crect x='2' y='5' width='20' height='14' rx='2'/%3E%3Cpath d='M6 9h.1M10 9h.1M14 9h.1M18 9h.1M6 12h.1M10 12h.1M14 12h.1M18 12h.1M8 15h8'/%3E%3C/svg%3E")
+    center / contain no-repeat;
 }

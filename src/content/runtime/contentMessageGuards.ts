@@ -11,6 +11,7 @@ export type SupportPromptStatus = 'success' | 'failure' | 'warning' | 'progress'
 
 export interface SupportPromptOptions {
   vaultName?: string;
+  savedPath?: string;
   status?: SupportPromptStatus;
   error?: AppError;
   errorMessage?: string;
@@ -25,6 +26,7 @@ export interface SupportPromptOptions {
 export interface SupportPromptMessage {
   type: typeof SHOW_SUPPORT_PROMPT;
   vaultName?: string;
+  savedPath?: string;
   status?: SupportPromptStatus;
   error?: unknown;
   errorMessage?: string;
@@ -45,6 +47,7 @@ export function isSupportPromptMessage(message: unknown): message is SupportProm
   return (
     message.type === SHOW_SUPPORT_PROMPT &&
     isOptionalString(message.vaultName) &&
+    isOptionalString(message.savedPath) &&
     (message.status === undefined || isSupportPromptStatus(message.status)) &&
     isOptionalString(message.errorMessage) &&
     (message.progress === undefined ||
