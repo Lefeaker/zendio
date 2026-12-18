@@ -13,7 +13,7 @@ import { applyRestHostPermissions } from '../../../scripts/utils/manifestHosts.m
 import { createBrowserManifest } from '../../../scripts/utils/manifestSources.mjs';
 
 const tempRoots: string[] = [];
-const RELEASE_DISPLAY_NAME = 'Zendio-All in Obsidian';
+const RELEASE_DISPLAY_NAME = 'Zendio';
 const RELEASE_ARTIFACT_BASE_NAME = `${RELEASE_DISPLAY_NAME}-v0.2.0`;
 
 async function createTempRoot(): Promise<string> {

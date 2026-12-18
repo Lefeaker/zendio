@@ -275,7 +275,7 @@
     "exportAiChatFallbackTitleKimi": "Kimi Chat",
     "exportAiChatFallbackTitleTongyi": "Tongyi Chat",
     "exportFragmentCommentHeading": "Minu kommentaar",
-    "extensionName": "Zendio-All in Obsidian",
+    "extensionName": "Zendio",
     "extensionSubtitle": "Seadistamine nutikama sisuhalduse jaoks",
     "extractionFailed": "Sisu väljavõtmine nurjus",
     "featureUnstableNote": "Omadus on ebastabiilne",
@@ -913,7 +913,7 @@
     "yamlFilterAllLabel": "Kõik"
   },
   "static": {
-    "extName": "Zendio-All in Obsidian",
+    "extName": "Zendio",
     "extDescription": "Salvesta veebilehed, videod ja vestlused Obsidiani struktureeritud märkmetena."
   }
 }

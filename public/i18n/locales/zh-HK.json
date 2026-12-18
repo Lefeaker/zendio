@@ -275,7 +275,7 @@
     "exportAiChatFallbackTitleKimi": "Kimi 對話",
     "exportAiChatFallbackTitleTongyi": "通義千問對話",
     "exportFragmentCommentHeading": "我的評論",
-    "extensionName": "Zendio-All in Obsidian",
+    "extensionName": "Zendio",
     "extensionSubtitle": "設定您的剪藏器以實現更智慧的內容管理",
     "extractionFailed": "內容擷取失敗",
     "featureUnstableNote": "不穩定功能",
@@ -913,7 +913,7 @@
     "yamlFilterAllLabel": "全部"
   },
   "static": {
-    "extName": "Zendio-All in Obsidian",
+    "extName": "Zendio",
     "extDescription": "將網頁、影片和 AI 對話儲存為結構化筆記，直接存入 Obsidian。"
   }
 }

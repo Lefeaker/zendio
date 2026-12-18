@@ -275,7 +275,7 @@
     "exportAiChatFallbackTitleKimi": "கிமி அரட்டை",
     "exportAiChatFallbackTitleTongyi": "டோங்கி அரட்டை",
     "exportFragmentCommentHeading": "எனது கருத்து",
-    "extensionName": "Zendio-All in Obsidian",
+    "extensionName": "Zendio",
     "extensionSubtitle": "புத்திசாலித்தனமான உள்ளடக்க மேலாண்மைக்கு உங்கள் கிளிப்பரை அமைக்கவும்",
     "extractionFailed": "உள்ளடக்க பிரித்தெடுத்தல் தோல்வியடைந்தது",
     "featureUnstableNote": "அம்சம் நிலையற்றது",
@@ -913,7 +913,7 @@
     "yamlFilterAllLabel": "அனைத்தும்"
   },
   "static": {
-    "extName": "Zendio-All in Obsidian",
+    "extName": "Zendio",
     "extDescription": "இணையப் பக்கங்கள், காணொளிகள் மற்றும் உரையாடல்களை Obsidian-இல் கட்டமைக்கப்பட்ட குறிப்புகளாகச் சேமிக்கவும்."
   }
 }

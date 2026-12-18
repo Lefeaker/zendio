@@ -10,11 +10,11 @@
 
 **当前候选版本 v0.4.0** 商店当前公开版本请查看下方官方页面。
 
-| 浏览器          | 商店入口                                                                                                                           | 当前版本       |
-| --------------- | ---------------------------------------------------------------------------------------------------------------------------------- | -------------- |
-| Google Chrome   | [从 Chrome 应用商店安装](https://chromewebstore.google.com/detail/eoohmbhdepgknfemajanfaejmonckgmo)                                | 查看商店页面。 |
-| Mozilla Firefox | [从 Firefox 附加组件商店安装](https://addons.mozilla.org/firefox/addon/zendio/)                                                    | 查看商店页面。 |
-| Microsoft Edge  | [Microsoft Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/zendioall-in-obsidian/oogaldhpamhgeeloehndhcgjkijkbocm) | 查看商店页面。 |
+| 浏览器          | 商店入口                                                                                                     | 当前版本       |
+| --------------- | ------------------------------------------------------------------------------------------------------------ | -------------- |
+| Google Chrome   | [从 Chrome 应用商店安装](https://chromewebstore.google.com/detail/eoohmbhdepgknfemajanfaejmonckgmo)          | 查看商店页面。 |
+| Mozilla Firefox | [从 Firefox 附加组件商店安装](https://addons.mozilla.org/firefox/addon/zendio/)                              | 查看商店页面。 |
+| Microsoft Edge  | [Microsoft Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/oogaldhpamhgeeloehndhcgjkijkbocm) | 查看商店页面。 |
 
 浏览器安装包请查看 [GitHub 最新 Release](https://github.com/Lefeaker/zendio/releases/latest)，按浏览器选择对应附件：Chrome 或 Edge 使用 ZIP，Firefox 需要已签名的 XPI。
 

@@ -275,7 +275,7 @@
     "exportAiChatFallbackTitleKimi": "Kimi Чат",
     "exportAiChatFallbackTitleTongyi": "Tongyi Chat",
     "exportFragmentCommentHeading": "Моят коментар",
-    "extensionName": "Zendio-All in Obsidian",
+    "extensionName": "Zendio",
     "extensionSubtitle": "Настройване на клипера за по- интелигентно управление на съдържанието",
     "extractionFailed": "Неуспешно извличане на съдържанието",
     "featureUnstableNote": "Нестабилна функция.",
@@ -913,7 +913,7 @@
     "yamlFilterAllLabel": "Всички"
   },
   "static": {
-    "extName": "Zendio-All in Obsidian",
+    "extName": "Zendio",
     "extDescription": "Запазвайте уеб страници, видеоклипове и разговори като структурирани бележки в Obsidian."
   }
 }

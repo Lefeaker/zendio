@@ -275,7 +275,7 @@
     "exportAiChatFallbackTitleKimi": "Kimi Συνομιλία",
     "exportAiChatFallbackTitleTongyi": "Tongyi συνομιλία",
     "exportFragmentCommentHeading": "Το σχόλιό μου",
-    "extensionName": "Zendio-All in Obsidian",
+    "extensionName": "Zendio",
     "extensionSubtitle": "Ρυθμίστε το κλιπ σας για πιο έξυπνη διαχείριση περιεχομένου",
     "extractionFailed": "Αποτυχία εξαγωγής περιεχομένου",
     "featureUnstableNote": "Το χαρακτηριστικό είναι ασταθές.",
@@ -913,7 +913,7 @@
     "yamlFilterAllLabel": "Όλα"
   },
   "static": {
-    "extName": "Zendio-All in Obsidian",
+    "extName": "Zendio",
     "extDescription": "Αποθηκεύστε ιστοσελίδες, βίντεο και συνομιλίες ως δομημένες σημειώσεις στο Obsidian."
   }
 }

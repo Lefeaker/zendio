@@ -275,7 +275,7 @@
     "exportAiChatFallbackTitleKimi": "Kimi Čat",
     "exportAiChatFallbackTitleTongyi": "Tongyi razgovor",
     "exportFragmentCommentHeading": "moj komentar",
-    "extensionName": "Zendio-All in Obsidian",
+    "extensionName": "Zendio",
     "extensionSubtitle": "Konfigurirajte svoj klipper za pametnije upravljanje sadržajem",
     "extractionFailed": "Neuspjeh ekstrakcije sadržaja",
     "featureUnstableNote": "Funkcija je nestabilna",
@@ -913,7 +913,7 @@
     "yamlFilterAllLabel": "sve"
   },
   "static": {
-    "extName": "Zendio-All in Obsidian",
+    "extName": "Zendio",
     "extDescription": "Spremite web-stranice, videozapise i razgovore kao strukturirane bilješke u Obsidian."
   }
 }

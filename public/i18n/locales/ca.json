@@ -275,7 +275,7 @@
     "exportAiChatFallbackTitleKimi": "Kimi Xat",
     "exportAiChatFallbackTitleTongyi": "Tongyi Xat",
     "exportFragmentCommentHeading": "El meu comentari",
-    "extensionName": "Zendio-All in Obsidian",
+    "extensionName": "Zendio",
     "extensionSubtitle": "Configureu el vostre clipper per a la gestió de continguts més intel· ligentsName",
     "extractionFailed": "Ha fallat l' extracció del contingutComment",
     "featureUnstableNote": "La funcionalitat és inestable",
@@ -913,7 +913,7 @@
     "yamlFilterAllLabel": "Tot"
   },
   "static": {
-    "extName": "Zendio-All in Obsidian",
+    "extName": "Zendio",
     "extDescription": "Desa pàgines web, vídeos i converses com a notes estructurades a Obsidian."
   }
 }

@@ -275,7 +275,7 @@
     "exportAiChatFallbackTitleKimi": "Kimi چت چت",
     "exportAiChatFallbackTitleTongyi": "Tongyi چت چت",
     "exportFragmentCommentHeading": "توضیحات من My comment",
-    "extensionName": "Zendio-All in Obsidian",
+    "extensionName": "Zendio",
     "extensionSubtitle": "کلیپ خود را برای مدیریت محتوای دقیق تر بسازید",
     "extractionFailed": "استخراج محتوا شکست خورد",
     "featureUnstableNote": "ویژگی های بی ثبات",
@@ -913,7 +913,7 @@
     "yamlFilterAllLabel": "همه چیز"
   },
   "static": {
-    "extName": "Zendio-All in Obsidian",
+    "extName": "Zendio",
     "extDescription": "صفحه‌های وب، ویدیوها و گفت‌وگوها را به‌صورت یادداشت‌های ساختاریافته در Obsidian ذخیره کنید."
   }
 }

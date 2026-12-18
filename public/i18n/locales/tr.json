@@ -275,7 +275,7 @@
     "exportAiChatFallbackTitleKimi": "Kimi Sohbet",
     "exportAiChatFallbackTitleTongyi": "Tongyi Sohbet",
     "exportFragmentCommentHeading": "Benim Yorumum",
-    "extensionName": "Zendio-All in Obsidian",
+    "extensionName": "Zendio",
     "extensionSubtitle": "Daha akıllı içerik yönetimi için klibinizi yapılandırın",
     "extractionFailed": "İçerik çıkartması başarısız oldu",
     "featureUnstableNote": "Özellik kararsızdır",
@@ -913,7 +913,7 @@
     "yamlFilterAllLabel": "Tümü"
   },
   "static": {
-    "extName": "Zendio-All in Obsidian",
+    "extName": "Zendio",
     "extDescription": "Web sayfalarını, videoları ve konuşmaları Obsidian’a yapılandırılmış notlar olarak kaydedin."
   }
 }

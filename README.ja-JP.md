@@ -10,11 +10,11 @@
 
 **リリース候補 v0.4.0** 現在公開されているバージョンは、下記の公式ストアページでご確認ください。
 
-| ブラウザ        | ストア                                                                                                                             | 現在のバージョン     |
-| --------------- | ---------------------------------------------------------------------------------------------------------------------------------- | -------------------- |
-| Google Chrome   | [Chrome ウェブストアからインストール](https://chromewebstore.google.com/detail/eoohmbhdepgknfemajanfaejmonckgmo)                   | ストアページで確認。 |
-| Mozilla Firefox | [Firefox Add-ons からインストール](https://addons.mozilla.org/firefox/addon/zendio/)                                               | ストアページで確認。 |
-| Microsoft Edge  | [Microsoft Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/zendioall-in-obsidian/oogaldhpamhgeeloehndhcgjkijkbocm) | ストアページで確認。 |
+| ブラウザ        | ストア                                                                                                           | 現在のバージョン     |
+| --------------- | ---------------------------------------------------------------------------------------------------------------- | -------------------- |
+| Google Chrome   | [Chrome ウェブストアからインストール](https://chromewebstore.google.com/detail/eoohmbhdepgknfemajanfaejmonckgmo) | ストアページで確認。 |
+| Mozilla Firefox | [Firefox Add-ons からインストール](https://addons.mozilla.org/firefox/addon/zendio/)                             | ストアページで確認。 |
+| Microsoft Edge  | [Microsoft Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/oogaldhpamhgeeloehndhcgjkijkbocm)     | ストアページで確認。 |
 
 ブラウザー別のパッケージは [最新の GitHub Release](https://github.com/Lefeaker/zendio/releases/latest) から選んでください。Chrome または Edge には対応する ZIP、Firefox には署名済み XPI が必要です。
 

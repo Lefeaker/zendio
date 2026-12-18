@@ -275,7 +275,7 @@
     "exportAiChatFallbackTitleKimi": "Chat do Kimi",
     "exportAiChatFallbackTitleTongyi": "Chat do Tongyi",
     "exportFragmentCommentHeading": "Meu comentário",
-    "extensionName": "Zendio-All in Obsidian",
+    "extensionName": "Zendio",
     "extensionSubtitle": "Configure seu clipper para gerenciamento de conteúdo mais inteligente",
     "extractionFailed": "Falha na extração de conteúdo",
     "featureUnstableNote": "Recurso instável",
@@ -913,7 +913,7 @@
     "yamlFilterAllLabel": "All"
   },
   "static": {
-    "extName": "Zendio-All in Obsidian",
+    "extName": "Zendio",
     "extDescription": "Clipper de web, vídeo e conversas para salvar notas estruturadas no Obsidian."
   }
 }

@@ -275,7 +275,7 @@
     "exportAiChatFallbackTitleKimi": "Kimi Chat",
     "exportAiChatFallbackTitleTongyi": "Tongyi Chat",
     "exportFragmentCommentHeading": "Comentariu",
-    "extensionName": "Zendio-All in Obsidian",
+    "extensionName": "Zendio",
     "extensionSubtitle": "Configurați clipper-ul pentru gestionarea mai inteligentă a conținutului",
     "extractionFailed": "Extracția conținutului a eșuat",
     "featureUnstableNote": "Caracteristica este instabilă.",
@@ -913,7 +913,7 @@
     "yamlFilterAllLabel": "Toate"
   },
   "static": {
-    "extName": "Zendio-All in Obsidian",
+    "extName": "Zendio",
     "extDescription": "Salvează pagini web, videoclipuri și conversații ca notițe structurate în Obsidian."
   }
 }

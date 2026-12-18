@@ -275,7 +275,7 @@
     "exportAiChatFallbackTitleKimi": "Kimi Chat",
     "exportAiChatFallbackTitleTongyi": "Tongyi Chat",
     "exportFragmentCommentHeading": "تعليقي",
-    "extensionName": "Zendio-All in Obsidian",
+    "extensionName": "Zendio",
     "extensionSubtitle": "إئتمنْ على مشبكِكَ لإدارة المحتوىِ الأذكىِ",
     "extractionFailed": "فشل استخراج الوحدات",
     "featureUnstableNote": "الصبغة غير مستقرة",
@@ -913,7 +913,7 @@
     "yamlFilterAllLabel": "كل شيء"
   },
   "static": {
-    "extName": "Zendio-All in Obsidian",
+    "extName": "Zendio",
     "extDescription": "احفظ صفحات الويب ومقاطع الفيديو والمحادثات كملاحظات منظّمة في Obsidian."
   }
 }

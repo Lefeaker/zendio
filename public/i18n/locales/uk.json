@@ -275,7 +275,7 @@
     "exportAiChatFallbackTitleKimi": "Kimi Про нас",
     "exportAiChatFallbackTitleTongyi": "Tongyi Про нас",
     "exportFragmentCommentHeading": "Мій коментар",
-    "extensionName": "Zendio-All in Obsidian",
+    "extensionName": "Zendio",
     "extensionSubtitle": "Налаштуйте свій кліппер для управління контентом smarter",
     "extractionFailed": "Вилучення контенту не вдалося",
     "featureUnstableNote": "Особливість нестійкості",
@@ -913,7 +913,7 @@
     "yamlFilterAllLabel": "Всі"
   },
   "static": {
-    "extName": "Zendio-All in Obsidian",
+    "extName": "Zendio",
     "extDescription": "Зберігайте вебсторінки, відео й розмови як структуровані нотатки в Obsidian."
   }
 }

@@ -275,7 +275,7 @@
     "exportAiChatFallbackTitleKimi": "Kimi-chat",
     "exportAiChatFallbackTitleTongyi": "Tongyi-chat",
     "exportFragmentCommentHeading": "Mijn opmerking",
-    "extensionName": "Zendio-All in Obsidian",
+    "extensionName": "Zendio",
     "extensionSubtitle": "Configureren van uw clipper voor slimmer content management",
     "extractionFailed": "Afzuigen van inhoud is mislukt",
     "featureUnstableNote": "Functie is onstabiel",
@@ -913,7 +913,7 @@
     "yamlFilterAllLabel": "Alles"
   },
   "static": {
-    "extName": "Zendio-All in Obsidian",
+    "extName": "Zendio",
     "extDescription": "Sla webpagina’s, video’s en gesprekken op als gestructureerde notities in Obsidian."
   }
 }

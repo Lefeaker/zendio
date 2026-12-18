@@ -155,7 +155,7 @@ if (argv.length !== 2 || argv[0] !== '--dist-dir') {
   process.exit(65);
 }
 const packageJson = JSON.parse(await readFile('package.json', 'utf8'));
-await writeFile('Zendio-All in Obsidian-v' + packageJson.version + '.xpi', 'fixture xpi\\n');
+await writeFile('Zendio-v' + packageJson.version + '.xpi', 'fixture xpi\\n');
 process.stdout.write('fixture package complete\\n');
 `
   );
@@ -194,7 +194,7 @@ process.stdout.write('fixture package complete\\n');
     await writeFixtureFile(root, 'build/dist/content/runtime.js', 'generated\n');
     await writeFixtureFile(root, 'node_modules/web-ext/index.js', 'dependency\n');
     await writeFixtureFile(root, '.worktrees/stale/file.txt', 'worktree\n');
-    await writeFixtureFile(root, 'Zendio-All in Obsidian-v0.2.1.xpi', 'package\n');
+    await writeFixtureFile(root, 'Zendio-v0.2.1.xpi', 'package\n');
     await writeFixtureFile(root, 'src/.DS_Store', 'finder metadata\n');
   }
 }
@@ -214,15 +214,15 @@ describe('Firefox AMO source archive', () => {
       {
         repoRoot: root,
         outputDir: join(root, 'build', 'firefox-source'),
-        artifactBaseName: 'Zendio-All in Obsidian-v0.2.1',
-        releaseXpiName: 'Zendio-All in Obsidian-v0.2.1.xpi',
+        artifactBaseName: 'Zendio-v0.2.1',
+        releaseXpiName: 'Zendio-v0.2.1.xpi',
         version: '0.2.1'
       },
       { logger: { log: vi.fn(), warn: vi.fn() } }
     );
 
     expect(result.archivePath).toBe(
-      join(root, 'build', 'firefox-source', 'Zendio-All in Obsidian-v0.2.1-source.zip')
+      join(root, 'build', 'firefox-source', 'Zendio-v0.2.1-source.zip')
     );
 
     const entries = await readFirefoxAmoSourceArchiveEntries(result.archivePath);
@@ -245,13 +245,13 @@ describe('Firefox AMO source archive', () => {
     expect(entryPaths).not.toContain('build/dist/content/runtime.js');
     expect(entryPaths).not.toContain('node_modules/web-ext/index.js');
     expect(entryPaths).not.toContain('.worktrees/stale/file.txt');
-    expect(entryPaths).not.toContain('Zendio-All in Obsidian-v0.2.1.xpi');
+    expect(entryPaths).not.toContain('Zendio-v0.2.1.xpi');
     expect(entryPaths).not.toContain('src/.DS_Store');
 
     const readme = entries
       .find((entry) => entry.path === 'AMO_SOURCE_REVIEW.md')
       ?.content?.toString('utf8');
-    expect(readme).toContain('Zendio-All in Obsidian-v0.2.1.xpi');
+    expect(readme).toContain('Zendio-v0.2.1.xpi');
     expect(readme).toContain('ZENDIO_GA_MEASUREMENT_ID');
     expect(readme).toContain('test "$ZENDIO_GA_TRANSPORT_MODE" = proxy');
     expect(readme).toContain("'--ignore-scripts'");
@@ -275,7 +275,7 @@ describe('Firefox AMO source archive', () => {
       '.env.production.local': 'WEB_EXT_API_SECRET=secret\n',
       'build/dist/content/runtime.js': 'generated\n',
       'node_modules/web-ext/index.js': 'dependency\n',
-      'Zendio-All in Obsidian-v0.2.1.xpi': 'package\n'
+      'Zendio-v0.2.1.xpi': 'package\n'
     });
 
     await expect(auditFirefoxAmoSourceArchive(archivePath)).rejects.toThrow(
@@ -288,7 +288,7 @@ describe('Firefox AMO source archive', () => {
       /forbidden archive entry: node_modules\/web-ext\/index\.js/
     );
     await expect(auditFirefoxAmoSourceArchive(archivePath)).rejects.toThrow(
-      /forbidden archive entry: Zendio-All in Obsidian-v0\.2\.1\.xpi/
+      /forbidden archive entry: Zendio-v0\.2\.1\.xpi/
     );
     await expect(auditFirefoxAmoSourceArchive(archivePath)).rejects.toThrow(
       /missing required source entry: scripts\/build\.mjs/
@@ -341,8 +341,8 @@ exit 65
       {
         repoRoot: root,
         outputDir: outputRoot,
-        artifactBaseName: 'Zendio-All in Obsidian-v0.2.1',
-        releaseXpiName: 'Zendio-All in Obsidian-v0.2.1.xpi',
+        artifactBaseName: 'Zendio-v0.2.1',
+        releaseXpiName: 'Zendio-v0.2.1.xpi',
         version: '0.2.1'
       },
       { logger: { log: vi.fn(), warn: vi.fn() } }
@@ -449,7 +449,7 @@ exit 65
       expect(environmentNames.includes('NODE_OPTIONS')).toBe(false);
       expect(environmentNames.some((key) => /^npm_config_/i.test(key))).toBe(false);
     }
-    expect(receipt.output.path).toBe(join(canonicalRoot, 'Zendio-All in Obsidian-v0.2.1.xpi'));
+    expect(receipt.output.path).toBe(join(canonicalRoot, 'Zendio-v0.2.1.xpi'));
     expect(receipt.output.size).toBe(12);
     expect(receipt.output.sha256).toMatch(/^[a-f0-9]{64}$/);
     expect((await readFile(npmMarker, 'utf8')).trim().split('\n')).toEqual(

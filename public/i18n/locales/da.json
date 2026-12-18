@@ -275,7 +275,7 @@
     "exportAiChatFallbackTitleKimi": "Kimi-chat",
     "exportAiChatFallbackTitleTongyi": "Tongyi-chat",
     "exportFragmentCommentHeading": "Min kommentar",
-    "extensionName": "Zendio-All in Obsidian",
+    "extensionName": "Zendio",
     "extensionSubtitle": "Indstil din klipper for smartere indholdshåndtering",
     "extractionFailed": "Indhold ekstraktion mislykkedes",
     "featureUnstableNote": "Funktionen er ustabil",
@@ -913,7 +913,7 @@
     "yamlFilterAllLabel": "Alle"
   },
   "static": {
-    "extName": "Zendio-All in Obsidian",
+    "extName": "Zendio",
     "extDescription": "Gem websider, videoer og samtaler som strukturerede noter i Obsidian."
   }
 }

@@ -275,7 +275,7 @@
     "exportAiChatFallbackTitleKimi": "Kimi Chat",
     "exportAiChatFallbackTitleTongyi": "Tongyi Chat",
     "exportFragmentCommentHeading": "Ang aking komento",
-    "extensionName": "Zendio-All in Obsidian",
+    "extensionName": "Zendio",
     "extensionSubtitle": "I-configure ang iyong clipper para sa mas matalinong pamamahala ng nilalaman",
     "extractionFailed": "Pagkakamali sa pag-alis ng nilalaman",
     "featureUnstableNote": "Ang tampok ay hindi matatag",
@@ -913,7 +913,7 @@
     "yamlFilterAllLabel": "Lahat"
   },
   "static": {
-    "extName": "Zendio-All in Obsidian",
+    "extName": "Zendio",
     "extDescription": "I-save ang mga web page, video at pag-uusap bilang mga organisadong tala sa Obsidian."
   }
 }

@@ -275,7 +275,7 @@
     "exportAiChatFallbackTitleKimi": "Kimi-chat",
     "exportAiChatFallbackTitleTongyi": "Tongyi-keskustelu",
     "exportFragmentCommentHeading": "Kommenttini",
-    "extensionName": "Zendio-All in Obsidian",
+    "extensionName": "Zendio",
     "extensionSubtitle": "Muokkaa leikkuria älykkäämpään sisällönhallintaan",
     "extractionFailed": "Sisältöjen poisto epäonnistui",
     "featureUnstableNote": "Aihe on epävakaa.",
@@ -913,7 +913,7 @@
     "yamlFilterAllLabel": "Kaikki"
   },
   "static": {
-    "extName": "Zendio-All in Obsidian",
+    "extName": "Zendio",
     "extDescription": "Tallenna verkkosivut, videot ja keskustelut jäsenneltyinä muistiinpanoina Obsidianiin."
   }
 }

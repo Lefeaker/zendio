@@ -275,7 +275,7 @@
     "exportAiChatFallbackTitleKimi": "Kimi pokalbiai",
     "exportAiChatFallbackTitleTongyi": "Tongyi pokalbiai",
     "exportFragmentCommentHeading": "Mano komentaras",
-    "extensionName": "Zendio-All in Obsidian",
+    "extensionName": "Zendio",
     "extensionSubtitle": "Konfigūruokite savo klientą pažangesniam turinio valdymui",
     "extractionFailed": "Turinio išėmimas nepavyko",
     "featureUnstableNote": "Atvaizdas yra nestabilus",
@@ -913,7 +913,7 @@
     "yamlFilterAllLabel": "Visi"
   },
   "static": {
-    "extName": "Zendio-All in Obsidian",
+    "extName": "Zendio",
     "extDescription": "Išsaugokite tinklalapius, vaizdo įrašus ir pokalbius kaip struktūruotus užrašus programoje „Obsidian“."
   }
 }

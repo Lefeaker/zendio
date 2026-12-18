@@ -275,7 +275,7 @@
     "exportAiChatFallbackTitleKimi": "Kimi wa Chat",
     "exportAiChatFallbackTitleTongyi": "Mkutano wa Chat wa Tongyi",
     "exportFragmentCommentHeading": "Maoni yangu",
-    "extensionName": "Zendio-All in Obsidian",
+    "extensionName": "Zendio",
     "extensionSubtitle": "Tumia clipper yako kwa usimamizi wa maudhui nadhifu",
     "extractionFailed": "Maudhui ya maudhui yameshindwa",
     "featureUnstableNote": "Kipengele hiki ni unusable",
@@ -913,7 +913,7 @@
     "yamlFilterAllLabel": "Yote yote kwa yote"
   },
   "static": {
-    "extName": "Zendio-All in Obsidian",
+    "extName": "Zendio",
     "extDescription": "Hifadhi kurasa za wavuti, video na mazungumzo kama madokezo yaliyopangwa katika Obsidian."
   }
 }

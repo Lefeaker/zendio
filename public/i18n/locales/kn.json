@@ -275,7 +275,7 @@
     "exportAiChatFallbackTitleKimi": "ಕಿಮಿ ಚಾಟ್",
     "exportAiChatFallbackTitleTongyi": "ಟೋಂಗಿ ಚಾಟ್",
     "exportFragmentCommentHeading": "ನನ್ನ ಅಭಿಪ್ರಾಯ",
-    "extensionName": "Zendio-All in Obsidian",
+    "extensionName": "Zendio",
     "extensionSubtitle": "ಚುರುಕಾದ ವಿಷಯ ನಿರ್ವಹಣೆಗಾಗಿ ನಿಮ್ಮ ಕ್ಲಿಪ್ಪರ್ಅನ್ನು ಸಂರಚಿಸಿ",
     "extractionFailed": "ವಿಷಯವನ್ನು ಹೊರತೆಗೆಯುವಲ್ಲಿ ವಿಫಲವಾಗಿದೆ",
     "featureUnstableNote": "ವೈಶಿಷ್ಟ್ಯವು ಅಸ್ಥಿರವಾಗಿದೆ",
@@ -913,7 +913,7 @@
     "yamlFilterAllLabel": "ಎಲ್ಲಾ"
   },
   "static": {
-    "extName": "Zendio-All in Obsidian",
+    "extName": "Zendio",
     "extDescription": "ವೆಬ್ ಪುಟಗಳು, ವೀಡಿಯೊಗಳು ಮತ್ತು ಸಂಭಾಷಣೆಗಳನ್ನು Obsidian ನಲ್ಲಿ ರಚನಾತ್ಮಕ ಟಿಪ್ಪಣಿಗಳಾಗಿ ಉಳಿಸಿ."
   }
 }

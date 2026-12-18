@@ -275,7 +275,7 @@
     "exportAiChatFallbackTitleKimi": "Kimi-chat",
     "exportAiChatFallbackTitleTongyi": "Tongyi Chat",
     "exportFragmentCommentHeading": "Min kommentar",
-    "extensionName": "Zendio-All in Obsidian",
+    "extensionName": "Zendio",
     "extensionSubtitle": "Konfigurera din klippare för smartare innehållshantering",
     "extractionFailed": "Innehållsutvinning misslyckades",
     "featureUnstableNote": "Funktionen är instabil",
@@ -913,7 +913,7 @@
     "yamlFilterAllLabel": "Alla alla"
   },
   "static": {
-    "extName": "Zendio-All in Obsidian",
+    "extName": "Zendio",
     "extDescription": "Spara webbsidor, videor och konversationer som strukturerade anteckningar i Obsidian."
   }
 }

@@ -10,11 +10,11 @@
 
 **Source candidate v0.4.0** Use the official store pages below to check the currently published version.
 
-| Browser         | Store                                                                                                                              | Current version     |
-| --------------- | ---------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
-| Google Chrome   | [Install from Chrome Web Store](https://chromewebstore.google.com/detail/eoohmbhdepgknfemajanfaejmonckgmo)                         | See the store page. |
-| Mozilla Firefox | [Install from Firefox Add-ons](https://addons.mozilla.org/firefox/addon/zendio/)                                                   | See the store page. |
-| Microsoft Edge  | [Microsoft Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/zendioall-in-obsidian/oogaldhpamhgeeloehndhcgjkijkbocm) | See the store page. |
+| Browser         | Store                                                                                                        | Current version     |
+| --------------- | ------------------------------------------------------------------------------------------------------------ | ------------------- |
+| Google Chrome   | [Install from Chrome Web Store](https://chromewebstore.google.com/detail/eoohmbhdepgknfemajanfaejmonckgmo)   | See the store page. |
+| Mozilla Firefox | [Install from Firefox Add-ons](https://addons.mozilla.org/firefox/addon/zendio/)                             | See the store page. |
+| Microsoft Edge  | [Microsoft Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/oogaldhpamhgeeloehndhcgjkijkbocm) | See the store page. |
 
 For browser-specific packages, see the [latest GitHub Release](https://github.com/Lefeaker/zendio/releases/latest). Choose the asset for your browser: a ZIP for Chrome or Edge, or a signed XPI for Firefox.
 

@@ -275,7 +275,7 @@
     "exportAiChatFallbackTitleKimi": "కిమి చాట్",
     "exportAiChatFallbackTitleTongyi": "టోంగి చాట్",
     "exportFragmentCommentHeading": "నా వ్యాఖ్య",
-    "extensionName": "Zendio-All in Obsidian",
+    "extensionName": "Zendio",
     "extensionSubtitle": "తెలివిగా కంటెంట్ నిర్వహణ కోసం మీ క్లిప్పర్ను ఆకృతీకరించండి",
     "extractionFailed": "కంటెంట్ వెలికితీత విఫలమైంది",
     "featureUnstableNote": "లక్షణం అస్థిరంగా ఉంది",
@@ -913,7 +913,7 @@
     "yamlFilterAllLabel": "అన్నీ."
   },
   "static": {
-    "extName": "Zendio-All in Obsidian",
+    "extName": "Zendio",
     "extDescription": "వెబ్ పేజీలు, వీడియోలు, సంభాషణలను Obsidianలో క్రమబద్ధమైన గమనికలుగా సేవ్ చేయండి."
   }
 }
