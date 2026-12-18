@@ -275,7 +275,7 @@
     "exportAiChatFallbackTitleKimi": "Tán gẫu Kimi",
     "exportAiChatFallbackTitleTongyi": "Nói chuyện với Tongyi",
     "exportFragmentCommentHeading": "Lời bình luận của tôi",
-    "extensionName": "Zendio-All in Obsidian",
+    "extensionName": "Zendio",
     "extensionSubtitle": "Cấu hình bộ quản lý nội dung thông minh hơn của bạn",
     "extractionFailed": "Việc lấy nội dung bị lỗi",
     "featureUnstableNote": "Tính khí không ổn định.",
@@ -913,7 +913,7 @@
     "yamlFilterAllLabel": "Tất cả"
   },
   "static": {
-    "extName": "Zendio-All in Obsidian",
+    "extName": "Zendio",
     "extDescription": "Lưu trang web, video và cuộc trò chuyện dưới dạng ghi chú có cấu trúc trong Obsidian."
   }
 }

@@ -275,7 +275,7 @@
     "exportAiChatFallbackTitleKimi": "Kimi Chat",
     "exportAiChatFallbackTitleTongyi": "Tongyi Chat",
     "exportFragmentCommentHeading": "Můj komentář",
-    "extensionName": "Zendio-All in Obsidian",
+    "extensionName": "Zendio",
     "extensionSubtitle": "Nastavit klip pro chytřejší správu obsahu",
     "extractionFailed": "Výtěžnost obsahu selhala.",
     "featureUnstableNote": "Funkce je nestabilní",
@@ -913,7 +913,7 @@
     "yamlFilterAllLabel": "Všechny"
   },
   "static": {
-    "extName": "Zendio-All in Obsidian",
+    "extName": "Zendio",
     "extDescription": "Ukládejte webové stránky, videa a konverzace jako strukturované poznámky do Obsidianu."
   }
 }

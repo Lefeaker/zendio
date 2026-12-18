@@ -275,7 +275,7 @@
     "exportAiChatFallbackTitleKimi": "കിമി ചാറ്റ്",
     "exportAiChatFallbackTitleTongyi": "ടോങ്കി ചാറ്റ്",
     "exportFragmentCommentHeading": "എൻ്റെ അഭിപ്രായം",
-    "extensionName": "Zendio-All in Obsidian",
+    "extensionName": "Zendio",
     "extensionSubtitle": "മികച്ച ഉള്ളടക്ക മാനേജ്മെന്റിനായി നിങ്ങളുടെ ക്ലിപ്പർ ക്രമീകരിക്കുക",
     "extractionFailed": "ഉള്ളടക്കം വേർതിരിച്ചെടുക്കുന്നതിൽ പരാജയപ്പെട്ടു",
     "featureUnstableNote": "സവിശേഷത അസ്ഥിരമാണ്",
@@ -913,7 +913,7 @@
     "yamlFilterAllLabel": "എല്ലാം"
   },
   "static": {
-    "extName": "Zendio-All in Obsidian",
+    "extName": "Zendio",
     "extDescription": "വെബ് പേജുകൾ, വീഡിയോകൾ, സംഭാഷണങ്ങൾ എന്നിവ Obsidian-ൽ ക്രമപ്പെടുത്തിയ കുറിപ്പുകളായി സൂക്ഷിക്കുക."
   }
 }

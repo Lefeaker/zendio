@@ -275,7 +275,7 @@
     "exportAiChatFallbackTitleKimi": "Kimi ምልውዋጥ",
     "exportAiChatFallbackTitleTongyi": "Tongyi ምልውዋጥ",
     "exportFragmentCommentHeading": "የእኔ ጥቆማ",
-    "extensionName": "Zendio-All in Obsidian",
+    "extensionName": "Zendio",
     "extensionSubtitle": "ለተሻለ የመጠቃለያ አስተዳደር ቅንፈ ጥቅሎችህ",
     "extractionFailed": "የመንገድ ማውጣት አልተፈረለም",
     "featureUnstableNote": "የሚያስተካክል ስራ ነው",
@@ -913,7 +913,7 @@
     "yamlFilterAllLabel": "ሁሉም"
   },
   "static": {
-    "extName": "Zendio-All in Obsidian",
+    "extName": "Zendio",
     "extDescription": "ድረ ገጾችን፣ ቪዲዮዎችን እና ውይይቶችን በObsidian ውስጥ በተደራጁ ማስታወሻዎች መልክ ያስቀምጡ።"
   }
 }

@@ -275,7 +275,7 @@
     "exportAiChatFallbackTitleKimi": "কিমি চ্যাট",
     "exportAiChatFallbackTitleTongyi": "টঙ্গি চ্যাট",
     "exportFragmentCommentHeading": "আমার মন্তব্য",
-    "extensionName": "Zendio-All in Obsidian",
+    "extensionName": "Zendio",
     "extensionSubtitle": "আরও স্মার্ট বিষয়বস্তু ব্যবস্থাপনার জন্য আপনার ক্লিপার কনফিগার করুন",
     "extractionFailed": "বিষয়বস্তু উত্তোলনে ব্যর্থ",
     "featureUnstableNote": "বৈশিষ্ট্যটি অস্থির।",
@@ -913,7 +913,7 @@
     "yamlFilterAllLabel": "সব।"
   },
   "static": {
-    "extName": "Zendio-All in Obsidian",
+    "extName": "Zendio",
     "extDescription": "ওয়েব পৃষ্ঠা, ভিডিও ও কথোপকথন Obsidian-এ সুসংগঠিত নোট হিসেবে সংরক্ষণ করুন।"
   }
 }

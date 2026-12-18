@@ -275,7 +275,7 @@
     "exportAiChatFallbackTitleKimi": "Kimi Chat",
     "exportAiChatFallbackTitleTongyi": "Tongyi Chat",
     "exportFragmentCommentHeading": "Megjegyzésem",
-    "extensionName": "Zendio-All in Obsidian",
+    "extensionName": "Zendio",
     "extensionSubtitle": "A csipesz beállítása az intelligensebb tartalomkezeléshez",
     "extractionFailed": "A tartalom kivonása sikertelen",
     "featureUnstableNote": "A funkció instabil",
@@ -913,7 +913,7 @@
     "yamlFilterAllLabel": "Összes"
   },
   "static": {
-    "extName": "Zendio-All in Obsidian",
+    "extName": "Zendio",
     "extDescription": "Weboldalak, videók és beszélgetések mentése strukturált jegyzetként az Obsidianba."
   }
 }

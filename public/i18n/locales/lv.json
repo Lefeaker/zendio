@@ -275,7 +275,7 @@
     "exportAiChatFallbackTitleKimi": "Kimi čatsName",
     "exportAiChatFallbackTitleTongyi": "Tongyi tērzēšana",
     "exportFragmentCommentHeading": "Mans komentārs",
-    "extensionName": "Zendio-All in Obsidian",
+    "extensionName": "Zendio",
     "extensionSubtitle": "Konfigurēt jūsu klipperi gudrākai satura pārvaldībaiName",
     "extractionFailed": "Satura ekstrakcija neizdevās",
     "featureUnstableNote": "Funkcija ir nestabila",
@@ -913,7 +913,7 @@
     "yamlFilterAllLabel": "Visi"
   },
   "static": {
-    "extName": "Zendio-All in Obsidian",
+    "extName": "Zendio",
     "extDescription": "Saglabājiet tīmekļa lapas, videoklipus un sarunas kā strukturētas piezīmes programmā Obsidian."
   }
 }

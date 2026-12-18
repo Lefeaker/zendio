@@ -34,7 +34,7 @@ const REQUIRED_EQUAL_COMPARISONS = new Set([
   'production source options/index.html vs latest built options/index.html'
 ]);
 const STANDALONE = 'current generated standalone preview';
-const STANDALONE_SHA256 = '4a1ba9ffb6eaae713ff8becb621a517a46b4fefa932da94caa1fb4ce17adb15f';
+const STANDALONE_SHA256 = '7679c54eea557f835c66c026105ccc80d942aab5d96e45251aae8d6693dfdb6b';
 const ALLOWED_PREVIEW_DRIFT = new Map([
   [
     'original reference index.html vs current generated preview index.html',
@@ -111,7 +111,7 @@ const ALLOWED_PREVIEW_DRIFT = new Map([
         'The zero-state Usage Dashboard repair refreshes the generated preview JS hash after extracting the Stitch usage chart renderer from the hotspot components module and making chart-domain math fail closed for all-zero or non-finite values while preserving the frozen reference, preview freeze logic, and Stitch runtime contract.',
         'The v0.2.1 release version bump refreshes the generated preview JS hash after updating the Options runtime version label and regenerated runtime locale artifacts while preserving the frozen reference, preview freeze logic, and Stitch runtime contract.',
         'The v0.2.1 user-facing changelog and version source-of-truth refresh updates the generated preview JS hash after replacing technical release-note prose with user-readable export stability copy, deriving manifest/build release metadata from package.json, and adding the release metadata guard while preserving the frozen reference, preview freeze logic, and Stitch runtime contract.',
-        'The Zendio display-name punctuation refresh updates the generated preview JS hash after replacing the Chinese dash in Zendio-All in Obsidian with the product-approved ASCII hyphen across catalog-backed runtime/static copy and release artifact names while preserving the frozen reference, preview freeze logic, and Stitch runtime contract.',
+        'The Zendio display-name punctuation refresh updates the generated preview JS hash after replacing the Chinese dash in the former long name with the product-approved ASCII hyphen across catalog-backed runtime/static copy and release artifact names while preserving the frozen reference, preview freeze logic, and Stitch runtime contract.',
         'The selection-trigger policy repair refreshes the generated preview JS hash after replacing the overloaded modifier boolean with explicit disabled, direct, and modifier states, conditionally rendering modifier-key controls, and keeping preview actions aligned with production persistence while preserving the frozen reference and Stitch runtime contract.',
         'The O01 raw-first loss-aware Options codec, canonical strict taxonomy, persisted-empty REST credential boundary, and typed taxonomy-editor validation refresh the generated preview JS while preserving the frozen reference and Stitch DOM/visual/runtime contract. U02A refreshes the generated preview JS after the runtime-surface kernel moved the preview fixture onto the public Stitch runtime barrel, adding the concrete runtime renderer and surface graph while preserving the frozen reference and Stitch DOM/visual/runtime contract. U02B refreshes the generated preview JS after routing the Options surface primitives through their canonical semantic owners while preserving the frozen reference and Stitch DOM/visual/runtime contract. U02C1 refreshes the generated preview JS after promoting the neutral usage-chart owner and deleting the private Stitch renderer while preserving the frozen reference and Stitch DOM/visual/runtime contract. O03 refreshes the generated preview JS after deriving Options and taxonomy types from their canonical schemas and hardening the schema-owned runtime boundaries while preserving the frozen reference and Stitch DOM/visual/runtime contract.',
         'The 2026-09-06 Options remediation preview sync incorporates accepted 5d2f505c session-panel incremental runtime/schema inputs and 16b9ed60 Clipper live destination-selection builder inputs. Two independent public preview builds from reviewed integration b9d55024, using the unchanged preview fixture entries, build-preview owner, package lock and Node 20.20.2, produced identical complete artifacts and the exact JS digest below while preserving the original reference and strict comparison contract.',
@@ -130,7 +130,8 @@ const ALLOWED_PREVIEW_DRIFT = new Map([
       // 0.4.0 adds language metadata, guide links, session controls and the release entry.
       // The JS bundle and standalone page also include vault IDs, path timestamps,
       // recovery messages, overlay data, multiline notes and clipper header controls.
-      rightSha256: '938818f972f5793da8c797e704a700d926e84291a003236f868bcb9d93328568'
+      // Only the short Zendio name and the ID-only Edge store link changed.
+      rightSha256: '256b5336b04aece92a1f99e317bcf132e26db82e2c744b3ce9af0577dcb3738f'
     }
   ]
 ]);

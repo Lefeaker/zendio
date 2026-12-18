@@ -275,7 +275,7 @@
     "exportAiChatFallbackTitleKimi": "Perbualan Kimi",
     "exportAiChatFallbackTitleTongyi": "Perbualan Tongyi",
     "exportFragmentCommentHeading": "Komentar Saya",
-    "extensionName": "Zendio-All in Obsidian",
+    "extensionName": "Zendio",
     "extensionSubtitle": "Konfigurasi clipper Anda untuk manajemen konten yang lebih cerdas",
     "extractionFailed": "Pengekstrakan konten-kontraksi Ukur gagal",
     "featureUnstableNote": "Keupayaan tidak stabil",
@@ -913,7 +913,7 @@
     "yamlFilterAllLabel": "* Semua *"
   },
   "static": {
-    "extName": "Zendio-All in Obsidian",
+    "extName": "Zendio",
     "extDescription": "Simpan halaman web, video dan perbualan sebagai nota berstruktur dalam Obsidian."
   }
 }

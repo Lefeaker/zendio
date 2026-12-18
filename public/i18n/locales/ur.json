@@ -275,7 +275,7 @@
     "exportAiChatFallbackTitleKimi": "کیمی چیٹ",
     "exportAiChatFallbackTitleTongyi": "ٹونگی چیٹ",
     "exportFragmentCommentHeading": "میرا تبصرہ",
-    "extensionName": "Zendio-All in Obsidian",
+    "extensionName": "Zendio",
     "extensionSubtitle": "مواد کے بہتر انتظام کے لیے اپنے کلپر کو ترتیب دیں",
     "extractionFailed": "مواد نکالنے میں ناکامی",
     "featureUnstableNote": "خصوصیت غیر مستحکم ہے",
@@ -913,7 +913,7 @@
     "yamlFilterAllLabel": "سب کچھ"
   },
   "static": {
-    "extName": "Zendio-All in Obsidian",
+    "extName": "Zendio",
     "extDescription": "ویب صفحات، ویڈیوز اور گفتگو کو منظم نوٹس کی صورت میں Obsidian میں محفوظ کریں۔"
   }
 }

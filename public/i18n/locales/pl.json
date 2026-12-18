@@ -275,7 +275,7 @@
     "exportAiChatFallbackTitleKimi": "Kimi Chat",
     "exportAiChatFallbackTitleTongyi": "Tongyi Chat",
     "exportFragmentCommentHeading": "Mój komentarz",
-    "extensionName": "Zendio-All in Obsidian",
+    "extensionName": "Zendio",
     "extensionSubtitle": "Konfiguracja schowka dla mądrzejszego zarządzania treścią",
     "extractionFailed": "Brak ekstrakcji zawartości",
     "featureUnstableNote": "Cecha jest niestabilna",
@@ -913,7 +913,7 @@
     "yamlFilterAllLabel": "Wszystkie"
   },
   "static": {
-    "extName": "Zendio-All in Obsidian",
+    "extName": "Zendio",
     "extDescription": "Zapisuj strony internetowe, filmy i rozmowy jako uporządkowane notatki w Obsidianie."
   }
 }

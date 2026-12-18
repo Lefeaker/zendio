@@ -349,7 +349,7 @@ node scripts/run-bounded-command.mjs --profile npm-script-build-v1 -- package:ed
 
 `build:edge` runs production quality checks, then writes `build/dist-edge` through
 `scripts/build.mjs`. `package:edge:ci` packages that existing output as
-`Zendio-All in Obsidian-v<version>-edge.zip`, with the same license preparation,
+`Zendio-v<version>-edge.zip`, with the same license preparation,
 archive audit and harness/pseudo-locale exclusions as Chrome. `package:edge`
 combines those two operations. `build:edge:fast` is for an outer owner that has
 already completed the applicable quality checks; it does not certify a release.

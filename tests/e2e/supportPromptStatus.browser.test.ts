@@ -33,7 +33,7 @@ for (const { browser, userAgent, expectedUrl } of [
     browser: 'Edge',
     userAgent: 'Mozilla/5.0 Chrome/142.0 Safari/537.36 Edg/142.0',
     expectedUrl:
-      'https://microsoftedge.microsoft.com/addons/detail/zendioall-in-obsidian/oogaldhpamhgeeloehndhcgjkijkbocm'
+      'https://microsoftedge.microsoft.com/addons/detail/oogaldhpamhgeeloehndhcgjkijkbocm'
   },
   {
     browser: 'Firefox',

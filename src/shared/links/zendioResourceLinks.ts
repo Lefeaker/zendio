@@ -5,7 +5,7 @@ export const ZENDIO_RESOURCE_LINKS = {
     'https://chromewebstore.google.com/detail/zendio/eoohmbhdepgknfemajanfaejmonckgmo',
   firefoxAddonsReview: 'https://addons.mozilla.org/firefox/addon/zendio/reviews/',
   edgeAddonsReview:
-    'https://microsoftedge.microsoft.com/addons/detail/zendioall-in-obsidian/oogaldhpamhgeeloehndhcgjkijkbocm',
+    'https://microsoftedge.microsoft.com/addons/detail/oogaldhpamhgeeloehndhcgjkijkbocm',
   githubIssues: 'https://github.com/Lefeaker/zendio/issues',
   githubIssuesNew:
     'https://github.com/Lefeaker/zendio/issues/new?labels=enhancement&title=%5BFeature%20Request%5D%20',

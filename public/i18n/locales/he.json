@@ -275,7 +275,7 @@
     "exportAiChatFallbackTitleKimi": "Kimi צ'אט Chat",
     "exportAiChatFallbackTitleTongyi": "Tongyi צ'אט Chat",
     "exportFragmentCommentHeading": "תגובתי",
-    "extensionName": "Zendio-All in Obsidian",
+    "extensionName": "Zendio",
     "extensionSubtitle": "הגדר את הסמארטפון שלך לניהול תוכן חכם יותר",
     "extractionFailed": "הפקת תוכן נכשלה",
     "featureUnstableNote": "תכונה לא יציבה",
@@ -913,7 +913,7 @@
     "yamlFilterAllLabel": "הכל"
   },
   "static": {
-    "extName": "Zendio-All in Obsidian",
+    "extName": "Zendio",
     "extDescription": "שמרו דפי אינטרנט, סרטונים ושיחות כהערות מובנות ב־Obsidian."
   }
 }

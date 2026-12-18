@@ -275,7 +275,7 @@
     "exportAiChatFallbackTitleKimi": "Kimi พูดคุย",
     "exportAiChatFallbackTitleTongyi": "Tongyi พูดคุย",
     "exportFragmentCommentHeading": "หมายเหตุของฉัน",
-    "extensionName": "Zendio-All in Obsidian",
+    "extensionName": "Zendio",
     "extensionSubtitle": "ปรับแต่งตัวจัดการแฟ้มของคุณสําหรับการจัดการเนื้อหาที่ฉลาดกว่า",
     "extractionFailed": "การคลายเนื้อหาล้มเหลว",
     "featureUnstableNote": "คุณสมบัติไม่เสถียร",
@@ -913,7 +913,7 @@
     "yamlFilterAllLabel": "ทั้งหมด"
   },
   "static": {
-    "extName": "Zendio-All in Obsidian",
+    "extName": "Zendio",
     "extDescription": "บันทึกหน้าเว็บ วิดีโอ และบทสนทนาเป็นโน้ตที่มีโครงสร้างใน Obsidian"
   }
 }
