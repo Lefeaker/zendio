@@ -809,7 +809,7 @@
     "videoFragmentSectionTitle": "テキスト抜粋",
     "videoHintExporting": "Markdown を生成中...",
     "videoHintFailure": "エラーが発生しました。もう一度お試しください。",
-    "videoHintNoCaptures": "まだ保存したタイムスタンプはありません。左上の＋を押してみましょう。",
+    "videoHintNoCaptures": "＋を押して現在の時刻を記録します。",
     "videoHintNoVideo": "動画の読み込みを待機中...",
     "videoHintReady": "＋を押して現在のタイムスタンプを保存。メモは自動で保存されます。",
     "videoHintSaving": "保存中...",

@@ -219,7 +219,7 @@ export class VideoDialogPanel implements UiMountable<
       active.dataset.captureInput
     )
       return active.dataset.captureInput !== id;
-    return Boolean(active?.closest('.session-notebook-sheet'));
+    return Boolean(active?.closest('.session-notebook-sheet, [data-role="add-note-input"]'));
   }
   private queueCaptureInputFocus(id: string): void {
     const token = this.invalidation.capture();

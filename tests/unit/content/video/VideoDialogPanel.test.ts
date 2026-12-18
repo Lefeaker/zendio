@@ -488,12 +488,12 @@ describe('VideoDialogPanel', () => {
     expect(
       shadow?.querySelector('.session-add-capture-button[data-action-id="video:add"]')
     ).toBeTruthy();
-    const addNoteInput = shadow?.querySelector<HTMLInputElement>(
+    const addNoteInput = shadow?.querySelector<HTMLTextAreaElement>(
       '.session-add-capture-card [data-action-id="video:add-note"]'
     );
-    expect(addNoteInput).toBeInstanceOf(HTMLInputElement);
+    expect(addNoteInput).toBeInstanceOf(HTMLTextAreaElement);
     expect(addNoteInput?.disabled).toBe(false);
-    expect(addNoteInput?.readOnly).toBe(true);
+    expect(addNoteInput?.readOnly).toBe(false);
     expect(shadow?.querySelector('[data-action-id="video:save"]')).toBeNull();
     expect(shadow?.querySelector('[data-capture-id] .session-item-actions')).toBeNull();
     expect(
@@ -550,7 +550,7 @@ describe('VideoDialogPanel', () => {
       '[data-action-id="video:cancel"]'
     );
     const addButton = surface.querySelector<HTMLButtonElement>('[data-action-id="video:add"]');
-    const addNoteInput = surface.querySelector<HTMLInputElement>(
+    const addNoteInput = surface.querySelector<HTMLTextAreaElement>(
       '[data-action-id="video:add-note"]'
     );
 
@@ -588,7 +588,7 @@ describe('VideoDialogPanel', () => {
 
     const shadow = panel.element.shadowRoot;
     shadow?.querySelector<HTMLButtonElement>('[data-action-id="video:add"]')?.click();
-    shadow?.querySelector<HTMLInputElement>('[data-action-id="video:add-note"]')?.click();
+    shadow?.querySelector<HTMLTextAreaElement>('[data-action-id="video:add-note"]')?.click();
     shadow?.querySelector<HTMLButtonElement>('[data-action-id="video:toggle-screenshot"]')?.click();
     shadow?.querySelector<HTMLButtonElement>('[data-action-id="video:delete"]')?.click();
     await flushPanelPersistence();
@@ -668,7 +668,7 @@ describe('VideoDialogPanel', () => {
     shadow?.querySelector<HTMLInputElement>('[data-capture-input]')?.click();
     shadow?.querySelector<HTMLButtonElement>('[data-action-id="video:delete"]')?.click();
     shadow?.querySelector<HTMLButtonElement>('[data-action-id="video:add"]')?.click();
-    shadow?.querySelector<HTMLInputElement>('[data-action-id="video:add-note"]')?.click();
+    shadow?.querySelector<HTMLTextAreaElement>('[data-action-id="video:add-note"]')?.click();
 
     expect(callbacks.onFocusCapture).not.toHaveBeenCalled();
 
@@ -695,6 +695,79 @@ describe('VideoDialogPanel', () => {
     panel.destroy();
   });
 
+  it('keeps composing text in the launcher until the exact saved timestamp can take it', async () => {
+    let complete: (id: string) => void = () => {};
+    const save = new Promise<string>((resolve) => {
+      complete = resolve;
+    });
+    const onAddCapture = vi.fn(() => save);
+    const panel = new VideoDialogPanel({ callbacks: { ...callbacks, onAddCapture }, texts });
+    panel.show();
+    const root = panel.element.shadowRoot;
+    const field = root?.querySelector<HTMLTextAreaElement>('[data-role="add-note-input"]');
+    if (!field) throw new Error('Missing note entry');
+    field.focus();
+    field.click();
+    field.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+    field.value = 'zhong';
+    field.dispatchEvent(new InputEvent('input', { bubbles: true, isComposing: true }));
+    panel.setCaptures([createCapture({ id: 'new' }), createCapture({ id: 'other' })]);
+    panel.beginEditingCapture('new', '');
+    complete('new');
+    await flushPanelPersistence();
+    expect(root?.activeElement).toBe(field);
+    field.value = '中文第一行\n第二行';
+    field.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }));
+    field.dispatchEvent(new InputEvent('input', { bubbles: true }));
+    await flushPanelPersistence();
+    const target = requireCaptureInput(panel, 'new');
+    expect(root?.activeElement).toBe(target);
+    expect(target.value).toBe('中文第一行\n第二行');
+    expect(requireCaptureInput(panel, 'other').value).toBe('');
+    expect(field.value).toBe('');
+    expect(onAddCapture).toHaveBeenCalledTimes(1);
+    expect(panel.snapshotCommentDrafts()).toEqual({ new: target.value });
+    panel.destroy();
+  });
+
+  it('keeps failed input for retry and waits for its draft before Finish', async () => {
+    let complete: (id: string) => void = () => {};
+    const retry = new Promise<string>((resolve) => {
+      complete = resolve;
+    });
+    const onAddCapture = vi
+      .fn<VideoPanelCallbacks['onAddCapture']>()
+      .mockResolvedValueOnce(undefined)
+      .mockReturnValueOnce(retry);
+    const panel = new VideoDialogPanel({ callbacks: { ...callbacks, onAddCapture }, texts });
+    panel.show();
+    const root = panel.element.shadowRoot;
+    const field = root?.querySelector<HTMLTextAreaElement>('[data-role="add-note-input"]');
+    const finish = root?.querySelector<HTMLButtonElement>('[data-action-id="video:finish"]');
+    if (!field || !finish) throw new Error('Missing video controls');
+    field.focus();
+    field.click();
+    field.value = 'ABC';
+    field.dispatchEvent(new InputEvent('input', { bubbles: true }));
+    await flushPanelPersistence();
+    field.blur();
+    panel.updateHint('Save failed');
+    finish.click();
+    expect(field.value).toBe('ABC');
+    expect(callbacks.onFinish).not.toHaveBeenCalled();
+    field.click();
+    panel.setCaptures([createCapture()]);
+    finish.focus();
+    finish.click();
+    expect(callbacks.onFinish).not.toHaveBeenCalled();
+    complete('capture-1');
+    await flushPanelPersistence();
+    expect(callbacks.onSubmitCaptureEdit).toHaveBeenCalledWith('capture-1', 'ABC');
+    expect(callbacks.onFinish).toHaveBeenCalledTimes(1);
+    expect(field.value).toBe('');
+    panel.destroy();
+  });
+
   it('keeps a newly added add-note capture focused across the first capture refresh', async () => {
     let panel: VideoDialogPanel | null = null;
     const newCapture = createCapture({ id: 'capture-2', index: 2, timeLabel: '01:23' });
@@ -714,7 +787,7 @@ describe('VideoDialogPanel', () => {
     panel.show();
     await flushPanelPersistence();
     panel.element.shadowRoot
-      ?.querySelector<HTMLInputElement>('[data-action-id="video:add-note"]')
+      ?.querySelector<HTMLTextAreaElement>('[data-action-id="video:add-note"]')
       ?.click();
     await Promise.resolve();
     await Promise.resolve();

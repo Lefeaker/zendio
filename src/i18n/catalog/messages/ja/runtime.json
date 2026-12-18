@@ -343,7 +343,7 @@
   "videoCaptureFocusLabel": "{index} 番目のエントリへ移動",
   "videoHintNoVideo": "動画の読み込みを待機中...",
   "videoHintReady": "＋を押して現在のタイムスタンプを保存。メモは自動で保存されます。",
-  "videoHintNoCaptures": "まだ保存したタイムスタンプはありません。左上の＋を押してみましょう。",
+  "videoHintNoCaptures": "＋を押して現在の時刻を記録します。",
   "videoHintSaving": "保存中...",
   "videoHintExporting": "Markdown を生成中...",
   "videoHintFailure": "エラーが発生しました。もう一度お試しください。",

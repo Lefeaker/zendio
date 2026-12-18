@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "closureState": "final",
   "uiPathSetSha256": "946e87c8d2eec74b553024184faf57abe287c13655a8a9bfad67f6d6436adccc",
-  "uiContentSha256": "f357133afbf2a27c3301013d411b70aea1783ae0234714fd7613948bcae52fbc",
+  "uiContentSha256": "ff1c1a3cebeb639e5cc02646291a9db560df5a65106d7936b7c481afa04844a7",
   "rows": [
     {
       "path": "src/ui/domains/usage-chart/index.ts",

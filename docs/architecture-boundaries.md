@@ -56,6 +56,8 @@ AI 对话的文档准备阶段持有来源页面与快照。它在导出的克�
 - Options modal 由 `src/options/stitch/render/renderStitchView.ts` 经 neutral runtime 渲染
 - Clipper host 由 `src/content/clipper/components/clipperDialogHostAdapter.ts` feature-local 挂载；Reader / Video panel 分别由 `src/content/reader/ui/ReaderDialogPanel.ts` 与 `src/content/video/ui/VideoDialogPanel.ts` 拥有
 - 阅读和视频面板共用 `src/content/shared/panels/sessionPanelController.ts`。它负责挂载、样式加载、折叠恢复、列表更新和资源释放。两个业务面板注入内容和事件绑定，分别处理高亮与视频采集。完成操作依次等待批注草稿、笔记编辑器的待处理内容，再调用业务导出回调。
+- 视频面板的新增备注框在创建时间点时就可输入。等待保存和输入法组合结束后，`src/content/video/ui/videoNoteEntry.ts` 只向本次创建返回的记录 ID 移交文字和选区。期间刷新列表要保留新增框内容，切换到其他编辑器时不能抢回焦点。创建失败时保留当前面板内的输入供重试，并阻止遗漏这段文字的导出。
+- 视频面板在没有记录时显示计数 0，新增行展示输入提示。无视频、保存失败和恢复操作的提示仍由各自的状态处理。
 - `src/ui/stitch-surfaces/builders/sessionView.ts` 组装标题栏、列表和底栏。`src/ui/stitch-runtime/styles/session.css` 汇总阅读与视频的样式依赖，面板专用变量集中在 `runtime/session-tokens.css`。播放器速记浮窗直接挂在宿主文档中，样式变量限定在浮窗内。
 - `scripts/build-preview.mjs` 生成的 `runtime.html` 使用当前 Options 样式入口，与扩展按面板打包的样式做浏览器对照。`index.html` 及原有独立预览继续使用冻结的参考样式。
 - Reader / Video session panel 的固定 shell、named refs 与 keyed item reconciliation 继续由 `src/ui/stitch-runtime/render/{renderRuntimeSurface,keyedSessionList}.ts` 提供；Reader 使用 `src/ui/stitch-runtime/render/rootActionDispatcher.ts`，Video 的 cross-realm-safe event bindings 由 `src/content/video/ui/videoDialogPanelEvents.ts` feature owner 持有；feature facade 只注入 surface content、回调与生命周期，routine update 不得替换 shadow root、完整 window 或未变化 item

@@ -809,7 +809,7 @@
     "videoFragmentSectionTitle": "文本摘录",
     "videoHintExporting": "正在生成 Markdown...",
     "videoHintFailure": "操作失败，请稍后重试。",
-    "videoHintNoCaptures": "还没有保存记录，先点一下左上角的 + 试试。",
+    "videoHintNoCaptures": "点击 + 记录当前时间点。",
     "videoHintNoVideo": "等待视频加载中...",
     "videoHintReady": "点击 + 保存当前时间点，备注会自动保存。",
     "videoHintSaving": "正在保存...",

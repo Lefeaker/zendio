@@ -49,14 +49,11 @@ export function videoAddCaptureItem(label: string, placeholder: string): NodeSch
       ]),
       div(classNames.session.content, [
         {
-          kind: 'input',
+          kind: 'textarea',
           className: classNames.session.commentInput,
-          type: 'text',
           value: '',
           placeholder,
-          readOnly: true,
-          dataset: { actionId: 'video:add-note', role: 'add-note-input' },
-          onClick: { id: 'video:add-note' }
+          dataset: { actionId: 'video:add-note', role: 'add-note-input' }
         }
       ])
     ]

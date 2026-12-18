@@ -135,11 +135,12 @@ export function registerVideoListenerScopeYouTubeTests(): void {
         )
       ).toBeLessThanOrEqual(1.5);
 
-      await page.locator('[data-action-id="video:add-note"]').click();
+      await addNoteInput.click();
+      // Type before waiting for the new row. A read-only launcher loses the leading keys.
+      await page.keyboard.type('lm test');
       const input = page.locator('[data-capture-input]').last();
       await expect(input).toBeVisible();
       await expect(input).toBeFocused();
-      await page.keyboard.type('lm test');
 
       const after = await readHostShortcutCounters(page);
       expect(after.l).toBe(before.l);

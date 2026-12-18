@@ -17,7 +17,7 @@ const FROZEN_ARTIFACTS = [
     fileName: 'index.js',
     label: 'original reference index.js vs current generated preview index.js',
     originalSha256: '9020ccbd91acd691eccd3fdf568b9a90efbddf0a35d79f36ef1caba702fa0c07',
-    currentSha256: '26e338d8f3d38fa7f6020faca2265b74c2f1194e1a594cffb19737a3d68e8d38'
+    currentSha256: '938818f972f5793da8c797e704a700d926e84291a003236f868bcb9d93328568'
   }
 ];
 
@@ -33,7 +33,7 @@ function createPassingComparisons(): Parameters<typeof validateFreezeComparisons
     {
       label: 'current generated standalone preview',
       missing: [],
-      sha256: '7aca0132f57e399c0c3d11be26ceee5c59c9a5a9551870d349be706a50ff715e'
+      sha256: '4a1ba9ffb6eaae713ff8becb621a517a46b4fefa932da94caa1fb4ce17adb15f'
     },
     {
       label: 'production source options/index.html vs latest built options/index.html',

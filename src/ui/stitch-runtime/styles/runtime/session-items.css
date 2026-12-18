@@ -475,7 +475,9 @@
   padding: 0;
 }
 
-.video-surface-window .session-item-card textarea.session-item-comment-input {
+.video-surface-window
+  .session-item-card:not(.session-add-capture-card)
+  textarea.session-item-comment-input {
   font-size: 14px;
   line-height: 23px;
 }

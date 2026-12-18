@@ -1410,6 +1410,19 @@ for (const surface of PERSISTED_COLLAPSE_SURFACES) {
           await root.locator(`[data-action-id="${surface}:delete"]`).first().click();
           await checkCounters(count);
         }
+        if (surface === 'video') {
+          await expect(status).toHaveText('0');
+          await expect(title).toBeVisible();
+          expect(
+            await title.evaluate(
+              (node) =>
+                node.clientHeight <= Math.ceil(parseFloat(getComputedStyle(node).lineHeight))
+            )
+          ).toBe(true);
+          if (language === 'zh-CN') {
+            await expect(status).toHaveAttribute('title', '点击 + 记录当前时间点。');
+          }
+        }
       } finally {
         await closeContentCorrectionExtensionSession(session);
       }
