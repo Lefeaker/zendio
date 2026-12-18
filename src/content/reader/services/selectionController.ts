@@ -73,7 +73,7 @@ export class ReaderSelectionController {
   }
 
   private handleMouseDown = (event: MouseEvent): void => {
-    const shouldCaptureSelection = this.selectionTrigger.beginPointerGesture(
+    const shouldCaptureSelection = this.selectionTrigger.beginSessionGesture(
       this.fragmentConfig,
       event
     );

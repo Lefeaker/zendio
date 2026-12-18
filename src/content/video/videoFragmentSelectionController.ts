@@ -37,7 +37,7 @@ export class VideoFragmentSelectionController {
       this.selectionTrigger.reset();
       return;
     }
-    this.selectionTrigger.beginPointerGesture(fragmentConfig, event);
+    this.selectionTrigger.beginSessionGesture(fragmentConfig, event);
   }
 
   handleKeyDown(event: KeyboardEvent): void {

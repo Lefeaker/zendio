@@ -848,6 +848,7 @@ async function attachmentWriteAttempts(extensionPage: Page): Promise<string[]> {
 
 for (const scenario of [
   'second-attachment',
+  'stale-final-download',
   'note',
   'edit',
   'destination-plan',
@@ -1119,6 +1120,29 @@ for (const scenario of [
           : undefined
       ).toEqual(attempt);
     }
+    if (scenario === 'stale-final-download') {
+      const worker = context.serviceWorkers()[0];
+      if (!worker) throw new Error('Background worker missing');
+      await worker.evaluate(() => {
+        // All three files are real. Only the first terminal lookup for the
+        // Markdown returns the previous snapshot, without a synthetic event.
+        const search = chrome.downloads.search.bind(chrome.downloads);
+        let stale = true;
+        Object.defineProperty(chrome.downloads, 'search', {
+          configurable: true,
+          value: async (query: chrome.downloads.DownloadQuery) => {
+            const items = await search(query);
+            const item = items[0];
+            if (stale && item?.state === 'complete' && item.filename.endsWith('.md')) {
+              stale = false;
+              await chrome.storage.local.set({ testStaleDownloadId: item.id });
+              return [{ ...item, state: 'in_progress' }];
+            }
+            return items;
+          }
+        });
+      });
+    }
     await notice.locator('[data-export-recovery="continue"]').click();
     if (
       scenario === 'edit' ||
@@ -1159,11 +1183,59 @@ for (const scenario of [
       await notice.locator('[data-export-recovery="confirm-saved"]').click();
       await expect(page.locator('#aiob-video-panel')).toHaveCount(0);
       expect(await attachmentWriteAttempts(extensionPage)).toHaveLength(4);
-    } else await expect(page.locator('#aiob-video-panel')).toHaveCount(0);
+    } else {
+      try {
+        await expect(page.locator('#aiob-video-panel')).toHaveCount(0);
+      } catch (error) {
+        // A file can already exist before Downloads acknowledges it. Distinguish a
+        // missing ACK from a rejected edit or a pending terminal draft cleanup.
+        const drafts = await recoveryDrafts(extensionPage, url);
+        console.error(
+          'attachment-recovery-close',
+          JSON.stringify({
+            scenario,
+            operationId: attempt.operationId,
+            panel: await page
+              .locator('#aiob-video-panel')
+              .evaluateAll((nodes) => nodes.map((n) => n.getAttribute('data-session-recovery'))),
+            notice: await notice.allTextContents(),
+            downloads: await extensionPage.evaluate(async () =>
+              (await chrome.downloads.search({})).map(({ id, state, error }) => ({
+                id,
+                state,
+                error
+              }))
+            ),
+            writes: (await attachmentWriteAttempts(extensionPage)).length,
+            drafts: drafts.map(({ record }) => {
+              const saved =
+                'exportAttempt' in record.payload
+                  ? readSessionExportAttempt(record.payload.exportAttempt)
+                  : undefined;
+              return {
+                status: record.status,
+                revision: record.revision,
+                outcome: saved?.outcome,
+                sameSnapshot: saved?.snapshotId === attempt.snapshotId,
+                blocked: saved?.attachmentProgress?.blocked
+              };
+            })
+          })
+        );
+        throw error;
+      }
+    }
     const files = await extensionPage.evaluate(() => chrome.downloads.search({}));
     expect(files).toHaveLength(3);
     const note = files.find((file) => file.filename.endsWith('.md'));
     if (!note) throw new Error('Final Markdown missing');
+    if (scenario === 'stale-final-download') {
+      expect(
+        await extensionPage.evaluate(
+          async () => (await chrome.storage.local.get('testStaleDownloadId')).testStaleDownloadId
+        )
+      ).toBe(note.id);
+    }
     if (scenario === 'clock-boundary') {
       expect(note.filename).toContain('2026-10-15_235959_');
       expect(note.filename).not.toContain('2026-10-16_000001_');

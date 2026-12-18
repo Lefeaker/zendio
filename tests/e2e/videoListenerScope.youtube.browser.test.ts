@@ -64,6 +64,65 @@ export function registerVideoListenerScopeYouTubeTests(): void {
   );
 
   testWithExtension(
+    'keeps the focused video panel anchored as the player controls scroll past mid-screen',
+    async ({ context, extensionPage }) => {
+      const { page } = await openFixtureWithRuntime(
+        context,
+        extensionPage,
+        YOUTUBE_URL,
+        youtubeFixtureHtml()
+      );
+      await page.setViewportSize({ width: 928, height: 640 });
+      await page.addStyleTag({
+        content: `
+        body { min-height: 1500px }
+        .ytp-right-controls { position:absolute;left:625px;top:475px;height:48px;display:flex;align-items:center }
+      `
+      });
+      const button = page.locator('[data-aiob-video-control-bar-button="true"]');
+      const panel = page.locator('.video-surface-window');
+      await openVideoPanelFromControlBar(page, 'Editing while scrolling', {
+        captureScreenshotEnabled: false
+      });
+      await button.click({ trial: true });
+      await expandVideoPanel(page);
+      const editor = panel.locator('[data-capture-input]').first();
+      await editor.click();
+      await expect(editor).toBeFocused();
+      const original = await panel.boundingBox();
+      if (!original) throw new Error('Missing video panel');
+      expect(original.x + original.width).toBeCloseTo(908, 0);
+      expect(original.y + original.height).toBeCloseTo(475, 0);
+      // The button top crosses 320px (half the viewport) between these two scroll positions.
+      for (const y of [163, 164, 163, 0]) {
+        await page.evaluate(async (scrollY) => {
+          window.scrollTo(0, scrollY);
+          // Allow the scroll event and a scheduled layout frame to run before measuring.
+          await new Promise<void>((resolve) =>
+            requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+          );
+        }, y);
+        expect((await button.boundingBox())?.y).toBeCloseTo(483.5 - y, 0);
+        expect(await panel.boundingBox()).toEqual(original);
+        expect((await button.boundingBox())?.x).toBeCloseTo(y ? original.x - 39 : 633, 0);
+        await button.click({ trial: true });
+        await expect(editor).toBeFocused();
+        await expect(editor).toHaveValue('Editing while scrolling');
+      }
+      await page.evaluate(() => {
+        const native = document.createElement('button');
+        native.id = 'host-volume';
+        native.style.cssText = 'position:absolute;top:482px;left:420px;width:34px;height:34px';
+        document.body.append(native);
+        window.scrollTo(0, 164);
+      });
+      await page.locator('#host-volume').click({ trial: true });
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await button.click({ trial: true });
+    }
+  );
+
+  testWithExtension(
     'keeps YouTube control-bar geometry and popover clamp parity in Chromium',
     async ({ context, extensionPage }) => {
       const { page } = await openFixtureWithRuntime(

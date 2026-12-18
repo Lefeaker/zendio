@@ -65,6 +65,46 @@ describe('SelectionModifierTrigger', () => {
     expect(trigger.canTrigger(modifier, new MouseEvent('mouseup', { button: 0 }))).toBe(false);
   });
 
+  it('resets a leftover session caret only for configured Shift drags on page text', () => {
+    const trigger = new SelectionModifierTrigger();
+    const text = document.createElement('p');
+    text.textContent = 'Source text';
+    const input = document.createElement('input');
+    const panel = document.createElement('div');
+    panel.id = 'aiob-reader-panel';
+    document.body.replaceChildren(text, input, panel);
+    const marker = panel.attachShadow({ mode: 'open' }).appendChild(document.createElement('span'));
+    const selection = document.getSelection();
+    if (!selection) throw new Error('Missing document selection');
+    const press = (target: Element, config = modifier, shiftKey = true) => {
+      document.addEventListener(
+        'mousedown',
+        (event) => trigger.beginSessionGesture(config, event),
+        {
+          capture: true,
+          once: true
+        }
+      );
+      target.dispatchEvent(
+        new MouseEvent('mousedown', { bubbles: true, composed: true, shiftKey })
+      );
+    };
+    selection.collapse(text.firstChild, 1);
+    press(marker);
+    press(input);
+    press(text, direct);
+    press(text, modifier, false);
+    expect(selection.anchorOffset).toBe(1);
+    press(text);
+    expect(selection.rangeCount).toBe(0);
+
+    selection.selectAllChildren(text);
+    press(text);
+    expect(selection.toString()).toBe('Source text');
+    selection.removeAllRanges();
+    document.body.replaceChildren();
+  });
+
   it('rejects modifier mode when the key configuration is empty', () => {
     const trigger = new SelectionModifierTrigger();
     const invalid: TriggerConfig = {

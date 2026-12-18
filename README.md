@@ -83,7 +83,7 @@ Hello to everyone who's new here.
 
 ### Fragment Comments
 
-- Add annotations in the floating clipping panel while context is still visible.
+- Add annotations in the floating clipping panel while context is still visible. Press Shift+Enter for a new line. With shortcuts enabled, double-tap Enter to start a reading session.
 - Save comments alongside the source text in structured Markdown.
 - Timestamp-driven filenames prevent repeated clips from overwriting each other.
 - Keyboard-friendly focus handling keeps the dialog usable without a mouse.

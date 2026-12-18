@@ -45,10 +45,13 @@ export function waitForDownloadCompletion(
     let settled = false;
     let inspecting = false;
     let inspectAgain = false;
+    let recheck: ReturnType<typeof setTimeout> | undefined;
+    let delayMs = 1500;
     let stop = () => {};
     const finish = (item?: DownloadStatus, error?: Error) => {
       if (settled) return;
       settled = true;
+      clearTimeout(recheck);
       request.signal.removeEventListener('abort', interrupted);
       stop();
       if (item) resolve({ state: 'complete', id, filename: item.filename });
@@ -77,6 +80,15 @@ export function waitForDownloadCompletion(
         finish(undefined, error instanceof Error ? error : new Error(String(error)));
       } finally {
         inspecting = false;
+        // The last onChanged event may precede the final search snapshot. Keep
+        // one fallback per pending ID, at most eight reads in the 120s budget.
+        if (!settled && recheck === undefined) {
+          recheck = setTimeout(() => {
+            recheck = undefined;
+            delayMs = Math.min(delayMs * 2, 24_000);
+            void inspect();
+          }, delayMs);
+        }
       }
     };
     if (request.signal.aborted) {

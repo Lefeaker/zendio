@@ -55,6 +55,32 @@ describe('download completion boundary', () => {
     expect(r.stop).toHaveBeenCalledTimes(1);
   });
 
+  it('rechecks the same ID if the last event still returns an in-progress snapshot', async () => {
+    vi.useFakeTimers();
+    const r = rig();
+    const result = vi.fn();
+    const pending = waitForDownloadCompletion(r.downloads, 8).then(result);
+    await vi.advanceTimersByTimeAsync(0);
+    r.notify();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(r.inspect).toHaveBeenCalledTimes(2);
+    expect(result).not.toHaveBeenCalled();
+
+    // The final search result catches up without another event from the browser.
+    r.inspect.mockResolvedValue({ state: 'complete', filename: 'note (1).md' });
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(result).toHaveBeenCalledExactlyOnceWith({
+      id: 8,
+      state: 'complete',
+      filename: 'note (1).md'
+    });
+    await pending;
+    expect(r.inspect).toHaveBeenLastCalledWith(8);
+    expect(r.cancel).not.toHaveBeenCalled();
+    expect(r.stop).toHaveBeenCalledOnce();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it('cancels its own unfinished ID at the deadline and keeps the result unknown if cancellation fails', async () => {
     vi.useFakeTimers();
     const r = rig();
@@ -63,6 +89,9 @@ describe('download completion boundary', () => {
     const rejected = expect(pending).rejects.toMatchObject({ failureCategory: 'timeout' });
     await vi.advanceTimersByTimeAsync(120_000);
     await rejected;
+    // A stalled file gets at most eight fallback reads, besides the initial one.
+    expect(r.inspect.mock.calls.length).toBeLessThanOrEqual(9);
+    expect(vi.getTimerCount()).toBe(0);
     expect(r.cancel).toHaveBeenCalledExactlyOnceWith(7);
     expect(r.stop).toHaveBeenCalledTimes(1);
   });
@@ -86,6 +115,7 @@ describe('download completion boundary', () => {
     r.inspect.mockResolvedValue({ state: 'complete', filename: 'note.md' });
     r.notify();
     await vi.advanceTimersByTimeAsync(120_000);
+    expect(r.inspect).toHaveBeenCalledTimes(2);
     await expect(pending).resolves.toMatchObject({ state: 'complete' });
     expect(r.cancel).not.toHaveBeenCalled();
   });
