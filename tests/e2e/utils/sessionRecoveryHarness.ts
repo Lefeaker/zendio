@@ -1,6 +1,24 @@
-import { expect, type Page } from '@playwright/test';
+import { createOptionsFixture, seedOptions } from './extensionOptions';
+import { expect, type BrowserContext, type Page } from '@playwright/test';
 import type { MessageListenerResult } from '../../../src/platform/interfaces/messaging';
 import { findCurrentTabId, injectContentRuntime } from './contentRuntime';
+
+export async function prepareRecoverySession({
+  extensionPage,
+  context
+}: {
+  extensionPage: Page;
+  context: BrowserContext;
+}) {
+  const cdp = await context.newCDPSession(extensionPage);
+  await cdp.send('Browser.setDownloadBehavior', { behavior: 'default' });
+  await cdp.detach();
+  await seedOptions(
+    extensionPage,
+    createOptionsFixture({ selectionTriggerMode: 'modifier', selectionModifierKeys: ['shift'] })
+  );
+  await extensionPage.evaluate(() => chrome.storage.sync.set({ language: 'en' }));
+}
 
 export type RecoveryDraft = {
   key: string;

@@ -10,7 +10,9 @@ const required = {
     )
   ],
   'sessionLifecycleRecovery.browser.test.ts': [
-    ...['downloads', 'local', 'rest'].map((destination) => `interruption/${destination}`),
+    ...['downloads', 'local', 'rest'].map((destination) => `interruption/${destination}`)
+  ],
+  'sessionNotebookRecovery.browser.test.ts': [
     'notebook/undo-reopen',
     'notebook/manual-citations',
     'notebook/authored-numbers',

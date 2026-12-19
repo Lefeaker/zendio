@@ -127,6 +127,15 @@ rg '"firstFailed":true|"status":"failed"|"aboveReference":true' tmp/quality/test
 
 `time` 是写出记录的 UTC 时间。`observedAt` 是报告器第一次接到该用例失败信号的时间，Playwright 按尝试采样，Vitest 在收到用例结果时采样。非 Windows 系统同时记录当时的一分钟平均负载 `load1m`。机器负载不能单独证明超时原因。用例记录在测试组结束时写出，强杀可能只留下 `start`。覆盖默认 reporter、Playwright 列举模式及独立性能测量不保证产生记录。不同工作树、临时副本与 CI 的记录各自保存，清理本地临时目录会移除历史。
 
+### State 资源与恢复耗时
+
+State 保持两个 worker，按文件分配。[会话生命周期](../tests/e2e/sessionLifecycleRecovery.browser.test.ts)覆盖草稿、附件续传和三种中断目的地。[笔记本](../tests/e2e/sessionNotebookRecovery.browser.test.ts)独立验证编辑、撤销、重载与导出。两者共享[逐例准备](../tests/e2e/utils/sessionRecoveryHarness.ts)。生产安装恢复仍单路运行，由[清单](../tests/e2e/performance/installedRecoveryReporter.ts)核对附件 7 项、中断 3 项和笔记本 9 项。移动测试后原始 Playwright 用例 ID 可能改变，跨版本比较要按迁移前后的标题及生产标签对齐。
+
+在 State 和生产恢复的 `zendio-test-run` 记录中按同一个 `run` 查找两类事件。仅列举用例不计入运行。
+
+- `resources` 记录报告器加载、收集完成、首例、每个文件最后一次结果和整组结束时的主进程 RSS、堆、累计峰值和累计 CPU 毫秒数。`atMs` 相对进程时间原点。文件按文件名摘要区分，`durationMs` 为各次尝试用时之和。用 `last.atMs` 对照文件完成次序。`maxStepChars` 只统计步骤标题长度。Linux 另从收集完成起每两秒采样一次报告器和后代的 RSS 总和，`treePeak` 包含采样时刻与进程数。共享页可能重复计数，瞬时峰值也可能漏采。`treeSamples` 为零时没有进程树证据。
+- `recovery` 按目的地及重试序号记录中断用例的实际阶段耗时。先比较 `setup`、`prepare`、`submit`、`durable`，再定位 `stop`、`reload`、`inject`、`worker`、`notice`、`verify` 与清理。阶段未到达时不填零。用 `longestMs` 和 `longestLine` 辅助定位慢操作。比较前核对构建模式和设备，不将等待超时自动归因为内存问题。
+
 ## 推荐运行环境
 
 - Node.js 版本以本次检出的 `.nvmrc` 为准。

@@ -18,6 +18,7 @@ export default defineConfig({
   testDir: '..',
   testMatch: [
     '**/sessionLifecycleRecovery.browser.test.ts',
+    '**/sessionNotebookRecovery.browser.test.ts',
     '**/attachmentOutputIntegrity.browser.test.ts'
   ],
   grep: /(?:^|\s)@recovery\//,

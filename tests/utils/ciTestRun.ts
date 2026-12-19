@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
+import type { StateMetrics, interruptionTiming } from './stateMetrics';
 import { loadavg } from 'node:os';
 import { writeWatchLine } from '../../scripts/utils/testWatch.mjs';
 
@@ -122,6 +123,12 @@ export class CiTestRun {
         durationMs: Math.round(durationMs)
       })
     );
+  }
+
+  observe(
+    event: ReturnType<StateMetrics['finish']> | NonNullable<ReturnType<typeof interruptionTiming>>
+  ) {
+    this.output(this.line(event));
   }
 
   endLine(exitCode: number) {
