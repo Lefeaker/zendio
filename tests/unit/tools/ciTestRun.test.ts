@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
+import { treeSample, interruptionTiming } from '../../utils/stateMetrics';
 import { CiTestRun } from '../../utils/ciTestRun';
 import { browserResult } from '../../utils/playwrightMetrics';
 import { vitestResult } from '../../utils/vitestMetrics';
@@ -181,4 +182,52 @@ it('appends local JSON lines and keeps CI output even if local storage is unavai
     vi.doUnmock('node:fs');
     vi.resetModules();
   }
+});
+
+it('samples only the runner and descendants regardless of procfs order or exits', () => {
+  const read = (pid: number) => {
+    if (pid === 4) throw new Error('already exited');
+    return 'PPid:\t' + (pid - 1) + '\nVmRSS:\t' + pid * 100 + ' kB\n';
+  };
+  expect(treeSample(2, ['3', 'self', '1', '2', '4', '5'], read)).toEqual({
+    rssKiB: 500,
+    processes: 2
+  });
+  expect(treeSample(2, ['3', '4'], read)).toBeUndefined();
+});
+
+it('reports the interrupted destination and phase durations without exposing step content', () => {
+  const common = {
+    annotations: [],
+    attachments: [],
+    startTime: new Date(),
+    titlePath: () => [],
+    steps: []
+  };
+  const api = {
+    ...common,
+    category: 'pw:api',
+    title: 'private input',
+    duration: 25,
+    location: { file: 'private path', line: 13, column: 2 }
+  };
+  const result = {
+    status: 'passed',
+    retry: 1,
+    duration: 42,
+    steps: [
+      { ...common, category: 'test.step', title: 'reload', duration: 30, steps: [api] },
+      { ...common, category: 'test.step', title: 'private label', duration: 12 }
+    ]
+  } satisfies Parameters<typeof interruptionTiming>[1];
+  const sample = interruptionTiming(['@recovery/interruption/local'], result);
+  expect(sample).toMatchObject({
+    destination: 'local',
+    retry: 1,
+    phasesMs: { reload: 30 },
+    longestMs: 25,
+    longestLine: 13
+  });
+  expect(JSON.stringify(sample)).not.toContain('private');
+  expect(interruptionTiming(['@recovery/interruption/private'], result)).toBeUndefined();
 });

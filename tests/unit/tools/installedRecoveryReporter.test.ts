@@ -7,7 +7,9 @@ import InstalledRecoveryReporter, {
 function scenario(id: string): RecoveryCase {
   const suite = /^(continuation|downloads)\//.test(id)
     ? 'attachmentOutputIntegrity'
-    : 'sessionLifecycleRecovery';
+    : id.startsWith('notebook/')
+      ? 'sessionNotebookRecovery'
+      : 'sessionLifecycleRecovery';
   return {
     location: { file: `/tests/e2e/${suite}.browser.test.ts` },
     tags: [`@recovery/${id}`],
@@ -50,6 +52,11 @@ describe('Chrome installed recovery', () => {
       const { default: config } = await import('../../e2e/performance/installedRecovery.config');
       expect(config.forbidOnly).toBe(true);
       expect(config.retries).toBe(0);
+      expect(config.testMatch).toEqual([
+        '**/sessionLifecycleRecovery.browser.test.ts',
+        '**/sessionNotebookRecovery.browser.test.ts',
+        '**/attachmentOutputIntegrity.browser.test.ts'
+      ]);
       expect(config.webServer).toBeUndefined();
       expect(config.reporter).toEqual([
         ['list'],
@@ -105,6 +112,18 @@ describe('Chrome installed recovery', () => {
     expect(recoveryErrors([cases[1], ...cases.slice(1)], true)).toEqual([
       expect.stringMatching(/duplicate: .*interruption\/rest/),
       expect.stringMatching(/Missing: .*interruption\/local/)
+    ]);
+  });
+
+  it('rejects a notebook registered under the old owner even if all 19 tags remain', () => {
+    const moved = cases.map((row) =>
+      row.tags[0] === '@recovery/notebook/manual-citations'
+        ? { ...row, location: { file: 'sessionLifecycleRecovery.browser.test.ts' } }
+        : row
+    );
+    expect(recoveryErrors(moved, true)).toEqual([
+      expect.stringContaining('Unexpected or duplicate: sessionLifecycleRecovery'),
+      expect.stringContaining('Missing: sessionNotebookRecovery')
     ]);
   });
 

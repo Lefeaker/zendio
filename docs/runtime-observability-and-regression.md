@@ -97,7 +97,7 @@ Reader / Video 首次导出将既有 `exportAttempt.startedAt` 作为可选 `exp
 
 原内容、目标或解析计划改变、确认的下载已不存在时拒绝续存并保留进度与内容。冻结最终 payload 仅在当前会话内持有，保存已确认、用户选择新导出或计划被拒绝后释放。新 Video 导出在既有 attempt 中记录 `rebuild: video-v1`，正文 `clipped_at` 与 payload timestamp 使用同一 `startedAt`；重载或关闭页面后，用户明确继续时可从完全匹配的保留草稿及既有 IndexedDB 截图缓存重建原输入，后台仍先核对包含内容、字节和目标的完整 planId，再跳过已确认附件。不持久复制 Markdown、截图 bytes 或新任务队列。缓存尚未载入时只读取原 refs；缺失或读取失败保留历史进度，不能用重新截取的画面替代原字节。旧 Video attempt、Reader 全文快照丢失、草稿受保留上限截断或其他输入变化时继续显示不可续存。48 小时、5 个页面、20 条条目保留策略不变。普通“完成”、恢复草稿和迟到 ACK 都不会自动续写；未确认的写入仍可能已经发生，用户继续前需核对原目标，旧确认不能清除新的编辑。续传先完成本地 Markdown、YAML 和附件准备，再在实际发送前等待既有草稿将原确认前缀持久化为不可再续。本地生成失败保留原进度，修正配置后仍可明确继续；持久化失败不得发送。只有明确返回的新附件进度才能重新开放继续。续传确认丢失时，同页和重开都保留未知结果，只能核对后选择再次保存或确认已保存，不能使用旧前缀再次续传。
 
-`sessionLifecycleRecovery.browser.test.ts` 通过[扩展夹具](../tests/e2e/utils/extensionFixture.ts)取得独立 profile。[上下文启动器](../tests/e2e/utils/extensionContext.ts)在浏览器启动前用原生 Preferences 绑定本用例下载目录，启动失败时也清理临时 profile。CDP 只以 `behavior: default` 撤销 Playwright 的自动重命名/禁用策略，不指定下载目录。实际文件保留在测试输出目录供回读，不能用 CDP 下载目录设置代替 `chrome.downloads` 的原生目录配置。重载、关闭再打开、缺失缓存、旧 attempt、目标计划变化和丢失 ACK 均核对真实输出或未发生额外写入。
+[会话恢复](../tests/e2e/sessionLifecycleRecovery.browser.test.ts)和[笔记本恢复](../tests/e2e/sessionNotebookRecovery.browser.test.ts)通过[扩展夹具](../tests/e2e/utils/extensionFixture.ts)取得独立 profile。[上下文启动器](../tests/e2e/utils/extensionContext.ts)在浏览器启动前用原生 Preferences 绑定本用例下载目录，启动失败时也清理临时 profile。CDP 只以 `behavior: default` 撤销 Playwright 的自动重命名/禁用策略，不指定下载目录。实际文件保留在测试输出目录供回读，不能用 CDP 下载目录设置代替 `chrome.downloads` 的原生目录配置。重载、关闭再打开、缺失缓存、旧 attempt、目标计划变化和丢失 ACK 均核对真实输出或未发生额外写入。
 
 ## 3. 既有浏览器验证记录
 
