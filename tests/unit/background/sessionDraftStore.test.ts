@@ -824,6 +824,52 @@ describe('sessionDraftStore facade', () => {
     expect(storage.setManyAttempts).toHaveLength(writesAfterLoss);
   });
 
+  it.each([0b10101, 0b01010])(
+    'keeps the latest edit through interrupted saves and delayed retries (seed %i)',
+    async (seed) => {
+      const { store, storage } = createStoreHarness();
+      const initial = saveRequest('journal', 'initial');
+      const first = expectSaved(await store.save(initial, OWNER));
+      const edits = ['', '重复引文', 'e\u0301🙂', '重复引文', '最终编辑'];
+      const history = [initial];
+      // Each bit schedules a lost acknowledgement (1) or a rejected write (0).
+      // Every edit uses the same lease and timestamp and must advance the revision once.
+      for (const [index, text] of edits.entries()) {
+        const interrupted = createStoreHarness(storage).store;
+        const request = saveRequest('journal', 'edit-' + index, {
+          expectedRevision: index + 1,
+          leaseId: first.lease?.leaseId,
+          payload: { text }
+        });
+        const committed = Boolean(seed & (1 << index));
+        const previous = structuredClone(storage.values);
+        if (committed) storage.failNextSetManyAfterCommit();
+        else storage.failNextSetManyBeforeCommit();
+        await expect(interrupted.save(request, OWNER)).resolves.toEqual({
+          outcome: 'conflict',
+          code: 'STORAGE_FAILURE'
+        });
+        if (!committed) expect(storage.values).toEqual(previous);
+
+        const restarted = createStoreHarness(storage).store;
+        const writes = storage.setManyAttempts.length + (committed ? 0 : 1);
+        const saved = expectSaved(await restarted.save(request, OWNER));
+        expect(saved).toMatchObject({ revision: index + 2, payload: { text } });
+        const delayed = await restarted.save(history[Math.floor(index / 2)], OWNER);
+        expect(delayed).toMatchObject({
+          outcome: 'saved',
+          replay: { replayed: true, requiresReadExact: true }
+        });
+        expect(delayed).not.toHaveProperty('envelope');
+        expect(storage.setManyAttempts).toHaveLength(writes);
+        expect(storage.values[request.key]).toEqual(saved);
+        const persisted = SessionDraftIndexSchema.parse(storage.values[SESSION_DRAFT_INDEX_KEY]);
+        expect(persisted.receipts).toHaveLength(index + 2);
+        history.push(request);
+      }
+    }
+  );
+
   it('returns metadata-only replay when the same revision key belongs to a recreated generation', async () => {
     const harness = createStoreHarness();
     const original = saveRequest('generation', 'generation-original', {
@@ -1381,12 +1427,22 @@ describe('sessionDraftStore facade', () => {
       expect(migratedKey).not.toBe(key);
       expect(storage.values[key]).toBeUndefined();
       expect(storage.values[migratedKey]).toEqual(claimed.envelope);
+      const migrated = structuredClone(storage.values);
+      const writes = storage.setManyAttempts.length;
       await expect(store.selectAndClaim(claimRequest, OWNER)).resolves.toMatchObject({
         outcome: 'claimed',
         revision: 1,
         replay: { replayed: true, requiresReadExact: false },
         envelope: { pageKey: claimed.envelope.pageKey }
       });
+      const restarted = createStoreHarness(storage).store;
+      await expect(restarted.selectAndClaim(claimRequest, OWNER)).resolves.toMatchObject({
+        outcome: 'claimed',
+        replay: { replayed: true },
+        envelope: claimed.envelope
+      });
+      expect(storage.values).toEqual(migrated);
+      expect(storage.setManyAttempts).toHaveLength(writes);
     }
   });
 

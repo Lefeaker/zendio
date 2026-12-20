@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import { restoreNotebook, storedNotebook } from '@content/shared/panels/notebookStorage';
+import { textRangeEncoder } from '@content/sessionDrafts/textRanges';
 import { buildReaderSessionDraftEnvelope } from '@content/reader/sessionDraftPayload';
 import { buildVideoSessionDraftPayload } from '@content/video/sessionDrafts';
 import {
@@ -42,6 +43,37 @@ it('round trips multiple distant edits to a 270 KiB source under the existing li
     expect(restoreNotebook(stored)).toEqual(note);
   }
 });
+it('keeps exact UTF-16 ranges across duplicate blocks, shared prefixes and split emoji', () => {
+  const first = '引'.repeat(127) + '甲';
+  const second = '引'.repeat(127) + '乙';
+  const tail = '文'.repeat(127) + '🌊e\u0301';
+  const notebook = first + second + first + tail;
+  const notebookBase = '新' + first + '改' + second + tail;
+  // A previous writer picked the first aligned exact block, then extended the match.
+  const notebookBaseParts: (string | [number, number])[] = [
+    '新',
+    [0, 128],
+    '改',
+    [128, 128],
+    [384, tail.length]
+  ];
+  expect(textRangeEncoder(notebook)(notebookBase)).toEqual(notebookBaseParts);
+  expect(restoreNotebook({ notebook, notebookBaseParts })).toEqual({ notebook, notebookBase });
+});
+
+it('restores both versions of long multilingual notes after edits around block boundaries', () => {
+  const notebookBase = '重复引文👩‍💻e\u0301\n'.repeat(1000);
+  for (const offset of [0, 127, 128, 129, 8191, notebookBase.length]) {
+    const notebook = notebookBase.slice(0, offset) + '手写' + notebookBase.slice(offset + 2);
+    const packed = storedNotebook({ notebook, notebookBase });
+    expect(packed, 'offset ' + offset).toHaveProperty('notebookBaseParts');
+    expect(restoreNotebook(JSON.parse(JSON.stringify(packed))), 'offset ' + offset).toEqual({
+      notebook,
+      notebookBase
+    });
+  }
+});
+
 it('preserves old append-only, full and intentionally emptied drafts', () => {
   for (const note of [
     { notebook: 'notes' },
@@ -87,6 +119,22 @@ it('never appends the original page when a damaged delta cannot be decoded', asy
   const restored = restoreNotebook({ notebook: 'edited title', notebookBaseParts: [[0, 5000]] });
   expect(notebookBody('original title', restored)).toBe('edited title');
   expect(restored.notebookMeta?.detached).toBe(true);
+});
+it.each([
+  [-1, 128],
+  [0.5, 128],
+  [0, 127],
+  [1, 256]
+])('discards a partial baseline after a corrupt range at %s of length %i', (at, size) => {
+  const notebook = '手写'.repeat(128);
+  const restored = restoreNotebook({
+    notebook,
+    notebookBaseParts: [
+      [0, 128],
+      [at, size]
+    ]
+  });
+  expect(restored).toMatchObject({ notebook, notebookBase: '', notebookMeta: { detached: true } });
 });
 it('persists a replacement independently when a legacy baseline cannot fit', () => {
   const text = 'b'.repeat(270 * 1024);
