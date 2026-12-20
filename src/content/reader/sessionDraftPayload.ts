@@ -26,7 +26,8 @@ export function createReaderSessionDraftPayload(args: {
   highlights: ReaderSessionDraftHighlightPayload[];
   commentDrafts: SessionCommentDraftSnapshot;
 } {
-  const highlightPayloads = args.highlights.map((highlight) => ({
+  const retained = selectRetainedSessionDraftItems(args.highlights, args.retentionPolicy);
+  const highlights = retained.map((highlight) => ({
     id: highlight.id,
     ...(highlight.anchor ? { anchor: highlight.anchor } : {}),
     selectedHtml: highlight.selectedHtml,
@@ -35,7 +36,6 @@ export function createReaderSessionDraftPayload(args: {
     fragmentUrl: highlight.fragmentUrl,
     createdAt: highlight.createdAt
   }));
-  const highlights = selectRetainedSessionDraftItems(highlightPayloads, args.retentionPolicy);
   const commentDrafts = filterSessionCommentDraftsForRetainedIds(
     sanitizeCommentDrafts(args.commentDrafts),
     highlights.map((highlight) => highlight.id)
