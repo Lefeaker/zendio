@@ -1,3 +1,4 @@
+import { getPlatformServices } from '../platform';
 import { createScopedRegistry, registry, TOKENS, type ScopedServiceRegistry } from '../shared/di';
 import { createErrorHandler, type ErrorHandler } from '../shared/errors/errorHandler';
 import { registerGlobalErrorBoundary } from '../shared/errors/globalErrorBoundary';
@@ -18,10 +19,7 @@ type ContentAnalyticsModule = {
   ) => Promise<() => void>;
 };
 
-const defaultPlatformModuleLoader = (): PlatformModule => {
-  // eslint-disable-next-line @typescript-eslint/no-var-requires, @typescript-eslint/no-unsafe-member-access
-  return require('../platform') as PlatformModule;
-};
+const defaultPlatformModuleLoader = (): PlatformModule => ({ getPlatformServices });
 
 const defaultAnalyticsModuleLoader = async (): Promise<ContentAnalyticsModule> =>
   import('./contentErrorAnalyticsBootstrap');
