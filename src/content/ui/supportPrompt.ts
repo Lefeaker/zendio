@@ -1,4 +1,4 @@
-import { createAnalyticsEventMessage } from '../../shared/types/analytics';
+import { createAnalyticsEventMessage } from '../../shared/analytics/analyticsEventMessage';
 import type * as Analytics from '../../shared/types/analytics';
 import type { UiMountable } from '../../ui/hosts/shared/contract';
 import type {

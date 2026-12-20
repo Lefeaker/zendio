@@ -1,12 +1,15 @@
 import { bucketCount, createFeatureTimer } from '../../shared/analytics/featureTimer';
-import type { ContentType, CountBucket } from '../../shared/analytics/eventCatalog';
+import type {
+  ContentType,
+  CountBucket,
+  FailureCategory,
+  UsageEventParamMap
+} from '../../shared/analytics/eventCatalog';
 import { isAppError } from '../../shared/errors';
 import {
   createAnalyticsEventMessage,
-  type AnalyticsRuntimeEventPayload,
-  type FailureCategory,
-  type UsageEventParamMap
-} from '../../shared/types/analytics';
+  type AnalyticsRuntimeEventPayload
+} from '../../shared/analytics/analyticsEventMessage';
 import { isAIChat } from '../detect';
 import type {
   ClipAnalyticsSource,
