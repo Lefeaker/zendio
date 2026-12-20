@@ -111,6 +111,31 @@ describe('OptionsController', () => {
     expect(snapshot?.rest?.baseUrl).toBe('https://example.com/');
   });
 
+  it.each(['initial', 'reload'])(
+    'preserves edits and newer observations while the %s response is in transit',
+    async (phase) => {
+      const controller = createOptionsController({ persistence, formAdapter });
+      if (phase === 'reload') await controller.loadInitialState();
+      const pending = phase === 'initial' ? controller.loadInitialState() : controller.loadRaw();
+      controller.setSnapshot(repositorySnapshot);
+      const draft = mergeOptions({
+        ...repositorySnapshot,
+        aiChat: { ...repositorySnapshot.aiChat, userName: 'unsaved' }
+      });
+      controller.scheduleAutoSave(() => draft);
+      repositorySnapshot = { ...repositorySnapshot, interfaceTheme: 'dark' };
+      controller.setSnapshot(repositorySnapshot);
+      const returned = await pending;
+      await controller.flushPendingAutoSave();
+      expect(saveMock).toHaveBeenCalledWith([{ path: ['aiChat', 'userName'], value: 'unsaved' }]);
+      expect(returned.interfaceTheme).toBe('dark');
+      expect(controller.getSnapshot()).toMatchObject({
+        interfaceTheme: 'dark',
+        aiChat: { userName: 'unsaved' }
+      });
+    }
+  );
+
   it('saves snapshot using form adapter when no draft provided', async () => {
     const onSaveSuccess = vi.fn();
     const controller = createOptionsController({
