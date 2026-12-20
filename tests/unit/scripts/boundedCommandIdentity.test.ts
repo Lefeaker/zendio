@@ -36,6 +36,7 @@ function vitestIdentityFixture(): VitestIdentityFixturePaths {
     'package-lock.json',
     'scripts/config/commandBoundaryProfiles.mjs',
     'scripts/config/runtimePolicy.mjs',
+    'scripts/utils/releasePublicBuildConfig.mjs',
     'tools/npm-audit-regression/canonical-json.mjs',
     'tools/npm-audit-regression/runtime-discovery.mjs',
     'tools/npm-audit-regression/transition-validator.mjs',

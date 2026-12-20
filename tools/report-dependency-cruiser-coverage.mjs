@@ -3,11 +3,14 @@ import { constants as fsConstants } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { runLockedDependencyCruiser } from '../scripts/utils/releasePublicBuildConfig.mjs';
+import {
+  LOCKED_DEPENDENCY_CRUISER,
+  runLockedDependencyCruiser
+} from '../scripts/utils/releasePublicBuildConfig.mjs';
 
 export const MIN_MODULES = 400;
 export const MIN_DEPENDENCIES = 300;
-export const MAX_INPUT_JSON_BYTES = 50 * 1024 * 1024;
+export const MAX_INPUT_JSON_BYTES = LOCKED_DEPENDENCY_CRUISER.stdoutBytes;
 
 function readBoundedFixture(path) {
   const stats = lstatSync(path);
@@ -44,18 +47,32 @@ export function parseCruiseJson(bytes) {
 }
 
 export function summarizeCruise(cruiseResult) {
-  const modules = Array.isArray(cruiseResult.modules) ? cruiseResult.modules.length : 0;
-  const dependencies =
-    cruiseResult.summary?.totalDependenciesCruised ??
-    (cruiseResult.modules ?? []).reduce(
-      (count, module) =>
-        count + (Array.isArray(module.dependencies) ? module.dependencies.length : 0),
-      0
-    );
-  const violations = Array.isArray(cruiseResult.summary?.violations)
-    ? cruiseResult.summary.violations
-    : [];
-  return { modules, dependencies, violations };
+  const { modules, summary } = cruiseResult;
+  if (!Array.isArray(modules) || !Array.isArray(summary?.violations)) {
+    throw new Error('DEPENDENCY_CRUISER_GRAPH_INVALID');
+  }
+  let dependencies = 0;
+  const unresolved = [];
+  for (const item of modules) {
+    if (typeof item?.source !== 'string' || !Array.isArray(item.dependencies)) {
+      throw new Error('DEPENDENCY_CRUISER_MODULE_INVALID');
+    }
+    for (const edge of item.dependencies) {
+      if (typeof edge?.module !== 'string' || typeof edge.couldNotResolve !== 'boolean') {
+        throw new Error('DEPENDENCY_CRUISER_EDGE_INVALID');
+      }
+      dependencies += 1;
+      if (edge.couldNotResolve) unresolved.push({ from: item.source, to: edge.module });
+    }
+  }
+  if (
+    modules.length !== summary.totalCruised ||
+    dependencies !== summary.totalDependenciesCruised ||
+    (summary.error ?? 0) + (summary.warn ?? 0) + (summary.info ?? 0) > summary.violations.length
+  ) {
+    throw new Error('DEPENDENCY_CRUISER_SUMMARY_MISMATCH');
+  }
+  return { modules: modules.length, dependencies, unresolved, violations: summary.violations };
 }
 
 export function evaluateCruise(summary) {
@@ -69,6 +86,10 @@ export function evaluateCruise(summary) {
     failures.push(
       `dependency coverage below threshold: dependencies=${summary.dependencies} minimum=${MIN_DEPENDENCIES}; stop for owner review if the full graph is genuinely smaller`
     );
+  }
+  if (summary.unresolved.length > 0) {
+    const examples = summary.unresolved.slice(0, 20).map(({ from, to }) => `${from} -> ${to}`);
+    failures.push(`unresolved dependencies (first 20):\n${examples.join('\n')}`);
   }
   if (summary.violations.length > 0) {
     const violationList = summary.violations
@@ -103,7 +124,7 @@ export function runDependencyCruiserReport(args = [], dependencies = {}) {
 function main() {
   const report = runDependencyCruiserReport(process.argv.slice(2));
   console.log(
-    `modules=${report.summary.modules} dependencies=${report.summary.dependencies} violations=${report.summary.violations.length}`
+    `modules=${report.summary.modules} dependencies=${report.summary.dependencies} violations=${report.summary.violations.length} unresolved=${report.summary.unresolved.length}`
   );
   if (report.failures.length > 0) {
     console.error(report.failures.join('\n'));

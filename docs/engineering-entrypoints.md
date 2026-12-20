@@ -63,6 +63,10 @@ macOS 的全量单元分片用 Vitest 的 `forks` 进程池隔离执行。旧调
 
 预检先确认运行时，再运行应用、测试和严格模式三项类型检查，最多两项并行。三项都通过后，才按原顺序执行元数据、文案、lint、构建和审计。任何类型检查失败都会阻止下游启动。独立执行构建图测试时，在测试私有目录内验证默认报告未被改写以及指定输出正确生成，不需要备份或还原当前构建报告。
 
+本地 quality 与 CI 的 Static release surface 都用 `node scripts/run-bounded-command.mjs --profile node-script-standard-v1 -- tools/report-dependency-cruiser-coverage.mjs` 重新扫描依赖。它核对锁文件、工具身份及 HEAD 中的 `.dependency-cruiser.cjs`、`tsconfig.app.json` 和 `tsconfig.base.json`，按应用别名解析 src 下的 TS、TSX 和 JS，包含仅类型引用。图损坏、模块不足 400、依赖边不足 300、存在未解析引用或任何规则违规均会阻断。修改上述配置后在干净的候选提交上验证。
+
+`node scripts/run-bounded-command.mjs --profile dependency-cruiser-v1` 输出同一范围的原始 JSON，供 Static reporting audits 和本地诊断使用。命令成功仅表示生成了报告。检查结论以锁定扫描的退出码为准。
+
 CI 的 Static style and locale audits 通过 `lint:type-any:ratchet` 核对类型债务预算。Static release surface 在自己的检出里先生成生产构建图，再执行 `audit:non-production-source:check`。更改 CI 时用 `audit:ci-workflow:check` 核对所有必跑步骤和复合安装操作。架构报告、PR 评论与制品上传各自保留原有执行条件。
 
 CI 的 Static preflight 在预检内部通过 `i18n:catalog:check` 核对生成资产。前五项成功后才运行这一步，失败时检查预检输出中的 `i18n-catalog-check`。单独诊断可用 `node scripts/run-bounded-command.mjs --profile npm-script-standard-v1 -- i18n:catalog:check`。Quality 独立运行时保留目录核对。开发和生产构建的产物审计不能互相替代。

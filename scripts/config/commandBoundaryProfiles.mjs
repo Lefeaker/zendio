@@ -13,6 +13,7 @@ import { userInfo } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { deepFreeze, sha256Buffer } from '../../tools/npm-audit-regression/canonical-json.mjs';
 import { detectNpmCommand } from '../../tools/npm-audit-regression/runtime-discovery.mjs';
+import { LOCKED_DEPENDENCY_CRUISER } from '../utils/releasePublicBuildConfig.mjs';
 import { RUNTIME_POLICY } from './runtimePolicy.mjs';
 
 export const COMMAND_BOUNDARY_VERSION = 'command-boundary-v1';
@@ -2912,14 +2913,8 @@ export function resolveCommandProfile(
     command = {
       executable: process.execPath,
       argv: [
-        regularFile('node_modules/dependency-cruiser/bin/dependency-cruise.mjs'),
-        '--config',
-        '.dependency-cruiser.cjs',
-        '--output-type',
-        'json',
-        'src/**/*.ts',
-        'src/**/*.tsx',
-        'src/**/*.js'
+        regularFile(LOCKED_DEPENDENCY_CRUISER.packageRelativeCli),
+        ...LOCKED_DEPENDENCY_CRUISER.argv
       ],
       limits: COMMAND_LIMITS.build
     };
