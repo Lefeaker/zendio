@@ -3,6 +3,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createContentMessageRouter } from '@content/runtime/contentMessageRouter';
 import { deriveClipAnalyticsSource } from '@content/runtime/contentMessageHandlers';
+import {
+  SESSION_DRAFT_OWNER_PROBE_MESSAGE_TYPE,
+  SessionDraftOwnerProbeRequestSchema,
+  createSessionDraftStorageKey
+} from '@shared/sessionDrafts/keys';
 import { SHOW_SUPPORT_PROMPT } from '@shared/types/clip';
 import { SHOW_LOCAL_VAULT_PERMISSION_PROMPT } from '@shared/types/localVaultPermission';
 
@@ -44,6 +49,27 @@ describe('contentMessageRouter', () => {
   beforeEach(() => {
     document.body.innerHTML = '';
     vi.restoreAllMocks();
+  });
+
+  it('validates only owner probes and rejects malformed probes before dispatching actions', () => {
+    const parse = vi.spyOn(SessionDraftOwnerProbeRequestSchema, 'safeParse');
+    const runClip = vi.fn();
+    const router = createRouter({ runClip });
+    try {
+      router.handleMessage({ type: 'unrelated' }, {});
+      expect(parse).not.toHaveBeenCalled();
+      const probe = {
+        type: SESSION_DRAFT_OWNER_PROBE_MESSAGE_TYPE,
+        key: createSessionDraftStorageKey({ mode: 'reader', pageKey: 'page', draftId: 'one' }),
+        leaseId: 'lease',
+        probeId: 'test'
+      };
+      expect(router.handleMessage(probe, {})).toEqual({ probeId: 'test', active: false });
+      expect(router.handleMessage({ ...probe, action: 'clipSelection' }, {})).toBeUndefined();
+      expect(runClip).not.toHaveBeenCalled();
+    } finally {
+      parse.mockRestore();
+    }
   });
 
   it('routes support prompt messages with normalized options', async () => {

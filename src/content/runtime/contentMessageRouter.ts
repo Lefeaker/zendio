@@ -13,9 +13,10 @@ import {
   type VideoSessionLike
 } from './contentMessageHandlers';
 import {
+  SESSION_DRAFT_OWNER_PROBE_MESSAGE_TYPE,
   SessionDraftOwnerProbeRequestSchema,
   type SessionDraftOwnerProbeResponse
-} from '../../shared/sessionDrafts';
+} from '../../shared/sessionDrafts/keys';
 import type { SessionDraftLeaseOwnerRegistry } from '../sessionDrafts/sessionDraftLeaseOwnerRegistry';
 
 export interface CreateContentMessageRouterOptions {
@@ -68,8 +69,9 @@ export function createContentMessageRouter(
       return;
     }
 
-    const ownerProbe = SessionDraftOwnerProbeRequestSchema.safeParse(rawMessage);
-    if (ownerProbe.success) {
+    if ('type' in rawMessage && rawMessage.type === SESSION_DRAFT_OWNER_PROBE_MESSAGE_TYPE) {
+      const ownerProbe = SessionDraftOwnerProbeRequestSchema.safeParse(rawMessage);
+      if (!ownerProbe.success) return;
       return {
         probeId: ownerProbe.data.probeId,
         active:
