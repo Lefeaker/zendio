@@ -2,27 +2,41 @@
 // never need the page or a previous revision to reconstruct the value.
 export type Fragment = string | [number, number];
 const block = 128;
-function prefix(text: string, index: number) {
-  return (text.charCodeAt(index) << 16) | text.charCodeAt(index + 1);
+const radix = 31;
+let outgoingWeight = 1;
+for (let i = 0; i < block; i++) outgoingWeight = Math.imul(outgoingWeight, radix);
+
+function blockHash(text: string, index: number) {
+  let hash = 0;
+  for (let i = index; i < index + block; i++)
+    hash = (Math.imul(hash, radix) + text.charCodeAt(i)) | 0;
+  return hash;
 }
 
 export function textRangeEncoder(text: string) {
   const positions = new Map<string, number>();
-  const prefixes = new Set<number>();
+  const hashes = new Set<number>();
   for (let i = 0; i + block <= text.length; i += block) {
     const chunk = text.slice(i, i + block);
     if (positions.has(chunk)) continue;
     positions.set(chunk, i);
-    prefixes.add(prefix(text, i));
+    hashes.add(blockHash(text, i));
   }
   return (base: string) => {
     const result: Fragment[] = [];
     let start = 0;
+    let hash = 0;
     for (let i = 0; i + block <= base.length; ) {
-      // Skip impossible matches without allocating and hashing a full block.
-      const at = prefixes.has(prefix(base, i))
-        ? positions.get(base.slice(i, i + block))
-        : undefined;
+      // Slide one UTF-16 unit on a miss, restart after skipping a matched run.
+      // Hashes only filter candidates. The exact string still decides the offset.
+      hash =
+        i === start
+          ? blockHash(base, i)
+          : (Math.imul(hash, radix) +
+              base.charCodeAt(i + block - 1) -
+              Math.imul(base.charCodeAt(i - 1), outgoingWeight)) |
+            0;
+      const at = hashes.has(hash) ? positions.get(base.slice(i, i + block)) : undefined;
       if (at === undefined) {
         i++;
         continue;

@@ -62,6 +62,14 @@ it('keeps exact UTF-16 ranges across duplicate blocks, shared prefixes and split
   expect(restoreNotebook({ notebook, notebookBaseParts })).toEqual({ notebook, notebookBase });
 });
 
+it('checks the exact block after a rolling hash collision and restarts after a match', () => {
+  // Aa and BB have the same base-31 hash. Only the actual source may become a range.
+  const source = 'a'.repeat(126) + 'Aa';
+  const other = 'a'.repeat(126) + 'BB';
+  const base = other + source + '🙂' + source;
+  expect(textRangeEncoder(source)(base)).toEqual([other, [0, 128], '🙂', [0, 128]]);
+});
+
 it('restores both versions of long multilingual notes after edits around block boundaries', () => {
   const notebookBase = '重复引文👩‍💻e\u0301\n'.repeat(1000);
   for (const offset of [0, 127, 128, 129, 8191, notebookBase.length]) {
