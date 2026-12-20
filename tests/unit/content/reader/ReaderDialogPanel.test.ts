@@ -1,6 +1,7 @@
 /* @vitest-environment jsdom */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { SessionPanelController } from '../../../../src/content/shared/panels/sessionPanelController';
 import { ReaderDialogPanel } from '../../../../src/content/reader/ui/ReaderDialogPanel';
 import type {
   ReaderPanelCallbacks,
@@ -772,6 +773,21 @@ describe('ReaderDialogPanel', () => {
       panel.element.shadowRoot?.querySelector('[data-highlight-input="h-1"]')
     );
 
+    panel.destroy();
+  });
+
+  it('skips only duplicate hint updates and still renders the count', () => {
+    const texts = createReaderPanelTexts();
+    const panel = new ReaderDialogPanel({ texts, callbacks: createReaderPanelCallbacks() });
+    const update = vi.spyOn(SessionPanelController.prototype, 'update');
+    panel.updateHint(texts.hint);
+    expect(update).not.toHaveBeenCalled();
+    panel.updateHint('Updated hint');
+    panel.updateHint('Updated hint');
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(panel.element.shadowRoot?.textContent).toContain('Updated hint');
+    panel.updateCount(2);
+    expect(panel.element.shadowRoot?.textContent).toContain('2 highlights');
     panel.destroy();
   });
 

@@ -126,6 +126,7 @@ export class ReaderDialogPanel implements UiMountable<
     this.rerender();
   }
   updateHint(text: string): void {
+    if (this.texts.hint === text) return;
     this.texts = { ...this.texts, hint: text };
     this.rerender();
   }
