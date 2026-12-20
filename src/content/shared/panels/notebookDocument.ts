@@ -1,6 +1,6 @@
 import { reconcileInlineMarks, retainUnlocatedClippings } from './notebookInlineMarks';
 import { notebookRows, type NotebookEdit } from './notebookFrames';
-import type { NotebookMeta } from '@shared/sessionDrafts/notebook';
+import type { InlineMarks, NotebookDraft, NotebookMeta } from '@shared/sessionDrafts/notebook';
 import { numberClippings } from './notebookLabels';
 import { protectNotebookLines } from './notebookSyntax';
 import {
@@ -9,7 +9,7 @@ import {
   notebookLineKey,
   reconcileNotebookIdentities
 } from './notebookIdentity';
-export type InlineMarks = NonNullable<NotebookMeta['inlineMarks']>;
+export type { InlineMarks, NotebookDraft };
 export type NotebookSource =
   | string
   | {
@@ -19,14 +19,6 @@ export type NotebookSource =
       highlightIds?: string[];
       inlineMarks?: InlineMarks;
     };
-/** An absent base denotes pre-editor drafts, where notebook was an appended note. */
-export interface NotebookDraft {
-  notebookMeta?: NotebookMeta | undefined;
-  notebookFootnotes?: string[] | undefined;
-  notebook?: string | undefined;
-  notebookBase?: string | undefined;
-}
-
 export function notebookFields({
   notebook,
   notebookBase,

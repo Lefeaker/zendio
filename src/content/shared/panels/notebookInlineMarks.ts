@@ -1,5 +1,5 @@
 import { inlineMarkPattern } from './notebookSyntax';
-import type { InlineMarks } from './notebookDocument';
+import type { InlineMarks } from '@shared/sessionDrafts/notebook';
 
 // Track only delimiters produced by the exporter. Pasted Markdown has no
 // capture identity, even when its text and surrounding punctuation are equal.

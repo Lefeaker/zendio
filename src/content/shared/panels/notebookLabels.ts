@@ -1,5 +1,5 @@
 import { codeLines, linkedNotes } from './notebookSyntax';
-import type { NotebookDraft } from './notebookDocument';
+import type { NotebookDraft } from '@shared/sessionDrafts/notebook';
 
 // Generated clippings keep an ID per display number. Empty entries reserve
 // numbers already used by the author's own references. Never size this array

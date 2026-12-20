@@ -1,5 +1,5 @@
 import type * as Draft from '../../shared/sessionDrafts';
-import type { SessionDraftStoreTransactionContext } from './sessionDraftMutationQueue';
+import type { SessionDraftStoreTransactionContext } from './sessionDraftOwnerLivenessProbe';
 import {
   mutateSessionDraftLeaseTransition,
   saveSessionDraftTransition,
@@ -9,7 +9,10 @@ export function transitionDraftEnvelope(
   current: Parameters<typeof saveSessionDraftTransition>[0],
   request: SessionDraftEnvelopeMutationRequest,
   owner: Draft.SessionDraftTrustedOwnerContext,
-  context: SessionDraftStoreTransactionContext,
+  context: Pick<
+    SessionDraftStoreTransactionContext,
+    'now' | 'leaseId' | 'retention' | 'documentId'
+  >,
   receipts: readonly Draft.SessionDraftMutationReceipt[]
 ) {
   const mutationContext = {
