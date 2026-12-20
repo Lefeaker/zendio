@@ -1,6 +1,6 @@
 # Retired Code Inventory
 
-Last updated: 2026-06-01
+Last updated: 2026-12-20
 
 ## Decision Rules
 
@@ -16,6 +16,12 @@ Last updated: 2026-06-01
 - 2026-05-22 review gap truth: M6.2 low-reuse retained-code retirement was a safe no-op. The six-proof table found no additional `delete-approved` retained low-reuse source paths, and the M6.2 ledger records no source deletion. Treat the remaining retained and `migrate-then-delete` rows below as follow-up debt, not as completed retirement.
 - 2026-05-26 M10 non-production source truth: `audit:non-production-source:report` exits 0 with decision counts `migrate-import-owner: 200`, `retain-production: 527`, and `retain-production-facade: 15`; these counts are inventory evidence, not deletion approval.
 - 2026-06-05 GA/i18n PR merge non-production report truth: after generating `build/reports/production-build-graph.json`, `audit:non-production-source:report` exits 0 with decision counts `migrate-import-owner: 130`, `retain-production: 569`, and `retain-production-facade: 17`. The Plan 09 non-target blockers remain closed by exact old Options source deletion with owner proof and exact retained-contract classifications for current UI boundaries.
+
+## Options video settings
+
+Maintain the two video switches and three screenshot attachment fields in [productionStitchVideoDraftState.ts](../src/options/app/productionStitchVideoDraftState.ts). The [production shell](../src/options/app/productionStitchShellState.ts) imports this implementation. Keep `src/options/app/productionStitchVideoState.ts` classified as `migrate-import-owner` while its two type imports keep the import graph nonempty. Its matching function body and lack of callers alone do not authorize deletion.
+
+## Retirement decisions
 
 | Path Family                                                               | Decision   | Runtime Owner                                          | Verification Owner                                          | Evidence Command                                                                                                                                                                                                                                                                  | Replacement Owner                                                                                 | Required Action                                                                                                                                         | Delete Gate                                                                                                                                           |
 | ------------------------------------------------------------------------- | ---------- | ------------------------------------------------------ | ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
