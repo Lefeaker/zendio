@@ -10,6 +10,7 @@ import fs from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { injectContentRuntime as injectReadyRuntime } from './utils/contentRuntime';
 import {
   attachBrowserDiagnostics,
   persistBrowserDiagnostics
@@ -414,14 +415,9 @@ async function injectContentRuntime(
   tabId: number,
   testInfo: TestInfo
 ): Promise<void> {
-  await runStage(testInfo, `inject content runtime for tab ${tabId}`, async () => {
-    await extensionPage.evaluate(async (targetTabId) => {
-      await chrome.scripting.executeScript({
-        target: { tabId: targetTabId },
-        files: ['content/index.js']
-      });
-    }, tabId);
-  });
+  await runStage(testInfo, `inject content runtime for tab ${tabId}`, () =>
+    injectReadyRuntime(extensionPage, tabId, { waitForReady: true })
+  );
 }
 
 async function openReaderFixtureWithRuntime(
@@ -491,27 +487,14 @@ async function sendSelectionClipAction(
   tabId: number,
   testInfo: TestInfo
 ): Promise<void> {
-  let lastError: unknown;
-
-  for (let attempt = 1; attempt <= 5; attempt += 1) {
-    try {
-      const result = await runStage(testInfo, `send clipSelection (attempt ${attempt})`, async () =>
-        extensionPage.evaluate(async (targetTabId) => {
-          return await chrome.tabs.sendMessage(targetTabId, { action: 'clipSelection' });
-        }, tabId)
-      );
-      expect(result).toMatchObject({ success: true });
-      return;
-    } catch (error) {
-      lastError = error;
-      if (!(error instanceof Error) || !error.message.includes('Receiving end does not exist')) {
-        throw error;
-      }
-      await extensionPage.waitForTimeout(200);
-    }
-  }
-
-  throw lastError ?? new Error('clipSelection message never reached the content runtime.');
+  const result = await runStage(testInfo, 'send clipSelection', () =>
+    extensionPage.evaluate(
+      (targetTabId) =>
+        chrome.tabs.sendMessage<object, object>(targetTabId, { action: 'clipSelection' }),
+      tabId
+    )
+  );
+  expect(result).toMatchObject({ success: true });
 }
 
 async function openReaderFromSelection(

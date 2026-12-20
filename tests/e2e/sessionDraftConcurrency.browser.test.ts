@@ -2,6 +2,7 @@ import { chromium, expect, test, type BrowserContext, type Page } from '@playwri
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { injectContentRuntime } from './utils/contentRuntime';
 
 const extensionPath = path.resolve(process.env.PLAYWRIGHT_DIST_DIR ?? 'build/dist');
 const sharedPageUrl = 'https://session-draft.test/shared-owner';
@@ -64,12 +65,7 @@ async function startContentReader(
     return tabs.find((tab) => tab.title === title)?.id ?? null;
   }, tabTitle);
   if (typeof tabId !== 'number') throw new Error('Unable to resolve mounted owner tab.');
-  await extensionPage.evaluate(async (targetTabId) => {
-    await chrome.scripting.executeScript({
-      target: { tabId: targetTabId },
-      files: ['content/index.js']
-    });
-  }, tabId);
+  await injectContentRuntime(extensionPage, tabId, { waitForReady: true });
   await page.evaluate(() => {
     const node = document.getElementById('content')?.firstChild;
     if (!(node instanceof Text)) throw new Error('Missing mounted owner selection text.');
@@ -79,18 +75,12 @@ async function startContentReader(
     selection?.removeAllRanges();
     selection?.addRange(range);
   });
-  for (let attempt = 0; attempt < 5; attempt += 1) {
-    try {
-      await extensionPage.evaluate(
-        async (targetTabId) => chrome.tabs.sendMessage(targetTabId, { action: 'clipSelection' }),
-        tabId
-      );
-      break;
-    } catch (error) {
-      if (attempt === 4) throw error;
-      await extensionPage.waitForTimeout(200);
-    }
-  }
+  const response = await extensionPage.evaluate(
+    (targetTabId) =>
+      chrome.tabs.sendMessage<object, object>(targetTabId, { action: 'clipSelection' }),
+    tabId
+  );
+  expect(response).toMatchObject({ success: true });
   const readerAction = page.locator(
     '[data-stitch-surface="clipper"] button[data-action-id="reader"]'
   );
