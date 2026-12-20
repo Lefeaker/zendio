@@ -1,12 +1,14 @@
 # 平台、UI 宿主与领域边界基线
 
-日期：2026-08-28
+日期：2026-12-20
 
 当前技术栈：TypeScript、esbuild、Vitest、Playwright、ESLint、Prettier、CSS selector gate、Zod、Stitch runtime CSS、WebExtension APIs。长期架构契约由本仓维护。工作区旧计划只用于追溯。
 
 ## 1. Composition Root 与平台调用边界
 
 通用容器与作用域由 `src/shared/di/registry.ts` 提供。原注册入口 `src/shared/di/serviceRegistry.ts` 保留 token 和单例顺序，具体仓储工厂由 `src/infrastructure/repositories/repositoryFactories.ts` 提供。两个浏览器共用 `src/platform/downloadLifecycle.ts` 管理下载资源、超时、迟到 ID 与完成检测。
+
+配置页和后台分别使用 `src/shared/config/vaultRouterIdentity.ts` 中的规则 ID 和 Vault ID 逻辑。两类 ID 保持原有格式。连接探测、写入与 REST 客户端共用 `src/shared/restCandidates.ts` 生成目标地址。平台层通过 `src/platform/shared/sessionDraftMessenger.ts` 提供草稿消息发送函数，保留浏览器回退，重置平台时解除旧实例绑定。内容端负责页面所有权、租约和消息语义。
 
 正式 composition root 保持不变：
 
@@ -19,6 +21,8 @@
 Options runtime 在 Chrome storage 可用分支将调用方的 storage、messaging、tabs、runtime 显式交给 `registerRepositories`。非 Chrome 分支动态加载 `src/platform/preview/optionsRepository.ts` 的 `configurePreviewOptionsRuntime`；该 owner 依次安装 preview platform services、fallback repositories 与内存 Options repository，再返回同一组 services。两个分支完成后，选定的 storage/runtime 才进入 Options bootstrap；runtimeEntry 不直接调用旧 fallback 注册代替 preview composition。
 
 `npm run audit:repository-composition:report` 通过 TypeScript AST 检查上述实际函数、分支、导入 owner、服务连线与顺序；回归用例直接读取当前源码并在内存中注入反例。其他入口注册与 registry 禁止隐式 fallback 的原有检查保留。这是静态 composition 证据，不能替代浏览器中的持久化与交互验收。
+
+`audit:platform-boundary:report` 将函数形参及其闭包中的同名引用与全局 API 区分开。非约定目录中的平台类型标为 `type-contract-review`，需要检查类型边界。直接运行时访问仍标为 `migration-needed`，包括平台发送函数中的 Chrome 回退。该报告保留提示性质。
 
 验证命令：`npm run audit:platform-services:report`
 
@@ -75,12 +79,17 @@ AI 对话的文档准备阶段持有来源页面与快照。它在导出的克�
 - retired Options compatibility classes 与旧 preview runtime 不得作为 experimental shell、fallback shell 或 verification shortcut 恢复
 - session / UI state 禁止重新使用 `window.__aiob*` 全局变量传递
 
+YAML 覆盖配置在组装后订阅设置仓储。显式更新和仓储通知优先于尚未返回的首次读取。重置后即使原订阅的回调或请求迟到，也不能更新新实例。测试需同时覆盖延迟注册、重置、读取失败和后续正常更新。
+
 ## 5.1 Content Session Mutation 与 Draft Terminal 边界
 
 - `src/content/sessionMutations/sessionMutationTransaction.ts` 是 reader / video 会话中“乐观 UI 变更 -> 持久化 -> commit/rollback”合同的共享边界；reader 通过 `ReaderSession.runDraftMutation` 进入该边界，video 通过 `runVideoCaptureMutationTransaction` 适配同一共享 runner。
 - Reader / video 的 draft-backed mutation 不得在 durable save 成功前发送成功 telemetry，也不得在 save 失败后保留已回滚的 UI / DOM / draft 状态。
+- 阅读备注在排队或保存期间允许继续输入。提交和回滚只能处理本次快照，不能覆盖晚到的新输入或接管另一条高亮的编辑器。测试分别核对面板草稿和持久化内容，包括清空以及改回旧值。
+- 新建阅读锚点时，选区首节点明确位于记录结构之外才可跳过记录索引。新索引不生成历史匹配键，读取旧草稿和重绘后导出仍须兼容历史格式。全文导出按阶段对克隆文档的标记分组，恢复标记后重新取节点，移除包装后再处理脚注。
 - 阅读恢复先核对页面身份。记录按同一容器内引文前的字段和链接、外层记录及标题定位，再在记录中精确匹配唯一引文。沿用 64 字符 `block`，`r3:` 不依赖粗体或表头，排除整列相同的说明和逐行递增的序号，列中只有部分相同的地区仍参与归属。单条记录前新增同级记录时，移动的标签也必须在本条内完整且唯一。旧 `r2:` 必须整对摘要相符，不能从其它记录补齐。`r1:` 和无版本摘要另核实主体与本地上下文，`s1:` 只按未变快照恢复。无版本的两字段摘要只有在已核实的原始窗口覆盖完整唯一主体且邻接摘要相符时才提供额外位置证据。公共粗体说明不具备这种证明力。恢复和导出克隆在插入标记之前统一检查区间冲突，歧义项提示未能定位并保留独立摘录和来源。
 - 每个截图缓存键可以被多份独立稿件引用。后台在同一草稿队列内读取全部有效记录，并在缓存事务提交前阻止换主和删除交错。活动、可恢复及待确认稿都保护原图。清理、替换和限额淘汰只能处置无引用项，最后一份引用解除后照常回收。若原图不可读，保留引用并提示，用户先选择不附图，再次选择才从当前画面截图。
+- 视频备注的先后顺序按当前片段上的提交身份判断。较早的保存完成时，如果有后续提交或仍有不同的草稿，保留新输入与暂停状态，不得用旧回执结束编辑。失败时只能恢复本次写入的旧值，保留等待中的用户输入。
 - 视频导出先保存结果未知标记。收到写入成功回复后保存已确认标记，并再次核对正文。只有已确认的同一修订、相同完整内容且无待写操作时，终结前才省略重复保存，仍须精确读取、终结和移除。
 - 视频恢复成功后继续写已认领的 draftId 和修订。离页时先提交未入队的编辑并冲刷已有队列，释租后到达的隐藏通知不能重启保存。前一笔视频保存仍在途且存在更新输入时，离页释租请求携带后继快照与前一笔请求号。后台只在前一笔保存的已提交回执与当前键、修订、租约、文档和所有者均吻合时原子写入并释租，不能另起稿件，迟到的前序回复不再代表当前状态。释放回复丢失时只对原键、原租约与同一修订重放请求。终结只处理本次认领的稿件，不能凭同一网址、内容或捕捉 ID 清理其他记录。
 - 阅读和视频的常规草稿清空与自动保存走同一写入队列。删除回执到达、旧身份清理完成后，才用最新内容构造下一次保存。重放未确认的写入时也要遵守这一顺序。
@@ -119,7 +128,7 @@ AI 对话的文档准备阶段持有来源页面与快照。它在导出的克�
 - `src/background/services/videoScreenshotCacheService.ts` 组合仓储并处理消息；`src/content/video/videoScreenshotCacheClientRepository.ts` 通过共享协议访问后台，页面不导入持久化实现。旧 content 缓存实现入口已移除。
 - `src/background/listeners/sessionDraftMessages.ts` 负责请求解析、可信发送方与路由；`sessionDraftLegacyMigration.ts` 负责旧草稿校验、迁移提交和清理，`sessionDraftStoreMutations.ts` 统一 mutation identity 与转换描述，`sessionDraftOwnerLivenessProbe.ts` 持有实际存活探测。后台服务不再经 listener 反向获取这些实现。
 - 终态结果类型由 `sessionDraftTerminalState.ts` 持有；引导步骤类型由 `practiceLessonTypes.ts` 持有。状态/类型模块不反向依赖消费它们的 finalizer 或 view。
-- 选区处理和剪藏弹窗共用 `clipFlowSelection` 的按需加载入口。弹窗加载后再次检查页面可见性和扩展上下文。阅读导出和笔记编辑共用 `readerNotebook` 加载 Markdown 构建器。开发测试页面独立打包，避免测试入口改变应用分块。
+- 选区处理、剪藏弹窗和选区 Markdown 转换共用 `clipFlowSelection` 的按需加载入口，异步提交使用已捕获的文本、HTML 和 Range。弹窗加载后再次检查页面可见性和扩展上下文。阅读导出和笔记编辑共用 `readerNotebook` 加载 Markdown 构建器。开发测试页面独立打包，避免测试入口改变应用分块。
 - `src/dev/contentOrchestratorHarness.ts` 已直接加载 Reader / Video 会话，面板 factory 同样直接引用；不为已加载组件增加动态导入包装。该测试入口仍排除在生产构建之外。
 - 回归沿用缓存 repository、IndexedDB 和草稿 store 单测，以及已安装扩展的 `videoScreenshotCacheMigration.browser.test.ts`、`videoScreenshotCacheOperations.browser.test.ts`、`sessionDraftConcurrency.browser.test.ts` 与 `sessionLifecycleRecovery.browser.test.ts`。
 
