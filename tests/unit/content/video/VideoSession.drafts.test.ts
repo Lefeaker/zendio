@@ -10,6 +10,7 @@ import { configureSessionDraftRuntimeMessenger } from '@content/sessionDrafts/se
 import type { SessionDraftOwnerContext } from '@shared/sessionDrafts';
 import type { VideoPanelCallbacks } from '@content/video/application/videoPanelModel';
 import type { VideoSessionView } from '@content/video/application/videoSessionView';
+import { createVideoPanelViewFactory } from '@content/video/presentation/videoPanelView';
 import { VideoSession } from '@content/video/session';
 import {
   buildVideoSessionDraftPayload,
@@ -29,6 +30,8 @@ import {
   createDependencies,
   createView,
   flushMutationWork,
+  getSessionDraftMessageFixture,
+  readVideoDraftPayload,
   isTabContextProbeMessage,
   listVideoDraftCandidates,
   loadLatestVideoDraft,
@@ -653,6 +656,87 @@ describe('VideoSession drafts', () => {
     sessionApi.cleanup();
     vi.useRealTimers();
   });
+
+  it.each([
+    { queued: false, fail: false, latest: 'Still typing' },
+    { queued: false, fail: true, latest: 'Still typing' },
+    { queued: true, fail: true, latest: 'Still typing' },
+    { queued: true, fail: false, latest: 'First' },
+    { queued: true, fail: false, latest: '' }
+  ])(
+    'preserves newer video input "$latest" (queued $queued, failure $fail)',
+    async ({ queued, fail, latest }) => {
+      vi.useFakeTimers();
+      const deps = createDependencies({ commentEditorAutoPause: true });
+      deps.viewFactory = createVideoPanelViewFactory();
+      const session = new VideoSession(document, deps);
+      const api = toSessionTestApi(session);
+      const video = requireVideoElement();
+      let paused = false;
+      Object.defineProperty(video, 'paused', { configurable: true, get: () => paused });
+      const pause = vi.spyOn(video, 'pause').mockImplementation(() => {
+        paused = true;
+      });
+      const play = vi.spyOn(video, 'play').mockImplementation(async () => {
+        paused = false;
+      });
+      const messages = getSessionDraftMessageFixture(deps);
+      let delayed: ReturnType<typeof messages.deferNext> | undefined;
+      try {
+        await session.start();
+        await api.addCurrentTimestamp('button', { beginEditing: false, comment: 'Original' });
+        const field = document
+          .getElementById('aiob-video-panel')
+          ?.shadowRoot?.querySelector<HTMLTextAreaElement>('[data-capture-input]');
+        const id = field?.dataset.captureInput;
+        if (!field || !id) throw new Error('Missing timestamp input');
+        field.focus();
+        expect(paused).toBe(true);
+        const type = (text: string) => {
+          field.value = text;
+          field.dispatchEvent(new Event('input', { bubbles: true }));
+        };
+        const enter = async () => {
+          field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+          await flushMutationWork();
+        };
+        delayed = messages.deferNext('save');
+        type('First');
+        await enter();
+        expect(api.state.saving).toBe(true);
+        if (queued) {
+          type('Second');
+          await enter();
+        }
+        type(latest);
+        if (fail) delayed.reject(new Error('Save failed'));
+        else delayed.resolve();
+        await api.mutationCoordinator.waitForIdle();
+        await vi.advanceTimersByTimeAsync(250);
+        const saved = readVideoDraftPayload(await loadLatestVideoDraft(deps));
+        expect(field.isConnected).toBe(true);
+        expect(field.value).toBe(latest);
+        expect.soft(api.state.commentDrafts?.[id]).toBe(latest);
+        expect.soft(saved?.commentDrafts?.[id]).toBe(latest);
+        expect
+          .soft(saved?.captures[0]?.comment)
+          .toBe(queued ? 'Second' : fail ? 'Original' : 'First');
+        expect.soft(play).not.toHaveBeenCalled();
+        await enter();
+        await api.mutationCoordinator.waitForIdle();
+        const committed = readVideoDraftPayload(await loadLatestVideoDraft(deps));
+        expect.soft(committed?.captures[0]?.comment).toBe(latest);
+        expect.soft(committed?.commentDrafts?.[id]).toBeUndefined();
+        expect(play).toHaveBeenCalledTimes(1);
+      } finally {
+        delayed?.resolve();
+        api.cleanup();
+        pause.mockRestore();
+        play.mockRestore();
+        vi.useRealTimers();
+      }
+    }
+  );
 
   it('queues add timestamp mutations while a draft-mode user save is in flight', async () => {
     vi.useFakeTimers();
