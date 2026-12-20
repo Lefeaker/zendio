@@ -4,12 +4,17 @@ import { downloadPreparedClip } from './downloadClip';
 import { runBestEffortEffect } from '../../shared/errors/bestEffortEffect';
 import {
   createClipSaveFailure,
+  isClipFailureCategory,
   type ClipSaveFailure,
   type ClipAttachmentProgress
 } from '../../shared/types/clipResult';
 
-import { confirmedPathMatches, resolveWrittenAttachmentLinks } from './writtenAttachmentLinks';
-import { clipAttachmentPlanId, matchesLegacyClipAttachmentPlanId } from './clipAttachmentPlanId';
+import { resolveWrittenAttachmentLinks } from './writtenAttachmentLinks';
+import {
+  checkAttachmentContinuation,
+  clipAttachmentPlanId,
+  matchesLegacyClipAttachmentPlanId
+} from './clipAttachmentPlanId';
 import {
   type LearningExport,
   learningCoursesForExport,
@@ -109,23 +114,6 @@ function createClipProgressMessage(key: ClipProgressMessageKey): UserVisibleMess
   return { key, fallback: CLIP_PROGRESS_FALLBACKS[key] };
 }
 
-function isFailureCategory(value: UntrustedValue): value is FailureCategory {
-  switch (value) {
-    case 'permission':
-    case 'connection':
-    case 'validation':
-    case 'classification':
-    case 'extraction':
-    case 'write':
-    case 'timeout':
-    case 'unsupported':
-    case 'unknown':
-      return true;
-    default:
-      return false;
-  }
-}
-
 function hasFailureCategory(error: object): error is { failureCategory?: UntrustedValue } {
   return 'failureCategory' in error;
 }
@@ -149,30 +137,23 @@ export function readClipProcessingFailureCategory(
     return undefined;
   }
   const category = error.failureCategory;
-  return isFailureCategory(category) ? category : undefined;
+  return typeof category === 'string' && isClipFailureCategory(category) ? category : undefined;
 }
 
-function withClipProcessingFailureCategory(
+function withClipProcessingFailure(
   error: UntrustedValue,
-  failureCategory: FailureCategory,
-  outcome: 'failed' | 'unknown',
-  stage: 'prepare' | 'attachments' | 'note',
-  attachmentProgress?: ClipAttachmentProgress
+  saveFailure: ClipSaveFailure
 ): ClipProcessingFailure {
   const failure =
     error instanceof Error ? error : new Error(typeof error === 'string' ? error : String(error));
   try {
-    defineClipProcessingFailureCategory(failure, failureCategory);
-    Object.defineProperty(failure, 'saveFailure', {
-      value: createClipSaveFailure(outcome, failureCategory, stage, attachmentProgress)
-    });
+    defineClipProcessingFailureCategory(failure, saveFailure.failureCategory);
+    Object.defineProperty(failure, 'saveFailure', { value: saveFailure });
     return failure;
   } catch {
     const fallback = new Error(failure.message);
-    defineClipProcessingFailureCategory(fallback, failureCategory);
-    Object.defineProperty(fallback, 'saveFailure', {
-      value: createClipSaveFailure(outcome, failureCategory, stage, attachmentProgress)
-    });
+    defineClipProcessingFailureCategory(fallback, saveFailure.failureCategory);
+    Object.defineProperty(fallback, 'saveFailure', { value: saveFailure });
     return fallback;
   }
 }
@@ -255,38 +236,40 @@ export async function processClipPayload(
       );
       const target =
         routed.destination === 'downloads' ? 'downloads' : routed.writeSession.target.storageTarget;
-      const previousPlanId = attachmentProgress?.planId ?? planId;
-      if (
-        attachmentProgress &&
-        (attachmentProgress.blocked ||
-          attachmentProgress.operationId !== operationId ||
-          attachmentProgress.storageTarget !== target ||
-          attachmentProgress.total !== routed.prepared.attachments.length ||
-          attachmentProgress.confirmed.some(
-            (item, index) =>
-              item.id !== routed.prepared.attachments[index]?.id ||
-              !confirmedPathMatches(routed.prepared.attachments[index], item.outputPath, target)
-          ) ||
-          (previousPlanId !== planId &&
-            !(await withRequestDeadline(REST_WRITE_TIMEOUT_MS, requestOptions, (request) =>
-              matchesLegacyClipAttachmentPlanId(payload, routed, previousPlanId, () =>
+      const attachments = routed.prepared.attachments;
+      if (attachmentProgress) {
+        const previous = attachmentProgress;
+        const decision = checkAttachmentContinuation(
+          previous,
+          operationId,
+          target,
+          attachments,
+          planId
+        );
+        const compatible =
+          decision === 'compatible' ||
+          (decision === 'verify-legacy' &&
+            (await withRequestDeadline(REST_WRITE_TIMEOUT_MS, requestOptions, (request) =>
+              matchesLegacyClipAttachmentPlanId(payload, routed, previous.planId, () =>
                 request.check()
               )
-            ))))
-      ) {
-        attachmentProgress.blocked = true;
-        throw new Error('CLIP_ATTACHMENT_PLAN_CHANGED');
+            )));
+        if (!compatible) {
+          previous.blocked = true;
+          throw new Error('CLIP_ATTACHMENT_PLAN_CHANGED');
+        }
+        // Preserve historical confirmations while upgrading a verified legacy plan.
+        previous.planId = planId;
+      } else {
+        attachmentProgress = {
+          operationId,
+          planId,
+          storageTarget: target,
+          total: attachments.length,
+          phase: 'attachments',
+          confirmed: []
+        };
       }
-      // Preserve historical confirmations while upgrading a verified legacy plan.
-      if (attachmentProgress) attachmentProgress.planId = planId;
-      attachmentProgress ??= {
-        operationId,
-        planId,
-        storageTarget: target,
-        total: routed.prepared.attachments.length,
-        phase: 'attachments',
-        confirmed: []
-      };
     }
 
     const recordSuccess = (
@@ -480,30 +463,34 @@ export async function processClipPayload(
 
     return result;
   } catch (error) {
-    const failureCategory = resolveFailureCategory(error, currentStage, storageTarget);
+    const failure = resolveClipWriteFailure(error, currentStage, storageTarget, attachmentProgress);
     trackClipTelemetryEvent('clip_save_failed', {
       operation_id: operationId,
       storage_target: storageTarget,
-      failure_category: failureCategory
+      failure_category: failure.failureCategory
     });
-    const stage =
-      currentStage === 'write_attachments'
-        ? 'attachments'
-        : currentStage === 'write_markdown'
-          ? 'note'
-          : 'prepare';
-    throw withClipProcessingFailureCategory(
-      error,
-      failureCategory,
-      !attachmentProgress &&
-        (stage === 'prepare' ||
-          (stage === 'note' && storageTarget === 'rest_api' && allRestWritesDenied(error)))
-        ? 'failed'
-        : 'unknown',
-      stage,
-      attachmentProgress
-    );
+    throw withClipProcessingFailure(error, failure);
   }
+}
+
+function resolveClipWriteFailure(
+  error: UntrustedValue,
+  currentStage: BackgroundStage | null,
+  storageTarget: StorageTarget,
+  progress: ClipAttachmentProgress | undefined
+): ClipSaveFailure {
+  const category = resolveFailureCategory(error, currentStage, storageTarget);
+  const stage =
+    currentStage === 'write_attachments'
+      ? 'attachments'
+      : currentStage === 'write_markdown'
+        ? 'note'
+        : 'prepare';
+  if (progress) return createClipSaveFailure('unknown', category, stage, progress);
+  const definitelyFailed =
+    stage === 'prepare' ||
+    (stage === 'note' && storageTarget === 'rest_api' && allRestWritesDenied(error));
+  return createClipSaveFailure(definitelyFailed ? 'failed' : 'unknown', category, stage);
 }
 
 function resolveBackgroundOperationId(payload: ClipPayload): string {

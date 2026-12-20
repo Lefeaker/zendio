@@ -161,14 +161,28 @@ describe('attachment continuation through the clip processor', () => {
     }
   );
 
-  it.each<'bytes' | 'order' | 'target' | 'path' | 'template' | 'operation' | 'missing-download'>([
+  it.each<
+    | 'bytes'
+    | 'order'
+    | 'target'
+    | 'path'
+    | 'template'
+    | 'operation'
+    | 'missing-download'
+    | 'blocked'
+    | 'confirmed-id'
+    | 'confirmed-path'
+  >([
     'bytes',
     'order',
     'target',
     'path',
     'template',
     'operation',
-    'missing-download'
+    'missing-download',
+    'blocked',
+    'confirmed-id',
+    'confirmed-path'
   ])('refuses old confirmations after %s changes before any further write', async (change) => {
     const payload = attachmentPayload();
     downloadMock
@@ -192,6 +206,9 @@ describe('attachment continuation through the clip processor', () => {
     if (!meta || !meta.attachments || !failure.attachmentProgress)
       throw new Error('Missing recovery fixture');
     meta.attachmentProgress = failure.attachmentProgress;
+    if (change === 'blocked') meta.attachmentProgress.blocked = true;
+    if (change === 'confirmed-id') meta.attachmentProgress.confirmed[0].id = 'b';
+    if (change === 'confirmed-path') meta.attachmentProgress.confirmed[0].outputPath = 'note/b.jpg';
     if (change === 'bytes')
       meta.attachments[0] = {
         id: 'a',
@@ -233,6 +250,7 @@ describe('attachment continuation through the clip processor', () => {
     }, clipProcessingFailureResult);
     expect(rejected).toMatchObject({ outcome: 'unknown', attachmentProgress: { blocked: true } });
     expect(rejected.attachmentProgress?.confirmed).toHaveLength(2);
+    if (change !== 'missing-download') expect(inspectDownloadMock).not.toHaveBeenCalled();
     expect(downloadMock).toHaveBeenCalledTimes(3);
     expect(writeAttachmentMock).not.toHaveBeenCalled();
     expect(writeMarkdownMock).not.toHaveBeenCalled();

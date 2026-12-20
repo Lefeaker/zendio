@@ -1,4 +1,6 @@
 import type { ClipResultMessage } from '../../shared/types';
+import type { ClipAttachmentProgress } from '../../shared/types/clipResult';
+import { confirmedPathMatches } from './writtenAttachmentLinks';
 import type { ResolvedClipRoute } from './clipRouteResolver';
 import type { PreparedClipAttachment } from './videoScreenshotAttachmentPlanner';
 
@@ -44,6 +46,29 @@ export async function clipAttachmentPlanId(
     }),
     checkActive
   );
+}
+
+// A matching digest never overrides a blocked request or a mismatched confirmation.
+export function checkAttachmentContinuation(
+  previous: ClipAttachmentProgress,
+  operationId: string,
+  target: ClipAttachmentProgress['storageTarget'],
+  attachments: readonly PreparedClipAttachment[],
+  planId: string
+) {
+  if (
+    previous.blocked ||
+    previous.operationId !== operationId ||
+    previous.storageTarget !== target ||
+    previous.total !== attachments.length
+  )
+    return 'blocked';
+  for (const [index, item] of previous.confirmed.entries()) {
+    const attachment = attachments[index];
+    if (item.id !== attachment?.id || !confirmedPathMatches(attachment, item.outputPath, target))
+      return 'blocked';
+  }
+  return previous.planId === planId ? 'compatible' : 'verify-legacy';
 }
 
 /** Only old/mismatched saved IDs need the former full JSON representation. */

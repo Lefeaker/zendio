@@ -222,6 +222,47 @@ describe('ReaderSession terminal recovery through the background store', () => {
     );
   });
 
+  it('keeps the panel read-only and joins duplicate Finish while the saved marker reply is pending', async () => {
+    const { context, key, callbacks } = await createPersistedSession();
+    const host = context.view.element;
+    host.id = 'aiob-reader-panel';
+    const root = host.attachShadow({ mode: 'open' });
+    const comment = document.createElement('textarea');
+    const finish = document.createElement('button');
+    finish.dataset.actionId = 'reader:finish';
+    root.append(comment, finish);
+    document.body.append(host);
+    let held: ReturnType<typeof context.draftMessages.deferNextResponse> | undefined;
+    context.dispatchClipResult.mockImplementationOnce(async () => {
+      held = context.draftMessages.deferNextResponse('save');
+    });
+
+    const pending = callbacks.onFinish();
+    let duplicate: ReturnType<typeof callbacks.onFinish>;
+    try {
+      await vi.waitFor(async () => {
+        const draft = await readStoredReaderDraft(context, key);
+        expect(draft?.payload.exportAttempt?.outcome).toBe('saved');
+      });
+      const operationId = context.dispatchClipResult.mock.calls[0]?.[0].meta?.operationId;
+      expect(operationId).toBeTruthy();
+      expect((await readStoredReaderDraft(context, key))?.payload.exportAttempt?.operationId).toBe(
+        operationId
+      );
+      expect(comment.readOnly).toBe(true);
+      expect(finish.disabled).toBe(true);
+      duplicate = callbacks.onFinish();
+      expect(context.view.destroy).not.toHaveBeenCalled();
+    } finally {
+      held?.resolve();
+      await pending;
+    }
+    await duplicate;
+    expect(context.dispatchClipResult).toHaveBeenCalledTimes(1);
+    expect(context.view.destroy).toHaveBeenCalledTimes(1);
+    await expect(readStoredReaderDraft(context, key)).resolves.toBeUndefined();
+  });
+
   it('keeps the confirmed export pending if its saved marker cannot be persisted', async () => {
     const { context, key, callbacks } = await createPersistedSession();
     context.dispatchClipResult.mockImplementationOnce(() => {

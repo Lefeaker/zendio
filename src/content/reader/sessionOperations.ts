@@ -7,11 +7,11 @@ import {
   prepareSessionExportDispatch,
   sessionExportSnapshotId
 } from '../../shared/sessionDrafts/exportAttempt';
+import { ClipSaveError } from '../../shared/types/clipResult';
 import {
-  ClipSaveError,
-  createClipSaveFailure,
-  preserveClipAttachmentProgress
-} from '../../shared/types/clipResult';
+  decideSessionExportRecovery,
+  resolveSessionExportFailure
+} from '../sessionDrafts/sessionExportRecovery';
 import {
   clearSessionExportNotice,
   showSessionExportNotice
@@ -334,38 +334,37 @@ export async function finishReaderSession(
   const recoveryAction = context.state.exportRecoveryAction;
   context.state.exportRecoveryAction = undefined;
   if (previousAttempt && !context.state.exportDispatched) {
-    if (recoveryAction === 'continue') {
-      if (
-        !context.state.frozenExportPayload ||
-        !previousAttempt.attachmentProgress ||
-        previousAttempt.attachmentProgress.blocked ||
-        readerExportSnapshotId(context) !== previousAttempt.snapshotId
-      ) {
-        showSessionExportNotice(
-          context.doc,
-          'reader',
-          'saveContinuationUnavailable',
-          context.resumeExport,
-          previousAttempt
-        );
-        return;
-      }
-    } else if (recoveryAction === 'save-again') {
+    const decision = decideSessionExportRecovery(
+      previousAttempt,
+      recoveryAction,
+      () => readerExportSnapshotId(context),
+      () => Boolean(context.state.frozenExportPayload)
+    );
+    if (decision === 'prompt') {
+      showReaderExportRecovery(context);
+      return;
+    }
+    if (decision === 'unavailable') {
+      showSessionExportNotice(
+        context.doc,
+        'reader',
+        'saveContinuationUnavailable',
+        context.resumeExport,
+        previousAttempt
+      );
+      return;
+    }
+    if (decision === 'save-again' || decision === 'changed') {
       context.state.exportAttempt = undefined;
       context.state.frozenExportPayload = undefined;
-    } else if (recoveryAction === 'confirm-saved' || previousAttempt.outcome === 'saved') {
-      if (readerExportSnapshotId(context) !== previousAttempt.snapshotId) {
-        context.state.exportAttempt = undefined;
-        context.state.frozenExportPayload = undefined;
+      if (decision === 'changed') {
         await context.persistExportAttempt?.();
         showSessionExportNotice(context.doc, 'reader', 'saveRecoveryChanged');
         return;
       }
+    } else if (decision === 'confirmed') {
       context.state.exportDispatched = true;
       context.state.frozenExportPayload = undefined;
-    } else {
-      showReaderExportRecovery(context);
-      return;
     }
   }
   clearSessionExportNotice(context.doc, 'reader');
@@ -524,32 +523,17 @@ export async function finishReaderSession(
     await context.disposeDraftPersistence?.();
   } catch (error) {
     console.error('[ReaderSession] Export failed:', error);
-    const failure = preserveClipAttachmentProgress(
-      error instanceof ClipSaveError
-        ? error.result
-        : createClipSaveFailure(
-            writeRequested ? 'unknown' : 'failed',
-            resolveReaderFailureCategory(error)
-          ),
-      recoveryAction === 'continue'
-        ? (writeRequested ? context.state.exportAttempt : previousAttempt)?.attachmentProgress
-        : undefined
-    );
-    if (failure.attachmentProgress && context.state.exportAttempt) {
-      context.state.exportAttempt = {
-        ...context.state.exportAttempt,
-        attachmentProgress: failure.attachmentProgress
-      };
-      if (failure.attachmentProgress.blocked) context.state.frozenExportPayload = undefined;
-      await context.persistExportAttempt?.().catch(() => undefined);
-    }
-    if (
-      !context.state.exportDispatched &&
-      failure.outcome === 'failed' &&
-      !failure.attachmentProgress
-    ) {
-      context.state.exportAttempt = undefined;
-      context.state.frozenExportPayload = undefined;
+    const category = resolveReaderFailureCategory(error);
+    const { failure, update } = resolveSessionExportFailure({
+      result: error instanceof ClipSaveError ? error.result : undefined,
+      category,
+      writeRequested,
+      continuation: recoveryAction === 'continue' ? previousAttempt : undefined,
+      state: context.state
+    });
+    if (update) {
+      context.state.exportAttempt = update.attempt;
+      if (update.discardPayload) context.state.frozenExportPayload = undefined;
       await context.persistExportAttempt?.().catch(() => undefined);
     }
     if (writeRequested && !context.state.exportDispatched)
@@ -567,7 +551,7 @@ export async function finishReaderSession(
       );
     void trackReaderUsageEvent(context, 'reader_export_failed', {
       destination: resolveReaderExportDestination(context.getExportDestinationMetadata?.()),
-      failure_category: resolveReaderFailureCategory(error)
+      failure_category: category
     });
     context.dependencies.showSupportProgress?.({
       value: 100,
