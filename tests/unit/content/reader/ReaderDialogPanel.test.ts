@@ -791,6 +791,43 @@ describe('ReaderDialogPanel', () => {
     panel.destroy();
   });
 
+  it('updates just the counter during typing and keeps the note with its ID across list changes', () => {
+    const panel = new ReaderDialogPanel({
+      texts: createReaderPanelTexts(),
+      callbacks: createReaderPanelCallbacks()
+    });
+    panel.mount();
+    const first = createHighlight();
+    const second = createHighlight({ id: 'h-2', index: 2 });
+    panel.setHighlights([first, second]);
+    const root = panel.element.shadowRoot;
+    const field = root?.querySelector<HTMLTextAreaElement>('[data-highlight-input="h-1"]');
+    if (!field) throw new Error('Missing highlight note input');
+    field.focus();
+    field.value = 'Pending note';
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+    field.setSelectionRange(2, 5);
+    const update = vi.spyOn(SessionPanelController.prototype, 'update');
+    panel.updateCount(0);
+    expect(root?.querySelector('.session-counter')?.textContent).toBe('No highlights');
+    panel.updateCount(2);
+    expect(root?.querySelector('.session-counter')?.textContent).toBe('2 highlights');
+    expect(update).not.toHaveBeenCalled();
+    expect(root?.activeElement).toBe(field);
+    expect([field.selectionStart, field.selectionEnd]).toEqual([2, 5]);
+
+    panel.setHighlights([
+      { ...second, index: 1 },
+      { ...first, index: 2 }
+    ]);
+    panel.updateCount(1);
+    panel.setHighlights([first]);
+    expect(root?.querySelector('[data-highlight-input="h-1"]')).toBe(field);
+    expect(field.value).toBe('Pending note');
+    expect(panel.snapshotCommentDrafts()).toEqual({ 'h-1': 'Pending note' });
+    panel.destroy();
+  });
+
   it('keeps the reader shell, status and unchanged keyed items stable across 100 updates', () => {
     const panel = new ReaderDialogPanel({
       texts: createReaderPanelTexts(),

@@ -123,7 +123,11 @@ export class ReaderDialogPanel implements UiMountable<
   }
   updateCount(count: number): void {
     this.highlightCount = count;
-    this.rerender();
+    // Only the footer uses the explicit count. The status follows the rendered list.
+    const counter = this.renderRoot.shadowRoot?.querySelector('.session-counter');
+    if (!counter) return this.rerender();
+    const label = this.formatCounter(count);
+    if (counter.textContent !== label) counter.textContent = label;
   }
   updateHint(text: string): void {
     if (this.texts.hint === text) return;
