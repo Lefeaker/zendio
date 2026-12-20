@@ -62,6 +62,14 @@ it('keeps exact UTF-16 ranges across duplicate blocks, shared prefixes and split
   expect(restoreNotebook({ notebook, notebookBaseParts })).toEqual({ notebook, notebookBase });
 });
 
+it('checks the exact block after a rolling hash collision and restarts after a match', () => {
+  // Aa and BB have the same base-31 hash. Only the actual source may become a range.
+  const source = 'a'.repeat(126) + 'Aa';
+  const other = 'a'.repeat(126) + 'BB';
+  const base = other + source + '🙂' + source;
+  expect(textRangeEncoder(source)(base)).toEqual([other, [0, 128], '🙂', [0, 128]]);
+});
+
 it('restores both versions of long multilingual notes after edits around block boundaries', () => {
   const notebookBase = '重复引文👩‍💻e\u0301\n'.repeat(1000);
   for (const offset of [0, 127, 128, 129, 8191, notebookBase.length]) {
@@ -147,6 +155,22 @@ it('persists a replacement independently when a legacy baseline cannot fit', () 
     notebookMeta: { detached: true }
   });
 });
+
+it.each([
+  { units: SESSION_DRAFT_MAX_ENVELOPE_BYTES - 1, leading: 'a', detached: true },
+  { units: SESSION_DRAFT_MAX_ENVELOPE_BYTES, leading: 'a', detached: false },
+  { units: SESSION_DRAFT_MAX_ENVELOPE_BYTES - 1, leading: '海', detached: false }
+])(
+  'detaches a non-overlapping baseline only when the edited UTF-8 text fits ($units, $leading)',
+  ({ units, leading, detached }) => {
+    const notebook = leading + 'a'.repeat(units - 1);
+    const notebookBase = 'b'.repeat(8192);
+    const stored = storedNotebook({ notebook, notebookBase });
+    expect(stored.notebook).toBe(notebook);
+    expect(stored).toHaveProperty('notebookBase', detached ? '' : notebookBase);
+    expect(Boolean(stored.notebookMeta?.detached)).toBe(detached);
+  }
+);
 
 it('keeps an unresolved paste error independent from retention metadata', () => {
   const { notebookMeta } = restoreNotebook({

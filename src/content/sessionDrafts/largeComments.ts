@@ -50,11 +50,11 @@ export async function packLargeComments(
     typeof notebook === 'string' &&
     notebook.length > targetBytes / 4 &&
     !notebook.includes('aiob-attachment:') &&
-    measureSessionDraftValueBytes({ notebook }) >= targetBytes;
+    (notebook.length >= targetBytes || measureSessionDraftValueBytes({ notebook }) >= targetBytes);
   if (
     (!includeNotebook && !comments.some((s) => typeof s === 'string' && s.length >= 4096)) ||
     typeof CompressionStream === 'undefined' ||
-    measureSessionDraftValueBytes(payload) < targetBytes ||
+    (!includeNotebook && measureSessionDraftValueBytes(payload) < targetBytes) ||
     !SessionDraftPayloadSchema.safeParse(payload).success
   )
     return payload;
@@ -63,8 +63,13 @@ export async function packLargeComments(
   const body = JSON.stringify(text);
   const blob = new Blob([body]);
   if (blob.size > maxDecodedBytes) return payload;
-  const legacy = { ...payload, ...packed, compressedComments: await gzip(blob) };
-  if (measureSessionDraftValueBytes(legacy) < targetBytes) return legacy;
+  // The legacy archive leaves the notebook in plain text. When that field alone
+  // reaches the target, only build the legacy fallback if compact packing fails.
+  const packLegacy = async () => ({ ...payload, ...packed, compressedComments: await gzip(blob) });
+  // The UTF-16 archive also needs space for its JSON wrapper.
+  if (includeNotebook && notebook.length * 2 >= maxDecodedBytes) return packLegacy();
+  const legacy = includeNotebook ? undefined : await packLegacy();
+  if (legacy && measureSessionDraftValueBytes(legacy) < targetBytes) return legacy;
 
   // Only use the new format when ordinary UTF-8 gzip would exceed the budget.
   // CJK needs two bytes per UTF-16 code unit. Mirror exact spans in the
@@ -83,15 +88,16 @@ export async function packLargeComments(
       return JSON.stringify(parts).length < value.length ? { parts } : value;
     })
   });
-  if (compact.length * 2 > maxDecodedBytes) return legacy;
+  if (compact.length * 2 > maxDecodedBytes) return legacy ?? packLegacy();
   const bytes = new DataView(new ArrayBuffer(compact.length * 2));
   for (let i = 0; i < compact.length; i++) bytes.setUint16(i * 2, compact.charCodeAt(i), true);
   const encoded = 'u:' + (await gzip(new Blob([bytes])));
-  const candidate = { ...legacy, compressedComments: encoded };
+  const candidate = { ...payload, ...packed, compressedComments: encoded };
   if (includeNotebook) delete candidate.notebook;
-  return measureSessionDraftValueBytes(candidate) < measureSessionDraftValueBytes(legacy)
-    ? candidate
-    : legacy;
+  const size = measureSessionDraftValueBytes(candidate);
+  if (size < targetBytes) return candidate;
+  const fallback = legacy ?? (await packLegacy());
+  return size < measureSessionDraftValueBytes(fallback) ? candidate : fallback;
 }
 
 async function gzip(blob: Blob) {

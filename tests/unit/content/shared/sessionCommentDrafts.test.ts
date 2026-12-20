@@ -34,20 +34,67 @@ function createController(
 
 describe('SessionCommentDraftController', () => {
   it('snapshot captures rendered inputs before returning drafts', () => {
-    const input = {
-      dataset: { captureInput: 'capture-1' },
-      value: 'Unsaved draft'
-    } as unknown as HTMLInputElement;
-    const { controller } = createController({
-      getRoot: () =>
-        ({
-          querySelectorAll: () => [input]
-        }) as unknown as ParentNode
-    });
+    const root = document.createElement('div');
+    const input = document.createElement('textarea');
+    input.dataset.captureInput = 'capture-1';
+    input.value = 'Unsaved draft';
+    root.append(input);
+    const { controller } = createController({ getRoot: () => root });
 
     expect(controller.snapshot()).toEqual({
       'capture-1': 'Unsaved draft'
     });
+  });
+
+  it('uses the first match per capture, preserving hidden edits and legacy input line breaks', () => {
+    const root = document.createElement('div');
+    root.innerHTML = `
+      <textarea data-capture-input="a">first</textarea>
+      <input data-capture-input="b" value="twolines">
+      <div class="session-item-list" hidden><textarea data-capture-input="c">stale</textarea></div>
+    `;
+    const first = { id: 'a', comment: 'first' };
+    const { controller, onChange } = createController({
+      getRoot: () => root,
+      items: [
+        first,
+        { id: 'a', comment: 'last' },
+        { id: 'b', comment: '' },
+        { id: 'c', comment: '' }
+      ]
+    });
+    const edits = { b: 'two\r\nlines', c: 'new' };
+    controller.hydrate(edits);
+    expect(controller.snapshot()).toEqual(edits);
+    first.comment = 'changed';
+    expect(controller.snapshot()).toEqual({ ...edits, a: 'first' });
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('reads the rendered list once and looks up comments in linear work before finish', async () => {
+    let reads = 0;
+    const root = document.createElement('div');
+    const items = Array.from({ length: 20 }, (_, index) => {
+      const input = document.createElement('textarea');
+      const id = String(index);
+      input.dataset.captureInput = id;
+      input.value = index ? 'saved' : 'pending';
+      root.append(input);
+      return {
+        get id() {
+          reads++;
+          return id;
+        },
+        comment: 'saved'
+      };
+    });
+    const { controller, submitDraft } = createController({ getRoot: () => root, items });
+    const scans = vi.spyOn(root, 'querySelectorAll');
+    await controller.runAfterFlush(() => {});
+    expect(submitDraft).toHaveBeenCalledTimes(1);
+    expect(submitDraft).toHaveBeenCalledWith('0', 'pending');
+    expect(reads).toBeLessThanOrEqual(2 * items.length);
+    expect(scans).toHaveBeenCalledTimes(1);
   });
 
   it('notifies with the current snapshot only when the draft value changes', () => {

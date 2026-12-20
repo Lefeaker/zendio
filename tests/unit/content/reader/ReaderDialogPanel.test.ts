@@ -538,6 +538,42 @@ describe('ReaderDialogPanel', () => {
     panel.destroy();
   });
 
+  it.each(['setHighlights', 'update'])(
+    '%s refreshes confirmed comments and keeps only a newer pending edit on rollback',
+    (mode) => {
+      const panel = new ReaderDialogPanel({
+        texts: createReaderPanelTexts(),
+        callbacks: createReaderPanelCallbacks()
+      });
+      panel.mount();
+      try {
+        const first = createHighlight({ comment: 'previous' });
+        const second = createHighlight({ id: 'h-2', index: 2, comment: 'working' });
+        const field = (id: string) =>
+          panel.element.shadowRoot?.querySelector<HTMLTextAreaElement>(
+            `[data-highlight-input="${id}"]`
+          );
+        panel.setHighlights([first, second]);
+        const editing = field(second.id);
+        if (!editing) throw new Error('Missing highlight note input');
+        editing.value = 'still typing';
+        editing.dispatchEvent(new Event('input', { bubbles: true }));
+        for (const comment of ['accepted', 'previous']) {
+          const highlights = [
+            { ...first, comment },
+            { ...second, comment: 'earlier edit' }
+          ];
+          if (mode === 'setHighlights') panel.setHighlights(highlights);
+          else panel.update({ highlights });
+          expect(field(first.id)?.value).toBe(comment);
+          expect(panel.snapshotCommentDrafts()).toEqual({ 'h-2': 'still typing' });
+        }
+      } finally {
+        panel.destroy();
+      }
+    }
+  );
+
   it('hydrates saved highlight note drafts without submitting them', () => {
     const callbacks = createReaderPanelCallbacks();
     const panel = new ReaderDialogPanel({
@@ -791,10 +827,11 @@ describe('ReaderDialogPanel', () => {
     panel.destroy();
   });
 
-  it('updates just the counter during typing and keeps the note with its ID across list changes', () => {
+  it('updates just the counter during typing and keeps the note with its ID across list changes', async () => {
+    const callbacks = createReaderPanelCallbacks();
     const panel = new ReaderDialogPanel({
       texts: createReaderPanelTexts(),
-      callbacks: createReaderPanelCallbacks()
+      callbacks
     });
     panel.mount();
     const first = createHighlight();
@@ -815,6 +852,17 @@ describe('ReaderDialogPanel', () => {
     expect(update).not.toHaveBeenCalled();
     expect(root?.activeElement).toBe(field);
     expect([field.selectionStart, field.selectionEnd]).toEqual([2, 5]);
+
+    field.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+    panel.setHighlights([{ ...first, comment: 'earlier edit' }, second]);
+    expect(root?.activeElement).toBe(field);
+    expect([field.selectionStart, field.selectionEnd]).toEqual([2, 5]);
+    field.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, isComposing: true })
+    );
+    field.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }));
+    await Promise.resolve();
+    expect(callbacks.onSubmitHighlightEdit).not.toHaveBeenCalled();
 
     panel.setHighlights([
       { ...second, index: 1 },

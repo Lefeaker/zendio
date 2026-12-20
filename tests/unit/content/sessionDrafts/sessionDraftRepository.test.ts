@@ -5,6 +5,8 @@ import {
   createSessionDraftPageKey,
   createSessionDraftStorageKey,
   SESSION_DRAFT_LEASE_DURATION_MS,
+  SESSION_DRAFT_MAX_ENVELOPE_BYTES,
+  measureSessionDraftValueBytes,
   SESSION_DRAFT_RUNTIME_MESSAGE_TYPE,
   SessionDraftRuntimeMessageSchema,
   type SessionDraftClientEnvelope,
@@ -296,6 +298,50 @@ describe('session draft message repository', () => {
   });
 });
 
+it.each([-1, 0, 1])(
+  'uses a single archive when the notebook alone crosses the byte target (offset %i)',
+  async (offset) => {
+    const { packLargeComments, unpackLargeComments } =
+      await import('@content/sessionDrafts/largeComments');
+    const target = SESSION_DRAFT_MAX_ENVELOPE_BYTES - 8192;
+    const prefix = '超'.repeat(170000);
+    const padding = target + offset - measureSessionDraftValueBytes({ notebook: prefix });
+    const data = { notebook: prefix + 'x'.repeat(padding) };
+    const streams = vi.spyOn(Blob.prototype, 'stream');
+    try {
+      const packed = await packLargeComments(data);
+      if (offset < 0) {
+        expect(packed).toBe(data);
+        expect(streams).not.toHaveBeenCalled();
+        return;
+      }
+      expect(packed.compressedComments).toMatch(/^u:/u);
+      expect(packed.notebook).toBeUndefined();
+      expect(measureSessionDraftValueBytes(packed)).toBeLessThan(target);
+      expect(streams).toHaveBeenCalledTimes(1);
+      expect(await unpackLargeComments(packed)).toEqual(data);
+    } finally {
+      streams.mockRestore();
+    }
+  }
+);
+
+it('keeps attachment links visible even over budget and rejects a damaged archive reference', async () => {
+  const { packLargeComments, unpackLargeComments } =
+    await import('@content/sessionDrafts/largeComments');
+  const data = {
+    notebook: '![image](aiob-attachment:image-1)' + '超'.repeat(180000),
+    commentDrafts: { item: 'a'.repeat(8192) }
+  };
+  const packed = await packLargeComments(data);
+  expect(packed.notebook).toBe(data.notebook);
+  expect(measureSessionDraftValueBytes(packed)).toBeGreaterThan(SESSION_DRAFT_MAX_ENVELOPE_BYTES);
+  expect(await unpackLargeComments(packed)).toEqual(data);
+  await expect(unpackLargeComments({ ...packed, commentDrafts: { item: '@9' } })).rejects.toThrow(
+    'INVALID_COMMENT_REFERENCE'
+  );
+});
+
 it('round-trips large comments separately from screenshot metadata, notebook text and pending edits', async () => {
   const { packLargeComments, unpackLargeComments } =
     await import('@content/sessionDrafts/largeComments');
@@ -311,6 +357,7 @@ it('round-trips large comments separately from screenshot metadata, notebook tex
   const packed = await packLargeComments(data);
   expect(JSON.stringify(packed).length).toBeLessThan(512 * 1024);
   expect(packed.notebook).toBe('user markdown');
+  expect(packed.compressedComments).toMatch(/^H4s/u);
   expect(await unpackLargeComments(packed)).toEqual(data);
 });
 

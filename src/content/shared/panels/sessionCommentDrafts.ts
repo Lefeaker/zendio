@@ -35,6 +35,15 @@ interface SessionCommentDraftControllerOptions<T extends SessionCommentDraftItem
   onChange?: (drafts: SessionCommentDraftSnapshot) => void;
 }
 
+function indexComments(items: SessionCommentDraftItem[]): Map<string, string> {
+  const comments = new Map<string, string>();
+  for (const { id, comment } of items) {
+    // Match findCanonicalComment's first match, even for duplicate IDs.
+    if (!comments.has(id)) comments.set(id, comment);
+  }
+  return comments;
+}
+
 export class SessionCommentDraftStore {
   private readonly drafts = new Map<string, string>();
 
@@ -70,7 +79,8 @@ export class SessionCommentDraftStore {
   }
 
   reconcile(items: SessionCommentDraftItem[]): boolean {
-    const commentsById = new Map(items.map((item) => [item.id, item.comment]));
+    if (!this.hasDrafts()) return false;
+    const commentsById = indexComments(items);
     let changed = false;
     for (const [id, draft] of this.drafts) {
       const comment = commentsById.get(id);
@@ -169,7 +179,8 @@ export class SessionCommentDraftController<T extends SessionCommentDraftItem> {
     void this.runAsync(() => this.submit(id, input.value));
   }
 
-  captureRenderedInputs(): void {
+  captureRenderedInputs(): ReadonlyMap<string, string> | undefined {
+    let comments: Map<string, string> | undefined;
     this.options
       .getRoot()
       ?.querySelectorAll<SessionCommentField>(this.options.inputSelector)
@@ -177,17 +188,20 @@ export class SessionCommentDraftController<T extends SessionCommentDraftItem> {
         if (input.parentElement?.closest('.session-item-list[hidden]')) return;
         const id = input.dataset[this.options.datasetKey];
         if (id) {
+          comments ??= indexComments(this.options.getItems());
+          const canonical = comments.get(id) ?? '';
           // Legacy hosts may still supply an input. Textareas preserve hard breaks.
-          const value = this.store.get(id) ?? this.findCanonicalComment(id);
+          const value = this.store.get(id) ?? canonical;
           if (
             input.tagName === 'INPUT' &&
             /[\r\n]/u.test(value) &&
             value.replace(/[\r\n]/gu, '') === input.value
           )
             return;
-          this.remember(id, input.value, { notify: false });
+          this.store.set(id, input.value, canonical);
         }
       });
+    return comments;
   }
 
   async submit(id: string, value: string): Promise<void> {
@@ -199,10 +213,10 @@ export class SessionCommentDraftController<T extends SessionCommentDraftItem> {
   }
 
   runAfterFlush(action: () => void | Promise<void>): Promise<void> {
-    this.captureRenderedInputs();
+    const comments = this.captureRenderedInputs();
     const task = (async () => {
       if (this.store.hasDrafts()) {
-        await this.flush();
+        await this.flush(comments ?? indexComments(this.options.getItems()));
       }
       await action();
     })();
@@ -210,10 +224,8 @@ export class SessionCommentDraftController<T extends SessionCommentDraftItem> {
     return task;
   }
 
-  private async flush(): Promise<void> {
-    this.captureRenderedInputs();
-    const validIds = new Set(this.options.getItems().map((item) => item.id));
-    const pending = Object.entries(this.store.snapshot()).filter(([id]) => validIds.has(id));
+  private async flush(comments: ReadonlyMap<string, string>): Promise<void> {
+    const pending = Object.entries(this.store.snapshot()).filter(([id]) => comments.has(id));
     let changed = false;
     for (const [id, draft] of pending) {
       await this.options.submitDraft(id, draft);
