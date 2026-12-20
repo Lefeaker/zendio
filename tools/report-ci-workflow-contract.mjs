@@ -128,7 +128,8 @@ const EXPECTED_RUNS = Object.freeze({
     'node scripts/run-bounded-command.mjs --profile npm-script-build-v1 -- build:fast',
     'node scripts/run-bounded-command.mjs --profile npm-script-standard-v1 -- audit:release-surface:report',
     'node scripts/run-bounded-command.mjs --profile npm-script-standard-v1 -- audit:build-graph:report',
-    'node scripts/run-bounded-command.mjs --profile npm-script-standard-v1 -- audit:non-production-source:check'
+    'node scripts/run-bounded-command.mjs --profile npm-script-standard-v1 -- audit:non-production-source:check',
+    'node scripts/run-bounded-command.mjs --profile node-script-standard-v1 -- tools/report-dependency-cruiser-coverage.mjs'
   ],
   'static-generated-artifacts': [
     'node scripts/run-bounded-command.mjs --profile generated-artifact-check-v1 -- locales',

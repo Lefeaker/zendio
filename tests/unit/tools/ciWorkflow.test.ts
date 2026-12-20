@@ -530,11 +530,13 @@ describe('bounded CI workflow contract', () => {
     const graph = 'audit:build-graph:report';
     const source = 'audit:non-production-source:check';
     const budget = 'lint:type-any:ratchet';
+    const dependencies = 'tools/report-dependency-cruiser-coverage.mjs';
     const release = jobBlock(workflow, 'static-release-surface');
     expect(release.indexOf(graph)).toBeGreaterThan(-1);
     expect(release.indexOf(source)).toBeGreaterThan(release.indexOf(graph));
     expect(jobBlock(workflow, 'static-style-and-locale')).toContain(budget);
-    for (const command of [graph, source, budget]) {
+    expect(release).toContain('--profile node-script-standard-v1 -- ' + dependencies);
+    for (const command of [graph, source, budget, dependencies]) {
       const mutated = workflow.replace(/^( +)run: node .*$/gmu, (line, indent: string) =>
         line.endsWith(' -- ' + command) ? indent + 'continue-on-error: true\n' + line : line
       );
@@ -542,6 +544,10 @@ describe('bounded CI workflow contract', () => {
         expect.stringContaining('continue-on-error')
       );
     }
+    const replay = workflow.replace(dependencies, dependencies + ' --input-json saved.json');
+    expect(contract.checkCiWorkflowContract({ workflow: replay }).failures).toContainEqual(
+      expect.stringContaining('job:static-release-surface: managed command sequence changed')
+    );
     const reordered = workflow.replace(
       /audit:(?:build-graph:report|non-production-source:check)/gu,
       (match) => (match === graph ? source : graph)
