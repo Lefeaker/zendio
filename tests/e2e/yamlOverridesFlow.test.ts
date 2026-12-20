@@ -21,6 +21,10 @@ import {
   createBackgroundOptionsRepository,
   createOptionsMutationCoordinator
 } from '../../src/background/services/optionsMutationCoordinator';
+import { createOptionsController } from '../../src/options/app/optionsController';
+import { createChromeOptionsPersistence } from '../../src/options/services/persistence';
+import { createOptionsFormAdapter } from '../../src/options/components/optionsFormAdapter';
+import type { IOptionsRepository } from '../../src/shared/repositories';
 import type { OptionsStore } from '../../src/options/state/types';
 import { createTestPlatformHarness } from '../utils/platformTestHarness';
 import { generateYamlFrontMatter } from '../../src/shared/utils/yamlGenerator';
@@ -34,6 +38,7 @@ const mockDownloads: DownloadsService = {
 describe('YAML overrides integration flow', () => {
   let syncArea: StorageAreaService;
   let optionsStore: OptionsStore;
+  let optionsRepository: IOptionsRepository;
   let harness: ReturnType<typeof createTestPlatformHarness>;
 
   beforeEach(async () => {
@@ -64,7 +69,7 @@ describe('YAML overrides integration flow', () => {
       createOperationId: () => 'yaml-overrides-e2e',
       yieldAfterWrite: () => Promise.resolve()
     });
-    const optionsRepository = createBackgroundOptionsRepository(
+    optionsRepository = createBackgroundOptionsRepository(
       rawOptionsRepository,
       optionsMutationCoordinator
     );
@@ -82,14 +87,19 @@ describe('YAML overrides integration flow', () => {
     resetGlobalRegistry();
   });
 
+  function registerOptionsClient() {
+    resetYamlConfigOverridesStore();
+    repositoryContainer.reset();
+    const reader = new ChromeOptionsRepository(harness.storage);
+    const client = new OptionsMutationClient(reader, harness.messaging);
+    repositoryContainer.registerSingleton(DI_TOKENS.IOptionsRepository, () => client);
+    return client;
+  }
+
   it.each(['before', 'after'])(
     'keeps acknowledged YAML when the storage event arrives %s the initial notification',
     async (order) => {
-      resetYamlConfigOverridesStore();
-      repositoryContainer.reset();
-      const reader = new ChromeOptionsRepository(harness.storage);
-      const client = new OptionsMutationClient(reader, harness.messaging);
-      repositoryContainer.registerSingleton(DI_TOKENS.IOptionsRepository, () => client);
+      const client = registerOptionsClient();
       const config = (name: string): NonNullable<StoredOptions['yamlConfig']> => ({
         contentTypes: {
           article: { customFields: [{ name, type: 'text', enabled: true }] }
@@ -153,6 +163,121 @@ describe('YAML overrides integration flow', () => {
         stopStore();
         stopYaml();
       }
+    }
+  );
+
+  it.each(['unchanged', 'initial', 'reload'])(
+    'keeps the current theme and exported YAML after a delayed %s read',
+    async (phase) => {
+      registerOptionsClient();
+      const config = (interfaceTheme: 'light' | 'dark', name: string): StoredOptions => ({
+        interfaceTheme,
+        yamlConfig: {
+          contentTypes: {
+            article: {
+              customFields: [
+                { name, type: 'text', enabled: true, isCustom: true, defaultValue: 'confirmed' }
+              ]
+            }
+          }
+        }
+      });
+      const original = config('light', 'old_field');
+      const external = config('dark', 'new_field');
+      await syncArea.set('options', original);
+      const controller = createOptionsController({
+        persistence: createChromeOptionsPersistence(),
+        formAdapter: createOptionsFormAdapter()
+      });
+      let release = () => {};
+      const hold = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      try {
+        await vi.waitFor(() => expect(controller.getSnapshot()?.interfaceTheme).toBe('light'));
+        if (phase === 'reload') await controller.loadInitialState();
+
+        const get = syncArea.get.bind(syncArea);
+        const read = vi.spyOn(syncArea, 'get').mockImplementationOnce(async (key) => {
+          const captured = await get(key);
+          await hold;
+          return captured;
+        });
+        const pending = phase === 'reload' ? controller.loadRaw() : controller.loadInitialState();
+        await vi.waitFor(() => expect(read).toHaveBeenCalledWith('options'));
+        const expected = phase === 'unchanged' ? original : external;
+        if (expected === external) {
+          await syncArea.set('options', external);
+          await vi.waitFor(() => expect(controller.getSnapshot()).toMatchObject(external));
+          expect(getYamlConfigOverrides()).toMatchObject(external.yamlConfig);
+        }
+        release();
+        const returned = await pending;
+        expect(await syncArea.get('options')).toEqual(expected);
+        expect(returned).toMatchObject(expected);
+        expect(controller.getSnapshot()).toMatchObject(expected);
+        expect(optionsStore.snapshot()).toMatchObject(expected);
+        expect(getYamlConfigOverrides()).toMatchObject(expected.yamlConfig);
+        const frontMatter = generateYamlFrontMatter('article', {
+          type: 'article',
+          title: 'Example',
+          tags: ['example'],
+          url: 'https://example.com/',
+          clipped_at: '2024-11-11T10:00:00Z'
+        });
+        expect(frontMatter).toContain(
+          expected === external ? 'new_field: "confirmed"' : 'old_field: "confirmed"'
+        );
+        expect(frontMatter).not.toContain(expected === external ? 'old_field:' : 'new_field:');
+        expect(await controller.loadRaw()).toMatchObject(expected);
+      } finally {
+        release();
+        await controller.dispose();
+      }
+    }
+  );
+
+  it.each(['current', 'previous'])(
+    'checks a %s normalization against persisted YAML before the store observes changes',
+    async (name) => {
+      const config = (
+        field: string,
+        normalized = false
+      ): NonNullable<StoredOptions['yamlConfig']> => ({
+        contentTypes: {
+          article: {
+            customFields: [
+              {
+                name: field,
+                type: 'text',
+                enabled: true,
+                ...(normalized ? { isCustom: true } : {})
+              }
+            ]
+          }
+        }
+      });
+      const current: StoredOptions = {
+        interfaceTheme: 'dark',
+        yamlConfig: config('current', true)
+      };
+      const persisted: StoredOptions = { interfaceTheme: 'dark', yamlConfig: config('current') };
+      await syncArea.set('options', persisted);
+      // Only the non-canonical read is simulated. The coordinator checks the actual storage.
+      vi.spyOn(optionsRepository, 'get').mockResolvedValueOnce({
+        ...DEFAULT_OPTIONS,
+        interfaceTheme: 'light',
+        yamlConfig: config(name)
+      });
+      if (name === 'previous') {
+        await expect(optionsStore.load()).rejects.toThrow('EXTERNAL_SYNC_CONFLICT');
+        expect(await syncArea.get('options')).toEqual(persisted);
+      } else {
+        await expect(optionsStore.load()).resolves.toMatchObject(current);
+        expect(await syncArea.get('options')).toEqual(current);
+      }
+      expect(await optionsStore.load()).toMatchObject(current);
+      expect(getYamlConfigOverrides()).toEqual(current.yamlConfig);
     }
   );
 

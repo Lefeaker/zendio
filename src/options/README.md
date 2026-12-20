@@ -139,6 +139,7 @@ src/options/
 - 主状态适配：`optionsStore` 基于 typed repository 做 normalize、缓存与订阅分发；成功
   response 才安装新 snapshot，failure/cancel/supersede/late completion 不得直写 storage
   或覆盖当前 generation。
+- 控制器主动加载与订阅共用已发布快照。读取或规范化写回期间有新通知、保存回执或后续读取时，旧读取只能返回当前快照。重置或清空后没有有效快照时，旧读取以 `OPTIONS_LOAD_INVALIDATED` 结束。规范化只对变化字段发起条件写回，后台按解码后的运行时值核对，成功后以回执为准。首次加载如已发生本地编辑，沿用现有草稿会话。回归见 `tests/e2e/yamlOverridesFlow.test.ts`、`tests/unit/options/optionsStore.test.ts` 和 `tests/unit/options/optionsController.test.ts`。
 - 兼容层：`chromeOptionsPersistence` 仅作为 `OptionsController` 仍在消费的适配器，不再被视为独立主链。
 - 平台桥接：`PlatformServices.optionsRepository` 已退役；Options UI 与 content/background 主链统一不得再依赖该桥接。
 - 主链职责：background coordinator FIFO 执行 typed patch、strict replace 与 lossless

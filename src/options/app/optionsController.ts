@@ -147,13 +147,15 @@ export class OptionsController {
     else this.reconcileCleanAutoSave();
   }
   async loadInitialState(): Promise<StoredOptions> {
-    const stored = await this.persistence.load();
-    this.snapshot = deepClone(stored);
-    this.draftSession = createOptionsDraftSession(mergeOptions(stored));
-    return stored;
+    const stored = await this.loadRaw();
+    this.requireDraftSession();
+    return this.getSnapshot() ?? stored;
   }
   async loadRaw(): Promise<StoredOptions> {
+    const before = this.snapshot;
     const stored = await this.persistence.load();
+    // The subscription may have installed a newer snapshot while the response was in transit.
+    if (this.snapshot && this.snapshot !== before) return deepClone(this.snapshot);
     this.setSnapshot(stored);
     return stored;
   }
