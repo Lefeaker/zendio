@@ -22,7 +22,7 @@ Options runtime 在 Chrome storage 可用分支将调用方的 storage、messagi
 
 `npm run audit:repository-composition:report` 通过 TypeScript AST 检查上述实际函数、分支、导入 owner、服务连线与顺序；回归用例直接读取当前源码并在内存中注入反例。其他入口注册与 registry 禁止隐式 fallback 的原有检查保留。这是静态 composition 证据，不能替代浏览器中的持久化与交互验收。
 
-`audit:platform-boundary:report` 将函数形参及其闭包中的同名引用与全局 API 区分开。非约定目录中的平台类型标为 `type-contract-review`，需要检查类型边界。直接运行时访问仍标为 `migration-needed`，包括平台发送函数中的 Chrome 回退。该报告保留提示性质。
+`audit:platform-boundary:report` 将函数形参及其闭包中的同名引用与全局 API 区分开。计算方法名在外层作用域求值，方法自身的形参不能屏蔽其中的全局引用。非约定目录中的平台类型标为 `type-contract-review`，需要检查类型边界。直接运行时访问仍标为 `migration-needed`，包括平台发送函数中的 Chrome 回退。该报告保留提示性质。
 
 验证命令：`npm run audit:platform-services:report`
 

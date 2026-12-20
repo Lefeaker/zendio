@@ -178,10 +178,13 @@ function tokenFromPropertyAccess(node) {
 // A browser name passed to a function is not the WebExtension namespace.
 // Check enclosing functions as well, since a callback can capture the name.
 function isParameterReference(identifier) {
-  for (let scope = identifier.parent; scope; scope = scope.parent) {
-    if (ts.isFunctionLike(scope) && scope.parameters.some(
-      ({name}) => ts.isIdentifier(name) && name.text === identifier.text
-    )) return true;
+  for (let child = identifier; child.parent; child = child.parent) {
+    const scope = child.parent;
+    // Computed method names are evaluated in the enclosing scope.
+    if (!ts.isFunctionLike(scope) || (child !== scope.body && !ts.isParameter(child))) continue;
+    if (scope.parameters.some(({ name }) => ts.isIdentifier(name) && name.text === identifier.text)) {
+      return true;
+    }
   }
   return false;
 }

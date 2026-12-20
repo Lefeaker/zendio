@@ -71,6 +71,23 @@ describe('report-platform-boundary', () => {
     ]);
   });
 
+  it('resolves computed method names in the outer scope and bodies in the parameter scope', () => {
+    const rows = collectPlatformBoundaryFindingsFromSource(
+      'src/background/services/example.ts',
+      [
+        'class View { [chrome.runtime.id](chrome: string) { return chrome.length; } }',
+        'const actions = { [browser.runtime.id](browser: string) { return browser.trim(); } };',
+        'function outer(chrome: string) {',
+        '  return class Local { [chrome.trim()](chrome: string) { return chrome.length; } };',
+        '}'
+      ].join('\n')
+    );
+    expect(rows.map(({ line, token }) => [line, token])).toEqual([
+      [1, 'chrome.runtime'],
+      [2, 'browser.runtime']
+    ]);
+  });
+
   it('classifies type-only shared references separately from runtime usages', () => {
     const rows = collectPlatformBoundaryFindingsFromSource(
       'src/shared/notifications/types.ts',
