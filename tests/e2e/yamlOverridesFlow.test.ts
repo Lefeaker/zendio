@@ -90,9 +90,9 @@ describe('YAML overrides integration flow', () => {
       const reader = new ChromeOptionsRepository(harness.storage);
       const client = new OptionsMutationClient(reader, harness.messaging);
       repositoryContainer.registerSingleton(DI_TOKENS.IOptionsRepository, () => client);
-      const config = (name: string) => ({
+      const config = (name: string): NonNullable<StoredOptions['yamlConfig']> => ({
         contentTypes: {
-          article: { customFields: [{ name, type: 'text' as const, enabled: true }] }
+          article: { customFields: [{ name, type: 'text', enabled: true }] }
         }
       });
       const current = { ...DEFAULT_OPTIONS, yamlConfig: config('current') };
