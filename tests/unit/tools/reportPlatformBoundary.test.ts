@@ -48,6 +48,29 @@ describe('report-platform-boundary', () => {
     expect(rows).toEqual([]);
   });
 
+  it('separates parameter names and type contracts from real extension globals', () => {
+    const rows = collectPlatformBoundaryFindingsFromSource(
+      'src/background/services/example.ts',
+      [
+        'function prompt(browser: string) {',
+        '  const nested = () => ({ browser, label: browser.trim() });',
+        '  return browser === "firefox" && globalThis.chrome;',
+        '}',
+        'let tab: chrome.tabs.Tab | undefined;',
+        'browser.runtime.sendMessage(tab);',
+        'function nested(chrome: string) { return chrome.length; }',
+        'chrome.tabs.query({});'
+      ].join('\n')
+    );
+
+    expect(rows.map(({ line, token, classification }) => [line, token, classification])).toEqual([
+      [3, 'globalThis.chrome', 'migration-needed'],
+      [5, 'chrome.tabs', 'type-contract-review'],
+      [6, 'browser.runtime', 'migration-needed'],
+      [8, 'chrome.tabs', 'migration-needed']
+    ]);
+  });
+
   it('classifies type-only shared references separately from runtime usages', () => {
     const rows = collectPlatformBoundaryFindingsFromSource(
       'src/shared/notifications/types.ts',
