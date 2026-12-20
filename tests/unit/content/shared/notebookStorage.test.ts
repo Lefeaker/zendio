@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import { restoreNotebook, storedNotebook } from '@content/shared/panels/notebookStorage';
+import { notebookPayloadSchema } from '@shared/sessionDrafts/notebook';
 import { textRangeEncoder } from '@content/sessionDrafts/textRanges';
 import { buildReaderSessionDraftEnvelope } from '@content/reader/sessionDraftPayload';
 import { buildVideoSessionDraftPayload } from '@content/video/sessionDrafts';
@@ -67,7 +68,8 @@ it('restores both versions of long multilingual notes after edits around block b
     const notebook = notebookBase.slice(0, offset) + '手写' + notebookBase.slice(offset + 2);
     const packed = storedNotebook({ notebook, notebookBase });
     expect(packed, 'offset ' + offset).toHaveProperty('notebookBaseParts');
-    expect(restoreNotebook(JSON.parse(JSON.stringify(packed))), 'offset ' + offset).toEqual({
+    const restored = notebookPayloadSchema.parse(JSON.parse(JSON.stringify(packed)));
+    expect(restoreNotebook(restored), 'offset ' + offset).toEqual({
       notebook,
       notebookBase
     });
