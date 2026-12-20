@@ -733,47 +733,50 @@ export async function submitReaderHighlightEdit(
     return true;
   }
 
-  const draftSnapshot = context.panelCoordinator.snapshotCommentDrafts()[id];
-  const editingSnapshot = context.panelCoordinator.snapshotEditingState();
-  const previousComment = highlight.comment;
-  const previousFootnoteIndex = highlight.footnoteIndex;
-
-  if (!context.runDraftMutation || !context.persistDraftMutation) {
+  const panel = context.panelCoordinator;
+  const applyComment = () => {
     context.highlightManager.updateComment(highlight, nextComment);
     syncReaderHighlightsUi(context);
-    context.panelCoordinator.clearCommentDraft(id);
-    context.panelCoordinator.applyHint('panel', context.state.highlights.length);
-    context.panelCoordinator.finishEditing();
+  };
+  if (!context.runDraftMutation || !context.persistDraftMutation) {
+    applyComment();
+    panel.clearCommentDraft(id);
+    panel.applyHint('panel', context.state.highlights.length);
+    panel.finishEditing();
     queueReaderDraftPersistence(context);
     return true;
   }
 
+  const submittedDraft = panel.snapshotCommentDrafts()[id];
+  const ownsEditor = () => {
+    const active = panel.snapshotEditingState().editingHighlightId;
+    return !active || active === id;
+  };
   return context.runDraftMutation({
     apply: () => {
-      context.highlightManager.updateComment(highlight, nextComment);
-      syncReaderHighlightsUi(context);
-      context.panelCoordinator.clearCommentDraft(id);
-      context.panelCoordinator.applyHint('panel', context.state.highlights.length);
-      return {
-        draftSnapshot,
-        editingSnapshot,
-        previousComment,
-        previousFootnoteIndex
-      };
+      // While this edit waited in the queue, the user could have kept typing.
+      const draft = panel.snapshotCommentDrafts()[id];
+      const previousComment = highlight.comment;
+      const previousFootnoteIndex = highlight.footnoteIndex;
+      const editing = panel.snapshotEditingState();
+      applyComment();
+      if (draft === submittedDraft) panel.clearCommentDraft(id);
+      // Typing the previous canonical value removes the draft, but keeps that text.
+      else if (draft === undefined) panel.restoreCommentDraft(id, previousComment);
+      panel.applyHint('panel', context.state.highlights.length);
+      return { draft, editing, previousComment, previousFootnoteIndex };
     },
     save: () => context.persistDraftMutation?.() ?? Promise.resolve(),
     commit: () => {
-      context.panelCoordinator.finishEditing();
+      if (ownsEditor() && panel.snapshotCommentDrafts()[id] === undefined) panel.finishEditing();
     },
-    rollback: (
-      { draftSnapshot: nextDraftSnapshot, editingSnapshot, previousComment, previousFootnoteIndex },
-      failure
-    ) => {
+    rollback: ({ draft, editing, previousComment, previousFootnoteIndex }, failure) => {
+      const latest = panel.snapshotCommentDrafts()[id];
       context.highlightManager.assignFootnote(highlight, previousComment, previousFootnoteIndex);
       syncReaderHighlightsUi(context);
-      restoreCommentDraft(context, id, nextDraftSnapshot);
-      context.panelCoordinator.restoreEditingState(editingSnapshot);
-      context.panelCoordinator.applyHint(
+      panel.restoreCommentDraft(id, latest ?? draft);
+      if (ownsEditor()) panel.restoreEditingState(editing);
+      panel.applyHint(
         failure?.reason === 'error' && isDraftTooLarge(failure.error) ? 'draftTooLarge' : 'failure',
         context.state.highlights.length
       );

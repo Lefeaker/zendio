@@ -13,7 +13,7 @@ type Field = Span & {
 type RecordSpan = Span & {
   element: Element;
   fields: Field[];
-  key: string;
+  key: string | undefined;
   label: string;
   labelEnd: number;
 };
@@ -164,10 +164,18 @@ function indexLocal(rows: RecordSpan[], records: Map<Element, RecordSpan>, byKey
   }
 }
 
-export function indexRecords(segments: (Span & { node: Text })[], body: string) {
+export function recordContainer(node: Text) {
+  return node.parentElement?.closest(selector);
+}
+
+export function indexRecords(
+  segments: (Span & { node: Text })[],
+  body: string,
+  mode: 'selection' | 'restore' = 'restore'
+) {
   const parts = new Map<Element, typeof segments>();
   for (const segment of segments) {
-    const el = segment.node.parentElement?.closest(selector);
+    const el = recordContainer(segment.node);
     if (!el) continue;
     const list = parts.get(el) ?? [];
     list.push(segment);
@@ -181,7 +189,10 @@ export function indexRecords(segments: (Span & { node: Text })[], body: string) 
     const fields = fieldsIn(element, list, body);
     const first = fields[0];
     const label = first?.value ?? '';
-    const key = 'r1:' + sha256Hex(JSON.stringify([element.tagName, label])).slice(3);
+    const key =
+      mode === 'restore'
+        ? 'r1:' + sha256Hex(JSON.stringify([element.tagName, label])).slice(3)
+        : undefined;
     const record = {
       element,
       fields,
@@ -198,11 +209,11 @@ export function indexRecords(segments: (Span & { node: Text })[], body: string) 
     group.set(element.tagName, rows);
     groups.set(element.parentElement, group);
 
-    remember(byKey, key, record);
+    if (key) remember(byKey, key, record);
   }
   for (const group of groups.values())
     for (const rows of group.values()) {
-      indexLegacy(rows, byKey);
+      if (mode === 'restore') indexLegacy(rows, byKey);
       indexLocal(rows, records, byKey);
     }
   let snapshot: string | undefined;
@@ -213,7 +224,7 @@ export function indexRecords(segments: (Span & { node: Text })[], body: string) 
   };
   return {
     at(node: Text) {
-      const container = node.parentElement?.closest(selector);
+      const container = recordContainer(node);
       return container ? records.get(container) : undefined;
     },
     lookup,

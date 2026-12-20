@@ -1,6 +1,7 @@
 /* @vitest-environment jsdom */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { SessionPanelController } from '../../../../src/content/shared/panels/sessionPanelController';
 import { ReaderDialogPanel } from '../../../../src/content/reader/ui/ReaderDialogPanel';
 import type {
   ReaderPanelCallbacks,
@@ -772,6 +773,58 @@ describe('ReaderDialogPanel', () => {
       panel.element.shadowRoot?.querySelector('[data-highlight-input="h-1"]')
     );
 
+    panel.destroy();
+  });
+
+  it('skips only duplicate hint updates and still renders the count', () => {
+    const texts = createReaderPanelTexts();
+    const panel = new ReaderDialogPanel({ texts, callbacks: createReaderPanelCallbacks() });
+    const update = vi.spyOn(SessionPanelController.prototype, 'update');
+    panel.updateHint(texts.hint);
+    expect(update).not.toHaveBeenCalled();
+    panel.updateHint('Updated hint');
+    panel.updateHint('Updated hint');
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(panel.element.shadowRoot?.textContent).toContain('Updated hint');
+    panel.updateCount(2);
+    expect(panel.element.shadowRoot?.textContent).toContain('2 highlights');
+    panel.destroy();
+  });
+
+  it('updates just the counter during typing and keeps the note with its ID across list changes', () => {
+    const panel = new ReaderDialogPanel({
+      texts: createReaderPanelTexts(),
+      callbacks: createReaderPanelCallbacks()
+    });
+    panel.mount();
+    const first = createHighlight();
+    const second = createHighlight({ id: 'h-2', index: 2 });
+    panel.setHighlights([first, second]);
+    const root = panel.element.shadowRoot;
+    const field = root?.querySelector<HTMLTextAreaElement>('[data-highlight-input="h-1"]');
+    if (!field) throw new Error('Missing highlight note input');
+    field.focus();
+    field.value = 'Pending note';
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+    field.setSelectionRange(2, 5);
+    const update = vi.spyOn(SessionPanelController.prototype, 'update');
+    panel.updateCount(0);
+    expect(root?.querySelector('.session-counter')?.textContent).toBe('No highlights');
+    panel.updateCount(2);
+    expect(root?.querySelector('.session-counter')?.textContent).toBe('2 highlights');
+    expect(update).not.toHaveBeenCalled();
+    expect(root?.activeElement).toBe(field);
+    expect([field.selectionStart, field.selectionEnd]).toEqual([2, 5]);
+
+    panel.setHighlights([
+      { ...second, index: 1 },
+      { ...first, index: 2 }
+    ]);
+    panel.updateCount(1);
+    panel.setHighlights([first]);
+    expect(root?.querySelector('[data-highlight-input="h-1"]')).toBe(field);
+    expect(field.value).toBe('Pending note');
+    expect(panel.snapshotCommentDrafts()).toEqual({ 'h-1': 'Pending note' });
     panel.destroy();
   });
 
