@@ -231,25 +231,15 @@ export class ChromeOptionsRepository
 
   private emitToListeners(options: CompleteOptions, initial: boolean): void {
     const signature = JSON.stringify(options);
-    for (const listener of this.changeListeners.keys()) {
-      this.emitToListener(listener, options, signature, initial);
-    }
-  }
-
-  private emitToListener(
-    listener: (options: CompleteOptions) => void,
-    options: CompleteOptions,
-    signature: string,
-    initial: boolean
-  ): void {
-    const entry = this.changeListeners.get(listener);
-    if (!entry || entry.signature === signature) return;
-    try {
-      if (initial && entry.acceptInitial && !entry.acceptInitial()) return;
-      entry.signature = signature;
-      listener(clone(options));
-    } catch (error) {
-      console.error('[ChromeOptionsRepository] onChange callback error:', error);
+    for (const [listener, entry] of this.changeListeners) {
+      if (entry.signature === signature) continue;
+      try {
+        if (initial && entry.acceptInitial && !entry.acceptInitial()) continue;
+        entry.signature = signature;
+        listener(clone(options));
+      } catch (error) {
+        console.error('[ChromeOptionsRepository] onChange callback error:', error);
+      }
     }
   }
 }
