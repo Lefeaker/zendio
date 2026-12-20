@@ -167,7 +167,7 @@ it.each([
     const notebookBase = 'b'.repeat(8192);
     const stored = storedNotebook({ notebook, notebookBase });
     expect(stored.notebook).toBe(notebook);
-    expect(stored.notebookBase).toBe(detached ? '' : notebookBase);
+    expect(stored).toHaveProperty('notebookBase', detached ? '' : notebookBase);
     expect(Boolean(stored.notebookMeta?.detached)).toBe(detached);
   }
 );
