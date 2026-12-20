@@ -17,12 +17,11 @@ import {
   type SessionDraftStorageSnapshot,
   type SessionDraftStoreStorage
 } from './sessionDraftStoreStorage';
-import type { SessionDraftTransactionContext } from './sessionDraftOwnerLivenessProbe';
+import type { SessionDraftStoreTransactionContext } from './sessionDraftOwnerLivenessProbe';
 export interface SessionDraftMutationQueue {
   run<Result>(operation: () => Promise<Result>): Promise<Result>;
 }
-export type SessionDraftStoreTransactionContext =
-  SessionDraftTransactionContext<SessionDraftStoreStorage>;
+export type { SessionDraftStoreTransactionContext };
 export interface SessionDraftMutationReadyState {
   snapshot: SessionDraftStorageSnapshot;
   digest: string;

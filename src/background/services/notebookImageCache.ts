@@ -1,5 +1,5 @@
 import { createSessionDraftMutationQueue } from './sessionDraftMutationQueue';
-import type { SessionDraftRuntimeDependencies } from '../listeners/sessionDraftMessages';
+import type { SessionDraftStore } from './sessionDraftStore';
 import { assertAIChatImageAttachment } from '../../shared/attachments/aiChatImageBytes';
 import {
   serializeBlobAttachmentContent,
@@ -13,7 +13,7 @@ import type { MessageSenderInfo } from '../../platform/interfaces/messaging';
 
 const writes = createSessionDraftMutationQueue();
 const cacheName = 'zendio-notebook-images-v1';
-type DraftIndex = Pick<SessionDraftRuntimeDependencies['sessionDraftStore'], 'list'>;
+type DraftIndex = Pick<SessionDraftStore, 'list'>;
 
 export function pruneNotebookImages(drafts: DraftIndex) {
   return writes.run(async () => {

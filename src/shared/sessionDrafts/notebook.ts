@@ -34,6 +34,15 @@ export const notebookMetadataSchema = z
   );
 
 export type NotebookMeta = NonNullable<z.output<typeof notebookMetadataSchema>>;
+export type InlineMarks = NonNullable<NotebookMeta['inlineMarks']>;
+/** An absent base denotes pre-editor drafts, where notebook was an appended note. */
+export interface NotebookDraft {
+  notebookMeta?: NotebookMeta | undefined;
+  notebookFootnotes?: string[] | undefined;
+  notebook?: string | undefined;
+  notebookBase?: string | undefined;
+}
+
 export const notebookPayloadSchema = z.object({
   notebook: z.string().optional(),
   notebookBase: z.string().optional().catch(undefined),
