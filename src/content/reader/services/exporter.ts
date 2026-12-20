@@ -28,13 +28,13 @@ const highlightSelector = 'mark.aiob-reader-highlight';
 
 function groupHighlights(clone: Document, selector: string) {
   const groups = new Map<string, HTMLElement[]>();
-  for (const node of clone.querySelectorAll<HTMLElement>(selector)) {
+  clone.querySelectorAll<HTMLElement>(selector).forEach((node) => {
     const id = node.getAttribute('data-reader-highlight-id');
-    if (!id) continue;
+    if (!id) return;
     const group = groups.get(id);
     if (group) group.push(node);
     else groups.set(id, [node]);
-  }
+  });
   return groups;
 }
 
