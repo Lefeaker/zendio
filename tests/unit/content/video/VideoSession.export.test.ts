@@ -402,6 +402,10 @@ describe('VideoSession export', () => {
     vi.spyOn(controller, 'flushNow').mockImplementation(async (status) => {
       const result = await original(status);
       if (api.state.exportAttempt?.outcome === 'saved' && !hit) {
+        const [saved] = await listVideoDraftCandidates(deps);
+        const operationId = exportMock.mock.calls[0]?.[0].operationId;
+        expect(operationId).toBeTruthy();
+        expect(saved.payload.exportAttempt).toMatchObject({ operationId, outcome: 'saved' });
         hit = true;
         api.state.captures[0].comment = 'Edit after target accepted';
       }

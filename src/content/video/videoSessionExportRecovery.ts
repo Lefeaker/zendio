@@ -71,7 +71,7 @@ export function needsOriginalScreenshot(context: SnapshotContext): boolean {
   );
 }
 
-export function canContinueVideoExport(context: SnapshotContext): boolean {
+export function hasVideoExportSource(context: SnapshotContext): boolean {
   const { exportAttempt, frozenExportPayload, captures } = context.state;
   if (
     !frozenExportPayload &&
@@ -81,10 +81,14 @@ export function canContinueVideoExport(context: SnapshotContext): boolean {
     const required = referencedScreenshots(context, captures);
     if (required.some((c) => c.screenshotPreparationFailed && !c.screenshot)) return false;
   }
-  return Boolean(
-    frozenExportPayload ||
-    (exportAttempt?.rebuild === 'video-v1' &&
-      exportAttempt.snapshotId === videoExportSnapshotId(context))
+  return Boolean(frozenExportPayload || exportAttempt?.rebuild === 'video-v1');
+}
+
+export function canContinueVideoExport(context: SnapshotContext): boolean {
+  const { frozenExportPayload, exportAttempt } = context.state;
+  return (
+    hasVideoExportSource(context) &&
+    (Boolean(frozenExportPayload) || exportAttempt?.snapshotId === videoExportSnapshotId(context))
   );
 }
 
