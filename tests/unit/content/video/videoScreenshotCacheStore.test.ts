@@ -107,6 +107,38 @@ describe('videoScreenshotCacheStore', () => {
     ).toBeNull();
   });
 
+  it('keeps expired pins and stable page order when both limits cut through equal timestamps', () => {
+    const row = (pageKey: string, id: string, pinned = false) =>
+      createMetadata({
+        pageKey,
+        id,
+        captureId: id,
+        expiresAt: BASE_TIME + (pinned ? 25 : 100)
+      });
+    const a = row('page-a', 'first');
+    const b = row('page-b', 'second');
+    const aOverflow = row('page-a', 'third');
+    const bPin = row('page-b', 'fourth', true);
+    const aPin = row('page-a', 'fifth', true);
+    const bOverflow = row('page-b', 'sixth');
+    const entries = [a, b, aOverflow, bPin, aPin, bOverflow];
+    const policy = {
+      now: BASE_TIME + 25,
+      maxGlobalEntries: 3,
+      maxPageEntries: 2,
+      applyLimits: true
+    };
+    const retained = pruneVideoScreenshotCacheBlobMetadataEntries(entries, {
+      ...policy,
+      protectedKeys: new Set([bPin.key, aPin.key])
+    });
+    expect(retained.entries).toEqual([aPin, bPin, a]);
+    expect(retained.removedKeys).toEqual([aOverflow.key, bOverflow.key, b.key]);
+    const released = pruneVideoScreenshotCacheBlobMetadataEntries(retained.entries, policy);
+    expect(released.entries).toEqual([a]);
+    expect(released.removedKeys).toEqual([aPin.key, bPin.key]);
+  });
+
   it('prunes metadata with the same newest-first ordering as the storage cache index', () => {
     const newest = createMetadata({
       pageKey: 'page-a',

@@ -161,6 +161,26 @@ it('DeepSeek rejects a changed citation destination under the same stable messag
   expect(scroller.scrollTop).toBe(1_000);
 });
 
+it('DeepSeek rechecks an overlapping message edited in place on the same DOM node', async () => {
+  const { doc, scroller } = deepSeekHistory(false, true);
+  let previous: Element | null = null;
+  scroller.addEventListener('scroll', () => {
+    const mounted = scroller.querySelector('[data-message-id="m1"]');
+    if (scroller.scrollTop === 0) previous = mounted;
+    else if (previous && mounted) {
+      previous.querySelector('.ds-markdown')?.prepend('Edited ');
+      mounted.replaceWith(previous);
+    }
+  });
+  await expect(
+    prepareAIChatExtraction('deepseek', doc, doc.URL, deepseekParser, {}, () => undefined)
+  ).rejects.toMatchObject({
+    code: 'EXTRACTION_AI_CHAT_PREPARATION_INCOMPLETE',
+    context: { parserDiagnosticCodes: ['deepseek_message_changed'] }
+  });
+  expect(scroller.scrollTop).toBe(1_000);
+});
+
 it('DeepSeek does not restore a stale scroll position after same-scroller SPA navigation', async () => {
   const { doc, writes } = deepSeekHistory(true);
   const original = doc.URL;
