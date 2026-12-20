@@ -19,7 +19,9 @@ Last updated: 2026-12-20
 
 ## Options video settings
 
-Maintain the two video switches and three screenshot attachment fields in [productionStitchVideoDraftState.ts](../src/options/app/productionStitchVideoDraftState.ts). The [production shell](../src/options/app/productionStitchShellState.ts) imports this implementation. Keep `src/options/app/productionStitchVideoState.ts` classified as `migrate-import-owner` while its two type imports keep the import graph nonempty. Its matching function body and lack of callers alone do not authorize deletion.
+Maintain the two video switches and three screenshot attachment fields in [productionStitchVideoDraftState.ts](../src/options/app/productionStitchVideoDraftState.ts). The [production shell](../src/options/app/productionStitchShellState.ts) imports this implementation. Keep `src/options/app/productionStitchVideoState.ts` classified as `migrate-import-owner` while its compatibility export delegates to the same implementation. The old path retains the narrower input type and a single outgoing dependency.
+
+The source inventory distinguishes callers in the production graph, other source callers, and outgoing dependencies. Its JSON keeps the combined `importOwners` list for existing consumers. The generated count uses exact `generated` directory segments. Outgoing-only counts overlap both directory groups and do not imply that tests, registrations or other ownership checks are empty. The old connection and mapping controls still require the same six proofs before deletion.
 
 ## Retirement decisions
 
