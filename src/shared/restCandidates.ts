@@ -1,6 +1,6 @@
-import { configProvider } from '../../shared/config';
-import { tryParseUrl } from '../../shared/url';
-import { hasExplicitRestEndpoints, isRestEndpoint } from '../../shared/vaultConnection';
+import { configProvider } from './config';
+import { tryParseUrl } from './url';
+import { hasExplicitRestEndpoints, isRestEndpoint } from './vaultConnection';
 
 export interface RestConfig {
   baseUrl: string;

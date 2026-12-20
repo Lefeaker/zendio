@@ -158,13 +158,6 @@ export class VaultRouter {
 }
 
 /**
- * 生成唯一 ID
- */
-export function generateId(): string {
-  return `${Date.now()}-${Math.random().toString(36).substring(2, 9)}`;
-}
-
-/**
  * 创建默认配置
  */
 export function createDefaultVaultRouterConfig(): VaultRouterConfig {
