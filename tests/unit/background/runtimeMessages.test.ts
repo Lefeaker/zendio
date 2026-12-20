@@ -298,6 +298,10 @@ describe('runtime message listener', () => {
           { tabId: 4, frameId: 2 }
         )
       ).rejects.toThrow('SESSION_DRAFT_REQUEST_INVALID');
+      await expect(
+        listener?.({ type: 'AIIOB_SESSION_DRAFT_V2', request }, { tabId: 4 })
+      ).resolves.toEqual({ outcome: 'conflict', code: 'OWNER_CONTEXT_INVALID' });
+      expect(dependencies.sessionDraftStore.save).toHaveBeenCalledTimes(1);
     }
   );
 
@@ -1420,6 +1424,46 @@ describe('runtime message listener', () => {
     expect(processClipPayloadMock).not.toHaveBeenCalled();
     expect(notifyExtractionErrorMock).toHaveBeenCalledWith('Invalid clip payload received.');
     expect(repositoryResult).toEqual(createClipSaveFailure('failed', 'validation', 'prepare'));
+  });
+
+  it('rejects a 51st attachment on both clip routes without writing or logging private content', async () => {
+    const { registerRuntimeMessageListener } =
+      await import('../../../src/background/listeners/runtimeMessages');
+    registerRuntimeMessageListener(createDependencies());
+    const attachments = Array.from({ length: 51 }, (_, index) => ({
+      id: 'shot-' + index,
+      fileName: 'private-frame-' + index + '.jpg',
+      mimeType: 'image/jpeg',
+      dataUrl: 'data:image/jpeg;base64,YWJj'
+    }));
+    const markdown = '# private-text';
+    const payload = { markdown, meta: { attachments } };
+    const sender = { tabId: 12 };
+    const error = vi.spyOn(console, 'error');
+    const warn = vi.spyOn(console, 'warn');
+    try {
+      const failure = createClipSaveFailure('failed', 'validation', 'prepare');
+      await expect(listener?.({ type: 'CLIP_RESULT', payload }, sender)).resolves.toEqual(failure);
+      await expect(listener?.({ type: 'clip', data: payload }, sender)).resolves.toEqual(failure);
+      expect(handleClipResultMock).not.toHaveBeenCalled();
+      expect(processClipPayloadMock).not.toHaveBeenCalled();
+      expect(notifyExtractionErrorMock).toHaveBeenCalledExactlyOnceWith(
+        'Invalid clip payload received.'
+      );
+      expect(handleErrorMock).not.toHaveBeenCalled();
+      expect(trackUsageEventMock).not.toHaveBeenCalled();
+      expect(error).not.toHaveBeenCalled();
+      expect(warn).not.toHaveBeenCalled();
+    } finally {
+      error.mockRestore();
+      warn.mockRestore();
+    }
+
+    const allowed = { markdown, meta: { attachments: attachments.slice(0, 50) } };
+    await listener?.({ type: 'CLIP_RESULT', payload: allowed }, sender);
+    await listener?.({ type: 'clip', data: allowed }, sender);
+    expect(handleClipResultMock).toHaveBeenCalledTimes(1);
+    expect(processClipPayloadMock.mock.lastCall?.[0]).toEqual(allowed);
   });
 
   it('returns validation failure without awaiting extraction notification', async () => {

@@ -25,6 +25,17 @@ describe('vault write path contract', () => {
     }
   );
 
+  it.each(['Vault\\ .. \\private.md', '/Vault//. /private.md', ' Vault /\t..\t/笔记.md'])(
+    'rejects traversal after selected-root normalization for both targets: %j',
+    (input) => {
+      const error = 'Vault-relative path must not contain traversal segments.';
+      expect(() => normalizeRestWritePath(input, 'Vault')).toThrow(error);
+      expect(() => normalizeLocalFolderWritePath(input, { selectedVaultName: 'Vault' })).toThrow(
+        error
+      );
+    }
+  );
+
   it('rejects empty paths by default', () => {
     expect(() => normalizeVaultWritePath('')).toThrow('Vault-relative path must not be empty.');
   });
