@@ -260,6 +260,44 @@ describe('readerSessionDrafts', () => {
     ).toBeNull();
   });
 
+  it.each([
+    { times: [4, 4, 4, 4], policy: { maxItemsPerPage: 2 }, kept: [2, 3] },
+    { times: [4, 3, 3, 1], policy: 2, kept: [0, 2] },
+    { times: [1, 4, 2, 3], policy: 3, kept: [1, 2, 3] },
+    { times: [4, 3, 2, 1], policy: { maxItemsPerPage: null }, kept: [0, 1, 2, 3] },
+    { times: [4, 3, 2, 1], policy: 0, kept: [0, 1, 2, 3] }
+  ])(
+    'keeps highlight order, edits and notebook limits for $times with $policy',
+    ({ times, policy, kept }) => {
+      const highlights = times.map((createdAt, i) =>
+        createHighlightRecord({ id: 'h' + i, createdAt, comment: 'saved-' + i })
+      );
+      const envelope = buildReaderSessionDraftEnvelope({
+        draftId: 'reader-retention',
+        createdAt: 1,
+        now: 5,
+        pageUrl: 'https://example.com/article',
+        pageTitle: 'Reader',
+        highlights,
+        commentDrafts: Object.fromEntries(highlights.map(({ id }) => [id, 'pending-' + id])),
+        retentionPolicy: policy,
+        notebook: 'edited',
+        status: 'active'
+      });
+      const payload = envelope?.payload;
+      expect(payload?.highlights?.map(({ id, comment }) => [id, comment])).toEqual(
+        kept.map((i) => ['h' + i, 'saved-' + i])
+      );
+      expect(payload?.commentDrafts).toEqual(
+        Object.fromEntries(kept.map((i) => ['h' + i, 'pending-h' + i]))
+      );
+      expect(payload?.notebookMeta?.limited).toEqual(
+        kept.length < times.length ? [kept.length, times.length] : undefined
+      );
+      expect(highlights.map(({ createdAt }) => createdAt)).toEqual(times);
+    }
+  );
+
   it('persists only the newest Free highlight window and filters comment drafts', () => {
     const highlights = Array.from({ length: 25 }, (_, index) =>
       createHighlightRecord({
