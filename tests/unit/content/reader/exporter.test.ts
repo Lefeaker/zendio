@@ -166,3 +166,76 @@ it('recovers a redrawn article on the clone and keeps unlocated quotes separate 
   expect(result).toMatch(/- ==First observation==\s*\[\^1\]/u);
   expect(result.match(/\[\^1\]/gu)).toHaveLength(2);
 });
+
+it('keeps cross-paragraph tokens, restored marks, footnotes and article images in order', async () => {
+  const { selectionAnchor } = await import('@content/reader/sessionDraftTextResolver');
+  const { buildReaderFullMarkdown } = await import('@content/reader/utils/markdownBuilder');
+  const mark = (text: string) =>
+    '<mark class="aiob-reader-highlight" data-reader-highlight-id="a">' + text + '</mark>';
+  const documentClone = new DOMParser().parseFromString(
+    '<article><p>Begin ' +
+      mark('Alpha') +
+      '</p><p>' +
+      mark('Beta') +
+      ' end.</p>' +
+      '<img src="https://example.org/image.png" alt="Graph">' +
+      '<p data-reader-highlight-id="b">Gamma in the redrawn article.</p></article>',
+    'text/html'
+  );
+  const restored = documentClone.querySelectorAll('p').item(2);
+  const highlights = [
+    {
+      ...createHighlight('a', 'First note'),
+      selectedText: 'Alpha Beta',
+      footnoteIndex: 1
+    },
+    {
+      ...createHighlight('b', 'Second note'),
+      selectedText: 'Gamma',
+      anchor: selectionAnchor(restored, 'Gamma'),
+      footnoteIndex: 2
+    }
+  ];
+  const exporter = new ReaderSessionExporter({});
+  exporter.applyTokens(documentClone, highlights);
+  expect(documentClone.body.innerHTML).toBe(
+    '<article><p>Begin [[AIIOB_HL:a:S]]Alpha</p><p>Beta[[AIIOB_HL:a:E:1]] end.</p>' +
+      '<img src="https://example.org/image.png" alt="Graph">' +
+      '<p data-reader-highlight-id="b" data-reader-footnote="2" data-reader-comment="Second note">' +
+      '[[AIIOB_HL:b:S]]Gamma[[AIIOB_HL:b:E:2]] in the redrawn article.</p></article>'
+  );
+  const result = buildReaderFullMarkdown({
+    pageTitle: 'Page',
+    pageUrl: 'https://example.org',
+    highlights,
+    documentClone
+  });
+  expect(result.markdown.split('---\n\n').at(-1)).toBe(
+    [
+      'Begin ==Alpha',
+      'Beta==[^1] end.',
+      '![Graph](https://example.org/image.png)',
+      '==Gamma==[^2] in the redrawn article.',
+      '[^1]: First note',
+      '[^2]: Second note'
+    ].join('\n\n')
+  );
+});
+
+it('ignores a mark unwrapped during an earlier token pass and scans by phase', () => {
+  const mark = (id: string, text: string) =>
+    '<mark class="aiob-reader-highlight" data-reader-highlight-id="' + id + '">' + text + '</mark>';
+  const clone = new DOMParser().parseFromString(
+    '<p>' + mark('a', 'A') + mark('b', 'B') + mark('a', 'C') + '</p>' + mark('b', 'D'),
+    'text/html'
+  );
+  const scan = vi.spyOn(clone, 'querySelectorAll');
+  new ReaderSessionExporter({}).applyTokens(clone, [
+    createHighlight('a', ''),
+    createHighlight('b', '')
+  ]);
+  expect(clone.body.innerHTML).toBe(
+    '<p>[[AIIOB_HL:a:S]]ABC[[AIIOB_HL:a:E]]</p>[[AIIOB_HL:b:S]]D[[AIIOB_HL:b:E]]'
+  );
+  expect(scan.mock.calls.length).toBeLessThanOrEqual(2);
+});
