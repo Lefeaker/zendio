@@ -50,7 +50,7 @@ export async function packLargeComments(
     typeof notebook === 'string' &&
     notebook.length > targetBytes / 4 &&
     !notebook.includes('aiob-attachment:') &&
-    measureSessionDraftValueBytes({ notebook }) >= targetBytes;
+    (notebook.length >= targetBytes || measureSessionDraftValueBytes({ notebook }) >= targetBytes);
   if (
     (!includeNotebook && !comments.some((s) => typeof s === 'string' && s.length >= 4096)) ||
     typeof CompressionStream === 'undefined' ||
@@ -66,6 +66,8 @@ export async function packLargeComments(
   // The legacy archive leaves the notebook in plain text. When that field alone
   // reaches the target, only build the legacy fallback if compact packing fails.
   const packLegacy = async () => ({ ...payload, ...packed, compressedComments: await gzip(blob) });
+  // The UTF-16 archive also needs space for its JSON wrapper.
+  if (includeNotebook && notebook.length * 2 >= maxDecodedBytes) return packLegacy();
   const legacy = includeNotebook ? undefined : await packLegacy();
   if (legacy && measureSessionDraftValueBytes(legacy) < targetBytes) return legacy;
 
