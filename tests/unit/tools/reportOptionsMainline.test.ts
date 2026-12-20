@@ -28,7 +28,10 @@ function mutate(path: string, before: string, after: string): string[] {
   return auditOptionsMainline(sources);
 }
 
-function mutateStoreSaveReturn(after: string): string[] {
+function mutateStoreSave(
+  after: string,
+  before = '  return cloneStateValue(normalized);'
+): string[] {
   const sources = productionSources();
   const source = sourceAt(sources, storePath);
   const saveStart = source.indexOf('export async function save(');
@@ -36,7 +39,6 @@ function mutateStoreSaveReturn(after: string): string[] {
   expect(saveStart).toBeGreaterThanOrEqual(0);
   expect(nextOwnerStart).toBeGreaterThan(saveStart);
 
-  const before = '  return cloneStateValue(normalized);';
   const saveBody = source.slice(saveStart, nextOwnerStart);
   expect(saveBody.split(before)).toHaveLength(2);
 
@@ -177,20 +179,20 @@ describe('report-options-mainline', () => {
   });
 
   it('rejects a missing store acknowledgement return', () => {
-    expect(mutateStoreSaveReturn('')).toContainEqual(
+    expect(mutateStoreSave('')).toContainEqual(
       expect.stringContaining('authoritative sanitized StoredOptions acknowledgement')
     );
   });
 
   it('rejects returning the cache instead of the acknowledged snapshot', () => {
-    expect(mutateStoreSaveReturn('  return cachedSnapshot;')).toContainEqual(
+    expect(mutateStoreSave('  return cachedSnapshot;')).toContainEqual(
       expect.stringContaining('authoritative sanitized StoredOptions acknowledgement')
     );
   });
 
   it('rejects normalization of input rather than the repository acknowledgement', () => {
     expect(
-      mutate(storePath, 'applySanitizedOptions(acknowledged)', 'applySanitizedOptions(patches)')
+      mutateStoreSave('applySanitizedOptions(patches)', 'applySanitizedOptions(acknowledged)')
     ).toContainEqual(
       expect.stringContaining('authoritative sanitized StoredOptions acknowledgement')
     );

@@ -170,18 +170,19 @@ describe('YAML overrides integration flow', () => {
     'keeps the current theme and exported YAML after a delayed %s read',
     async (phase) => {
       registerOptionsClient();
-      const config = (interfaceTheme: 'light' | 'dark', name: string): StoredOptions => ({
-        interfaceTheme,
-        yamlConfig: {
-          contentTypes: {
-            article: {
-              customFields: [
-                { name, type: 'text', enabled: true, isCustom: true, defaultValue: 'confirmed' }
-              ]
+      const config = (interfaceTheme: 'light' | 'dark', name: string) =>
+        ({
+          interfaceTheme,
+          yamlConfig: {
+            contentTypes: {
+              article: {
+                customFields: [
+                  { name, type: 'text', enabled: true, isCustom: true, defaultValue: 'confirmed' }
+                ]
+              }
             }
           }
-        }
-      });
+        }) satisfies StoredOptions;
       const original = config('light', 'old_field');
       const external = config('dark', 'new_field');
       await syncArea.set('options', original);

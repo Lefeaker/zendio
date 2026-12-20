@@ -119,11 +119,7 @@ export class OptionsController {
       const transition = this.requireDraftSession().captureLocalDraft(mergeOptions(draft));
       this.applyMountedTransition({ ...transition, changed: false, changedPaths: [] }, true);
     }
-    this.hasPendingAutoSave = true;
-    this.autoSaveTimer = setTimeout(() => {
-      this.autoSaveTimer = null;
-      void this.handoffPendingAutoSave().catch(() => undefined);
-    }, this.autoSaveDebounceMs);
+    this.armCapturedAutoSave();
   }
   async flushPendingAutoSave(): Promise<void> {
     while (this.hasPendingAutoSave) {

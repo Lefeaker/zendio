@@ -65,17 +65,11 @@ export class SessionCommentDraftStore {
   }
 
   clear(id: string | null | undefined): boolean {
-    if (!id) {
-      return false;
-    }
-    return this.drafts.delete(id);
+    return Boolean(id && this.drafts.delete(id));
   }
 
   clearIfCurrent(id: string | null | undefined, expectedDraft: string): boolean {
-    if (!id || this.drafts.get(id) !== expectedDraft) {
-      return false;
-    }
-    return this.drafts.delete(id);
+    return Boolean(id && this.drafts.get(id) === expectedDraft && this.drafts.delete(id));
   }
 
   reconcile(items: SessionCommentDraftItem[]): boolean {
@@ -135,19 +129,12 @@ export class SessionCommentDraftController<T extends SessionCommentDraftItem> {
     draft: string | undefined,
     options: SessionCommentDraftMutationOptions = {}
   ): void {
-    const changed =
-      draft === undefined
-        ? this.store.clear(id)
-        : this.store.set(id, draft, this.findCanonicalComment(id));
-    if (changed && options.notify !== false) {
-      this.notifyChange();
-    }
+    if (draft === undefined) this.clear(id, options);
+    else this.remember(id, draft, options);
   }
 
   reconcile(items: T[]): void {
-    if (this.store.reconcile(items)) {
-      this.notifyChange();
-    }
+    if (this.store.reconcile(items)) this.notifyChange();
   }
 
   withDraft(item: T): SessionCommentDraftedItem<T> {
