@@ -1,5 +1,6 @@
-import { existsSync, readdirSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { dirname, join, relative, resolve } from 'node:path';
+import ts from 'typescript';
 import { auditRuntimeRegistryBuildOutput } from '../scripts/utils/runtimeRegistryBuildOutput.mjs';
 
 const ROOT = process.cwd();
@@ -152,6 +153,57 @@ const chunkStats = chunkFiles.map((chunkFile) => {
   };
 });
 
+// Measure the installed JS, not a second build. Each entry pays for a shared
+// chunk once. Only top-level imports and re-exports are eager dependencies.
+function reportStaticLoads() {
+  const entries = [
+    ...ENTRY_FILES.slice(1),
+    ...['background/index.js', 'offscreen/local-vault.js', 'local-vault-permission.js']
+      .map((name) => join(DIST_DIR, name))
+      .filter((file) => existsSync(file))
+  ];
+  const files = new Set([...entries, ...chunkStats.map(({ file }) => join(CHUNKS_DIR, file))]);
+  const modules = new Map();
+  function readModule(file) {
+    if (modules.has(file)) return modules.get(file);
+    const bytes = readFileSync(file);
+    const source = ts.createSourceFile(file, bytes.toString('utf8'), ts.ScriptTarget.Latest);
+    const imports = [];
+    for (const statement of source.statements) {
+      if (!ts.isImportDeclaration(statement) && !ts.isExportDeclaration(statement)) continue;
+      const specifier = statement.moduleSpecifier;
+      if (specifier && ts.isStringLiteral(specifier)) {
+        imports.push(resolve(dirname(file), specifier.text));
+      }
+    }
+    const result = { bytes: bytes.length, imports };
+    modules.set(file, result);
+    return result;
+  }
+
+  console.log('Static JS per entry (raw bytes, excluding dynamic imports):');
+  for (const entry of entries) {
+    const pending = [entry];
+    const seen = new Set();
+    let total = 0;
+    let missing = false;
+    while (pending.length) {
+      const file = pending.pop();
+      if (seen.has(file)) continue;
+      if (!files.has(file)) {
+        missing = true;
+        break;
+      }
+      seen.add(file);
+      const { bytes, imports } = readModule(file);
+      total += bytes;
+      pending.push(...imports);
+    }
+    const measurement = missing ? 'unavailable (unresolved static import)' : `${total} B (${seen.size} ${seen.size === 1 ? 'file' : 'files'})`;
+    console.log(`- ${relative(DIST_DIR, entry)}: ${measurement}`);
+  }
+}
+
 console.log('Build splitting report (including AI parser lazy-boundary contract)');
 const findings = auditRuntimeRegistryBuildOutput(CHUNKS_DIR);
 const warnings = [];
@@ -221,6 +273,8 @@ sharedChunks.slice(0, 3).forEach((chunk, index) => {
 if (sharedChunks.length < 3) {
   findings.push('expected at least three shared chunks to validate shared chunk budgets.');
 }
+
+reportStaticLoads();
 
 if (warnings.length > 0) {
   console.error('\nBuild budget warnings:');
