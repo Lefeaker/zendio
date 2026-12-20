@@ -677,8 +677,9 @@ describe('VideoSession drafts', () => {
       const pause = vi.spyOn(video, 'pause').mockImplementation(() => {
         paused = true;
       });
-      const play = vi.spyOn(video, 'play').mockImplementation(async () => {
+      const play = vi.spyOn(video, 'play').mockImplementation(() => {
         paused = false;
+        return Promise.resolve();
       });
       const messages = getSessionDraftMessageFixture(deps);
       let delayed: ReturnType<typeof messages.deferNext> | undefined;
