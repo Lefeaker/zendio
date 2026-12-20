@@ -45,7 +45,7 @@ export interface OptionsMutationCoordinatorOptions {
 }
 export interface BackgroundOptionsReader {
   readDecoded(): Promise<DecodedStoredOptions>;
-  onChange(callback: (options: CompleteOptions) => void): () => void;
+  onChange: IOptionsRepository['onChange'];
 }
 const isObject = (value: PlainStructuredValue | undefined): value is PlainStructuredObject =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -364,6 +364,6 @@ export function createBackgroundOptionsRepository(
       if (!encoded.success) throw new OptionsMutationError('OPTIONS_REPLACEMENT_REJECTED');
       return clone((await coordinator.replace(encoded.value)).snapshot);
     },
-    onChange: (callback: (options: CompleteOptions) => void) => reader.onChange(callback)
+    onChange: (...args) => reader.onChange(...args)
   };
 }

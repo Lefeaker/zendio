@@ -16,7 +16,7 @@ import {
 export interface OptionsMutationReader {
   get(): Promise<CompleteOptions>;
   readDecoded(): Promise<DecodedStoredOptions>;
-  onChange(callback: (options: CompleteOptions) => void): () => void;
+  onChange: IOptionsRepository['onChange'];
 }
 
 let requestSequence = 0;
@@ -67,8 +67,8 @@ export class OptionsMutationClient implements IOptionsRepository {
     return clone((await this.send({ kind: 'replace', replacement: encoded.value })).snapshot);
   }
 
-  onChange(callback: (options: CompleteOptions) => void): () => void {
-    return this.reader.onChange(callback);
+  onChange(...args: Parameters<IOptionsRepository['onChange']>): () => void {
+    return this.reader.onChange(...args);
   }
 
   private async send(command: OptionsMutationCommand) {

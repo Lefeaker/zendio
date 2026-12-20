@@ -79,7 +79,7 @@ AI 对话的文档准备阶段持有来源页面与快照。它在导出的克�
 - retired Options compatibility classes 与旧 preview runtime 不得作为 experimental shell、fallback shell 或 verification shortcut 恢复
 - session / UI state 禁止重新使用 `window.__aiob*` 全局变量传递
 
-YAML 覆盖配置在组装后订阅设置仓储。显式更新和仓储通知优先于尚未返回的首次读取。重置后即使原订阅的回调或请求迟到，也不能更新新实例。测试需同时覆盖延迟注册、重置、读取失败和后续正常更新。
+YAML 覆盖配置在组装后订阅设置仓储。显式更新和仓储通知优先于尚未返回的首次读取。设置页与 YAML 订阅通过 `acceptInitial` 在首次快照返回时检查是否仍需初始化。首次快照与存储变更合并时按变更处理，其他页面的更新必须仍能送达。重置后即使原订阅的回调或请求迟到，也不能更新新实例。测试需同时覆盖延迟注册、重置、读取失败和后续正常更新。
 
 ## 5.1 Content Session Mutation 与 Draft Terminal 边界
 

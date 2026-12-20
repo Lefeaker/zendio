@@ -1245,6 +1245,34 @@ describe('ChromeOptionsRepository', () => {
   });
 
   describe('error handling around notifications', () => {
+    it('keeps a real storage update when another listener joins during the same turn', async () => {
+      mockStorage.sync.get.mockResolvedValue(DEFAULT_COMPLETE_OPTIONS);
+      const listener = vi.fn();
+      const stop = repo.onChange(listener, () => false);
+      const observer = vi.fn();
+      const stopObserver = repo.onChange(observer);
+      try {
+        await vi.waitFor(() => expect(observer).toHaveBeenCalledOnce());
+        expect(listener).not.toHaveBeenCalled();
+        const watcher = mockStorage.sync.watchKey.mock.calls[0]?.[1];
+        if (!watcher) throw new Error('Missing watcher');
+        // Reuse the skipped value. An ignored initial snapshot must not deduplicate this event.
+        watcher(DEFAULT_COMPLETE_OPTIONS, {});
+        const added = vi.fn();
+        const stopAdded = repo.onChange(added);
+        try {
+          await vi.waitFor(() => expect(added).toHaveBeenCalledOnce());
+          expect(listener).toHaveBeenCalledOnce();
+          expect(observer).toHaveBeenCalledOnce();
+        } finally {
+          stopAdded();
+        }
+      } finally {
+        stopObserver();
+        stop();
+      }
+    });
+
     it('coalesces ten queued invalidations into one authoritative read and publication', async () => {
       mockStorage.sync.get.mockResolvedValue(DEFAULT_COMPLETE_OPTIONS);
       const callback = vi.fn<(options: CompleteOptions) => void>();

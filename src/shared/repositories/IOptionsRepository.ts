@@ -27,11 +27,15 @@ export interface IOptionsRepository {
   /**
    * 订阅配置变更
    * @param callback 配置变更时的回调函数
+   * @param acceptInitial 异步首次快照返回时检查是否仍需初始化，不影响后续存储变更
    * @returns 取消订阅函数
    *
    * 注意:
-   * - 订阅时会立即触发一次 callback,确保 UI 同步最新状态
+   * - 订阅时请求首次快照，可能异步返回，或与存储变更合并
    * - 必须在组件 destroy 时调用返回的 unsubscribe 函数
    */
-  onChange: (callback: (options: CompleteOptions) => void) => () => void;
+  onChange: (
+    callback: (options: CompleteOptions) => void,
+    acceptInitial?: () => boolean
+  ) => () => void;
 }

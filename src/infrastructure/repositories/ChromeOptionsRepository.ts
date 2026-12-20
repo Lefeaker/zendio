@@ -61,7 +61,11 @@ export function optionsEnvelopeBytes(raw: PlainStructuredObject): number {
 export class ChromeOptionsRepository
   implements OptionsRawStorageRepository, DeviceLocalVaultBindingRepository
 {
-  private readonly changeListeners = new Map<(options: CompleteOptions) => void, string | null>();
+  private readonly changeListeners = new Map<
+    (options: CompleteOptions) => void,
+    { signature: string | null; acceptInitial: (() => boolean) | undefined }
+  >();
+  private storageChangePending = false;
   private stopWatchingOptions: (() => void) | null = null;
   private stopWatchingPrivacy: Array<() => void> = [];
   private notificationTail: Promise<void> = Promise.resolve();
@@ -140,14 +144,18 @@ export class ChromeOptionsRepository
     );
   }
 
-  onChange(callback: (options: CompleteOptions) => void): () => void {
-    this.changeListeners.set(callback, null);
+  onChange(
+    callback: (options: CompleteOptions) => void,
+    acceptInitial?: () => boolean
+  ): () => void {
+    this.changeListeners.set(callback, { signature: null, acceptInitial });
     this.ensureStorageWatcher();
-    this.requestNotification(() => this.get(), 'initial state');
+    this.requestNotification('initial state');
 
     return () => {
       this.changeListeners.delete(callback);
       if (this.changeListeners.size === 0) {
+        this.storageChangePending = false;
         this.stopWatchingOptions?.();
         this.stopWatchingOptions = null;
         for (const stopWatching of this.stopWatchingPrivacy) stopWatching();
@@ -161,11 +169,11 @@ export class ChromeOptionsRepository
     this.stopWatchingOptions = this.storage.sync.watchKey<PlainStructuredValue | null>(
       OPTIONS_STORAGE_KEY,
       () => {
-        this.requestNotification(() => this.get(), 'sync options change');
+        this.requestNotification('sync options change');
       }
     );
     const emitLocalPrivacyChange = (): void => {
-      this.requestNotification(() => this.get(), 'local privacy change');
+      this.requestNotification('local privacy change');
     };
     this.stopWatchingPrivacy = [
       this.storage.local.watchKey(DEVICE_LOCAL_PRIVACY_CONSENT_KEY, emitLocalPrivacyChange),
@@ -201,34 +209,44 @@ export class ChromeOptionsRepository
     return { ...decoded, runtime: composeDeviceLocalVaultBindings(runtime, bindings) };
   }
 
-  private requestNotification(read: () => Promise<CompleteOptions>, reason: string): void {
+  private requestNotification(
+    reason: 'initial state' | 'sync options change' | 'local privacy change'
+  ): void {
+    // A new subscriber can coalesce with a pending storage event. Deliver that event to all.
+    if (reason !== 'initial state') this.storageChangePending = true;
     const generation = ++this.notificationGeneration;
     const queued = this.notificationTail.then(async () => {
       if (generation !== this.notificationGeneration || this.changeListeners.size === 0) return;
-      const options = await read();
+      const options = await this.get();
       if (generation !== this.notificationGeneration || this.changeListeners.size === 0) return;
-      this.emitToListeners(options);
+      const initial = !this.storageChangePending;
+      this.storageChangePending = false;
+      this.emitToListeners(options, initial);
     });
     this.notificationTail = queued.catch((error) => {
+      if (generation === this.notificationGeneration) this.storageChangePending = false;
       console.error(`[ChromeOptionsRepository] Failed to emit ${reason}:`, error);
     });
   }
 
-  private emitToListeners(options: CompleteOptions): void {
+  private emitToListeners(options: CompleteOptions, initial: boolean): void {
     const signature = JSON.stringify(options);
     for (const listener of this.changeListeners.keys()) {
-      this.emitToListener(listener, options, signature);
+      this.emitToListener(listener, options, signature, initial);
     }
   }
 
   private emitToListener(
     listener: (options: CompleteOptions) => void,
     options: CompleteOptions,
-    signature: string
+    signature: string,
+    initial: boolean
   ): void {
-    if (this.changeListeners.get(listener) === signature) return;
-    this.changeListeners.set(listener, signature);
+    const entry = this.changeListeners.get(listener);
+    if (!entry || entry.signature === signature) return;
     try {
+      if (initial && entry.acceptInitial && !entry.acceptInitial()) return;
+      entry.signature = signature;
       listener(clone(options));
     } catch (error) {
       console.error('[ChromeOptionsRepository] onChange callback error:', error);

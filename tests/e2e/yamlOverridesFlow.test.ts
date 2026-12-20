@@ -1,6 +1,6 @@
 /* @vitest-environment jsdom */
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { StorageAreaService } from '../../src/platform/interfaces/storage';
 import type { PlatformServices } from '../../src/platform/types';
 import type { DownloadsService } from '../../src/platform/interfaces/downloads';
@@ -8,6 +8,14 @@ import type { StoredOptions } from '../../src/shared/types/options';
 import { registerService, resetGlobalRegistry, TOKENS } from '../../src/shared/di';
 import { repositoryContainer } from '../../src/shared/di/serviceRegistry';
 import { DI_TOKENS } from '../../src/shared/di/tokens';
+import { OptionsMutationClient } from '../../src/infrastructure/repositories/OptionsMutationClient';
+import { DEFAULT_OPTIONS } from '../../src/shared/config/defaultOptions';
+import { createOptionsMutationSuccessResponse } from '../../src/shared/types/optionsMutationMessages';
+import {
+  getYamlConfigOverrides,
+  resetYamlConfigOverridesStore,
+  subscribeYamlConfigOverrides
+} from '../../src/shared/state/yamlConfigOverridesStore';
 import { ChromeOptionsRepository } from '../../src/infrastructure/repositories/ChromeOptionsRepository';
 import {
   createBackgroundOptionsRepository,
@@ -67,10 +75,86 @@ describe('YAML overrides integration flow', () => {
 
   afterEach(() => {
     optionsStore.reset();
+    resetYamlConfigOverridesStore();
+    vi.restoreAllMocks();
     repositoryContainer.reset();
     harness.reset();
     resetGlobalRegistry();
   });
+
+  it.each(['before', 'after'])(
+    'keeps acknowledged YAML when the storage event arrives %s the initial notification',
+    async (order) => {
+      resetYamlConfigOverridesStore();
+      repositoryContainer.reset();
+      const reader = new ChromeOptionsRepository(harness.storage);
+      const client = new OptionsMutationClient(reader, harness.messaging);
+      repositoryContainer.registerSingleton(DI_TOKENS.IOptionsRepository, () => client);
+      const config = (name: string) => ({
+        contentTypes: {
+          article: { customFields: [{ name, type: 'text' as const, enabled: true }] }
+        }
+      });
+      const current = { ...DEFAULT_OPTIONS, yamlConfig: config('current') };
+      harness.messaging.setHandler((message) => {
+        if (!message || typeof message !== 'object' || !('requestId' in message)) {
+          throw new Error('Expected an options mutation');
+        }
+        return Promise.resolve(
+          createOptionsMutationSuccessResponse(String(message.requestId), {
+            snapshot: current,
+            operationId: 'save',
+            rawSignature: 'saved',
+            didWrite: true
+          })
+        );
+      });
+
+      // Hold both the explicit read and the repository's initial notification.
+      let release = () => {};
+      const hold = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const initialRead = async () => {
+        await hold;
+        return { yamlConfig: config('previous') };
+      };
+      const reads = vi
+        .spyOn(syncArea, 'get')
+        .mockImplementationOnce(initialRead)
+        .mockImplementationOnce(initialRead);
+      const seen: string[] = [];
+      const stopYaml = subscribeYamlConfigOverrides((value) => {
+        const name = value?.contentTypes?.article?.customFields?.[0]?.name;
+        if (name) seen.push(name);
+      });
+      const stopStore = optionsStore.subscribe(() => undefined);
+      const notified = vi.fn();
+      const stopObserver = client.onChange(notified);
+      try {
+        await vi.waitFor(() => expect(reads).toHaveBeenCalledTimes(2));
+        await optionsStore.save([{ path: ['yamlConfig'], value: current.yamlConfig }]);
+        expect(getYamlConfigOverrides()).toMatchObject(current.yamlConfig);
+        if (order === 'before') await syncArea.set('options', current);
+        release();
+        await vi.waitFor(() => expect(notified).toHaveBeenCalledOnce());
+        expect(getYamlConfigOverrides()).toMatchObject(current.yamlConfig);
+        expect(optionsStore.snapshot()?.yamlConfig).toMatchObject(current.yamlConfig);
+        expect(seen).not.toContain('previous');
+        if (order === 'after') await syncArea.set('options', current);
+        await syncArea.set('options', { yamlConfig: config('external') });
+        await vi.waitFor(() => {
+          expect(getYamlConfigOverrides()).toMatchObject(config('external'));
+          expect(optionsStore.snapshot()?.yamlConfig).toMatchObject(config('external'));
+        });
+      } finally {
+        release();
+        stopObserver();
+        stopStore();
+        stopYaml();
+      }
+    }
+  );
 
   it('persists YAML overrides and applies them during export', async () => {
     const overrides: StoredOptions = {

@@ -67,17 +67,19 @@ const subscribeToOptionsRepository = (): void => {
       console.warn('[yamlConfigOverridesStore] Failed to hydrate overrides from repository', error);
     });
 
-  const unsubscribe = optionsRepository.onChange((snapshot) => {
-    if (subscription !== current) return;
-    const normalized = normalizeYamlConfigOverrides(snapshot?.yamlConfig ?? null);
-    applyOverrides(normalized);
-  });
+  const unsubscribe = optionsRepository.onChange(
+    (snapshot) => {
+      if (subscription !== current) return;
+      const normalized = normalizeYamlConfigOverrides(snapshot?.yamlConfig ?? null);
+      applyOverrides(normalized);
+    },
+    () => current.canHydrate
+  );
   if (subscription === current) current.unsubscribe = unsubscribe;
   else unsubscribe();
 };
 
-// Give the composition root a chance to register the repository. Explicit
-// callers subscribe synchronously so the initial callback precedes an edit.
+// Give the composition root a chance to register the repository.
 queueMicrotask(subscribeToOptionsRepository);
 
 export function getYamlConfigOverrides(): YamlConfigOverrides | null {

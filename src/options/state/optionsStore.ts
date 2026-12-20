@@ -30,6 +30,7 @@ function getOptionsRepository(): IOptionsRepository {
 }
 
 let pendingYamlMigrationNotice: MigrationMessageKey | null = null;
+let publicationGeneration = 0;
 let cachedSnapshot: StoredOptions | null = null;
 let unsubscribeRepo: (() => void) | null = null;
 let migrationWritebackTail: Promise<void> = Promise.resolve();
@@ -161,6 +162,7 @@ function emitSnapshot(snapshot: StoredOptions | null): boolean {
   if (areStateValuesEqual(snapshot, cachedSnapshot)) {
     return false;
   }
+  publicationGeneration += 1;
   cachedSnapshot = snapshot ? cloneStateValue(snapshot) : null;
   const clone = cachedSnapshot ? cloneStateValue(cachedSnapshot) : undefined;
   subscribers.forEach((listener) => {
@@ -177,17 +179,21 @@ function ensureRepositorySubscription(): void {
   if (unsubscribeRepo) {
     return;
   }
-  unsubscribeRepo = getOptionsRepository().onChange((next) => {
-    const { normalized, sanitizedYaml, changed } = applySanitizedOptions(next);
-    setYamlConfigOverrides(sanitizedYaml);
-    if (emitSnapshot(normalized)) repositoryObservationGeneration += 1;
-    if (changed) {
-      scheduleMigrationWriteback(
-        createSanitizationPatches(normalized, sanitizedYaml),
-        'repository subscription'
-      );
-    }
-  });
+  const atSubscription = publicationGeneration;
+  unsubscribeRepo = getOptionsRepository().onChange(
+    (next) => {
+      const { normalized, sanitizedYaml, changed } = applySanitizedOptions(next);
+      setYamlConfigOverrides(sanitizedYaml);
+      if (emitSnapshot(normalized)) repositoryObservationGeneration += 1;
+      if (changed) {
+        scheduleMigrationWriteback(
+          createSanitizationPatches(normalized, sanitizedYaml),
+          'repository subscription'
+        );
+      }
+    },
+    () => publicationGeneration === atSubscription
+  );
 }
 
 export async function load(): Promise<StoredOptions> {
