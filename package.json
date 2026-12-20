@@ -11,6 +11,7 @@
     "clean": "rimraf build/dist build/releases",
     "typecheck": "npm run typecheck:app && npm run typecheck:tests",
     "typecheck:app": "tsc --noEmit --project tsconfig.json",
+    "typecheck:app:local": "tsc --noEmit --project tsconfig.json --incremental --tsBuildInfoFile tmp/quality/typecheck-app.tsbuildinfo",
     "typecheck:tests": "tsc --noEmit --project tsconfig.tests.json",
     "typecheck:strict": "tsc --noEmit --project tsconfig.strict.json",
     "lint": "eslint src tests --ext .ts,.tsx,.js",

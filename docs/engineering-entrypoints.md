@@ -51,6 +51,8 @@ node scripts/run-bounded-command.mjs --profile npm-script-browser-v1 -- test:e2e
 node scripts/run-bounded-command.mjs --profile playwright-v1 -- test tests/e2e/optionsCrossContextMutation.browser.test.ts --project=chromium-desktop
 ```
 
+本地反复编辑应用时，可单独执行 `node scripts/run-bounded-command.mjs --profile npm-script-standard-v1 -- typecheck:app:local`。该命令只在本工作树的 `tmp/quality/typecheck-app.tsbuildinfo` 复用 TypeScript 诊断缓存。同一工作树内串行使用，怀疑缓存异常时运行上面的完整检查。提交验收、CI 和发布仍使用原有独立检查。
+
 默认入口 `node scripts/run-bounded-command.mjs --profile vitest-v1 -- run` 同时运行 unit 和 e2e 两个具名项目，分别复用 CI 的初始化、别名和收集规则。可以在 `run` 后同时指定两类文件。覆盖率使用上面的单元测试命令并追加 `--coverage`。Playwright 单独执行。`test:ci` 仅涵盖部分任务，完整范围以 [CI 工作流](../.github/workflows/ci.yml) 为准。CI 拒绝 `test.only` 和 `test.describe.only`。视觉和浏览器交互任务保留一次重试，GitHub 注解与日志会标出重试后通过的用例。
 
 [环境分流](../tests/setup/unitEnvironment.ts)让工程脚本、工具及指定的纯规则文件直接使用 Node，不预装模拟平台、仓库和国际化 fetch。其他单元测试保留产品初始化。挂载 Options 主界面时在每次测试的准备阶段调用 [setupProductionStitchShellTest](../tests/unit/options/productionStitchShell.helpers.ts)，由它安装并清理页面资产。在多个目录间移动文件时复核环境和分片归属。改变运行时政策时，既要验证规则表，也要单独运行真实准入用例。

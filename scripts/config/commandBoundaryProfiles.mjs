@@ -324,6 +324,7 @@ export const STANDARD_NPM_SCRIPTS = deepFreeze([
   'lint:warnings-guard',
   'manifest:generate',
   'typecheck:app',
+  'typecheck:app:local',
   'typecheck:strict',
   'typecheck:tests'
 ]);
