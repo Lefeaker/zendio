@@ -15,7 +15,7 @@ import type { ProductionMaintenanceActionNotice } from './productionStitchMainte
 import type { createAiConfiguration } from '../ai-configuration/feature';
 import { AiConfigInputError } from '../ai-configuration/types';
 import { mergeOptions } from '@shared/config/optionsMerger';
-import { createProductionStitchPersistence } from './productionStitchPersistence';
+const { createProductionStitchPersistence } = await import('./productionStitchPersistence');
 
 interface ProductionStitchShellRuntimeServicesOptions {
   controller: OptionsController;
