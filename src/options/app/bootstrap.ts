@@ -189,10 +189,14 @@ function ensureUnloadCleanup(): void {
   if (unloadCleanupRegistered) {
     return;
   }
-  const handoffOnPageExit = (): void => {
-    void optionsController?.flushPendingAutoSave().catch((error) => {
-      console.error('[Options] page-exit durability handoff failed:', error);
-    });
+  const handoffOnPageExit = (event: Event): void => {
+    // beforeunload can be cancelled, and a cached document can resume its normal queue.
+    const terminal = event.type === 'pagehide' && !('persisted' in event && event.persisted);
+    void optionsController
+      ?.flushPendingAutoSave(terminal ? 'pagehide' : undefined)
+      .catch((error) => {
+        console.error('[Options] page-exit durability handoff failed:', error);
+      });
   };
 
   window.addEventListener('pagehide', handoffOnPageExit);

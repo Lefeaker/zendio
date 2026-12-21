@@ -282,6 +282,82 @@ describe('YAML overrides integration flow', () => {
     }
   );
 
+  it.each(['notification', 'acknowledgement', 'failure'])(
+    'persists the final YAML on pagehide with the prior patch in the %s case',
+    async (first) => {
+      // Delay only the storage invalidation. The real reader re-reads the current value.
+      const delayed: Array<() => void> = [];
+      if (first === 'acknowledgement') {
+        // optionsStore.reset() can already have installed the shared repository watcher.
+        resetYamlConfigOverridesStore();
+        const watch = syncArea.watchKey.bind(syncArea);
+        vi.spyOn(syncArea, 'watchKey').mockImplementation((key, callback) =>
+          watch(key, (value, change) => delayed.push(() => callback(value, change)))
+        );
+      }
+      const onSaveError = vi.fn();
+      const controller = createOptionsController({
+        onSaveError,
+        persistence: createChromeOptionsPersistence(),
+        formAdapter: createOptionsFormAdapter()
+      });
+      let release = () => {};
+      const hold = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const patch = optionsRepository.patch.bind(optionsRepository);
+      const config = (name: string): NonNullable<StoredOptions['yamlConfig']> => ({
+        contentTypes: {
+          article: {
+            customFields: [{ name, type: 'text', enabled: true, isCustom: true }]
+          }
+        }
+      });
+      const original = await controller.loadInitialState();
+      const previous = config('previous');
+      const latest = config('latest');
+      const writes = vi
+        .spyOn(optionsRepository, 'patch')
+        .mockImplementationOnce(async (...args) => {
+          if (first === 'failure') {
+            await hold;
+            throw new Error('first write rejected');
+          }
+          const result = await patch(...args);
+          if (first === 'notification') await hold;
+          return result;
+        });
+      controller.scheduleAutoSave(() => ({ ...original, yamlConfig: previous }));
+      const flush = controller.flushPendingAutoSave();
+      try {
+        if (first === 'notification') {
+          await vi.waitFor(() =>
+            expect(controller.getSnapshot()?.yamlConfig).toMatchObject(previous)
+          );
+        } else if (first === 'acknowledgement') {
+          await flush;
+          expect(delayed.length).toBeGreaterThan(0);
+          expect(controller.getSnapshot()?.yamlConfig).toMatchObject(previous);
+        }
+        controller.scheduleAutoSave(() => ({ ...original, yamlConfig: latest }));
+        const exit = controller.flushPendingAutoSave('pagehide');
+        expect(writes).toHaveBeenCalledTimes(2);
+        await exit;
+        delayed.forEach((notify) => notify());
+        const persisted = await syncArea.get<StoredOptions>('options');
+        expect(persisted?.yamlConfig).toMatchObject(latest);
+        expect((await optionsRepository.get()).yamlConfig).toMatchObject(latest);
+      } finally {
+        release();
+        await flush;
+        await controller.dispose();
+      }
+      expect(onSaveError).toHaveBeenCalledTimes(first === 'failure' ? 1 : 0);
+      expect((await optionsRepository.get()).yamlConfig).toMatchObject(latest);
+      expect(getYamlConfigOverrides()).toMatchObject(latest);
+    }
+  );
+
   it('persists YAML overrides and applies them during export', async () => {
     const overrides: StoredOptions = {
       yamlConfig: {

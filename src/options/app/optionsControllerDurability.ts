@@ -73,6 +73,14 @@ export class OptionsControllerDurability {
     this.blockedAdmission = null;
   }
 
+  async handoffOnPageHide(session: OptionsDraftSession): Promise<void> {
+    // The background coordinator serializes writes. This document cannot wait for
+    // an earlier response or a clipboard read before sending its final patch.
+    const intent = session.createIntent('pagehide');
+    this.discardRetryable();
+    if (intent) await this.persist({ intent, reason: 'auto' });
+  }
+
   async flush(): Promise<void> {
     if (this.blockedAdmission) {
       this.pendingDesired = this.blockedAdmission.mutation;

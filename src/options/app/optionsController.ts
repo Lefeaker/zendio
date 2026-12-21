@@ -47,12 +47,13 @@ export class OptionsController {
     this.autoSaveDebounceMs = autoSaveDebounceMs;
     this.callbacks = callbacks;
     this.autoSaveDurability = createOptionsControllerDurability({
-      persist: async ({ intent, reason }) => {
+      persist: async ({ intent: queued, reason }) => {
+        const intent = this.requireDraftSession().admit(queued);
+        if (!intent) return;
         const identity = {
           intentId: intent.intentId,
           admissionGeneration: intent.admissionGeneration
         };
-        this.requireDraftSession().admit(intent);
         try {
           const acknowledged = mergeOptions(await this.persistence.save(intent.patches));
           const transition = this.requireDraftSession().acknowledge(intent, acknowledged);
@@ -121,7 +122,11 @@ export class OptionsController {
     }
     this.armCapturedAutoSave();
   }
-  async flushPendingAutoSave(): Promise<void> {
+  async flushPendingAutoSave(exit?: 'pagehide'): Promise<void> {
+    if (exit && this.draftSession) {
+      this.cancelAutoSave();
+      return this.autoSaveDurability.handoffOnPageHide(this.draftSession);
+    }
     while (this.hasPendingAutoSave) {
       await this.handoffPendingAutoSave();
     }
