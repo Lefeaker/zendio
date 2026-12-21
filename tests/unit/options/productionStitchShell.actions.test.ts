@@ -35,10 +35,14 @@ import {
   findButton,
   findCheckboxInText,
   findInputByValue,
+  findYamlRowByField,
+  requireElement,
   flushPromises,
   queryRequired,
   setupProductionStitchShellTest
 } from './productionStitchShell.helpers';
+import { createOptionsController } from '@options/app/optionsController';
+import { bindProductionStitchAuthoritativeRebase } from '@options/app/productionStitchAuthoritativeRebase';
 import { mountProductionStitchShell } from '@options/app/productionStitchShell';
 import * as storageControllerModule from '@options/app/productionStitchStorageController';
 import { DEFAULT_RUNTIME_MESSAGES, type Language, type Messages } from '@i18n';
@@ -48,6 +52,8 @@ import {
   createOptionsMutationFailureResponse,
   OPTIONS_MUTATION_MESSAGE_TYPE
 } from '@shared/types/optionsMutationMessages';
+import type { OptionsPatch } from '@shared/types/optionsMutationMessages';
+import type { StoredOptions } from '@shared/types/options';
 import type { CompleteOptions } from './productionStitchShell.helpers';
 import type { ConnectionTestResult } from '@shared/types/connection';
 import type { UsageStats } from '@shared/types/usage';
@@ -1853,8 +1859,103 @@ describe('mountProductionStitchShell actions', () => {
     });
   });
 
+  it.each(['prior', 'invalid', 'valid'] as const)(
+    'reconciles %s YAML input around clipboard import',
+    async (edit) => {
+      const completion = observeMaintenanceCompletion();
+      const config = (value: number) =>
+        mergeOptions({
+          yamlConfig: {
+            contentTypes: {
+              article: {
+                customFields: [
+                  { name: 'score', type: 'number', enabled: true, defaultValue: value }
+                ]
+              }
+            }
+          }
+        });
+      const initial = config(42);
+      const imported = config(80);
+      const read = deferred<string>();
+      const copy = vi.fn((_text: string) => Promise.resolve());
+      const original = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: { readText: () => read.promise, writeText: copy }
+      });
+      const save = vi.fn(async (_patches: readonly OptionsPatch[]) => config(43));
+      const controller = createOptionsController({
+        persistence: {
+          load: async () => initial,
+          getCached: () => initial,
+          replace: async (draft) => draft,
+          save
+        },
+        formAdapter: { read: () => initial, apply: async () => undefined }
+      });
+      await controller.loadInitialState();
+      const mounted = mountProductionStitchShell({
+        controller,
+        initialOptions: initial,
+        messages: null,
+        language: 'en'
+      });
+      const unbind = bindProductionStitchAuthoritativeRebase(controller, mounted);
+      onTestFinished(async () => {
+        if (original) Object.defineProperty(navigator, 'clipboard', original);
+        else Reflect.deleteProperty(navigator, 'clipboard');
+        unbind();
+        mounted.cleanup();
+        await controller.dispose();
+      });
+      await completion.ready;
+      const score = () =>
+        queryRequired<HTMLInputElement>(
+          'input[data-yaml-field="defaultValue"]',
+          requireElement(findYamlRowByField('score'), 'score YAML row')
+        );
+      const input = score();
+      const type = (value: string) => {
+        input.value = value;
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      };
+      type('invalid-before');
+      findButton('Import and Save').click();
+      if (edit !== 'prior') type(edit === 'invalid' ? 'invalid-after' : '43');
+      read.resolve(JSON.stringify(imported));
+      await completion.waitForIdle();
+      expect(score().value).toBe(
+        edit === 'prior' ? '80' : edit === 'invalid' ? 'invalid-after' : '43'
+      );
+      if (edit === 'invalid') expect(score()).toBe(input);
+      findButton('Copy Configuration').click();
+      await completion.waitForIdle();
+      const backup = JSON.parse(String(copy.mock.calls[0]?.[0])) as StoredOptions;
+      expect(backup.yamlConfig?.contentTypes?.article?.customFields?.[0]?.defaultValue).toBe(
+        edit === 'valid' ? 43 : 80
+      );
+      await controller.flushPendingAutoSave();
+      if (edit === 'valid') {
+        expect(save).toHaveBeenCalledTimes(1);
+        expect(save.mock.calls[0]?.[0].map((patch) => patch.path)).toContainEqual(['yamlConfig']);
+      } else expect(save).not.toHaveBeenCalled();
+    }
+  );
+
   it('surfaces analytics import failure without emitting a success event', async () => {
-    const controller = createController();
+    const initial = mergeOptions({ aiChat: { userName: 'Before' } });
+    const controller = createOptionsController({
+      persistence: {
+        load: async () => initial,
+        getCached: () => initial,
+        save: async () => initial,
+        replace: async (draft) => draft
+      },
+      formAdapter: { read: () => initial, apply: async () => undefined }
+    });
+    await controller.loadInitialState();
+    vi.spyOn(controller, 'applyImportedConfig');
     const messagingRepository = createMessaging();
     applyAnalyticsTransferPayloadMock.mockRejectedValueOnce(new Error('analytics failed'));
     Object.defineProperty(navigator, 'clipboard', {
@@ -1879,13 +1980,19 @@ describe('mountProductionStitchShell actions', () => {
     });
 
     const mounted = mountProductionStitchShell({
-      controller: asOptionsController(controller),
-      initialOptions: { aiChat: { userName: 'Before' } },
+      controller,
+      initialOptions: initial,
       messages: {
         importSuccess: 'Imported config'
       } as never,
       language: 'en',
       messagingRepository: messagingRepository as never
+    });
+    const unbind = bindProductionStitchAuthoritativeRebase(controller, mounted);
+    onTestFinished(async () => {
+      unbind();
+      mounted.cleanup();
+      await controller.dispose();
     });
     const panelRoots = Array.from(document.querySelectorAll<HTMLElement>('[data-panel-id]'));
 

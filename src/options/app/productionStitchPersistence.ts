@@ -162,21 +162,6 @@ export function createProductionStitchPersistence(
       console.debug('[Options] Failed to load usage stats through the background owner:', error);
     }
   }
-  async function importConfigurationFromClipboard(
-    configuration: {
-      analytics: Awaited<ReturnType<typeof readImportedConfigurationFromClipboard>>['analytics'];
-      imported: CompleteOptions;
-      version: Awaited<ReturnType<typeof readImportedConfigurationFromClipboard>>['version'];
-    },
-    markInstalled: () => void
-  ): Promise<void> {
-    await options.controller.applyImportedConfig(configuration.imported);
-    if (!options.isActive()) return;
-    markInstalled();
-    options.installImportedOptions(configuration.imported);
-    restoreUsageStatsView();
-    await applyAnalyticsTransferPayload(configuration.analytics);
-  }
   async function copyConfigurationToClipboard(button: HTMLButtonElement | null): Promise<void> {
     if (options.isActive() && button?.isConnected !== false) setButtonBusy(button, true);
     try {
@@ -212,10 +197,22 @@ export function createProductionStitchPersistence(
     let analyticsPayloadPresent = false;
     let installed = false;
     try {
-      const configuration = await readImportedConfigurationFromClipboard();
-      if (!options.isActive()) return;
-      analyticsPayloadPresent = configuration.analyticsPayloadPresent;
-      await importConfigurationFromClipboard(configuration, () => (installed = true));
+      const finish = options.controller.beginImport();
+      const clearPriorWidgets = options.captureWidgetReset();
+      let configuration: Awaited<ReturnType<typeof readImportedConfigurationFromClipboard>>;
+      try {
+        configuration = await readImportedConfigurationFromClipboard();
+        if (!options.isActive()) return;
+        analyticsPayloadPresent = configuration.analyticsPayloadPresent;
+        await options.controller.applyImportedConfig(configuration.imported);
+        if (!options.isActive()) return;
+        // The mounted controller already projected the latest draft, including concurrent edits.
+        clearPriorWidgets();
+        installed = true;
+      } finally {
+        finish();
+      }
+      await applyAnalyticsTransferPayload(configuration.analytics);
       if (!options.isActive()) return;
       await track(
         createAnalyticsEventMessage('config_import_completed', {
@@ -240,7 +237,9 @@ export function createProductionStitchPersistence(
       if (options.isActive() && button?.isConnected !== false) setButtonBusy(button, false);
       if (options.isActive()) {
         refresh();
-        options.render(installed ? 'all-invariant-recovery' : 'maintenance');
+        options.render(
+          installed && !options.hasProtectedWidgets() ? 'all-invariant-recovery' : 'maintenance'
+        );
       }
     }
   }

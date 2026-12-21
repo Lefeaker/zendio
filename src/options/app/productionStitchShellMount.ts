@@ -122,7 +122,6 @@ export function mountProductionStitchShellFromDependencies({
       getDraft,
       getState,
       isActive: () => shellActive,
-      resetOptions,
       setAppData: shellState.setAppData,
       setConnectionNotice: shellState.setConnectionNotice,
       setDomainMappingRows,

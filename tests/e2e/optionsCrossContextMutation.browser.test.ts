@@ -338,6 +338,12 @@ type MountedOptionsIdentity = {
 
 declare global {
   // eslint-disable-next-line no-var -- Ambient global properties require var declarations.
+  var importProbe: {
+    release?: () => void;
+    success?: boolean;
+    backup?: string;
+  };
+  // eslint-disable-next-line no-var -- Ambient global properties require var declarations.
   var __m05MountedMutationProbe: MountedMutationProbe | undefined;
   // eslint-disable-next-line no-var -- Ambient global properties require var declarations.
   var __m05OptionsIdentity: MountedOptionsIdentity | undefined;
@@ -1292,6 +1298,102 @@ test.describe('Options cross-context mutation authority', () => {
     } finally {
       await rm(userDataDir, { recursive: true, force: true });
     }
+  });
+
+  test('late-replacement acknowledgement preserves both pages, backup and the next save', async () => {
+    await first.evaluate(() =>
+      chrome.storage.sync.set({ language: 'en', options: { interfaceTheme: 'light' } })
+    );
+    await first.addInitScript(() => {
+      const probe: typeof globalThis.importProbe = {};
+      Object.defineProperty(globalThis, 'importProbe', { value: probe });
+      Object.defineProperty(navigator, 'clipboard', {
+        value: {
+          readText: async () =>
+            JSON.stringify({
+              interfaceTheme: 'dark',
+              fragmentClipper: { captureContext: false }
+            }),
+          writeText: async (text: string) => {
+            probe.backup = text;
+          }
+        }
+      });
+      const runtime = chrome.runtime;
+      const original = runtime.sendMessage.bind(runtime);
+      Object.defineProperty(runtime, 'sendMessage', {
+        value: (...args: unknown[]) => {
+          const message = args[0];
+          const callback = args.at(-1);
+          if (
+            message &&
+            typeof message === 'object' &&
+            'command' in message &&
+            message.command &&
+            typeof message.command === 'object' &&
+            'kind' in message.command &&
+            message.command.kind === 'replace' &&
+            typeof callback === 'function'
+          ) {
+            args[args.length - 1] = (response: MutationResponse) => {
+              probe.success = response.success === true;
+              probe.release = () => Reflect.apply(callback, undefined, [response]);
+            };
+          }
+          return Reflect.apply(original, runtime, args);
+        }
+      });
+    });
+    const expectTheme = async (page: Page, theme: string) => {
+      await expect(
+        page.locator(`[data-panel-id="overview"] .chips button[data-value="${theme}"]`)
+      ).toHaveAttribute('aria-pressed', 'true');
+    };
+    const maintenance = first.locator('[data-nav-panel="maintenance"]');
+    const importButton = first.locator('[data-action-id="maintenance:importConfig"]');
+    await Promise.all([first.reload(), second.reload()]);
+    await expectTheme(first, 'light');
+    await expectTheme(second, 'light');
+    await maintenance.click();
+    await importButton.click();
+    await expect.poll(() => first.evaluate(() => globalThis.importProbe.success)).toBe(true);
+    await expectTheme(first, 'dark');
+    await expectTheme(second, 'dark');
+    await clickTheme(second, 'light');
+    await expectTheme(first, 'light');
+    const other = await openCaptureBehavior(second);
+    await expect(other.input).not.toBeChecked();
+    await other.toggle.click();
+    const local = await openCaptureBehavior(first);
+    await expect(local.input).toBeChecked();
+    const expected = { interfaceTheme: 'light', fragmentClipper: { captureContext: true } };
+    await expect.poll(() => readRaw(first)).toMatchObject(expected);
+
+    await first.evaluate(() => globalThis.importProbe.release?.());
+    await maintenance.click();
+    await expect(importButton).toBeEnabled();
+    await first.locator('[data-action-id="maintenance:copyConfig"]').click();
+    await expect
+      .poll(() =>
+        first.evaluate(() => JSON.parse(globalThis.importProbe.backup ?? '{}') as JsonRecord)
+      )
+      .toMatchObject(expected);
+    for (const page of [first, second]) {
+      await expectTheme(page, 'light');
+      await expect((await openCaptureBehavior(page)).input).toBeChecked();
+    }
+
+    await first.locator('[data-nav-panel="capture-sources"]').click();
+    const video = first.locator('.video-entry-toggle input[type="checkbox"]').first();
+    const next = !(await video.isChecked());
+    await video.locator('..').click();
+    await expect
+      .poll(() => readRaw(first))
+      .toMatchObject({ ...expected, video: { floatingPromptEnabled: next } });
+    await first.reload();
+    await expectTheme(first, 'light');
+    await expect((await openCaptureBehavior(first)).input).toBeChecked();
+    await expect(video).toBeChecked({ checked: next });
   });
 
   test('preserves independently mounted screenshot attachment leaves in both page orders', async () => {

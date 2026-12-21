@@ -1,5 +1,5 @@
 import { deepClone } from '../utils/clone';
-import type { OptionsMutationIntent } from './optionsDraftSession';
+import type { OptionsDraftSession, OptionsMutationIntent } from './optionsDraftSession';
 
 export interface DurableOptionsMutation {
   readonly intent: OptionsMutationIntent;
@@ -22,8 +22,31 @@ export class OptionsControllerDurability {
   private blockedAdmission: BlockedAdmission | null = null;
   private activeAdmissionGeneration: number | null = null;
   private discardedThroughGeneration = 0;
+  private importDone: Promise<void> | null = null;
 
   constructor(private readonly persist: OptionsControllerDurabilityDeps['persist']) {}
+
+  get pendingImport(): Promise<void> | null {
+    return this.importDone;
+  }
+
+  // Capture edits immediately, but don't send a patch containing pre-import values
+  // while the clipboard or the replacement acknowledgement is outstanding.
+  beginImport(session: OptionsDraftSession, reconcile: () => void): () => void {
+    // The clipboard action and direct replacement use the same boundary.
+    if (this.importDone) return () => undefined;
+    session.beginImport();
+    let finish: () => void;
+    this.importDone = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    return () => {
+      const releasedEdits = session.endImport();
+      this.importDone = null;
+      finish();
+      if (releasedEdits) reconcile();
+    };
+  }
 
   enqueue(mutation: DurableOptionsMutation): void {
     const generation = mutation.intent.admissionGeneration;
