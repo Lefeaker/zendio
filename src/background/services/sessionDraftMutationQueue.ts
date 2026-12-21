@@ -75,7 +75,13 @@ export async function runReadySessionDraftEnvelopeMutation(
     state.snapshot.records,
     request
   );
-  const transitioned = transitionDraftEnvelope(current, request, owner, context, state.receipts);
+  const transitioned = await transitionDraftEnvelope(
+    current,
+    request,
+    owner,
+    context,
+    state.receipts
+  );
   if (transitioned.outcome === 'conflict') return transitioned;
   const accepted = validateSessionDraftEnvelope(transitioned.envelope, context.maxBytes);
   if (accepted.outcome === 'conflict') return accepted;

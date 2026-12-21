@@ -1,4 +1,8 @@
-import { textRangeEncoder, expandTextRanges, type Fragment } from '../../sessionDrafts/textRanges';
+import {
+  textRangeEncoder,
+  expandTextRanges,
+  type Fragment
+} from '@shared/sessionDrafts/textRanges';
 import { notebookPayloadSchema } from '@shared/sessionDrafts/notebook';
 import { SESSION_DRAFT_MAX_ENVELOPE_BYTES } from '@shared/sessionDrafts/types';
 import { frameToken, replaceFrameSlots } from './notebookFrames';

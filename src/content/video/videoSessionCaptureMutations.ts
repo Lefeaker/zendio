@@ -36,9 +36,7 @@ function cleanupRemovedCaptureScreenshotRefs(
   refs: readonly VideoScreenshotCacheRef[]
 ): void {
   const screenshotCache = context.dependencies.screenshotCacheRepository;
-  if (refs.length === 0 || !screenshotCache) {
-    return;
-  }
+  if (refs.length === 0 || !screenshotCache) return;
 
   void removeVideoDraftCachedScreenshotRefs(refs, screenshotCache).catch((error) => {
     console.warn(
@@ -69,7 +67,7 @@ export async function commitVideoSessionCaptureEdit(
   if (!target) return false;
   const submission = Symbol();
   latestSubmit.set(target, submission);
-  const nextComment = comment.trim();
+  const submittedDraft = context.state.commentDrafts[id];
   let applied = false;
 
   return context.runCaptureMutation({
@@ -77,16 +75,23 @@ export async function commitVideoSessionCaptureEdit(
       if (!context.state.captures.includes(target)) return null;
       const previousDraft = context.state.commentDrafts[id];
       const syncedDraft = context.drafts.syncCommentDrafts()[id];
-      const draftToRestore = syncedDraft ?? previousDraft;
+      // Reverting to the current comment removes the diff while this Enter
+      // waits. It becomes a real draft again as soon as we apply the queued edit.
+      const reverted = syncedDraft === undefined && submittedDraft === comment;
+      const draftToRestore = reverted ? target.comment : (syncedDraft ?? previousDraft);
       if (syncedDraft === comment) delete context.state.commentDrafts[id];
       const previousComment = target.comment;
-      target.comment = nextComment;
+      target.comment = comment.trim();
       applied = true;
-      return { previousComment, previousDraft: draftToRestore };
+      return { previousComment, previousDraft: draftToRestore, reverted };
     },
     afterApply: (result) => {
       if (!result) return;
       context.syncPanel();
+      if (result.reverted) {
+        context.state.commentDrafts[id] = result.previousComment;
+        context.dom.setCommentDrafts(context.state.commentDrafts);
+      }
       context.applyHint('saving');
     },
     save: () => (applied ? saveVideoSessionCaptures(context) : Promise.resolve(null)),
@@ -120,25 +125,19 @@ export async function commitVideoSessionCaptureEdit(
 }
 
 export function removeVideoSessionCapture(context: VideoSessionOperationContext, id: string): void {
-  if (!context.state.captures.some((capture) => capture.id === id)) {
-    return;
-  }
+  if (!context.state.captures.some((capture) => capture.id === id)) return;
   let applied = false;
   const saveTask = runVideoSessionCaptureMutation(context, {
     apply: () => {
       const index = context.state.captures.findIndex((capture) => capture.id === id);
-      if (index === -1) {
-        return null;
-      }
+      if (index === -1) return null;
       const previousDraft = context.state.commentDrafts[id];
       context.drafts.syncCommentDrafts();
       const syncedDraft = context.state.commentDrafts[id];
       const draftToRestore = syncedDraft ?? previousDraft;
       delete context.state.commentDrafts[id];
       const [removed] = context.state.captures.splice(index, 1);
-      if (!removed) {
-        return null;
-      }
+      if (!removed) return null;
       const removedScreenshotRefs =
         removed.kind === 'timestamp' ? collectVideoDraftScreenshotRefs([removed]) : [];
       context.playbackEditLease.release(id, false);

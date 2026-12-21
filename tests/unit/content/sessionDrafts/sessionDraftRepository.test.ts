@@ -313,7 +313,7 @@ it.each([-1, 0, 1])(
   'uses a single archive when the notebook alone crosses the byte target (offset %i)',
   async (offset) => {
     const { packLargeComments, unpackLargeComments } =
-      await import('@content/sessionDrafts/largeComments');
+      await import('@shared/sessionDrafts/largeComments');
     const target = SESSION_DRAFT_MAX_ENVELOPE_BYTES - 8192;
     const prefix = '超'.repeat(170000);
     const padding = target + offset - measureSessionDraftValueBytes({ notebook: prefix });
@@ -339,7 +339,7 @@ it.each([-1, 0, 1])(
 
 it('keeps attachment links visible even over budget and rejects a damaged archive reference', async () => {
   const { packLargeComments, unpackLargeComments } =
-    await import('@content/sessionDrafts/largeComments');
+    await import('@shared/sessionDrafts/largeComments');
   const data = {
     notebook: '![image](aiob-attachment:image-1)' + '超'.repeat(180000),
     commentDrafts: { item: 'a'.repeat(8192) }
@@ -355,7 +355,7 @@ it('keeps attachment links visible even over budget and rejects a damaged archiv
 
 it('round-trips large comments separately from screenshot metadata, notebook text and pending edits', async () => {
   const { packLargeComments, unpackLargeComments } =
-    await import('@content/sessionDrafts/largeComments');
+    await import('@shared/sessionDrafts/largeComments');
   const text = '海浪🌊'.repeat(75000);
   const data = {
     captures: [
@@ -374,7 +374,7 @@ it('round-trips large comments separately from screenshot metadata, notebook tex
 
 it('fits high-entropy CJK comments and notebook mirrors into a draft without truncation', async () => {
   const { packLargeComments, unpackLargeComments } =
-    await import('@content/sessionDrafts/largeComments');
+    await import('@shared/sessionDrafts/largeComments');
   let seed = 7;
   const text = Array.from({ length: 185000 }, () => {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
@@ -401,7 +401,7 @@ it('fits high-entropy CJK comments and notebook mirrors into a draft without tru
 
 it('restores confirmed and pending edits independently after a large notebook mirror diverges', async () => {
   const { packLargeComments, unpackLargeComments } =
-    await import('@content/sessionDrafts/largeComments');
+    await import('@shared/sessionDrafts/largeComments');
   let seed = 507;
   const original = Array.from({ length: 185003 }, () => {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
@@ -491,7 +491,7 @@ function mixedReaderDraft(notebook: string, notebookBase = 'initial', comment = 
 it.each([164000, 168000, 169000, 170000, 171000, 172000, 173000, 174000, 175000, 176000])(
   'stores a short Reader replacement with a %i-character baseline and a pending annotation',
   async (length) => {
-    const { unpackLargeComments } = await import('@content/sessionDrafts/largeComments');
+    const { unpackLargeComments } = await import('@shared/sessionDrafts/largeComments');
     const comment = '评'.repeat(length);
     const draft = mixedReaderDraft(
       'Keep just this line',
@@ -529,7 +529,7 @@ it.each(['', '![diagram](aiob-attachment:old-id)'])(
 
 it('removes only the rebuildable range baseline before compressing a large annotation once', async () => {
   const { packLargeComments, unpackLargeComments } =
-    await import('@content/sessionDrafts/largeComments');
+    await import('@shared/sessionDrafts/largeComments');
   const text = '文'.repeat(168000);
   const draft = mixedReaderDraft(
     'Shared block'.repeat(200),
@@ -554,7 +554,7 @@ it('removes only the rebuildable range baseline before compressing a large annot
 it.each(['aiob-attachment: ', 'aiob-attachment;', 'aiob-attachment:'])(
   'round-trips the protocol name as plain notebook text with marker "%s"',
   async (marker) => {
-    const { unpackLargeComments } = await import('@content/sessionDrafts/largeComments');
+    const { unpackLargeComments } = await import('@shared/sessionDrafts/largeComments');
     const draft = mixedReaderDraft('文'.repeat(170000) + marker);
     const store = draftStoreFor(draft);
     await store.repository.save(draft);
@@ -584,7 +584,7 @@ it.each([
 it.each([165000, 170000, 172100, 180000])(
   'round-trips a Reader notebook of %i CJK characters alongside a 3000-character excerpt and HTML',
   async (length) => {
-    const { unpackLargeComments } = await import('@content/sessionDrafts/largeComments');
+    const { unpackLargeComments } = await import('@shared/sessionDrafts/largeComments');
     const draft = mixedReaderDraft('超'.repeat(length));
     const store = draftStoreFor(draft);
     await store.repository.save(draft);
@@ -596,7 +596,7 @@ it.each([165000, 170000, 172100, 180000])(
 );
 
 it('packs short Video comments and pending edits together while keeping attachment links visible', async () => {
-  const { unpackLargeComments } = await import('@content/sessionDrafts/largeComments');
+  const { unpackLargeComments } = await import('@shared/sessionDrafts/largeComments');
   const captures = Array.from({ length: 20 }, (_, i) => ({
     kind: 'timestamp' as const,
     id: 'ts-' + i,
@@ -631,7 +631,7 @@ it('packs short Video comments and pending edits together while keeping attachme
 });
 
 it('accounts for a long page title and the store-issued lease, preserving the last save on genuine overflow', async () => {
-  const { unpackLargeComments } = await import('@content/sessionDrafts/largeComments');
+  const { unpackLargeComments } = await import('@shared/sessionDrafts/largeComments');
   const pageTitle = '标'.repeat(4096);
   const draft = buildReaderSessionDraftEnvelope({
     draftId: 'long-title',
@@ -670,7 +670,7 @@ it('accounts for a long page title and the store-issued lease, preserving the la
 });
 
 it('budgets a Video release against the in-flight title retained by the store', async () => {
-  const { unpackLargeComments } = await import('@content/sessionDrafts/largeComments');
+  const { unpackLargeComments } = await import('@shared/sessionDrafts/largeComments');
   const payload = buildVideoSessionDraftPayload({
     platform: 'unknown',
     videoId: null,

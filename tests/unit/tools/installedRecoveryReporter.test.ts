@@ -53,6 +53,22 @@ const cases = [
     `options/clipboard/${action}`,
     `options/replace/${action}`
   ]),
+  ...['focus', 'blur', 'finish', 'failure'].flatMap((action) => [
+    `edit/reader/revert/${action}`,
+    `edit/reader/replace/${action}`,
+    `edit/video/revert/${action}`,
+    `edit/video/replace/${action}`
+  ]),
+  ...['reload/short', 'reload/long', 'close/short', 'close/long'].flatMap((route) => [
+    `exit/reader/enter/${route}`,
+    `exit/video/enter/${route}`,
+    `exit/reader/autosave/${route}`,
+    `exit/video/autosave/${route}`,
+    `exit/reader/ordinary/${route}`,
+    `exit/video/ordinary/${route}`
+  ]),
+  'exit/reader/initial/close/short',
+  'exit/video/initial/close/short',
   'notebook/literal',
   'export/reader/control',
   'export/reader/meta',

@@ -1,3 +1,7 @@
+import { z } from 'zod';
+import { packLargeComments } from '@shared/sessionDrafts/largeComments';
+import { getSessionDraftLeaseDocumentId } from '@shared/sessionDrafts/leaseDocumentIdentity';
+import { formatSessionDraftReceiptReplay } from './sessionDraftStoreReceipts';
 import type * as Draft from '../../shared/sessionDrafts';
 import type { SessionDraftStoreTransactionContext } from './sessionDraftOwnerLivenessProbe';
 import {
@@ -5,7 +9,16 @@ import {
   saveSessionDraftTransition,
   type SessionDraftEnvelopeMutationRequest
 } from './sessionDraftStoreMutations';
-export function transitionDraftEnvelope(
+const commentRows = z.array(z.object({ comment: z.string() }));
+const editableText = z.object({
+  highlights: commentRows.optional(),
+  captures: commentRows.optional(),
+  commentDrafts: z.record(z.string()).optional(),
+  notebook: z.string().optional(),
+  compressedComments: z.string().optional()
+});
+
+export async function transitionDraftEnvelope(
   current: Parameters<typeof saveSessionDraftTransition>[0],
   request: SessionDraftEnvelopeMutationRequest,
   owner: Draft.SessionDraftTrustedOwnerContext,
@@ -14,7 +27,7 @@ export function transitionDraftEnvelope(
     'now' | 'leaseId' | 'retention' | 'documentId'
   >,
   receipts: readonly Draft.SessionDraftMutationReceipt[]
-) {
+): Promise<Draft.SessionDraftTransitionResult> {
   const mutationContext = {
     now: context.now(),
     retentionMs: context.retention.retentionMs,
@@ -22,29 +35,46 @@ export function transitionDraftEnvelope(
     newLeaseId: context.leaseId(),
     documentId: context.documentId
   };
+  if (request.operation === 'releaseLease' && request.afterSave) {
+    const { afterSave, key, expectedRevision } = request;
+    const receipt = receipts.find(
+      (item) =>
+        item.requestId === afterSave.requestId &&
+        item.operation === 'save' &&
+        item.outcome === 'saved' &&
+        item.key === key &&
+        item.revision === expectedRevision
+    );
+    if (!receipt || (afterSave.payload.mode ?? 'video') !== current?.mode)
+      return { outcome: 'conflict', code: 'REVISION_CONFLICT' };
+    if (request.leaseId === null) {
+      // Only the issuing document may finish a create whose reply is still
+      // pending. A deleted and recreated record can also have revision one.
+      const leaseId = current.schemaVersion === 2 && current.lease?.leaseId;
+      if (
+        !leaseId ||
+        expectedRevision !== 1 ||
+        !context.documentId ||
+        getSessionDraftLeaseDocumentId(leaseId) !== context.documentId ||
+        (await formatSessionDraftReceiptReplay(receipt, { key, envelope: current })).replay
+          .requiresReadExact
+      )
+        return { outcome: 'conflict', code: 'LEASE_CONFLICT' };
+      request = { ...request, leaseId };
+    }
+  }
   const transitioned =
     request.operation === 'save'
       ? saveSessionDraftTransition(current, request, mutationContext)
       : mutateSessionDraftLeaseTransition(current, request, mutationContext);
   if (transitioned.outcome === 'conflict') return transitioned;
-  // The page may be gone before the previous save callback runs. Commit
-  // its successor in the release itself, under the exact lease validated
-  // above. Neither a guessed revision nor a receipt from another draft works.
-  if (request.operation === 'releaseLease' && request.afterSave) {
-    const handoff = request.afterSave;
-    if (
-      transitioned.envelope.mode !== 'video' ||
-      !receipts.some(
-        (receipt) =>
-          receipt.requestId === handoff.requestId &&
-          receipt.operation === 'save' &&
-          receipt.outcome === 'saved' &&
-          receipt.key === request.key &&
-          receipt.revision === request.expectedRevision
-      )
-    )
-      return { outcome: 'conflict', code: 'REVISION_CONFLICT' } as const;
-    transitioned.envelope.payload = handoff.payload;
+  if (request.operation === 'releaseLease' && request.afterSave)
+    transitioned.envelope.payload = request.afterSave.payload;
+  if (request.operation === 'save' || (request.operation === 'releaseLease' && request.afterSave)) {
+    const draft = transitioned.envelope;
+    if (!editableText.safeParse(draft.payload).success)
+      return { outcome: 'conflict', code: 'PAYLOAD_INVALID' };
+    draft.payload = await packLargeComments(draft.payload, draft, draft.legacyCleanup);
   }
   return transitioned;
 }

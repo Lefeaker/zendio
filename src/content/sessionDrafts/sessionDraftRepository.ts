@@ -6,7 +6,6 @@ import {
   conflictError
 } from './sessionDraftRequestIdentity';
 import { saveActiveDraft, type PendingCompositeSave } from './saveActiveDraft';
-import { packLargeComments } from './largeComments';
 import { DraftPayloadRejected } from './sessionDraftPersister';
 import type { RuntimeMessageSender } from '../../platform/interfaces/runtime';
 import type { StorageAreaService } from '../../platform/interfaces/storage';
@@ -107,7 +106,7 @@ export function createSessionDraftRepository(
 ): SessionDraftMessageRepository & {
   releaseAfterSave(
     id: string,
-    envelope: Draft.VideoSessionDraftEnvelope
+    envelope: Draft.VideoSessionDraftEnvelope | Draft.ReaderSessionDraftEnvelope
   ): Promise<Draft.SessionDraftEnvelope> | undefined;
 } {
   const sender =
@@ -216,22 +215,27 @@ export function createSessionDraftRepository(
       const pending = pendingCompositeSaves.get(id);
       if (!pending || pending.terminalStatus !== 'active') return;
       const { key, leaseId, expectedRevision, requestId: predecessor } = pending.request;
-      if (!leaseId || expectedRevision === null || key !== exactKey(envelope)) return;
-      const latest = envelope.payload as Draft.SessionDraftPayload;
-      return packLargeComments(latest, pending.request.draft, current.get(key)?.legacyCleanup).then(
-        async (payload) => {
-          const result = await exactClient.releaseLease({
-            operation: 'releaseLease',
-            requestId: requestId('handoff'),
-            key,
-            leaseId,
-            expectedRevision: expectedRevision + 1,
-            afterSave: { requestId: predecessor, payload }
-          });
+      if (key !== exactKey(envelope)) return;
+      if (expectedRevision !== null && !leaseId) return;
+      // Send before page teardown. Even starting an asynchronous compression
+      // stream here can strand the last edit when a tab closes.
+      return exactClient
+        .releaseLease({
+          operation: 'releaseLease',
+          requestId: requestId('handoff'),
+          key,
+          ...(leaseId && expectedRevision !== null
+            ? { leaseId, expectedRevision: expectedRevision + 1 }
+            : { leaseId: null, expectedRevision: 1 as const }),
+          afterSave: {
+            requestId: predecessor,
+            payload: envelope.payload as Draft.SessionDraftPayload
+          }
+        })
+        .then((result) => {
           if (result.outcome !== 'released' || !result.envelope) throw conflictError(result);
           return result.envelope;
-        }
-      );
+        });
     },
     adoptClaimed(envelope) {
       current.set(exactKey(asLegacyEnvelope(envelope)), envelope);
@@ -279,8 +283,7 @@ export function createSessionDraftRepository(
       if (!pending) {
         const known = current.get(key);
         const { draftId, mode, pageUrl, pageTitle } = envelope;
-        const metadata = { draftId, mode, pageUrl, pageTitle };
-        const raw = envelope.payload as Draft.SessionDraftPayload;
+        const payload = envelope.payload as Draft.SessionDraftPayload;
         pending = {
           request: {
             operation: 'save',
@@ -288,10 +291,7 @@ export function createSessionDraftRepository(
             key,
             expectedRevision: known?.revision ?? null,
             ...(known?.lease ? { leaseId: known.lease.leaseId } : {}),
-            draft: {
-              ...metadata,
-              payload: await packLargeComments(raw, metadata, known?.legacyCleanup)
-            }
+            draft: { draftId, mode, pageUrl, pageTitle, payload }
           },
           terminalStatus: envelope.status
         };

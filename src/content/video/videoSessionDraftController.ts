@@ -1,4 +1,4 @@
-import { unpackLargeComments } from '../sessionDrafts/largeComments';
+import { unpackLargeComments } from '@shared/sessionDrafts/largeComments';
 import { applyRestoredVideoDraft } from './videoSessionDraftRestore';
 import { DraftPayloadRejected } from '../sessionDrafts/sessionDraftPersister';
 import { createFeatureTimer } from '../../shared/analytics';

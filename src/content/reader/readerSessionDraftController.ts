@@ -27,10 +27,7 @@ import {
   type SessionDraftEnvelope as PersistedSessionDraftEnvelope
 } from '@shared/sessionDrafts';
 import { assertSessionDraftRestorePage } from '../sessionDrafts/sessionDraftClientState';
-import {
-  createSessionDraftLeaseLifecycle,
-  type MountedSessionDraftEnvelope
-} from '../sessionDrafts/sessionDraftTabContext';
+import { createSessionDraftLeaseLifecycle } from '../sessionDrafts/sessionDraftTabContext';
 import type {
   ReaderSessionDraftControllerOptions,
   ReaderSessionDraftIdentity
@@ -42,7 +39,6 @@ export class ReaderSessionDraftController {
   private draftId: string | null = null;
   private draftCreatedAt: number | null = null;
   private draftStorageKey: string | null = null;
-  private persistedEnvelope: MountedSessionDraftEnvelope | null = null;
   private readonly leaseLifecycle: ReturnType<typeof createSessionDraftLeaseLifecycle>;
   private removeLifecycleListeners: (() => void) | null = null;
   private initialClaimedDraft: ReaderSessionDraftEnvelope | undefined;
@@ -58,8 +54,7 @@ export class ReaderSessionDraftController {
       repository: this.repository,
       ...(options.leaseOwnerRegistry ? { registry: options.leaseOwnerRegistry } : {}),
       warningPrefix: '[ReaderSession]',
-      onAccepted: (envelope, key) => {
-        this.persistedEnvelope = envelope;
+      onAccepted: (_envelope, key) => {
         this.draftStorageKey = key;
       }
     });
@@ -68,7 +63,7 @@ export class ReaderSessionDraftController {
         throw new Error('SESSION_DRAFT_REVISION_INVALID');
       }
       this.repository.adoptClaimed(options.initialClaimedDraft as PersistedSessionDraftEnvelope);
-      this.acceptPersistedEnvelope(options.initialClaimedDraft);
+      this.leaseLifecycle.accept(options.initialClaimedDraft);
     }
     this.persister = createSessionDraftPersister<
       ReaderSessionDraftEnvelope,
@@ -77,7 +72,7 @@ export class ReaderSessionDraftController {
       repository: this.repository,
       buildEnvelope: () => this.buildEnvelope('active'),
       removeEmpty: () => this.clearPersistedDraft(),
-      onPersistedEnvelope: (envelope) => this.acceptPersistedEnvelope(envelope)
+      onPersistedEnvelope: this.leaseLifecycle.accept
     });
   }
 
@@ -114,7 +109,7 @@ export class ReaderSessionDraftController {
     if (!hasPersistedSessionDraftRevision(draft.envelope)) {
       throw new Error('SESSION_DRAFT_REVISION_INVALID');
     }
-    this.acceptPersistedEnvelope(draft.envelope);
+    this.leaseLifecycle.accept(draft.envelope);
   }
 
   buildEnvelope(status: SessionDraftStatus): ReaderSessionDraftEnvelope | null {
@@ -196,14 +191,13 @@ export class ReaderSessionDraftController {
     });
     if (finalized.outcome === 'completed') {
       this.leaseLifecycle.clear();
-      this.persistedEnvelope = null;
     } else if (
       finalized.latestCommittedEnvelope?.lease &&
       finalized.latestCommittedEnvelope.mode === 'reader'
     ) {
-      this.acceptPersistedEnvelope(finalized.latestCommittedEnvelope);
-    } else if (this.persistedEnvelope?.lease) {
-      this.acceptPersistedEnvelope(this.persistedEnvelope);
+      this.leaseLifecycle.accept(finalized.latestCommittedEnvelope);
+    } else if (this.leaseLifecycle.current?.lease) {
+      this.leaseLifecycle.accept(this.leaseLifecycle.current);
     }
     return finalized.outcome === 'completed';
   }
@@ -240,7 +234,17 @@ export class ReaderSessionDraftController {
       persister: this.persister,
       repository: this.repository,
       buildRestorableEnvelope: () => this.buildEnvelope('restorable'),
-      releasePersistedLease: this.persistedEnvelope ? this.leaseLifecycle.release : null,
+      handoff: () => {
+        if (this.isTerminalPending || this.options.getExportAttempt?.()) return;
+        return this.persister.handoffPending?.((id) => {
+          const latest = this.buildEnvelope('restorable');
+          if (latest)
+            return this.repository
+              .releaseAfterSave(id, latest)
+              ?.then((saved) => void this.leaseLifecycle.accept(saved));
+        }, false);
+      },
+      releasePersistedLease: this.leaseLifecycle.release,
       clearPersistedDraft: () => this.clearPersistedDraft()
     });
   }
@@ -268,10 +272,5 @@ export class ReaderSessionDraftController {
     this.draftId = null;
     this.draftCreatedAt = null;
     this.draftStorageKey = null;
-    this.persistedEnvelope = null;
-  }
-
-  private acceptPersistedEnvelope(envelope: MountedSessionDraftEnvelope): void {
-    this.leaseLifecycle.accept(envelope);
   }
 }

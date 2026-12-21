@@ -34,6 +34,8 @@
 
 安装版的 `@recovery/export/` 组沿用状态组测试体。Reader 和 Video 在列表改写、清空、两行输入、切到笔记本、再切回列表后完成。等待保存时再按快捷键和 Escape，仍只能写一份。首次导出回执丢失后，区分重新保存、清空后再保存、先确认旧文件再完成新稿。用实际下载 ID 区分两次写入，检查文件内容和草稿清理。Reader 另测 Control 和 Meta 快捷键。
 
+`@recovery/edit/` 扣住第一笔真实保存的回执，第二次回车后改回原值或改为第三个值。验证焦点保留、失焦、立即完成和丢失回执后重试。`@recovery/exit/` 交叉检查短文与 18 万字批注、刷新与关闭、回车与自动保存的在途回复以及普通退出。首笔租约未送达时单独检查原文档身份，覆盖接管和前序失败的单测见 `sessionDraftStore.test.ts`。没有可信文档标识时，首笔租约未送达的交接会被拒绝，保留先前已写入版本。
+
 对上述场景继续检查第二次操作，避免只覆盖首次成功。
 
 - 在同一标题下用不同的站点标签交换两段原文，分别刷新网页和原地重绘。核对原段落、导出的引用和孤立摘录，禁止仅凭当前唯一句误挂批注。旧草稿没有段落摘要时继续验证已有上下文摘要。站名和原句间增加超过 80 字的相同说明，再单独测试只增加前言和整组调序。
@@ -151,7 +153,7 @@ rg '"firstFailed":true|"status":"failed"|"aboveReference":true' tmp/quality/test
 
 ### State 资源与恢复耗时
 
-State 保持两个 worker，按文件分配。[会话生命周期](../tests/e2e/sessionLifecycleRecovery.browser.test.ts)覆盖草稿、附件续传和三种中断目的地。[笔记本](../tests/e2e/sessionNotebookRecovery.browser.test.ts)独立验证编辑、撤销、重载与导出。两者共享[逐例准备](../tests/e2e/utils/sessionRecoveryHarness.ts)。生产安装恢复仍单路运行，由[清单](../tests/e2e/performance/installedRecoveryReporter.ts)核对附件 7 项、中断 3 项、笔记本 14 项、导出 20 项、设置 11 项。移动测试后原始 Playwright 用例 ID 可能改变，跨版本比较要按迁移前后的标题及生产标签对齐。
+State 保持两个 worker，按文件分配。[会话生命周期](../tests/e2e/sessionLifecycleRecovery.browser.test.ts)覆盖草稿、附件续传和三种中断目的地。[笔记本](../tests/e2e/sessionNotebookRecovery.browser.test.ts)独立验证编辑、撤销、重载与导出。两者共享[逐例准备](../tests/e2e/utils/sessionRecoveryHarness.ts)。生产安装恢复仍单路运行，由[清单](../tests/e2e/performance/installedRecoveryReporter.ts)核对排队编辑 16 项、页面退出 26 项、附件 7 项、中断 3 项、笔记本 14 项、导出 20 项、设置 11 项。移动测试后原始 Playwright 用例 ID 可能改变，跨版本比较要按迁移前后的标题及生产标签对齐。
 
 在 State 和生产恢复的 `zendio-test-run` 记录中按同一个 `run` 查找两类事件。仅列举用例不计入运行。
 

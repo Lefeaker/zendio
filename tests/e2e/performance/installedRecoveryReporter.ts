@@ -11,6 +11,17 @@ const required = {
   ],
   'sessionLifecycleRecovery.browser.test.ts': [
     ...['downloads', 'local', 'rest'].map((destination) => `interruption/${destination}`),
+    ...['reader', 'video'].flatMap((mode) => [
+      ...['revert', 'replace'].flatMap((edit) =>
+        ['focus', 'blur', 'finish', 'failure'].map((action) => `edit/${mode}/${edit}/${action}`)
+      ),
+      ...['enter', 'autosave', 'ordinary'].flatMap((first) =>
+        ['reload', 'close'].flatMap((exit) =>
+          ['short', 'long'].map((size) => `exit/${mode}/${first}/${exit}/${size}`)
+        )
+      ),
+      `exit/${mode}/initial/close/short`
+    ]),
     'export/reader/control',
     'export/reader/meta',
     ...['reader', 'video'].flatMap((mode) =>
