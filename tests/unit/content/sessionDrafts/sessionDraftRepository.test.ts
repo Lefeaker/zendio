@@ -838,11 +838,12 @@ it('interrupts unfinished page compression and sends the current body before tea
       buildEnvelope: () => latest
     });
     const pending = persister.scheduleSave();
-    store.repository.exit(
+    const transfer = store.repository.exit(
       persister,
       () => latest,
       () => undefined
     );
+    expect(transfer).toBeUndefined();
     await expect(active).resolves.toMatchObject({ payload: { notebook: latest.payload.notebook } });
     await persister.dispose();
     await pending;

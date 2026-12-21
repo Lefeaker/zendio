@@ -438,9 +438,10 @@ describe('ReaderSession drafts', () => {
         expect(releases).toHaveLength(1);
         // No documentId is available. Possession of the private first-save
         // token must be verified before applying a first-lease transfer.
-        if (state === 'first-save')
-          expect(releases[0]).toMatchObject({ leaseId: null, creationProof: expect.any(String) });
-        else {
+        if (state === 'first-save') {
+          expect(releases[0]?.leaseId).toBeNull();
+          expect(releases[0]).toHaveProperty('creationProof', expect.any(String));
+        } else {
           expect(releases[0]?.afterSave).toMatchObject({
             requestId: draftMessages.observed.filter((r) => r.operation === 'save').at(-1)
               ?.requestId,
