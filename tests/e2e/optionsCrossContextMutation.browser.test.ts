@@ -342,7 +342,9 @@ declare global {
   // eslint-disable-next-line no-var -- Ambient global properties require var declarations.
   var importProbe: {
     reading?: boolean;
-    release?: () => void;
+    release?: (drop?: boolean) => void;
+    writes?: string[];
+    receipt?: boolean;
     success?: boolean;
     backup?: string;
   };
@@ -649,6 +651,8 @@ async function installImportProbe(
       }
     });
     if (holdRead === 'copy') return;
+    const writes: string[] = [];
+    probe.writes = writes;
     const runtime = chrome.runtime;
     const original = runtime.sendMessage.bind(runtime);
     Object.defineProperty(runtime, 'sendMessage', {
@@ -662,13 +666,27 @@ async function installImportProbe(
           message.command &&
           typeof message.command === 'object' &&
           'kind' in message.command &&
-          message.command.kind === 'replace' &&
           typeof callback === 'function'
         ) {
+          const command = message.command;
+          if (command.kind === 'patch' && 'patches' in command && Array.isArray(command.patches)) {
+            writes.push(
+              ...command.patches.map((patch: { path: string[] }) => patch.path.join('.'))
+            );
+            sessionStorage.setItem('importWrites', JSON.stringify(writes));
+          }
+          if (command.kind === 'replaceReceipt') {
+            args[args.length - 1] = (receipt: { committed: boolean }) => {
+              probe.receipt = receipt.committed;
+              Reflect.apply(callback, undefined, [receipt]);
+            };
+          }
+          if (command.kind !== 'replace') return Reflect.apply(original, runtime, args);
+          writes.push('replace');
           args[args.length - 1] = (response: MutationResponse) => {
             probe.success = response.success === true;
-            probe.release = () => {
-              Reflect.apply(callback, undefined, [response]);
+            probe.release = (drop = false) => {
+              Reflect.apply(callback, undefined, [drop ? undefined : response]);
             };
           };
         }
@@ -1387,6 +1405,178 @@ test.describe('Options cross-context mutation authority', () => {
     }
   });
 
+  async function stopSettingsWorker() {
+    // This isolated profile owns its only worker. The restart loses its receipt index.
+    await background.evaluate(() => {
+      Object.defineProperty(globalThis, 'queuedOptionsWorker', { value: true });
+    });
+    expect(await background.evaluate(() => 'queuedOptionsWorker' in globalThis)).toBe(true);
+    const cdp = await context.newCDPSession(first);
+    try {
+      await cdp.send('ServiceWorker.enable');
+      await cdp.send('ServiceWorker.stopAllWorkers');
+    } finally {
+      await cdp.detach();
+    }
+  }
+  async function expectRestartedWorker() {
+    const resumed = context.serviceWorkers().find((worker) => worker.url() === background.url());
+    if (!resumed) throw new Error('Missing restarted settings worker');
+    expect(await resumed.evaluate(() => 'queuedOptionsWorker' in globalThis)).toBe(false);
+  }
+
+  for (const scenario of ['ack', 'lost', 'delayed', 'lost-exit', 'rejected', 'unknown']) {
+    test(
+      `only eligible edits follow a replacement with ${scenario} reply`,
+      { tag: `@recovery/options/import/${scenario}` },
+      async () => {
+        const denied = scenario === 'rejected';
+        const delayed = scenario === 'delayed';
+        const exit = scenario === 'lost-exit';
+        const unknown = scenario === 'unknown';
+        await second.evaluate(() =>
+          chrome.storage.sync.set({
+            language: 'en',
+            options: {
+              interfaceTheme: 'light',
+              aiChat: { userName: 'original' },
+              fragmentClipper: { captureContext: false },
+              video: { floatingPromptEnabled: true }
+            }
+          })
+        );
+        await installImportProbe(first);
+        await installImportProbe(second, 'copy');
+        if (delayed) await installDelayedOptionsEventProbe(first, true);
+        await Promise.all([first.reload(), second.reload()]);
+        const local = await openCaptureBehavior(first);
+        await expect(local.input).not.toBeChecked();
+        await expectTheme(second, 'light');
+        if (delayed) await first.evaluate(() => globalThis.__m05DelayedOptionsEventProbe?.arm());
+        if (denied) await armNativeStorageFailure(background, false);
+        // Keep the real form events in the same task so the 400 ms timer cannot win.
+        await local.input.evaluate((input: HTMLInputElement) => {
+          input.click();
+          if (!input.checked) throw new Error('Expected the pending pre-import edit');
+          document.querySelector<HTMLButtonElement>('[data-nav-panel="maintenance"]')?.click();
+          const action = document.querySelector<HTMLButtonElement>(
+            '[data-action-id="maintenance:importConfig"]'
+          );
+          if (!action) throw new Error('Import button missing');
+          action.click();
+        });
+        await expect.poll(() => first.evaluate(() => globalThis.importProbe.success)).toBe(!denied);
+        expect(await first.evaluate(() => globalThis.importProbe.writes)).toEqual(['replace']);
+        const name = denied ? 'original' : 'imported';
+        const theme = denied ? 'light' : 'dark';
+        expect(await readRaw(second)).toMatchObject({
+          interfaceTheme: theme,
+          aiChat: { userName: name },
+          fragmentClipper: { captureContext: false }
+        });
+        await expectTheme(second, theme);
+        if (delayed)
+          await expect
+            .poll(() => first.evaluate(() => globalThis.__m05DelayedOptionsEventProbe?.pending))
+            .toBeGreaterThan(0);
+        else await expectTheme(first, theme);
+        if (denied)
+          expect(
+            await background.evaluate(
+              () => globalThis.__milestoneANativeStorageRetryProbe?.failures
+            )
+          ).toBe(1);
+        const interleave = delayed || unknown;
+        if (interleave) {
+          await clickTheme(second, 'system');
+          await expect.poll(() => readRaw(second)).toMatchObject({ interfaceTheme: 'system' });
+        }
+        await first.locator('[data-nav-panel="capture-sources"]').click();
+        const video = first.locator('.video-entry-toggle input[type="checkbox"]').first();
+        await expect(video).toBeChecked();
+        await video.locator('..').click();
+        await expect(video).not.toBeChecked();
+        // In the exit case destroy the page before debounce; otherwise let the timer queue the draft.
+        if (!exit)
+          await first.evaluate(() => new Promise<void>((resolve) => setTimeout(resolve, 401)));
+        if (unknown) await stopSettingsWorker();
+        expect(await first.evaluate(() => globalThis.importProbe.writes)).toEqual(['replace']);
+        const drop = scenario !== 'ack' && !denied;
+        await first.evaluate((lost) => globalThis.importProbe.release?.(lost), drop);
+        if (exit) {
+          await expect(first.locator('[data-action-id="maintenance:importConfig"]')).toBeEnabled();
+          await first.reload();
+        }
+        await expect
+          .poll(() => readRaw(second))
+          .toMatchObject({ video: { floatingPromptEnabled: false } });
+        const expected = {
+          interfaceTheme: interleave ? 'system' : theme,
+          aiChat: { userName: name },
+          fragmentClipper: { captureContext: denied },
+          video: { floatingPromptEnabled: false }
+        };
+        expect(await readRaw(second)).toMatchObject(expected);
+        const writes = await first.evaluate(
+          (afterExit) =>
+            afterExit
+              ? (JSON.parse(sessionStorage.getItem('importWrites') ?? '[]') as string[])
+              : globalThis.importProbe.writes,
+          exit
+        );
+        if (denied)
+          expect(writes).toEqual(
+            expect.arrayContaining([
+              'fragmentClipper.captureContext',
+              'video.floatingPromptEnabled'
+            ])
+          );
+        else expect(writes).toEqual(['replace', 'video.floatingPromptEnabled']);
+        if (!exit)
+          expect(await first.evaluate(() => globalThis.importProbe.receipt)).toBe(
+            drop ? !unknown : undefined
+          );
+        if (delayed)
+          await first.evaluate(() => {
+            const events = globalThis.__m05DelayedOptionsEventProbe;
+            if (!events) throw new Error('Expected delayed options events');
+            events.armed = false;
+            while (events.pending) events.releaseNext();
+          });
+        const alert = first.locator('[data-message-lane="autosave"]');
+        if (unknown) {
+          await expectRestartedWorker();
+          await expect(alert).toContainText('Could not confirm the save');
+          await expect(local.input).toBeChecked();
+          await (await openCaptureBehavior(first)).toggle.click();
+        }
+        await expect(alert).toBeHidden();
+        for (const page of [first, second]) {
+          await expectTheme(page, expected.interfaceTheme);
+          await expect((await openCaptureBehavior(page)).input).toBeChecked({ checked: denied });
+          await page.locator('[data-nav-panel="maintenance"]').click();
+          await expectBackup(page, expected);
+        }
+        await first.locator('[data-nav-panel="capture-sources"]').click();
+        await video.locator('..').click();
+        await expect
+          .poll(() => readRaw(second))
+          .toMatchObject({ ...expected, video: { floatingPromptEnabled: true } });
+        if (!denied)
+          expect(await first.evaluate(() => globalThis.importProbe.writes?.at(-1))).toBe(
+            'video.floatingPromptEnabled'
+          );
+        await Promise.all([first.reload(), second.reload()]);
+        for (const page of [first, second]) {
+          await expect((await openCaptureBehavior(page)).input).toBeChecked({ checked: denied });
+          await expect(
+            page.locator('.video-entry-toggle input[type="checkbox"]').first()
+          ).toBeChecked();
+        }
+      }
+    );
+  }
+
   for (const reply of ['ack', 'lost', 'unknown'] as const) {
     test(
       `queued edit preserves another page's reversal with delayed notifications and ${reply} receipt`,
@@ -1435,18 +1625,7 @@ test.describe('Options cross-context mutation authority', () => {
         );
         expect(issued).toBeGreaterThan(0);
         if (reply === 'unknown') {
-          // This isolated profile owns its only worker. The restart loses its receipt index.
-          await background.evaluate(() => {
-            Object.defineProperty(globalThis, 'queuedOptionsWorker', { value: true });
-          });
-          expect(await background.evaluate(() => 'queuedOptionsWorker' in globalThis)).toBe(true);
-          const cdp = await context.newCDPSession(first);
-          try {
-            await cdp.send('ServiceWorker.enable');
-            await cdp.send('ServiceWorker.stopAllWorkers');
-          } finally {
-            await cdp.detach();
-          }
+          await stopSettingsWorker();
         }
         await first.evaluate(() => globalThis.__m05MountedMutationProbe?.release());
         await expect
@@ -1468,11 +1647,7 @@ test.describe('Options cross-context mutation authority', () => {
             reply === 'lost'
           );
         if (reply === 'unknown') {
-          const resumed = context
-            .serviceWorkers()
-            .find((worker) => worker.url() === background.url());
-          if (!resumed) throw new Error('Missing restarted settings worker');
-          expect(await resumed.evaluate(() => 'queuedOptionsWorker' in globalThis)).toBe(false);
+          await expectRestartedWorker();
         }
         await first.evaluate(() => {
           const events = globalThis.__m05DelayedOptionsEventProbe;

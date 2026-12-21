@@ -9,6 +9,7 @@ import { registerService, resetGlobalRegistry, TOKENS } from '../../src/shared/d
 import { repositoryContainer } from '../../src/shared/di/serviceRegistry';
 import { DI_TOKENS } from '../../src/shared/di/tokens';
 import { OptionsMutationClient } from '../../src/infrastructure/repositories/OptionsMutationClient';
+import { mergeOptions } from '../../src/shared/config/optionsMerger';
 import { DEFAULT_OPTIONS } from '../../src/shared/config/defaultOptions';
 import { handleOptionsMutationMessage } from '../../src/background/listeners/optionsMutationMessages';
 import {
@@ -439,6 +440,66 @@ describe('YAML overrides integration flow', () => {
         });
       } finally {
         release();
+        await controller.dispose();
+      }
+    }
+  );
+
+  it.each([true, false])(
+    'preserves a later YAML edit after a missing replacement reply with document identity=%s',
+    async (identified) => {
+      const delayed = delayStorageInvalidations();
+      registerOptionsClient();
+      const owner = identified
+        ? { documentId: 'options', id: 'extension', tabId: 1 }
+        : { id: 'extension', tabId: 1 };
+      const commands: string[] = [];
+      harness.messaging.setHandler(async (message) => {
+        const result = await handleOptionsMutationMessage(coordinator, message, owner);
+        if (
+          !message ||
+          typeof message !== 'object' ||
+          !('command' in message) ||
+          !message.command ||
+          typeof message.command !== 'object' ||
+          !('kind' in message.command)
+        )
+          throw new Error('Expected options command');
+        commands.push(String(message.command.kind));
+        return message.command.kind === 'replace' ? undefined : result;
+      });
+      const controller = createOptionsController({
+        persistence: createChromeOptionsPersistence(),
+        formAdapter: createOptionsFormAdapter()
+      });
+      const initial = mergeOptions(await controller.loadInitialState());
+      const before = structuredClone(initial);
+      before.aiChat.userName = 'stale';
+      const latest = structuredClone(before);
+      latest.yamlConfig = {
+        contentTypes: {
+          article: {
+            customFields: [{ name: 'latest', type: 'text', enabled: true, isCustom: true }]
+          }
+        }
+      };
+      const imported = mergeOptions({ aiChat: { userName: 'imported' } });
+      try {
+        controller.scheduleAutoSave(() => before);
+        const result = controller.applyImportedConfig(imported);
+        controller.scheduleAutoSave(() => latest);
+        if (identified) await result;
+        else await expect(result).rejects.toMatchObject({ code: 'INVALID_OPTIONS_MUTATION' });
+        await controller.flushPendingAutoSave();
+        expect(await optionsRepository.get()).toMatchObject({
+          aiChat: { userName: 'imported' },
+          yamlConfig: latest.yamlConfig
+        });
+        expect(commands).toEqual(['replace', 'replaceReceipt', 'patch']);
+        expect(delayed.length).toBeGreaterThan(0);
+        delayed.forEach((notify) => notify());
+        expect(getYamlConfigOverrides()).toMatchObject(latest.yamlConfig);
+      } finally {
         await controller.dispose();
       }
     }

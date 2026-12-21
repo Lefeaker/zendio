@@ -1,4 +1,8 @@
-import type { StoredOptions } from '../../shared/types/options';
+import { OptionsMutationError } from '../../shared/types/optionsMutationMessages';
+import type { OptionsPersistenceService } from '../services/persistence';
+import { mergeOptions } from '../../shared/config/optionsMerger';
+import type { AutoSaveAttemptIdentity } from './optionsControllerTypes';
+import type { CompleteOptions, StoredOptions } from '../../shared/types/options';
 import { deepClone } from '../utils/clone';
 import type { OptionsDraftSession, OptionsMutationIntent } from './optionsDraftSession';
 
@@ -47,6 +51,34 @@ export class OptionsControllerDurability {
       finish();
       if (releasedEdits) reconcile();
     };
+  }
+
+  async replace(
+    session: OptionsDraftSession,
+    persistence: OptionsPersistenceService,
+    draft: StoredOptions,
+    reload: () => Promise<StoredOptions>,
+    onReview: (error: OptionsMutationError, identity: AutoSaveAttemptIdentity) => void
+  ): Promise<CompleteOptions> {
+    if (!persistence.replace) throw new Error('OPTIONS_STRICT_REPLACE_UNAVAILABLE');
+    await this.flush();
+    const before = session.getRevision();
+    let receipt: StoredOptions;
+    try {
+      receipt = await persistence.replace(draft);
+    } catch (error) {
+      if (error instanceof OptionsMutationError && error.checkCommit) {
+        if (await reloadCommitted(error.checkCommit, reload))
+          return session.getAuthoritativeSnapshot();
+        // Only the edits that the unconfirmed import might supersede need review.
+        const prior = session.holdUnconfirmedImport();
+        if (prior) onReview(error, prior);
+      }
+      throw error;
+    }
+    return session.getRevision() === before
+      ? mergeOptions(receipt)
+      : session.getAuthoritativeSnapshot();
   }
 
   enqueue(mutation: DurableOptionsMutation): void {
@@ -166,11 +198,19 @@ export async function recoverCommittedIntent(
   intent: OptionsMutationIntent,
   reload: () => Promise<StoredOptions>
 ) {
+  if (await reloadCommitted(check, reload))
+    return session.acknowledge(intent, 'confirmed-after-reload');
+}
+
+async function reloadCommitted(
+  check: () => Promise<boolean>,
+  reload: () => Promise<StoredOptions>
+): Promise<boolean> {
   try {
-    if (!(await check())) return;
+    if (!(await check())) return false;
     await reload();
+    return true;
   } catch {
-    return;
+    return false;
   }
-  return session.acknowledge(intent, 'confirmed-after-reload');
 }

@@ -172,16 +172,18 @@ export class OptionsController {
     const cloned = deepClone(draft ?? this.formAdapter.read(this.snapshot));
     const session = this.requireDraftSession();
     if (reason === 'import') {
-      if (!this.persistence.replace) throw new Error('OPTIONS_STRICT_REPLACE_UNAVAILABLE');
       const finish = this.beginImport();
       try {
-        await this.autoSaveDurability.flush();
-        const before = session.getRevision();
-        const receipt = await this.persistence.replace(cloned);
-        const current =
-          session.getRevision() === before
-            ? mergeOptions(receipt)
-            : session.getAuthoritativeSnapshot();
+        const current = await this.autoSaveDurability.replace(
+          session,
+          this.persistence,
+          cloned,
+          () => this.loadRaw(),
+          (error, identity) => {
+            this.autoSaveFailureTracker.record(identity);
+            this.callbacks.onSaveError?.('auto', error, identity);
+          }
+        );
         const transition = session.resetAuthoritative(current);
         this.snapshot = current;
         this.applyMountedTransition(transition, true);

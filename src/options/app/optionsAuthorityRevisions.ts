@@ -61,3 +61,26 @@ export function draftTransition(
       current.length !== previous.length || current.some((key, i) => key !== previous[i])
   };
 }
+
+export type LocalEdit = Omit<DirtyPathOwnership, 'authorityRevision'> & {
+  review?: boolean;
+  unverifiedBase?: boolean;
+};
+
+// Without a receipt, the old authority cannot prove that a later reversal is stored.
+export function reconcileImportEdits(edits: Iterable<LocalEdit>, firstImportEdit: number): boolean {
+  let review = false;
+  for (const edit of edits) {
+    edit.unverifiedBase = true;
+    edit.review = edit.editGeneration < firstImportEdit;
+    review ||= edit.review;
+  }
+  return review;
+}
+
+export function matchesDraftBase(edit: LocalEdit, value: DirtyPathOwnership['value']): boolean {
+  if (edit.unverifiedBase) return false;
+  return edit.review
+    ? matchesOptionsAcknowledgement(edit.path, edit.value, value)
+    : areStateValuesEqual(edit.value, value);
+}

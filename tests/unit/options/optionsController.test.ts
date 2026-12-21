@@ -561,6 +561,98 @@ describe('OptionsController', () => {
     }
   );
 
+  it.each(['missing', 'unreadable'])(
+    'keeps pre-import fields under review after %s confirmation and a later rejection',
+    async (failure) => {
+      const controller = createOptionsController({ persistence, formAdapter });
+      await controller.loadInitialState();
+      const before = structuredClone(repositorySnapshot);
+      before.aiChat.userName = 'pending';
+      controller.scheduleAutoSave(() => before);
+      const imported = mergeOptions({ aiChat: { userName: 'imported' } });
+      const error = new OptionsMutationError('INVALID_OPTIONS_MUTATION', () =>
+        Promise.resolve(failure === 'unreadable')
+      );
+      if (failure === 'unreadable') loadMock.mockRejectedValueOnce(new Error('unavailable'));
+      replaceMock
+        .mockRejectedValueOnce(error)
+        .mockRejectedValueOnce(new OptionsMutationError('OPTIONS_STORAGE_FAILURE'));
+      await expect(controller.applyImportedConfig(imported)).rejects.toBe(error);
+      await expect(controller.applyImportedConfig(imported)).rejects.toMatchObject({
+        code: 'OPTIONS_STORAGE_FAILURE'
+      });
+      await controller.flushPendingAutoSave();
+      await controller.flushPendingAutoSave('pagehide');
+      expect(saveMock).not.toHaveBeenCalled();
+      const latest = structuredClone(before);
+      latest.aiChat.userName = 'reviewed';
+      controller.scheduleAutoSave(() => latest);
+      await controller.flushPendingAutoSave();
+      expect(saveMock).toHaveBeenCalledOnce();
+      expect(saveMock).toHaveBeenLastCalledWith([
+        { path: ['aiChat', 'userName'], value: 'reviewed' }
+      ]);
+      expect(replaceMock).toHaveBeenCalledTimes(2);
+    }
+  );
+
+  it.each(['during', 'after'])(
+    'preserves a reversal %s a failed replacement check despite a stale base',
+    async (timing) => {
+      const controller = createOptionsController({ persistence, formAdapter });
+      await controller.loadInitialState();
+      const initial = structuredClone(repositorySnapshot);
+      const before = structuredClone(initial);
+      before.fragmentClipper.captureContext = true;
+      controller.scheduleAutoSave(() => before);
+      replaceMock.mockImplementationOnce((replacement) => {
+        repositorySnapshot = mergeOptions(replacement);
+        if (timing === 'during') controller.scheduleAutoSave(() => initial);
+        return Promise.reject(
+          new OptionsMutationError('INVALID_OPTIONS_MUTATION', () => Promise.resolve(false))
+        );
+      });
+      await expect(controller.applyImportedConfig(before)).rejects.toMatchObject({
+        code: 'INVALID_OPTIONS_MUTATION'
+      });
+      if (timing === 'after') controller.scheduleAutoSave(() => initial);
+      await controller.flushPendingAutoSave();
+      expect(saveMock).toHaveBeenCalledWith([
+        { path: ['fragmentClipper', 'captureContext'], value: false }
+      ]);
+      expect(repositorySnapshot.fragmentClipper.captureContext).toBe(false);
+    }
+  );
+
+  it('keeps the return to the original value during a recovered import and a later same-field edit', async () => {
+    const controller = createOptionsController({ persistence, formAdapter });
+    await controller.loadInitialState();
+    const initial = structuredClone(repositorySnapshot);
+    initial.aiChat.userName = 'initial';
+    controller.setSnapshot(initial);
+    const before = structuredClone(initial);
+    before.aiChat.userName = 'old';
+    controller.scheduleAutoSave(() => before);
+    const imported = structuredClone(initial);
+    imported.aiChat.userName = 'imported';
+    replaceMock.mockRejectedValueOnce(
+      new OptionsMutationError('INVALID_OPTIONS_MUTATION', () => {
+        controller.scheduleAutoSave(() => initial);
+        return Promise.resolve(true);
+      })
+    );
+    loadMock.mockResolvedValueOnce(imported);
+    await controller.applyImportedConfig(imported);
+    await controller.flushPendingAutoSave();
+    expect(saveMock).toHaveBeenLastCalledWith([{ path: ['aiChat', 'userName'], value: 'initial' }]);
+    const next = structuredClone(repositorySnapshot);
+    next.aiChat.userName = 'latest';
+    controller.scheduleAutoSave(() => next);
+    await controller.flushPendingAutoSave();
+    expect(repositorySnapshot.aiChat.userName).toBe('latest');
+    expect(replaceMock).toHaveBeenCalledOnce();
+  });
+
   it('uses strict replacement for imported configuration', async () => {
     const controller = createOptionsController({ persistence, formAdapter });
     await controller.loadInitialState();

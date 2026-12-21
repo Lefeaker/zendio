@@ -22,7 +22,7 @@ export type OptionsMutationErrorCode =
   | typeof OPTIONS_MUTATION_AUTHORITY_UNAVAILABLE;
 
 export class OptionsMutationError extends Error {
-  // Only a transport error or an uncorrelated patch reply carries a commit check.
+  // Only a transport error or an uncorrelated write reply carries a commit check.
   readonly #checkCommit: (() => Promise<boolean>) | undefined;
   constructor(
     readonly code: OptionsMutationErrorCode,
@@ -38,6 +38,7 @@ export class OptionsMutationError extends Error {
 }
 
 export const OPTIONS_PATCH_RECEIPT = 'ZENDIO_OPTIONS_PATCH_RECEIPT';
+export const OPTIONS_REPLACE_RECEIPT = 'ZENDIO_OPTIONS_REPLACE_RECEIPT';
 
 type DeleteValue = Readonly<{ $zendio: 'delete' }>;
 type WritableValue<T> = Exclude<T, undefined> | DeleteValue;
@@ -115,7 +116,8 @@ export interface OptionsMutationRequest {
   readonly command:
     | OptionsMutationCommand
     | { readonly kind: 'clearAnalyticsData' }
-    | { readonly kind: 'patchReceipt' };
+    | { readonly kind: 'patchReceipt' }
+    | { readonly kind: 'replaceReceipt' };
 }
 
 export interface OptionsMutationSuccessResult {
@@ -192,11 +194,15 @@ function isErrorCode(value: ObjectValue): value is OptionsMutationErrorCode {
   ].includes(String(value));
 }
 
-export function confirmsOptionsPatch(value: UntrustedValue, requestId: string): boolean {
+export function confirmsOptionsMutation(
+  value: UntrustedValue,
+  requestId: string,
+  kind: 'patch' | 'replace'
+): boolean {
   return (
     isObject(value) &&
     hasExactKeys(value, ['type', 'requestId', 'committed']) &&
-    value.type === OPTIONS_PATCH_RECEIPT &&
+    value.type === (kind === 'patch' ? OPTIONS_PATCH_RECEIPT : OPTIONS_REPLACE_RECEIPT) &&
     value.requestId === requestId &&
     value.committed === true
   );

@@ -60,6 +60,9 @@ const required = {
     )
   ],
   'optionsCrossContextMutation.browser.test.ts': [
+    ...['ack', 'lost', 'delayed', 'lost-exit', 'rejected', 'unknown'].map(
+      (result) => 'options/import/' + result
+    ),
     'options/late-replacement',
     'options/queued/ack',
     'options/queued/lost',
