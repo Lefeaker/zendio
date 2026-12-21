@@ -1,3 +1,9 @@
+// A bare, scripted pagehide is not proof of navigation. Older browsers
+// can issue a trusted event without the cache flag.
+export function isPageExit(event: { isTrusted: boolean; persisted?: boolean }): boolean {
+  return event.persisted === false || (event.persisted === undefined && event.isTrusted);
+}
+
 type ContentSessionRegistryState = {
   runtimeInitialized: boolean;
   readerSession: object | null;

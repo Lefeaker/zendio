@@ -1,3 +1,4 @@
+import { isPageExit } from '../runtime/contentSessionRegistry';
 import { requestId } from '../sessionDrafts/sessionDraftRequestIdentity';
 import { matchesSessionDraftRecordPageIdentity } from '@shared/sessionDrafts/pageIdentity';
 import { unpackLargeComments } from '@shared/sessionDrafts/largeComments';
@@ -39,7 +40,7 @@ export function bindReaderSessionDraftLifecycle(
 ): () => void {
   let flushing: Promise<void> | undefined;
   const flush = (event: PageTransitionEvent) => {
-    if (event.persisted) {
+    if (!isPageExit(event)) {
       void flushActive?.().catch((error) =>
         console.warn('[ReaderSession] Cached draft save failed', error)
       );

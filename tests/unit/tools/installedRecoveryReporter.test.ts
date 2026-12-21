@@ -75,7 +75,7 @@ const cases = [
   'edit/reader/queue/finish',
   'edit/video/queue/blur',
   'edit/video/queue/finish',
-  ...['cancel', 'cached', 'renewal', 'lost-save', 'lost-close', 'unknown-export'].flatMap(
+  ...['cancel', 'script', 'cached', 'renewal', 'lost-save', 'lost-close', 'unknown-export'].flatMap(
     (reason) => [`handoff/reader/${reason}`, `handoff/video/${reason}`]
   ),
   'export/reader/control',

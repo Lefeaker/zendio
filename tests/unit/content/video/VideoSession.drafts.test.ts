@@ -305,7 +305,7 @@ describe('VideoSession drafts', () => {
     };
 
     vi.mocked(deps.storage.local.setMany).mockClear();
-    window.dispatchEvent(new Event('pagehide'));
+    window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: false }));
     await vi.advanceTimersByTimeAsync(200);
     await waitForMockCalls(vi.mocked(deps.storage.local.setMany), 2);
     await flushMutationWork();

@@ -38,7 +38,7 @@
 
 `@recovery/edit/` 扣住第一笔真实保存的回执，第二次回车后改回原值或改为第三个值。验证焦点保留、失焦、立即完成和丢失回执后重试。再提交 A、B、A 后输入 B，分别失焦重开或立即完成。用 `sessionCommentDrafts.test.ts` 枚举多层待提交编辑、空值和撤销。`@recovery/exit/` 交叉检查短文与 18 万字批注、刷新与关闭、回车与自动保存的在途回复以及普通退出。首笔租约未送达时单独检查原文档身份，覆盖接管和前序失败的单测见 `sessionDraftStore.test.ts`。无可信文档标识时，提交首笔请求的私有创建凭据，缺失或不匹配时拒绝交接并保留已写入版本。
 
-`@recovery/handoff/` 组在 Reader 和 Video 中覆盖未知导出后编辑、保存回执丢失后刷新或长文关闭、续租成功回执未返、真实取消导航后继续编辑以及可恢复的页面生命周期事件。缓存用例主动分派 `pagehide.persisted` 和 `pageshow`，不能据此证明浏览器实际命中 BFCache。重开检查原稿键、唯一记录、新租约、最终文件和清理。确认旧导出后必须还能单独完成新稿。
+`@recovery/handoff/` 组在 Reader 和 Video 中覆盖未知导出后编辑、保存回执丢失后刷新或长文关闭、续租成功回执未返、真实取消导航后继续编辑、网页脚本发出的普通隐藏通知以及可恢复的页面生命周期事件。脚本事件与缓存两路都要回读两次后续输入，核对原稿键和租约未变，再刷新验证。缓存用例主动分派 `pagehide.persisted` 和 `pageshow`，不能据此证明浏览器实际命中 BFCache。重开检查原稿键、唯一记录、新租约、最终文件和清理。确认旧导出后必须还能单独完成新稿。
 
 对上述场景继续检查第二次操作，避免只覆盖首次成功。
 
@@ -157,7 +157,7 @@ rg '"firstFailed":true|"status":"failed"|"aboveReference":true' tmp/quality/test
 
 ### State 资源与恢复耗时
 
-State 保持两个 worker，按文件分配。[会话生命周期](../tests/e2e/sessionLifecycleRecovery.browser.test.ts)覆盖草稿、附件续传和三种中断目的地。[笔记本](../tests/e2e/sessionNotebookRecovery.browser.test.ts)独立验证编辑、撤销、重载与导出。两者共享[逐例准备](../tests/e2e/utils/sessionRecoveryHarness.ts)。生产安装恢复仍单路运行，由[清单](../tests/e2e/performance/installedRecoveryReporter.ts)核对排队编辑 20 项、页面退出 26 项、故障交接 12 项、附件 7 项、中断 3 项、笔记本 14 项、导出 20 项、设置 14 项。移动测试后原始 Playwright 用例 ID 可能改变，跨版本比较要按迁移前后的标题及生产标签对齐。
+State 保持两个 worker，按文件分配。[会话生命周期](../tests/e2e/sessionLifecycleRecovery.browser.test.ts)覆盖草稿、附件续传和三种中断目的地。[笔记本](../tests/e2e/sessionNotebookRecovery.browser.test.ts)独立验证编辑、撤销、重载与导出。两者共享[逐例准备](../tests/e2e/utils/sessionRecoveryHarness.ts)。生产安装恢复仍单路运行，由[清单](../tests/e2e/performance/installedRecoveryReporter.ts)核对排队编辑 20 项、页面退出 26 项、故障交接 14 项、附件 7 项、中断 3 项、笔记本 14 项、导出 20 项、设置 14 项。移动测试后原始 Playwright 用例 ID 可能改变，跨版本比较要按迁移前后的标题及生产标签对齐。
 
 在 State 和生产恢复的 `zendio-test-run` 记录中按同一个 `run` 查找两类事件。仅列举用例不计入运行。
 

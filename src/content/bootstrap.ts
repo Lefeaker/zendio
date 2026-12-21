@@ -1,3 +1,4 @@
+import { isPageExit } from './runtime/contentSessionRegistry';
 import { getPlatformServices } from '../platform';
 import { createScopedRegistry, registry, TOKENS, type ScopedServiceRegistry } from '../shared/di';
 import { createErrorHandler, type ErrorHandler } from '../shared/errors/errorHandler';
@@ -69,9 +70,8 @@ export class ContentScriptContext {
     }
   };
   private readonly handlePageHide = (event: PageTransitionEvent): void => {
-    if (event.persisted) {
-      this.closeActivePopups({ transient: true });
-    } else this.dispose();
+    if (isPageExit(event)) this.dispose();
+    else if (event.persisted) this.closeActivePopups({ transient: true });
   };
 
   constructor(storage?: StorageService) {

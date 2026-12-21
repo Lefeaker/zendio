@@ -546,7 +546,7 @@ describe('VideoSessionDraftController', () => {
     setDomDrafts({ 'timestamp-1': 'draft note' });
 
     controller.bindPersistence();
-    window.dispatchEvent(new Event('pagehide'));
+    window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: false }));
     await controller.dispose({ flush: true });
 
     let candidates = await repository.listCandidates('video', document.location.href);
@@ -556,7 +556,7 @@ describe('VideoSessionDraftController', () => {
 
     const callsAfterBind = storage.setMany.mock.calls.length;
 
-    window.dispatchEvent(new Event('pagehide'));
+    window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: false }));
     window.dispatchEvent(new Event('beforeunload'));
     await waitForAsyncWork();
 
@@ -581,7 +581,7 @@ describe('VideoSessionDraftController', () => {
     };
     window.addEventListener('pagehide', disposeOnPageHide);
     controller.bindPersistence();
-    window.dispatchEvent(new Event('pagehide'));
+    window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: false }));
 
     await vi.waitFor(async () => {
       const candidates = await repository.listCandidates('video', document.location.href);
@@ -617,7 +617,7 @@ describe('VideoSessionDraftController', () => {
       });
     });
 
-    window.dispatchEvent(new Event('pagehide'));
+    window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: false }));
     await vi.waitFor(async () => {
       const candidates = await repository.listCandidates('video', document.location.href);
       const restorable = candidates.find((candidate) => candidate.status === 'restorable');
@@ -638,7 +638,7 @@ describe('VideoSessionDraftController', () => {
       setDomDrafts({ 'ts-1': expected });
       const queued = mode === 'queued' ? controller.scheduleSave() : undefined;
       try {
-        window.dispatchEvent(new Event('pagehide'));
+        window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: false }));
         Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
         document.dispatchEvent(new Event('visibilitychange'));
         await queued;

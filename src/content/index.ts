@@ -9,6 +9,7 @@ import {
   getReaderSession,
   isReaderSessionActive,
   isVideoSessionActive,
+  isPageExit,
   markContentRuntimeInitialized
 } from './runtime/contentSessionRegistry';
 import { createContentRuntimeState } from './runtime/contentRuntimeState';
@@ -206,7 +207,7 @@ function initializeClipperRuntime(): void {
     'pagehide',
     (event) => {
       localVaultPermissionPrompt.cancel();
-      if (event.persisted) return;
+      if (!isPageExit(event)) return;
       stopConnectionWatch();
       stopDraftRestore();
       sessionDraftLeaseOwners.clear();

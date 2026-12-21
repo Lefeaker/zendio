@@ -278,6 +278,7 @@ describe('content/bootstrap', () => {
     document.dispatchEvent(new Event('visibilitychange'));
 
     window.dispatchEvent(new Event('beforeunload'));
+    window.dispatchEvent(new Event('pagehide'));
     expect(context.disposed).toBe(false);
     expect(dialogRegistry.closeTransient).toHaveBeenCalledTimes(1);
     expect(dialogRegistry.closeAll).not.toHaveBeenCalled();

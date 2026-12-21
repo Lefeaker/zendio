@@ -905,6 +905,18 @@ testWithExtension.describe('Video Panel browser flow', () => {
         await expect(page.locator('[data-role="capture-item"]')).toHaveCount(2);
         await expect(screenshotToggle).toHaveAttribute('data-screenshot-state', 'on');
 
+        const resumed = ['Timestamp after returning C', 'Timestamp after returning D'];
+        for (const edit of resumed) {
+          await timestampInput.fill(edit);
+          await expect
+            .poll(async () => {
+              const [entry] = await readVideoDraftEntries(extensionPage);
+              return (
+                entry?.status === 'active' && Object.values(entry.commentDrafts).includes(edit)
+              );
+            })
+            .toBe(true);
+        }
         await runStage(testInfo, 'reload video fixture page', async () => {
           await page.reload({ waitUntil: 'domcontentloaded' });
         });
@@ -927,6 +939,7 @@ testWithExtension.describe('Video Panel browser flow', () => {
           await expect(page.locator('[data-role="finish-btn"]')).toBeVisible();
         });
         await expandVideoPanel(page);
+        await expect(timestampInput).toHaveValue(resumed[1]);
         await expect(page.locator('[data-role="capture-item"]')).toHaveCount(2);
         await expect(
           page

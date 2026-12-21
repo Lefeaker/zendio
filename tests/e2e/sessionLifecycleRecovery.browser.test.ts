@@ -1881,6 +1881,7 @@ for (const mode of ['reader', 'video'] as const) {
     'lost-close',
     'renewal',
     'cancel',
+    'script',
     'cached'
   ]) {
     installedTest(
@@ -1937,7 +1938,7 @@ for (const mode of ['reader', 'video'] as const) {
         } else await row.fill(draft);
         expect((await row.inputValue()) === draft).toBe(true);
         let expected = draft;
-        if (scenario === 'cancel' || scenario === 'cached') {
+        if (scenario === 'cancel' || scenario === 'cached' || scenario === 'script') {
           if (scenario === 'cancel') {
             await page.evaluate(() =>
               window.addEventListener(
@@ -1957,6 +1958,8 @@ for (const mode of ['reader', 'video'] as const) {
             expect(dialog.type()).toBe('beforeunload');
             await dialog.dismiss();
             expect(await reload).toBeInstanceOf(Error);
+          } else if (scenario === 'script') {
+            await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
           } else {
             await page.evaluate(() => {
               window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
@@ -1969,6 +1972,10 @@ for (const mode of ['reader', 'video'] as const) {
           for (const value of ['Resumed first', 'Resumed second']) {
             await row.fill(value);
             await expect.poll(async () => JSON.stringify(await records())).toContain(value);
+            const active = await records();
+            expect(active).toHaveLength(1);
+            expect(active[0].key).toBe(initial.key);
+            expect(active[0].record.lease?.leaseId).toBe(before.record.lease?.leaseId);
             expected = value;
           }
         }
