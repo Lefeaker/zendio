@@ -13,6 +13,7 @@ import {
 } from '@shared/sessionDrafts';
 import { buildReaderSessionDraftEnvelope } from '@content/reader/sessionDrafts';
 import {
+  createDeferred,
   createSessionContext,
   createSelectionPayload,
   createPersistedHighlightRecord,
@@ -311,6 +312,62 @@ describe('ReaderSession terminal recovery through the background store', () => {
     expect((await readStoredReaderDraft(context, key))?.status).toBe('active');
   });
 
+  it('joins duplicate Finish through notebook flush and commits both rows under the read-only lock', async () => {
+    const { context, key, callbacks } = await createPersistedSession();
+    const api = getSessionHarness(context.session);
+    api.__setTestHighlights([
+      ...api.__testHighlights,
+      createPersistedHighlightRecord({ id: 'second' })
+    ]);
+    const host = context.view.element;
+    host.id = 'aiob-reader-panel';
+    const field = document.createElement('textarea');
+    host.attachShadow({ mode: 'open' }).append(field);
+    document.body.append(host);
+    const wait = createDeferred<boolean>();
+    const flush = vi.fn(() => wait.promise);
+    const release = callbacks.notebook?.bindFlush?.(flush);
+    const held = context.draftMessages.deferNextResponse('save');
+    const pending = callbacks.onFinish();
+    const duplicate = callbacks.onFinish();
+    try {
+      expect(flush).toHaveBeenCalledTimes(1);
+      context.emitCommentDraftChange({
+        'recovery-highlight': 'First revision',
+        second: 'Second revision'
+      });
+      wait.resolve(true);
+      await vi.waitFor(() =>
+        expect(context.highlightManager.updateComment).toHaveBeenCalledTimes(1)
+      );
+      expect(field.readOnly).toBe(true);
+      expect(context.dispatchClipResult).not.toHaveBeenCalled();
+    } finally {
+      wait.resolve(true);
+      held.resolve();
+      await Promise.all([pending, duplicate]);
+      release?.();
+    }
+    expect(context.dispatchClipResult).toHaveBeenCalledTimes(1);
+    const markdown = context.dispatchClipResult.mock.calls[0]?.[0].markdown;
+    expect(markdown).toContain('First revision');
+    expect(markdown).toContain('Second revision');
+    await expect(readStoredReaderDraft(context, key)).resolves.toBeUndefined();
+  });
+
+  it.each(['ctrlKey', 'metaKey'])(
+    'exports the live draft on %s + Enter before clearing it',
+    async (modifier) => {
+      const { context, key } = await createPersistedSession();
+      context.emitCommentDraftChange({ 'recovery-highlight': 'From shortcut' });
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', [modifier]: true }));
+      await vi.waitFor(() => expect(context.view.destroy).toHaveBeenCalledTimes(1));
+      expect(context.dispatchClipResult).toHaveBeenCalledTimes(1);
+      expect(context.dispatchClipResult.mock.calls[0]?.[0].markdown).toContain('From shortcut');
+      await expect(readStoredReaderDraft(context, key)).resolves.toBeUndefined();
+    }
+  );
+
   it('uses a fresh operation identity only after an explicit save-again choice', async () => {
     const startedAt = new Date(2026, 9, 15, 23, 59, 59).getTime();
     const { context, callbacks } = await createPersistedSession();
@@ -321,10 +378,14 @@ describe('ReaderSession terminal recovery through the background store', () => {
     await callbacks.onFinish();
     const originalOperation = context.dispatchClipResult.mock.calls[0]?.[0]?.meta?.operationId;
     expect(context.dispatchClipResult.mock.calls[0]?.[0]?.meta?.exportStartedAt).toBe(startedAt);
+    context.emitCommentDraftChange({ 'recovery-highlight': 'Revised for second export' });
     getSessionHarness(context.session).state.exportRecoveryAction = 'save-again';
     vi.setSystemTime(startedAt + 2000);
     await callbacks.onFinish();
     expect(context.dispatchClipResult).toHaveBeenCalledTimes(2);
+    expect(context.dispatchClipResult.mock.calls[1]?.[0]?.markdown).toContain(
+      'Revised for second export'
+    );
     expect(context.dispatchClipResult.mock.calls[1]?.[0]?.meta?.operationId).not.toBe(
       originalOperation
     );

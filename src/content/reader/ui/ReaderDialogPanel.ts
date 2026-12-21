@@ -72,6 +72,7 @@ export class ReaderDialogPanel implements UiMountable<
       collapse: this.collapsePersistence,
       content: () => this.surfaceContent(),
       callbacks: options.callbacks,
+      runAfterFlush: (action) => this.commentDrafts.runAfterFlush(action),
       bindEvents: (handle, onFinish) => {
         const handlers = createReaderDialogPanelEventHandlers({
           callbacks: { ...options.callbacks, onFinish },

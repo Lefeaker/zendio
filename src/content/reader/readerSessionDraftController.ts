@@ -151,7 +151,7 @@ export class ReaderSessionDraftController {
     await this.persister.scheduleSave();
   }
 
-  async persistExportAttempt(): Promise<void> {
+  async persistMutationNow(): Promise<void> {
     const pending = this.persistMutation();
     try {
       await this.persister.flushNow();

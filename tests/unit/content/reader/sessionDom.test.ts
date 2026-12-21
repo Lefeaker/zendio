@@ -51,6 +51,19 @@ describe('reader sessionDom helpers', () => {
     expect(onFinish).toHaveBeenCalledTimes(1);
   });
 
+  it.each([{ isComposing: true }, { repeat: true }, { shiftKey: true }])(
+    'ignores modifier Enter with %o',
+    (flags) => {
+      const onFinish = vi.fn();
+      handleReaderKeydown(new KeyboardEvent('keydown', { key: 'Enter', metaKey: true, ...flags }), {
+        isPanelEditing: () => true,
+        onCancel: vi.fn(),
+        onFinish
+      });
+      expect(onFinish).not.toHaveBeenCalled();
+    }
+  );
+
   it('detects nodes rendered inside the reader panel or clipper dialog', () => {
     const panel = document.createElement('div');
     const panelChild = document.createElement('span');

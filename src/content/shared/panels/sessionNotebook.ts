@@ -145,7 +145,6 @@ export function bindSessionNotebook(
       return false;
     }
   }
-  const unbind = model.bindFlush?.(flush);
   collapseTrigger.before(toggle);
   itemList.before(sheet);
   sheet.hidden = true;
@@ -241,7 +240,6 @@ export function bindSessionNotebook(
       sessionWindow.classList.remove('session-notebook-open');
       toggle.remove();
       saveVersion++;
-      unbind?.();
       documentEditor.dispose();
       sheet.remove();
       itemList.hidden = false;

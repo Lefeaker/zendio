@@ -61,7 +61,7 @@ export function createVideoNoteEntry(options: {
         field.focus();
         return;
       }
-      void options.drafts.runAfterFlush(options.callbacks.onFinish);
+      void options.callbacks.onFinish();
     };
     if (pending) void pending.then(submit, () => field?.focus());
     else submit();

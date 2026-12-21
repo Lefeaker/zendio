@@ -2,7 +2,7 @@ import { getContentI18nResource } from '../../i18n/context';
 import { RUNTIME_FALLBACK_MESSAGES } from '@i18n/catalog/runtimeFallbackMessages';
 import { bindLearningUpdateNotice } from './learningUpdateNotice';
 import { bindSessionPanelFirstUseGuide } from './sessionPanelFirstUseGuide';
-import { refreshSessionPanelRecovery } from './sessionPanelRecovery';
+import { bindSessionPanelFlush, refreshSessionPanelRecovery } from './sessionPanelRecovery';
 import {
   renderStitchRuntimeSessionSurface,
   renderStitchRuntimeSessionTemplate,
@@ -39,6 +39,7 @@ interface SessionPanelControllerOptions {
   popupOwner: Parameters<PopupCoordinator['register']>[0];
   collapse: SessionPanelCollapsePersistence;
   content(): RuntimeSurfaceContent;
+  runAfterFlush(action: () => void | Promise<void>): Promise<void>;
   callbacks: { notebook?: NotebookModel; onFinish(): void | Promise<void> };
   bindEvents(
     handle: RuntimeSurfaceHandle,
@@ -52,6 +53,7 @@ export class SessionPanelController {
   private readonly notebook?: ReturnType<typeof bindSessionNotebook>;
   private readonly popupCoordinator = resolveContentPopupCoordinator();
   private readonly items: KeyedSessionList<SessionItemTemplate>;
+  private readonly unbindFlush?: () => void;
   private readonly disposeEvents: () => void;
   private readonly disposeLearningUpdate: () => void;
   private readonly disposeFirstUseGuide: () => void;
@@ -82,12 +84,14 @@ export class SessionPanelController {
         mode === 'video' ? this.handle.itemList.querySelector('.session-add-capture-card') : null,
       initial: initial.map((item) => ({ key: item.id, element: item.element }))
     });
+    const bindFlush = callbacks.notebook?.bindFlush?.bind(callbacks.notebook);
     this.disposeEvents = options.bindEvents(
       this.handle,
       async () => {
-        if (!callbacks.notebook?.bindFlush && this.notebook && !(await this.notebook.flush()))
-          return;
-        await callbacks.onFinish();
+        // A bound session owns preparation for buttons, shortcuts and recovery.
+        if (bindFlush) return callbacks.onFinish();
+        if (this.notebook && !(await this.notebook.flush())) return;
+        void options.runAfterFlush(() => callbacks.onFinish());
       },
       shadow
     );
@@ -105,6 +109,12 @@ export class SessionPanelController {
     });
     if (callbacks.notebook)
       this.notebook = bindSessionNotebook(this.handle, callbacks.notebook, mode);
+    if (bindFlush && this.notebook)
+      this.unbindFlush = bindSessionPanelFlush(
+        this.handle.sessionWindow,
+        bindFlush,
+        this.notebook.flush
+      );
     void options.collapse.restore();
   }
 
@@ -155,6 +165,7 @@ export class SessionPanelController {
     if (this.disposed) return;
     this.disposed = true;
     this.options.collapse.destroy();
+    this.unbindFlush?.();
     this.notebook?.dispose();
     this.unregisterPopup?.();
     this.unregisterPopup = null;
