@@ -1629,18 +1629,39 @@ for (const shortcut of ['Control+Enter', 'Meta+Enter']) {
   );
 }
 
+interface WriteScenario {
+  reason: string;
+  fault: Parameters<typeof interceptRecoveryReply>[3];
+  operation?: 'save' | 'renewLease';
+  renewals?: number;
+  next?: 'only' | 'exit' | 'wait' | 'live';
+}
+
 for (const mode of ['reader', 'video'] as const) {
-  for (const reason of [
-    'io',
-    'io-live',
-    'offline',
-    'first-pending',
-    'renew-lost',
-    'renew-lost-exit',
-    'renew-io'
-  ]) {
+  const writes: WriteScenario[] = [
+    { reason: 'io', fault: 'storage' },
+    { reason: 'io-live', fault: 'storage', next: 'live' },
+    { reason: 'offline', fault: 'offline' },
+    { reason: 'first-pending', fault: 'pending' },
+    { reason: 'renew-lost', fault: 'lose', operation: 'renewLease', next: 'live' },
+    { reason: 'renew-lost-exit', fault: 'lose', operation: 'renewLease' },
+    { reason: 'renew-io', fault: 'storage', operation: 'renewLease' },
+    { reason: 'io-held-only', fault: 'storage-held', next: 'only' },
+    { reason: 'io-replied-only', fault: 'storage', next: 'only' },
+    { reason: 'pending-only', fault: 'pending', next: 'only' },
+    { reason: 'saved-held-only', fault: 'delay', next: 'only' },
+    { reason: 'io-renew-exit', fault: 'storage', renewals: mode === 'reader' ? 2 : 1 },
+    { reason: 'io-renew-live', fault: 'storage', renewals: 1, next: 'live' },
+    {
+      reason: 'offline-renew-wait',
+      fault: 'offline',
+      renewals: mode === 'video' ? 2 : 1,
+      next: 'wait'
+    }
+  ];
+  for (const { reason, fault, operation = 'save', renewals = 0, next = 'exit' } of writes) {
     installedTest(
-      mode + ' preserves newer input across ' + reason,
+      mode + ' preserves the last input across ' + reason,
       { tag: '@recovery/write/' + mode + '/' + reason },
       async ({ context, extensionPage }) => {
         const first = reason === 'first-pending';
@@ -1652,50 +1673,101 @@ for (const mode of ['reader', 'video'] as const) {
         );
         const url = page.url();
         const records = () => recoveryDrafts(extensionPage, url);
-        const [initial] = await records();
-        const renewal = reason.startsWith('renew-');
-        const lost = reason.startsWith('renew-lost');
-        const operation = renewal ? 'renewLease' : 'save';
-        const marker = first
-          ? 'pending'
-          : reason === 'offline'
-            ? 'offline'
-            : lost
-              ? operation
-              : 'STORAGE_FAILURE';
+        const initialDrafts = await records();
+        const [initial] = initialDrafts;
+        const html = page.locator('html');
+        const id = await row.getAttribute(
+          mode === 'reader' ? 'data-highlight-input' : 'data-capture-input'
+        );
+        if (!id) throw Error('Missing draft row');
+        const comment = (text: string) => ({ commentDrafts: { [id]: text } });
+        const owner = { tabId, frameId: 0 };
+        const original = 'Initial list edit';
+        const submitted = 'Failed draft A';
+        const successor = 'Next draft B';
+        const continued = 'Next draft C';
+        const marker = {
+          delay: operation,
+          lose: operation,
+          pending: 'pending',
+          offline: 'offline',
+          storage: 'STORAGE_FAILURE',
+          'storage-held': 'STORAGE_FAILURE_HELD'
+        }[fault];
         if (!first) {
+          expect(initialDrafts).toHaveLength(1);
           expect(initial.record.lease?.leaseId).toBeTruthy();
+          expect(initial.record.lease?.owner).toMatchObject(owner);
+          expect(initial.record.payload).toMatchObject(comment(original));
           await interceptRecoveryReply(
             extensionPage,
             tabId,
             operation,
-            lost ? 'lose' : reason === 'offline' ? 'offline' : 'storage'
+            fault,
+            renewals ? initial.key : undefined
           );
-          if (!renewal) await row.fill('Failed draft A');
+          if (operation === 'save') await row.fill(submitted);
         }
-        await expect(page.locator('html')).toHaveAttribute(
+        // Only the real 10 s renewal timer needs extra time.
+        await expect(html).toHaveAttribute(
           'data-recovery-fault',
           marker,
-          renewal ? { timeout: 15000 } : {}
+          operation === 'renewLease' ? { timeout: 15000 } : {}
         );
         const afterFault = await records();
+        const sameLease = {
+          key: initial?.key,
+          record: { status: 'active', lease: { leaseId: initial?.record.lease?.leaseId, owner } }
+        };
         if (first) expect(afterFault).toHaveLength(0);
         else {
-          expect(afterFault).toHaveLength(1);
-          expect(afterFault[0].record.revision).toBe(initial.record.revision + (lost ? 1 : 0));
-          expect(afterFault[0].record.lease?.leaseId).toBe(initial.record.lease?.leaseId);
-          expect(JSON.stringify(afterFault[0].record.payload)).not.toContain('Failed draft A');
+          expect(afterFault).toMatchObject([sameLease]);
+          const committed = fault === 'lose' || fault === 'delay';
+          expect(afterFault[0].record.revision).toBe(initial.record.revision + Number(committed));
+          if (fault === 'delay')
+            expect(afterFault[0].record.payload).toMatchObject(comment(submitted));
+          else {
+            expect(afterFault[0].record.payload).toMatchObject(comment(original));
+            expect(JSON.stringify(afterFault[0].record.payload)).not.toContain(submitted);
+          }
+          if (operation === 'save') await expect(row).toHaveValue(submitted);
         }
-        let latest = 'Next draft B';
-        await row.fill(latest);
-        await expect(row).toHaveValue(latest);
-        if (reason === 'renew-lost' || reason === 'io-live') {
-          for (const value of [latest, 'Next draft C']) {
-            if (value !== latest) await row.fill(value);
-            await expect.poll(async () => JSON.stringify(await records())).toContain(value);
-            const [active] = await records();
-            expect(active.key).toBe(initial.key);
-            expect(active.record.lease?.leaseId).toBe(initial.record.lease?.leaseId);
+        let revision = afterFault[0]?.record.revision ?? 0;
+        for (let count = 1; count <= renewals; count++) {
+          await expect(html).toHaveAttribute('data-recovery-renewals', String(count), {
+            timeout: 15000
+          });
+          const acknowledged = Number(await html.getAttribute('data-recovery-renewed-revision'));
+          expect(acknowledged).toBeGreaterThan(revision);
+          const renewed = await records();
+          expect(renewed).toMatchObject([sameLease]);
+          revision = renewed[0].record.revision;
+          expect(revision).toBeGreaterThanOrEqual(acknowledged);
+          // A live retry may already have committed A. Do not require a fixed revision.
+          console.log('Draft renewal', { mode, reason, count, acknowledged, revision });
+          await expect(row).toHaveValue(submitted);
+        }
+        let latest = submitted;
+        if (next !== 'only') {
+          latest = successor;
+          await row.fill(successor);
+          await expect(row).toHaveValue(successor);
+        }
+        // Read back B independently. A later edit C can mask a failed retry.
+        if (next === 'live' || next === 'wait') {
+          for (const value of next === 'live' ? [successor, continued] : [successor]) {
+            if (value === continued) {
+              await row.fill(continued);
+              await expect(row).toHaveValue(continued);
+            }
+            await expect
+              .poll(async () => (await records())[0]?.record.payload)
+              .toMatchObject(comment(value));
+            const active = await records();
+            expect(active).toMatchObject([sameLease]);
+            expect(active[0].record.revision).toBeGreaterThan(revision);
+            revision = active[0].record.revision;
+            expect(active[0].record.payload).toMatchObject(comment(value));
             latest = value;
           }
         }
@@ -1704,12 +1776,16 @@ for (const mode of ['reader', 'video'] as const) {
         const after = await records();
         expect(after).toHaveLength(1);
         if (!first) expect(after[0].key).toBe(initial.key);
+        expect(after[0].record.status).toBe('active');
+        expect(after[0].record.revision).toBeGreaterThan(revision);
+        expect(after[0].record.lease?.owner).toMatchObject(owner);
         expect(after[0].record.lease?.leaseId).toBeTruthy();
         expect(after[0].record.lease?.leaseId).not.toBe(initial?.record.lease?.leaseId);
+        expect(after[0].record.payload).toMatchObject(comment(latest));
         await restored.finish.click();
         const markdown = await verifyFinished(latest);
-        expect(markdown).not.toContain('Failed draft A');
-        if (latest === 'Next draft C') expect(markdown).not.toContain('Next draft B');
+        for (const stale of [original, 'Initial video note', submitted, successor, continued])
+          if (stale !== latest) expect(markdown).not.toContain(stale);
       }
     );
   }

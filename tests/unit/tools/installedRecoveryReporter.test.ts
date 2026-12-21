@@ -78,6 +78,13 @@ const cases = [
   'exit/video/initial/close/short',
   'notebook/literal',
   ...[
+    'offline-renew-wait',
+    'io-renew-live',
+    'io-renew-exit',
+    'saved-held-only',
+    'pending-only',
+    'io-replied-only',
+    'io-held-only',
     'renew-lost-exit',
     'renew-lost',
     'renew-io',

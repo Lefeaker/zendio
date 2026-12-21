@@ -25,7 +25,7 @@ export type RecoveryDraft = {
   record: {
     revision: number;
     status: string;
-    lease?: { leaseId: string; leaseExpiresAt: number };
+    lease?: { leaseId: string; leaseExpiresAt: number; owner?: object };
     payload: object;
   };
 };
@@ -60,7 +60,13 @@ export async function recoveryDrafts(
         typeof lease.leaseId === 'string' &&
         'leaseExpiresAt' in lease &&
         typeof lease.leaseExpiresAt === 'number'
-          ? { leaseId: lease.leaseId, leaseExpiresAt: lease.leaseExpiresAt }
+          ? {
+              leaseId: lease.leaseId,
+              leaseExpiresAt: lease.leaseExpiresAt,
+              ...('owner' in lease && lease.owner && typeof lease.owner === 'object'
+                ? { owner: lease.owner }
+                : {})
+            }
           : undefined;
       return [
         {
@@ -142,9 +148,10 @@ export async function interceptRecoveryReply(
   extensionPage: Page,
   tabId: number,
   operation: string,
-  mode: 'lose' | 'delay' | 'offline' | 'pending' | 'storage'
+  mode: 'lose' | 'delay' | 'offline' | 'pending' | 'storage' | 'storage-held',
+  observeRenewalsFor?: string
 ): Promise<void> {
-  if (mode === 'storage') {
+  if (mode === 'storage' || mode === 'storage-held') {
     const worker = extensionPage
       .context()
       .serviceWorkers()
@@ -167,17 +174,22 @@ export async function interceptRecoveryReply(
     });
   }
   await extensionPage.evaluate(
-    async ({ id, operation: target, mode: faultMode }) => {
+    async ({ id, operation: target, mode: faultMode, watchKey }) => {
       await chrome.scripting.executeScript({
         target: { tabId: id },
-        args: [target, faultMode],
-        func: (targetOperation, kind) => {
+        args: [target, faultMode, watchKey],
+        func: (targetOperation, kind, key) => {
+          let renewals = 0;
           const original = chrome.runtime.sendMessage.bind(chrome.runtime);
           const state: { armed: boolean; release?: () => void } = { armed: true };
           const nativeSend = (message: object, callback: (reply: MessageListenerResult) => void) =>
             original(message, callback);
           const wrapped = (
-            message: { type?: string; operation?: string; request?: { operation?: string } },
+            message: {
+              type?: string;
+              operation?: string;
+              request?: { operation?: string; key?: string };
+            },
             callback: (reply: MessageListenerResult) => void
           ) => {
             if (
@@ -192,6 +204,23 @@ export async function interceptRecoveryReply(
             }
             nativeSend(message, (reply) => {
               const error = chrome.runtime.lastError;
+              // Only count successful native replies for this draft after the fault.
+              if (
+                !error &&
+                key &&
+                !state.armed &&
+                message.request?.operation === 'renewLease' &&
+                message.request.key === key &&
+                reply &&
+                typeof reply === 'object' &&
+                'outcome' in reply &&
+                reply.outcome === 'renewed' &&
+                'revision' in reply &&
+                typeof reply.revision === 'number'
+              ) {
+                document.documentElement.dataset.recoveryRenewedRevision = String(reply.revision);
+                document.documentElement.dataset.recoveryRenewals = String(++renewals);
+              }
               if (
                 error ||
                 !state.armed ||
@@ -202,19 +231,20 @@ export async function interceptRecoveryReply(
                 return;
               }
               state.armed = false;
-              if (kind === 'storage') {
+              if (kind === 'storage' || kind === 'storage-held') {
                 if (
                   reply &&
                   typeof reply === 'object' &&
                   'code' in reply &&
                   reply.code === 'STORAGE_FAILURE'
                 )
-                  document.documentElement.dataset.recoveryFault = 'STORAGE_FAILURE';
-                callback(reply);
-                return;
+                  document.documentElement.dataset.recoveryFault =
+                    kind === 'storage-held' ? 'STORAGE_FAILURE_HELD' : 'STORAGE_FAILURE';
+              } else {
+                document.documentElement.dataset.recoveryFault = targetOperation;
               }
-              document.documentElement.dataset.recoveryFault = targetOperation;
-              if (kind === 'lose') callback(undefined);
+              if (kind === 'storage') callback(reply);
+              else if (kind === 'lose') callback(undefined);
               else
                 state.release = () => {
                   callback(reply);
@@ -231,7 +261,7 @@ export async function interceptRecoveryReply(
         }
       });
     },
-    { id: tabId, operation, mode }
+    { id: tabId, operation, mode, watchKey: observeRenewalsFor ?? '' }
   );
 }
 

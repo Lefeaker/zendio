@@ -27,7 +27,14 @@ const required = {
         'first-pending',
         'renew-lost',
         'renew-lost-exit',
-        'renew-io'
+        'renew-io',
+        'io-held-only',
+        'io-replied-only',
+        'pending-only',
+        'saved-held-only',
+        'io-renew-exit',
+        'io-renew-live',
+        'offline-renew-wait'
       ].map((reason) => 'write/' + mode + '/' + reason),
       `edit/${mode}/queue/blur`,
       `edit/${mode}/queue/finish`,
