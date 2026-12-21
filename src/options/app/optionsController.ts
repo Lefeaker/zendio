@@ -57,9 +57,8 @@ export class OptionsController {
           this.snapshot = session.getAuthoritativeSnapshot();
           this.applyMountedTransition(transition);
           if (!session.getDirtyPathKeys().length) this.autoSaveDurability.discardRetryable();
-          const savedDraft = session.getWorkingDraft();
-          const successArgs = createSaveSuccessArguments(reason, savedDraft, identity);
-          this.callbacks.onSaveSuccess?.(...successArgs);
+          const args = createSaveSuccessArguments(reason, session.getWorkingDraft(), identity);
+          this.callbacks.onSaveSuccess?.(...args);
           if (reason === 'auto') this.recoverAutoSaveFailure(identity);
         } catch (error) {
           const check = error instanceof OptionsMutationError && error.checkCommit;
@@ -72,6 +71,7 @@ export class OptionsController {
           }
           session.fail(intent, !!check);
           if (reason === 'auto') {
+            if (check && !session.getDirtyPathKeys().length) return;
             this.autoSaveFailureTracker.record(identity);
             this.callbacks.onSaveError?.(reason, error, identity);
           } else {

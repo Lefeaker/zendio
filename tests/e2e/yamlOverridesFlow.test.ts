@@ -363,6 +363,200 @@ describe('YAML overrides integration flow', () => {
     }
   );
 
+  // Generate independent worker-loss orders; vary the other failure boundaries
+  // only where they change how a receipt or the current authority can be read.
+  const patchOrders = [
+    ...['in flight', 'checking', 'after'].flatMap((edit) =>
+      ['idle', 'off', 'off then on'].flatMap((remote) =>
+        [false, true].map((exit) => ({ failure: 'restart', edit, remote, exit }))
+      )
+    ),
+    ...['undelivered', 'lookup failed', 'read failed', 'evicted', 'confirmed'].map((failure) => ({
+      failure,
+      edit: 'after',
+      remote: 'idle',
+      exit: false
+    })),
+    ...['early notice', 'late notice', 'reviewed retry', 'repeat'].map((edit) => ({
+      failure: 'restart',
+      edit,
+      remote: 'idle',
+      exit: false
+    }))
+  ];
+  it.each(patchOrders)(
+    'persists a reversal with YAML: $failure, $edit, remote $remote, exit=$exit',
+    async ({ failure, edit, remote, exit }) => {
+      const delayed = delayStorageInvalidations();
+      const client = registerOptionsClient();
+      const owner = { id: 'extension', documentId: 'options', tabId: 7, frameId: 0 };
+      const sent: Array<{ id: string; patches: object[] }> = [];
+      const receipts: string[] = [];
+      const onSaveError = vi.fn();
+      const onSaveSuccess = vi.fn();
+      const onAutoSaveRecovered = vi.fn();
+      const controller = createOptionsController({
+        persistence: createChromeOptionsPersistence(),
+        formAdapter: createOptionsFormAdapter(),
+        onSaveError,
+        onSaveSuccess,
+        onAutoSaveRecovered
+      });
+      const initial = mergeOptions(await controller.loadInitialState());
+      expect(initial.fragmentClipper.captureContext).toBe(false);
+      const enabled = structuredClone(initial);
+      enabled.fragmentClipper.captureContext = true;
+      const reverse = () => controller.scheduleAutoSave(() => initial);
+      const capture = (value: boolean) => ({ path: ['fragmentClipper', 'captureContext'], value });
+      const deliver = () => delayed.splice(0).forEach((notify) => notify());
+      const observeEnabled = async () => {
+        deliver();
+        await vi.waitFor(() =>
+          expect(controller.getSnapshot()?.fragmentClipper?.captureContext).toBe(true)
+        );
+      };
+      const remoteValues: boolean[] = [];
+      const committed: boolean[] = [];
+      let firstStored = false;
+      harness.messaging.setHandler(async (message) => {
+        if (
+          !message ||
+          typeof message !== 'object' ||
+          !('command' in message) ||
+          !('requestId' in message) ||
+          !message.command ||
+          typeof message.command !== 'object' ||
+          !('kind' in message.command)
+        )
+          throw new Error('Expected mutation');
+        const command = message.command;
+        if (command.kind === 'patchReceipt') {
+          receipts.push(String(message.requestId));
+          if (edit === 'checking') reverse();
+          if (failure === 'lookup failed') throw new Error('Channel closed');
+          if (failure === 'restart')
+            coordinator = createOptionsMutationCoordinator(
+              new ChromeOptionsRepository(harness.storage)
+            );
+          if (failure === 'evicted') {
+            for (let i = 0; i < 128; i++)
+              await handleOptionsMutationMessage(
+                coordinator,
+                {
+                  ...message,
+                  requestId: 'unrelated-' + i,
+                  command: { kind: 'patch', patches: [capture(true)] }
+                },
+                owner
+              );
+          }
+          const reply = await handleOptionsMutationMessage(coordinator, message, owner);
+          committed.push(
+            !!reply && typeof reply === 'object' && 'committed' in reply && reply.committed === true
+          );
+          if (failure === 'read failed')
+            vi.spyOn(client, 'get').mockRejectedValueOnce(new Error('Read unavailable'));
+          return reply;
+        }
+        if (
+          !('patches' in command) ||
+          !Array.isArray(command.patches) ||
+          !command.patches.every(
+            (patch): patch is object => patch !== null && typeof patch === 'object'
+          )
+        )
+          throw new Error('Expected patch');
+        sent.push({ id: String(message.requestId), patches: command.patches });
+        if (sent.length !== 1) return handleOptionsMutationMessage(coordinator, message, owner);
+        if (failure === 'undelivered') return undefined;
+        const reply = await handleOptionsMutationMessage(coordinator, message, owner);
+        firstStored =
+          !!reply && typeof reply === 'object' && 'success' in reply && reply.success === true;
+        if (edit === 'early notice') await observeEnabled();
+        for (const checked of remote === 'idle' ? [] : remote === 'off' ? [false] : [false, true]) {
+          const stored = await optionsRepository.patch({
+            path: ['fragmentClipper', 'captureContext'],
+            value: checked
+          });
+          remoteValues.push(stored.fragmentClipper.captureContext);
+        }
+        if (edit === 'in flight') reverse();
+        return undefined;
+      });
+      try {
+        controller.scheduleAutoSave(() => enabled);
+        const result = await controller.flushPendingAutoSave().catch((error: Error) => error);
+        expect(firstStored).toBe(failure !== 'undelivered');
+        expect(sent.map(({ patches }) => patches)).toEqual([[capture(true)]]);
+        expect(receipts).toEqual([sent[0]?.id]);
+        expect(committed).toEqual(
+          failure === 'lookup failed' ? [] : [failure === 'read failed' || failure === 'confirmed']
+        );
+        expect(remoteValues).toEqual(
+          remote === 'idle' ? [] : remote === 'off' ? [false] : [false, true]
+        );
+        if (failure !== 'confirmed' && edit !== 'early notice') {
+          expect(result).toBeInstanceOf(OptionsMutationError);
+          expect(onSaveError).toHaveBeenCalledWith('auto', result, {
+            intentId: 1,
+            admissionGeneration: 1
+          });
+        } else {
+          expect(result).toBeUndefined();
+          expect(onSaveError).not.toHaveBeenCalled();
+        }
+        if (edit === 'late notice') await observeEnabled();
+        if (edit === 'reviewed retry') await controller.flushPendingAutoSave('reviewed');
+        if (edit !== 'in flight' && edit !== 'checking') reverse();
+        if (edit === 'repeat') {
+          controller.scheduleAutoSave(() => enabled);
+          reverse();
+        }
+        const latest = structuredClone(initial);
+        latest.yamlConfig = {
+          contentTypes: {
+            article: {
+              customFields: [{ name: 'new_field', type: 'text', enabled: true, isCustom: true }]
+            }
+          }
+        };
+        controller.scheduleAutoSave(() => latest);
+        const retry = edit === 'reviewed retry';
+        const generation = 3 + (retry ? 1 : 0) + (edit === 'repeat' ? 2 : 0);
+        const settledBeforeSave = retry || edit === 'late notice';
+        expect(onAutoSaveRecovered).toHaveBeenCalledTimes(settledBeforeSave ? 1 : 0);
+        const flush = controller.flushPendingAutoSave(exit ? 'pagehide' : undefined);
+        const dispatched = sent.map(({ patches }) => patches);
+        await flush;
+        expect(dispatched).toEqual([
+          [capture(true)],
+          ...(retry ? [[capture(true)]] : []),
+          [capture(false), { path: ['yamlConfig'], value: latest.yamlConfig }]
+        ]);
+        expect(new Set(sent.map(({ id }) => id)).size).toBe(sent.length);
+        if (!settledBeforeSave && failure !== 'confirmed' && edit !== 'early notice')
+          expect(onAutoSaveRecovered).toHaveBeenCalledWith(
+            expect.objectContaining({ admissionGeneration: generation })
+          );
+        expect(onSaveSuccess.mock.calls.at(-1)?.[2]).toMatchObject({
+          admissionGeneration: generation
+        });
+        deliver();
+        const expected = {
+          fragmentClipper: { captureContext: false },
+          yamlConfig: latest.yamlConfig
+        };
+        expect(await syncArea.get('options')).toMatchObject(expected);
+        expect(await optionsRepository.get()).toMatchObject(expected);
+        expect(controller.getSnapshot()).toMatchObject(expected);
+        expect(getYamlConfigOverrides()).toMatchObject(latest.yamlConfig);
+      } finally {
+        deliver();
+        await controller.dispose();
+      }
+    }
+  );
+
   it.each(['confirmed', 'unknown', 'rejected'])(
     'preserves queued YAML after a prior patch with outcome %s',
     async (outcome) => {

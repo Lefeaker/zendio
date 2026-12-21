@@ -67,6 +67,20 @@ export type LocalEdit = Omit<DirtyPathOwnership, 'authorityRevision'> & {
   unverifiedBase?: boolean;
 };
 
+// The old write cannot be replayed without review. An edit made while it
+// was in flight can be sent, even when it equals the last observed value.
+export function reconcileUnconfirmedPatch(
+  edits: ReadonlyMap<string, LocalEdit>,
+  sent: readonly DirtyPathOwnership[]
+): void {
+  for (const { path, editGeneration } of sent) {
+    const current = edits.get(optionsPathKey(path));
+    if (!current) continue;
+    if (current.editGeneration === editGeneration) current.review = true;
+    else if (current.editGeneration > editGeneration) current.unverifiedBase = true;
+  }
+}
+
 // Without a receipt, the old authority cannot prove that a later reversal is stored.
 export function reconcileImportEdits(edits: Iterable<LocalEdit>, firstImportEdit: number): boolean {
   let review = false;

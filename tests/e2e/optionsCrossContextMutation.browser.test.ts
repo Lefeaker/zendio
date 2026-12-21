@@ -515,6 +515,8 @@ async function installMountedMutationProbe(
           }
         }
         probe.captureValues.push(...captureValues);
+        if (replyMode === 'unknown' && captureValues.length)
+          sessionStorage.setItem('reversalWrites', JSON.stringify(probe.captureValues));
         const callback = args.at(-1);
         if (probe.failNext && typeof callback === 'function') {
           probe.failNext = false;
@@ -1577,35 +1579,142 @@ test.describe('Options cross-context mutation authority', () => {
     );
   }
 
+  async function openHeldPatch(reply: 'ack' | 'lost' | 'unknown') {
+    await second.evaluate(() =>
+      chrome.storage.sync.set({
+        language: 'en',
+        options: {
+          interfaceTheme: 'light',
+          fragmentClipper: { captureContext: false },
+          video: { floatingPromptEnabled: false }
+        }
+      })
+    );
+    await installMountedMutationProbe(first, true, true, reply);
+    await installDelayedOptionsEventProbe(first, true);
+    await installImportProbe(first, 'copy');
+    await installImportProbe(second, 'copy');
+    await Promise.all([first.reload(), second.reload()]);
+    const local = await openCaptureBehavior(first);
+    const remote = await openCaptureBehavior(second);
+    await expect(local.input).not.toBeChecked();
+    await first.evaluate(() => globalThis.__m05DelayedOptionsEventProbe?.arm());
+    await local.toggle.click();
+    await expect
+      .poll(() => first.evaluate(() => globalThis.__m05MountedMutationProbe?.response?.success))
+      .toBe(true);
+    await expect(remote.input).toBeChecked();
+    return { local, remote };
+  }
+
+  async function releaseOptionsNotifications() {
+    await first.evaluate(() => {
+      const events = globalThis.__m05DelayedOptionsEventProbe;
+      if (!events) throw new Error('Expected delayed notifications');
+      events.armed = false;
+      while (events.pending) events.releaseNext();
+    });
+  }
+
+  for (const scenario of ['restart', 'exit', 'remote-aba']) {
+    test(
+      `reversal after an unverified patch survives ${scenario} before storage notifications`,
+      { tag: `@recovery/options/reversal/${scenario}` },
+      async () => {
+        const { local, remote } = await openHeldPatch('unknown');
+        const alert = first.locator('[data-message-lane="autosave"]');
+        const capture = async (checked: boolean) => {
+          await expect
+            .poll(() => readRaw(second))
+            .toMatchObject({ fragmentClipper: { captureContext: checked } });
+          await expect(remote.input).toBeChecked({ checked });
+        };
+        await capture(true);
+        await expect
+          .poll(() => first.evaluate(() => globalThis.__m05DelayedOptionsEventProbe?.pending))
+          .toBeGreaterThan(0);
+        await stopSettingsWorker();
+        await first.evaluate(() => globalThis.__m05MountedMutationProbe?.release());
+        await expect(alert).toContainText('Could not confirm the save');
+        await expectRestartedWorker();
+        expect(await first.evaluate(() => globalThis.__m05MountedMutationProbe?.committed)).toBe(
+          false
+        );
+        if (scenario === 'remote-aba') {
+          for (const checked of [false, true]) {
+            await remote.toggle.click();
+            await capture(checked);
+          }
+        }
+        expect(
+          await first.evaluate(() => globalThis.__m05MountedMutationProbe?.captureValues)
+        ).toEqual([true]);
+        if (scenario === 'exit') {
+          // The event and reload share a task; no debounce timer can fire in between.
+          await Promise.all([
+            first.waitForEvent('domcontentloaded'),
+            local.input.evaluate((input: HTMLInputElement) => {
+              input.click();
+              if (input.checked) throw new Error('Expected a visible reversal');
+              location.reload();
+            })
+          ]);
+        } else {
+          if (scenario === 'remote-aba') {
+            // Three actual form changes must collapse to one final false patch.
+            await local.input.evaluate((input: HTMLInputElement) => {
+              for (const checked of [false, true, false]) {
+                input.click();
+                if (input.checked !== checked) throw new Error('Expected a visible toggle change');
+              }
+            });
+          } else await local.toggle.click();
+          await expect(local.input).not.toBeChecked();
+        }
+        await capture(false);
+        expect(await first.evaluate(() => sessionStorage.getItem('reversalWrites'))).toBe(
+          '[true,false]'
+        );
+        if (scenario !== 'exit') {
+          expect(await first.evaluate(() => globalThis.__m05MountedMutationProbe?.paths)).toEqual([
+            ['fragmentClipper', 'captureContext'],
+            ['fragmentClipper', 'captureContext']
+          ]);
+          await releaseOptionsNotifications();
+        }
+        await expect(alert).toBeHidden();
+        const expected = {
+          fragmentClipper: { captureContext: false },
+          video: { floatingPromptEnabled: false }
+        };
+        for (const page of [first, second]) {
+          await expect((await openCaptureBehavior(page)).input).not.toBeChecked();
+          await page.locator('[data-nav-panel="maintenance"]').click();
+          await expectBackup(page, expected);
+        }
+        await first.locator('[data-nav-panel="capture-sources"]').click();
+        const video = first.locator('.video-entry-toggle input[type="checkbox"]').first();
+        await video.locator('..').click();
+        await expect
+          .poll(() => readRaw(second))
+          .toMatchObject({ ...expected, video: { floatingPromptEnabled: true } });
+        await Promise.all([first.reload(), second.reload()]);
+        for (const page of [first, second]) {
+          await expect((await openCaptureBehavior(page)).input).not.toBeChecked();
+          await expect(
+            page.locator('.video-entry-toggle input[type="checkbox"]').first()
+          ).toBeChecked();
+        }
+      }
+    );
+  }
+
   for (const reply of ['ack', 'lost', 'unknown'] as const) {
     test(
       `queued edit preserves another page's reversal with delayed notifications and ${reply} receipt`,
       { tag: `@recovery/options/queued/${reply}` },
       async () => {
-        await second.evaluate(() =>
-          chrome.storage.sync.set({
-            language: 'en',
-            options: {
-              interfaceTheme: 'light',
-              fragmentClipper: { captureContext: false },
-              video: { floatingPromptEnabled: false }
-            }
-          })
-        );
-        await installMountedMutationProbe(first, true, true, reply);
-        await installDelayedOptionsEventProbe(first, true);
-        await installImportProbe(first, 'copy');
-        await installImportProbe(second, 'copy');
-        await Promise.all([first.reload(), second.reload()]);
-        const local = await openCaptureBehavior(first);
-        const remote = await openCaptureBehavior(second);
-        await expect(local.input).not.toBeChecked();
-        await first.evaluate(() => globalThis.__m05DelayedOptionsEventProbe?.arm());
-        await local.toggle.click();
-        await expect
-          .poll(() => first.evaluate(() => globalThis.__m05MountedMutationProbe?.response?.success))
-          .toBe(true);
-        await expect(remote.input).toBeChecked();
+        const { local, remote } = await openHeldPatch(reply);
         await remote.toggle.click();
         await expect
           .poll(() => readRaw(second))
@@ -1649,12 +1758,7 @@ test.describe('Options cross-context mutation authority', () => {
         if (reply === 'unknown') {
           await expectRestartedWorker();
         }
-        await first.evaluate(() => {
-          const events = globalThis.__m05DelayedOptionsEventProbe;
-          if (!events) throw new Error('Expected delayed notifications');
-          events.armed = false;
-          while (events.pending) events.releaseNext();
-        });
+        await releaseOptionsNotifications();
         const alert = first.locator('[data-message-lane="autosave"]');
         if (reply === 'unknown') {
           await expect(alert).toContainText('Could not confirm the save');
