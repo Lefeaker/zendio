@@ -427,7 +427,8 @@ describe('OptionsController', () => {
   );
 
   it('preserves an edit made while checking an earlier commit on the same field', async () => {
-    const controller = createOptionsController({ persistence, formAdapter });
+    const onSaveSuccess = vi.fn();
+    const controller = createOptionsController({ persistence, formAdapter, onSaveSuccess });
     await controller.loadInitialState();
     const first = structuredClone(repositorySnapshot);
     first.fragmentClipper.captureContext = true;
@@ -441,6 +442,13 @@ describe('OptionsController', () => {
     await flush;
     expect(check).toHaveBeenCalledOnce();
     expect(saveMock).toHaveBeenCalledTimes(2);
+    // Only the second patch had an acknowledgement. Never announce the older
+    // value as saved after verifying its commit and observing a newer edit.
+    expect(onSaveSuccess).toHaveBeenCalledOnce();
+    expect(onSaveSuccess).toHaveBeenCalledWith('auto', last, {
+      intentId: 2,
+      admissionGeneration: 2
+    });
     expect(saveMock).toHaveBeenLastCalledWith([
       { path: ['fragmentClipper', 'captureContext'], value: false }
     ]);
