@@ -418,8 +418,19 @@ it('retires the transferred edit and ignores its late predecessor callback witho
     now = 2;
     const next = persister.scheduleSave();
     const transfer = vi.fn(() => Promise.resolve());
-    await persister.handoffPending?.(transfer, false);
-    expect(transfer).toHaveBeenCalledExactlyOnceWith('pending');
+    // A failed handoff is retryable. Both unload events can then arrive
+    // before the reply, or the second one after a successful transfer.
+    transfer.mockRejectedValueOnce(new Error('handoff failed'));
+    await expect(persister.handoffPending?.(transfer, false)).rejects.toThrow('handoff failed');
+    const active = persister.handoffPending?.(transfer, false);
+    expect(persister.handoffPending?.(transfer, false)).toBe(active);
+    await active;
+    await expect(persister.handoffPending?.(transfer, false)).resolves.toBeUndefined();
+    expect(transfer).toHaveBeenCalledTimes(2);
+    expect(transfer).toHaveBeenLastCalledWith('pending');
+    // A DOM change not yet scheduled is a distinct payload even at this generation.
+    await persister.handoffPending?.(transfer, true);
+    expect(transfer).toHaveBeenCalledTimes(3);
     acknowledge();
     await Promise.all([first, next, persister.flushNow()]);
     expect(accepted).not.toHaveBeenCalled();

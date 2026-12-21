@@ -84,16 +84,23 @@ export function createSessionDraftPersister<
   let scheduledGeneration = 0;
   let activeRun = false;
   let handedOffThrough = -1;
+  let transferredRequest: string | undefined;
   let handoff: Promise<void> | undefined;
 
   function handoffPending(transfer: (id: string) => Promise<void> | undefined, dirty: boolean) {
     if (handoff) return handoff;
     if (!activeRun || !retryRequestId || (!dirty && scheduledGeneration <= retryGeneration)) return;
     const generation = scheduledGeneration;
-    const result = transfer(retryRequestId);
+    // pagehide can follow a completed beforeunload transfer while its save
+    // reply is still held. A new generation or unscheduled DOM input wins.
+    const predecessor = retryRequestId;
+    if (!dirty && predecessor === transferredRequest && generation === handedOffThrough)
+      return Promise.resolve();
+    const result = transfer(predecessor);
     if (!result) return;
     handoff = result
       .then(() => {
+        transferredRequest = predecessor;
         handedOffThrough = generation;
         if (generation === scheduledGeneration && pending) {
           if (timer) clearTimeout(timer);
