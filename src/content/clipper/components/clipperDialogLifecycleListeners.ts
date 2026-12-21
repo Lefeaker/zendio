@@ -1,3 +1,5 @@
+import { isPageExit } from '../../runtime/contentSessionRegistry';
+
 interface ClipperDialogLifecycleListenerOptions {
   getDocument(): Document;
   getWindow(): Window;
@@ -21,8 +23,10 @@ export interface ClipperDialogLifecycleListeners {
 export function createClipperDialogLifecycleListeners(
   options: ClipperDialogLifecycleListenerOptions
 ): ClipperDialogLifecycleListeners {
-  const onPageHide = (): void => {
-    options.closeRegisteredPopups();
+  const onPageHide = (event: PageTransitionEvent): void => {
+    // The shared registry also contains session panels. Cached navigation
+    // closes only transient popups via ContentScriptContext.
+    if (isPageExit(event)) options.closeRegisteredPopups();
   };
 
   const onVisibilityChange = (): void => {

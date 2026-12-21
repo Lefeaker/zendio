@@ -1,4 +1,5 @@
 /* @vitest-environment jsdom */
+import { observePageTransitions } from '../../utils/pageTransition';
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import type { VideoPromptDependencies } from '@content/video/videoPromptDependencies';
@@ -448,6 +449,7 @@ describe('video prompt', () => {
   });
 
   it('starts from the advertised shortcut only outside editors and only while active', async () => {
+    const native = observePageTransitions();
     const runtime = await loadPromptModule();
     currentTestUtils = runtime.__videoPromptTestUtils;
     const deps = createTestDependencies();
@@ -471,7 +473,7 @@ describe('video prompt', () => {
     expect(press(document)).toBe(false);
     expect(deps.createVideoSession).toHaveBeenCalledTimes(1);
     await flushMicrotasks();
-    window.dispatchEvent(new Event('pagehide'));
+    native('pagehide');
     expect(press(document)).toBe(true);
     expect(deps.createVideoSession).toHaveBeenCalledTimes(1);
   });
@@ -991,6 +993,9 @@ describe('video prompt', () => {
       commentEditorAutoPause: false,
       screenshotAttachment: DEFAULT_SCREENSHOT_ATTACHMENT
     };
+    window.dispatchEvent(new PageTransitionEvent('pagehide'));
+    window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+    expect(deps.videoRepo.onConfigChange).toHaveBeenCalledTimes(1);
     deps.emitConfigChange(updatedConfig);
     await flushMicrotasks();
     const lastLabelCall = updatePromptLabelsMock.mock.calls.at(-1);
@@ -1233,6 +1238,7 @@ describe('video prompt', () => {
   });
 
   it('tears down prompt DOM on pagehide and restores it on pageshow', async () => {
+    const native = observePageTransitions();
     const handles: Array<
       StyleAttachmentHandle & {
         dispose: ReturnType<typeof vi.fn<StyleAttachmentHandle['dispose']>>;
@@ -1261,12 +1267,12 @@ describe('video prompt', () => {
     await flushMicrotasks();
     expect(getPromptFromShadowDom()).not.toBeNull();
 
-    window.dispatchEvent(new Event('pagehide'));
+    native('pagehide', true);
     await flushMicrotasks();
     expect(getPromptFromShadowDom()).toBeNull();
     expect(handles[0]?.dispose).toHaveBeenCalledTimes(1);
 
-    window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+    native('pageshow', true);
     observerCallbacks.forEach((callback) => callback());
     await flushMicrotasks();
     expect(getPromptFromShadowDom()).not.toBeNull();

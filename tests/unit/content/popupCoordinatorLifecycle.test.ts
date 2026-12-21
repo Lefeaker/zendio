@@ -1,5 +1,6 @@
 /* @vitest-environment jsdom */
 
+import { observePageTransitions } from '../../utils/pageTransition';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMemoryStorageService } from '../../../src/platform/preview/memoryStorage';
 import {
@@ -222,6 +223,7 @@ const videoCallbacks: VideoPanelCallbacks = {
 };
 
 describe('content popup coordinator lifecycle', () => {
+  let native: ReturnType<typeof observePageTransitions>;
   beforeEach(() => {
     vi.clearAllMocks();
     getContentI18nResourceMock.mockReturnValue(null);
@@ -265,6 +267,7 @@ describe('content popup coordinator lifecycle', () => {
       navigation: MockNavigationRepository
     });
 
+    native = observePageTransitions();
     bootstrapContentScript(storage);
 
     Object.defineProperty(document, 'hidden', {
@@ -343,10 +346,25 @@ describe('content popup coordinator lifecycle', () => {
     expect(clipperStyleHandles[0]?.dispose).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps both sessions visible on scripted pagehide with an open clipper', async () => {
+    const { reader, video } = await openAllPopups();
+    expect(document.getElementById('obsidian-clipper-dialog')).toBeTruthy();
+    for (const event of [
+      new Event('pagehide'),
+      new PageTransitionEvent('pagehide'),
+      new PageTransitionEvent('pagehide', { persisted: false }),
+      new PageTransitionEvent('pagehide', { persisted: true })
+    ]) {
+      window.dispatchEvent(event);
+      expectReaderAndVideoVisible(reader, video);
+      expect(document.getElementById('obsidian-clipper-dialog')).toBeTruthy();
+    }
+  });
+
   it('transient-closes clipper and support prompt while preserving reader and video panels on bfcache pagehide', async () => {
     const { reader, video, popupCoordinator } = await openAllPopups();
 
-    window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
+    native('pagehide', true);
 
     expect(document.getElementById('obsidian-clipper-dialog')).toBeNull();
     expect(document.getElementById('aiob-support-prompt')).toBeNull();

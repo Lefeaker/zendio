@@ -1,7 +1,7 @@
-// A bare, scripted pagehide is not proof of navigation. Older browsers
-// can issue a trusted event without the cache flag.
+// Script-created PageTransitionEvents default to persisted=false. Only a
+// native event can end the session, even on older hosts without a cache flag.
 export function isPageExit(event: { isTrusted: boolean; persisted?: boolean }): boolean {
-  return event.persisted === false || (event.persisted === undefined && event.isTrusted);
+  return event.isTrusted && event.persisted !== true;
 }
 
 type ContentSessionRegistryState = {

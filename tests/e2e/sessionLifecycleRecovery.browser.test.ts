@@ -1974,6 +1974,7 @@ for (const mode of ['reader', 'video'] as const) {
     'renewal',
     'cancel',
     'script',
+    'default-event',
     'cached'
   ]) {
     installedTest(
@@ -2030,7 +2031,7 @@ for (const mode of ['reader', 'video'] as const) {
         } else await row.fill(draft);
         expect((await row.inputValue()) === draft).toBe(true);
         let expected = draft;
-        if (scenario === 'cancel' || scenario === 'cached' || scenario === 'script') {
+        if (['cancel', 'cached', 'script', 'default-event'].includes(scenario)) {
           if (scenario === 'cancel') {
             await page.evaluate(() =>
               window.addEventListener(
@@ -2052,6 +2053,14 @@ for (const mode of ['reader', 'video'] as const) {
             expect(await reload).toBeInstanceOf(Error);
           } else if (scenario === 'script') {
             await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+          } else if (scenario === 'default-event') {
+            const flags = await page.evaluate(() => {
+              const hidden = new PageTransitionEvent('pagehide');
+              window.dispatchEvent(hidden);
+              window.dispatchEvent(new PageTransitionEvent('pageshow'));
+              return { persisted: hidden.persisted, trusted: hidden.isTrusted };
+            });
+            expect(flags).toEqual({ persisted: false, trusted: false });
           } else {
             await page.evaluate(() => {
               window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
@@ -2061,12 +2070,17 @@ for (const mode of ['reader', 'video'] as const) {
           await releaseRecoveryReply(extensionPage, tabId);
           await expect(row).toBeVisible();
           await expect(row).toBeEditable();
+          expect(before.record.lease?.leaseId).toBeTruthy();
+          let revision = before.record.revision;
           for (const value of ['Resumed first', 'Resumed second']) {
             await row.fill(value);
             await expect.poll(async () => JSON.stringify(await records())).toContain(value);
             const active = await records();
             expect(active).toHaveLength(1);
             expect(active[0].key).toBe(initial.key);
+            expect(active[0].record.status).toBe('active');
+            expect(active[0].record.revision).toBeGreaterThan(revision);
+            revision = active[0].record.revision;
             expect(active[0].record.lease?.leaseId).toBe(before.record.lease?.leaseId);
             expected = value;
           }

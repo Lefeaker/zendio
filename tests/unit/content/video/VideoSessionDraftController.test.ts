@@ -1,4 +1,5 @@
 /* @vitest-environment jsdom */
+import { observePageTransitions } from '../../../utils/pageTransition';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Mock, MockInstance } from 'vitest';
@@ -541,12 +542,13 @@ describe('VideoSessionDraftController', () => {
   });
 
   it('persists on committed pagehide and unregisters cleanly on dispose', async () => {
+    const native = observePageTransitions();
     const { controller, repository, state, setDomDrafts, storage } = createHarness();
     state.captures = [createTimestampCapture()];
     setDomDrafts({ 'timestamp-1': 'draft note' });
 
     controller.bindPersistence();
-    window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: false }));
+    native('pagehide', false);
     await controller.dispose({ flush: true });
 
     let candidates = await repository.listCandidates('video', document.location.href);
@@ -556,7 +558,7 @@ describe('VideoSessionDraftController', () => {
 
     const callsAfterBind = storage.setMany.mock.calls.length;
 
-    window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: false }));
+    native('pagehide', false);
     window.dispatchEvent(new Event('beforeunload'));
     await waitForAsyncWork();
 
@@ -568,6 +570,7 @@ describe('VideoSessionDraftController', () => {
   });
 
   it('releases an active draft before an earlier pagehide teardown listener disposes the session', async () => {
+    const native = observePageTransitions();
     const { controller, repository, state, setDomDrafts } = createHarness();
     state.captures = [createTimestampCapture()];
     setDomDrafts({ 'timestamp-1': 'draft note' });
@@ -581,7 +584,7 @@ describe('VideoSessionDraftController', () => {
     };
     window.addEventListener('pagehide', disposeOnPageHide);
     controller.bindPersistence();
-    window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: false }));
+    native('pagehide', false);
 
     await vi.waitFor(async () => {
       const candidates = await repository.listCandidates('video', document.location.href);
@@ -593,6 +596,7 @@ describe('VideoSessionDraftController', () => {
   });
 
   it('preflushes a hidden document as active before pagehide releases its lease', async () => {
+    const native = observePageTransitions();
     const { controller, repository, state, setDomDrafts } = createHarness();
     state.captures = [createTimestampCapture()];
     setDomDrafts({ 'timestamp-1': 'draft before hide' });
@@ -617,7 +621,16 @@ describe('VideoSessionDraftController', () => {
       });
     });
 
-    window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: false }));
+    const read = () => repository.listCandidates('video', document.location.href);
+    const [before] = await read();
+    expect(before.lease?.leaseId).toBeTruthy();
+    native('pagehide', true);
+    await waitForAsyncWork();
+    expect(await read()).toMatchObject([
+      { status: 'active', lease: { leaseId: before.lease?.leaseId } }
+    ]);
+    native('pageshow', true);
+    native('pagehide', false);
     await vi.waitFor(async () => {
       const candidates = await repository.listCandidates('video', document.location.href);
       const restorable = candidates.find((candidate) => candidate.status === 'restorable');
@@ -629,6 +642,7 @@ describe('VideoSessionDraftController', () => {
   it.each(['unchanged', 'live', 'queued'])(
     'leaves one released revision for a restored video after pagehide then hidden (%s)',
     async (mode) => {
+      const native = observePageTransitions();
       const { controller, storage, repository, setDomDrafts } = createHarness();
       const { draft, storageKey } = await seedRestorableDraft(storage);
       expect(await controller.restoreDraftState()).toBe(true);
@@ -638,7 +652,7 @@ describe('VideoSessionDraftController', () => {
       setDomDrafts({ 'ts-1': expected });
       const queued = mode === 'queued' ? controller.scheduleSave() : undefined;
       try {
-        window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: false }));
+        native('pagehide', false);
         Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
         document.dispatchEvent(new Event('visibilitychange'));
         await queued;

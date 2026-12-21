@@ -1,4 +1,5 @@
 /* @vitest-environment jsdom */
+import { observePageTransitions } from '../../../utils/pageTransition';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../../setup/globalSetup';
@@ -404,6 +405,7 @@ describe('ReaderSession drafts', () => {
   it.each(['owned', 'first-save', 'uncommitted'])(
     'transfers a Reader edit against its committed save or unchanged owned revision (%s)',
     async (state) => {
+      const native = observePageTransitions();
       vi.useFakeTimers();
       const context = createSessionContext();
       await context.session.initialize();
@@ -432,7 +434,7 @@ describe('ReaderSession drafts', () => {
 
         emitCommentDraftChange({ note: 'latest' });
         window.dispatchEvent(new Event('beforeunload'));
-        window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: false }));
+        native('pagehide', false);
         await flushDraftPersistence();
         const releases = draftMessages.observed.filter((r) => r.operation === 'releaseLease');
         expect(releases).toHaveLength(1);
@@ -469,6 +471,7 @@ describe('ReaderSession drafts', () => {
   );
 
   it('flushes a restorable reader draft on pagehide after prior mutation-time saves', async () => {
+    const native = observePageTransitions();
     vi.useFakeTimers();
     const context = createSessionContext();
     await context.session.initialize();
@@ -482,7 +485,16 @@ describe('ReaderSession drafts', () => {
       getSessionHarness(context.session).handleSelection(createSelectionPayload(content.firstChild))
     );
 
-    window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: false }));
+    const read = () =>
+      context.draftRepository.listCandidates('reader', 'https://example.com/article');
+    const [active] = await read();
+    expect(active?.status).toBe('active');
+    expect(active?.lease).toBeDefined();
+    native('pagehide', true);
+    await flushDraftPersistence();
+    expect(await read()).toMatchObject([{ status: 'active', lease: active.lease }]);
+    native('pageshow', true);
+    native('pagehide', false);
     await flushDraftPersistence();
 
     await expect(

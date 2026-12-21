@@ -32,9 +32,16 @@ const required = {
       `edit/${mode}/queue/blur`,
       `edit/${mode}/queue/finish`,
       `exit/${mode}/initial/close/short`,
-      ...['unknown-export', 'lost-save', 'lost-close', 'renewal', 'cancel', 'script', 'cached'].map(
-        (reason) => `handoff/${mode}/${reason}`
-      )
+      ...[
+        'unknown-export',
+        'lost-save',
+        'lost-close',
+        'renewal',
+        'cancel',
+        'script',
+        'default-event',
+        'cached'
+      ].map((reason) => `handoff/${mode}/${reason}`)
     ]),
     'export/reader/control',
     'export/reader/meta',
