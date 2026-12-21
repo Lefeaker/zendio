@@ -321,6 +321,55 @@ describe('OptionsDraftSession', () => {
     expect(session.getDirtyPathKeys()).toEqual(['fragmentClipper.captureContext']);
   });
 
+  // The last observed value is false throughout. Each reversal is newer than
+  // the sent true, even if the user edits while the receipt lookup is pending.
+  const uncertainOrders = ['before', 'after'].flatMap((editWhen) =>
+    [1, 3].flatMap((changes) => ['ordinary', 'exit'].map((send) => ({ editWhen, changes, send })))
+  );
+  it.each(uncertainOrders)(
+    'keeps $changes toggle(s) $editWhen failed verification for $send',
+    ({ editWhen, changes, send }) => {
+      const initial = baseline();
+      initial.fragmentClipper.captureContext = false;
+      const session = createOptionsDraftSession(initial);
+      const enabled = clone(initial);
+      enabled.fragmentClipper.captureContext = true;
+      enabled.aiChat.userName = 'held';
+      session.captureLocalDraft(enabled);
+      const first = requireIntent(session.createIntent());
+      session.admit(first);
+      const reverse = () => {
+        for (let i = 0; i < changes; i++) {
+          const next = session.getWorkingDraft();
+          next.fragmentClipper.captureContext = !next.fragmentClipper.captureContext;
+          session.captureLocalDraft(next);
+        }
+      };
+      if (editWhen === 'before') reverse();
+      session.fail(first, true);
+      if (editWhen === 'after') reverse();
+      expect(session.admit(first)).toBeNull();
+      // A disjoint capture reconciles dirty values again.
+      const next = session.getWorkingDraft();
+      next.interfaceTheme = 'dark';
+      session.captureLocalDraft(next);
+      const pending = requireIntent(session.createIntent(send === 'exit' ? 'pagehide' : undefined));
+      const admitted = requireIntent(session.admit(pending));
+      expect(admitted.patches).toEqual([
+        { path: ['interfaceTheme'], value: 'dark' },
+        { path: ['fragmentClipper', 'captureContext'], value: false }
+      ]);
+      expect(admitted.admissionGeneration).toBe(changes + 2);
+      expect(
+        admitted.owned.find(({ path }) => path[0] === 'fragmentClipper')?.editGeneration
+      ).toBeGreaterThan(
+        first.owned.find(({ path }) => path[0] === 'fragmentClipper')?.editGeneration ?? Infinity
+      );
+      session.acknowledge(admitted, next);
+      expect(session.getDirtyPathKeys()).toEqual(['aiChat.userName']);
+    }
+  );
+
   it('retains dirty ownership on failure and drops it on user reversal', () => {
     const initial = baseline();
     const session = createOptionsDraftSession(initial);

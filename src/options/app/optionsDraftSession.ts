@@ -14,6 +14,7 @@ import {
   draftTransition,
   type LocalEdit,
   reconcileImportEdits,
+  reconcileUnconfirmedPatch,
   matchesDraftBase,
   matchesOptionsAcknowledgement,
   OptionsAuthorityRevisions
@@ -65,8 +66,9 @@ export class OptionsDraftSession {
     this.admissionGeneration += 1;
     for (const path of changedPaths) {
       const key = pathKey(path);
+      const prior = this.dirty.get(key);
       this.dirty.set(key, {
-        ...(this.dirty.get(key)?.unverifiedBase ? { unverifiedBase: true } : {}),
+        ...(prior?.review || prior?.unverifiedBase ? { unverifiedBase: true } : {}),
         path,
         editGeneration: this.nextEditGeneration++,
         value: cloneStateValue(readPath(nextDraft, path))
@@ -174,11 +176,7 @@ export class OptionsDraftSession {
 
   fail(intent: OptionsMutationIntent, review = false): void {
     this.admitted.delete(intent.intentId);
-    if (!review) return;
-    for (const { path, editGeneration } of intent.owned) {
-      const current = this.dirty.get(pathKey(path));
-      if (current?.editGeneration === editGeneration) current.review = true;
-    }
+    if (review) reconcileUnconfirmedPatch(this.dirty, intent.owned);
   }
   confirmRetry(): CompleteOptions {
     for (const edit of this.dirty.values()) delete edit.review;

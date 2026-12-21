@@ -40,7 +40,7 @@
 
 `@recovery/handoff/` 组在 Reader 和 Video 中覆盖未知导出后编辑、保存回执丢失后刷新或长文关闭、续租成功回执未返、真实取消导航后继续编辑、网页脚本发出的普通隐藏通知及默认 PageTransitionEvent以及可恢复的页面生命周期事件。脚本和缓存事件后都要回读两次后续输入，核对原稿键和租约未变，再刷新验证。缓存用例主动分派 `pagehide.persisted` 和 `pageshow`，不能据此证明浏览器实际命中 BFCache。重开检查原稿键、唯一记录、新租约、最终文件和清理。确认旧导出后必须还能单独完成新稿。
 
-`@recovery/write/` 在两个面板各验证七条路径。分别在请求未送达、后台存储写入抛错、首个保存未受理、真实续租丢回执或明确拒写时继续编辑或立即刷新。真实续租需要等待原 10 秒定时器。保留故障标记、独立存储读取、原稿键与租约核对、重开后的正文、下载和清理。`sessionDraftRepository.test.ts` 以真实消息和内存仓储枚举首笔保存、已有稿保存与续租，交叉四种故障以及退出、再次失败、继续编辑和改回旧值共 48 种顺序。`sessionDraftStore.test.ts` 单独验证写入前后抛错、迟到请求、删除、过期和另一页接管。
+`@recovery/write/` 在两个面板各验证十四条路径。分别在请求未送达、后台存储写入抛错、首个保存未受理、真实续租丢回执或明确拒写时继续编辑或立即刷新。单次编辑后直接离页要区分未送达、已提交、已拒写以及错误回调未返回。再测写入失败后跨过一到两次实际续租再编辑，分别在离页或继续输入前回读。真实续租按原 10 秒定时器执行，这六条交错用例单路合计等待八次续租。保留故障标记、独立存储读取、原稿键与租约核对、重开后的正文、下载和清理。`sessionDraftRepository.test.ts` 以真实消息和内存仓储枚举首笔保存、已有稿保存与续租，交叉四种故障以及退出、再次失败、继续编辑和改回旧值共 48 种顺序。另用同一租约的五种首写结果、零至三次定时续租和十种后续操作，枚举 200 种交错顺序。包括留页逐次保存、再次失败、连续续租失答、返回原值和放行迟到请求。`sessionDraftStore.test.ts` 单独验证写入前后抛错、迟到请求、删除、过期和另一页接管。
 
 对上述场景继续检查第二次操作，避免只覆盖首次成功。
 
@@ -101,11 +101,13 @@ node scripts/run-bounded-command.mjs --profile playwright-v1 -- test --config=te
 
 [生产恢复配置](../tests/e2e/performance/installedRecovery.config.ts)按稳定标签收集。加 `--list` 可检查清单。正式运行还会核对每条结果，缺失、重复、意外增加或跳过都会使任务失败。若看到 `Installed recovery contract failed`，按诊断中的文件和标签检查相应注册与[场景清单](../tests/e2e/performance/installedRecoveryReporter.ts)，不要覆盖配置中的报告器。
 
-开发包用下列命令单独运行两种编辑器和设置页的关键组合。需要完整状态组时使用上面的 `test:e2e:browser:state`，它同时收集这些测试和其他故障恢复路径。安装恢复单路运行相同测试体，验证生产包及固定清单。只排查本轮新增的写入与导入时，可将下方筛选改为 `recovery/(write/|handoff/(reader|video)/default-event|options/import/)`。禁止将筛选参数传给完整安装恢复命令，缺少清单项时报告器会拒绝通过。
+开发包用下列命令单独运行两种编辑器和设置页的关键组合。需要完整状态组时使用上面的 `test:e2e:browser:state`，它同时收集这些测试和其他故障恢复路径。安装恢复单路运行相同测试体，验证生产包及固定清单。排查写入和导入可将下方筛选改为 `recovery/(write/|handoff/(reader|video)/default-event|options/import/)`。只查同代交接、跨续租的失败写入和设置反转时，使用 `recovery/(write/(reader|video)/(.*-only|io-renew-.*|offline-renew-wait)|options/reversal/)`。禁止将筛选参数传给完整安装恢复命令，缺少清单项时报告器会拒绝通过。
 
 ```bash
 node scripts/run-bounded-command.mjs --profile playwright-v1 -- test tests/e2e/sessionLifecycleRecovery.browser.test.ts tests/e2e/sessionNotebookRecovery.browser.test.ts tests/e2e/optionsCrossContextMutation.browser.test.ts --project=chromium-desktop -g 'recovery/(edit|exit|handoff|write|export|options|notebook/(replacement|literal))/?.*'
 ```
+
+设置用 `@recovery/options/reversal/` 检查补丁已提交、后台重启且通知未到时，用户手动改回原值、立即刷新或另一页先关再开。三种情况都检查本页确实发出新补丁。另在 `yamlOverridesFlow.test.ts` 组合 27 种写入、查证、通知、重试、跨页更新和退出顺序。
 
 设置用 `@recovery/options/import/` 验证导入前修改、首个请求确为整体替换、另一页更新、回复丢失、滞后通知、退出、明确拒写及后台重启。检查后续补丁只包含仍属本页的字段，同时回读备份和两页状态。其余 `@recovery/options/` 验证同字段反转、跨字段修改、读剪贴板和整份配置替换期间退出。校验故障实际命中，核对后台存储、另页、重开、导出 JSON 和下一次保存。第一笔写入被拒绝时不得恢复旧表单覆盖另一页。另在本页通知延迟时，由另一页把已提交字段改回，再在本页排队不同字段。分别保留成功回复、丢失已提交回复、丢失回复后重启后台，核对传输中是否重放过期字段。另用集成测试 `yamlOverridesFlow.test.ts` 和单元测试 `optionsController.test.ts` 区分通知与回执到达顺序。保留首次失败、当时的实际版本、耗时和复测结果。等待输入框、消息发送、写入、回执、关闭和最终文件各属不同阶段，未到达目标操作的超时不能推断写入内容错误。
 

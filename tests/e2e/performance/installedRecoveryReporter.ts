@@ -70,6 +70,7 @@ const required = {
     ...['ack', 'lost', 'delayed', 'lost-exit', 'rejected', 'unknown'].map(
       (result) => 'options/import/' + result
     ),
+    ...['restart', 'exit', 'remote-aba'].map((result) => 'options/reversal/' + result),
     'options/late-replacement',
     'options/queued/ack',
     'options/queued/lost',
