@@ -3,13 +3,18 @@ import { z } from 'zod';
 import { measureSessionDraftValueBytes } from '@shared/sessionDrafts/retentionPolicy';
 import {
   SESSION_DRAFT_MAX_ENVELOPE_BYTES,
+  type SessionDraftEnvelope,
   type SessionDraftPayload
 } from '@shared/sessionDrafts/types';
+import { normalizeSessionDraftPageUrl } from '@shared/sessionDrafts/pageIdentity';
 import { SessionDraftPayloadSchema } from '@shared/sessionDrafts/schemas';
 
 // Limit decompression work independently from the persisted envelope size.
 const maxDecodedBytes = 32 * 1024 * 1024;
-const targetBytes = SESSION_DRAFT_MAX_ENVELOPE_BYTES - 8192;
+// Keep the existing reserve for store-generated fields (lease, revision,
+// timestamps and page key). Variable-length metadata consumes its own bytes.
+const defaultTarget = SESSION_DRAFT_MAX_ENVELOPE_BYTES - 8192;
+type DraftMetadata = Pick<SessionDraftEnvelope, 'draftId' | 'mode' | 'pageUrl' | 'pageTitle'>;
 type Row = { comment: string };
 type Comments = {
   highlights?: Row[];
@@ -38,66 +43,99 @@ function mapText<T extends Comments>(source: T, convert: (text: string) => strin
 }
 
 export async function packLargeComments(
-  payload: SessionDraftPayload
+  payload: SessionDraftPayload,
+  metadata?: DraftMetadata,
+  legacyCleanup?: SessionDraftEnvelope['legacyCleanup']
 ): Promise<SessionDraftPayload> {
   const source: Comments = payload;
-  const comments = [...(source.highlights ?? []), ...(source.captures ?? [])]
-    .map((r) => r.comment)
-    .concat(Object.values(source.commentDrafts ?? {}));
+  if (typeof CompressionStream === 'undefined' || source.compressedComments !== undefined)
+    return payload;
   const notebook = source.notebook;
-  // The background image cache scans plaintext attachment links.
-  const includeNotebook =
-    typeof notebook === 'string' &&
-    notebook.length > targetBytes / 4 &&
-    !notebook.includes('aiob-attachment:') &&
-    (notebook.length >= targetBytes || measureSessionDraftValueBytes({ notebook }) >= targetBytes);
+  // A UTF-16 archive also needs room for the JSON wrapper.
+  if (notebook && notebook.length * 2 >= maxDecodedBytes) return payload;
   if (
-    (!includeNotebook && !comments.some((s) => typeof s === 'string' && s.length >= 4096)) ||
-    typeof CompressionStream === 'undefined' ||
-    (!includeNotebook && measureSessionDraftValueBytes(payload) < targetBytes) ||
-    !SessionDraftPayloadSchema.safeParse(payload).success
+    !notebook &&
+    !source.highlights?.some((row) => row.comment) &&
+    !source.captures?.some((row) => row.comment) &&
+    !Object.values(source.commentDrafts ?? {}).some(Boolean)
   )
     return payload;
+
+  // At most three UTF-8 bytes per serialized UTF-16 unit. Even fully escaped
+  // title, URL, draft ID and cleanup keys take less than half the budget.
+  // Avoid byte buffers, schema walks and compression for ordinary drafts.
+  const json = JSON.stringify(payload);
+  if (json.length * 3 < defaultTarget / 2) return payload;
+  const targetBytes = metadata
+    ? defaultTarget -
+      measureSessionDraftValueBytes({
+        draftId: metadata.draftId,
+        pageTitle: metadata.pageTitle,
+        pageUrl: normalizeSessionDraftPageUrl(metadata.mode, metadata.pageUrl),
+        legacyCleanup
+      })
+    : defaultTarget;
+  let bestBytes = new TextEncoder().encode(json).length;
+  if (bestBytes < targetBytes || !SessionDraftPayloadSchema.safeParse(payload).success)
+    return payload;
+
+  // The background image cache scans plaintext attachment links.
+  const canPackNotebook =
+    typeof notebook === 'string' && notebook.length > 0 && !notebook.includes('aiob-attachment:');
   const text: string[] = [];
   const packed = mapText(source, (s) => '@' + (text.push(s) - 1));
-  const body = JSON.stringify(text);
-  const blob = new Blob([body]);
+  const hasComments = text.some(Boolean);
+  if (!canPackNotebook && !hasComments) return payload;
+  const blob = new Blob([JSON.stringify(text)]);
   if (blob.size > maxDecodedBytes) return payload;
-  // The legacy archive leaves the notebook in plain text. When that field alone
-  // reaches the target, only build the legacy fallback if compact packing fails.
-  const packLegacy = async () => ({ ...payload, ...packed, compressedComments: await gzip(blob) });
-  // The UTF-16 archive also needs space for its JSON wrapper.
-  if (includeNotebook && notebook.length * 2 >= maxDecodedBytes) return packLegacy();
-  const legacy = includeNotebook ? undefined : await packLegacy();
-  if (legacy && measureSessionDraftValueBytes(legacy) < targetBytes) return legacy;
 
-  // Only use the new format when ordinary UTF-8 gzip would exceed the budget.
-  // CJK needs two bytes per UTF-16 code unit. Mirror exact spans in the
-  // notebook rather than storing a second copy of an edited annotation.
-  // A list edit can leave the notebook one revision behind. Keep the two
-  // versions independent without duplicating their common text.
+  let best = payload;
+  function consider(candidate: SessionDraftPayload) {
+    const size = measureSessionDraftValueBytes(candidate);
+    if (size < bestBytes) {
+      bestBytes = size;
+      best = candidate;
+    }
+    return bestBytes < targetBytes;
+  }
+  const legacy = async () =>
+    consider({ ...payload, ...packed, compressedComments: await gzip(blob) });
+  // Subtracting the JSON array of comments (including its delimiters)
+  // underestimates the bytes left visible. No second full serialization.
+  const visibleFloor = bestBytes - blob.size;
+  const skipLegacy = canPackNotebook && (!hasComments || visibleFloor >= targetBytes);
+  if (!skipLegacy && (await legacy())) return best;
+
+  // The notebook and the list can differ by one edit. Keep both versions
+  // independent without duplicating their common text.
   let encode: ReturnType<typeof textRangeEncoder> | undefined;
-  const compact = JSON.stringify({
-    ...(includeNotebook ? { notebook } : {}),
-    values: text.map((value) => {
-      if (!notebook || value.length < 4096) return value;
-      const start = notebook.indexOf(value);
-      if (start >= 0) return [start, value.length];
-      encode ??= textRangeEncoder(notebook);
-      const parts = encode(value);
-      return JSON.stringify(parts).length < value.length ? { parts } : value;
-    })
+  const values = text.map((value) => {
+    if (!notebook || value.length < 4096) return value;
+    const start = notebook.indexOf(value);
+    if (start >= 0) return [start, value.length];
+    encode ??= textRangeEncoder(notebook);
+    const parts = encode(value);
+    return JSON.stringify(parts).length < value.length ? { parts } : value;
   });
-  if (compact.length * 2 > maxDecodedBytes) return legacy ?? packLegacy();
-  const bytes = new DataView(new ArrayBuffer(compact.length * 2));
-  for (let i = 0; i < compact.length; i++) bytes.setUint16(i * 2, compact.charCodeAt(i), true);
-  const encoded = 'u:' + (await gzip(new Blob([bytes])));
-  const candidate = { ...payload, ...packed, compressedComments: encoded };
-  if (includeNotebook) delete candidate.notebook;
-  const size = measureSessionDraftValueBytes(candidate);
-  if (size < targetBytes) return candidate;
-  const fallback = legacy ?? (await packLegacy());
-  return size < measureSessionDraftValueBytes(fallback) ? candidate : fallback;
+  const compact = async (includeNotebook: boolean) => {
+    const body = JSON.stringify({ ...(includeNotebook ? { notebook } : {}), values });
+    if (body.length * 2 > maxDecodedBytes) return false;
+    const bytes = new DataView(new ArrayBuffer(body.length * 2));
+    for (let i = 0; i < body.length; i++) bytes.setUint16(i * 2, body.charCodeAt(i), true);
+    const encoded = 'u:' + (await gzip(new Blob([bytes])));
+    const candidate = { ...payload, ...packed, compressedComments: encoded };
+    if (includeNotebook) delete candidate.notebook;
+    return consider(candidate);
+  };
+  if (!skipLegacy && (await compact(false))) return best;
+  if (canPackNotebook && (await compact(true))) return best;
+  // When only the safety reserve is at risk, a plaintext notebook can
+  // still fit the hard limit even if the combined archive expanded.
+  if (skipLegacy && hasComments && visibleFloor < SESSION_DRAFT_MAX_ENVELOPE_BYTES) {
+    await legacy();
+    await compact(false);
+  }
+  return best;
 }
 
 async function gzip(blob: Blob) {

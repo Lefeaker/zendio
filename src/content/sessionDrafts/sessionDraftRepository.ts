@@ -217,7 +217,8 @@ export function createSessionDraftRepository(
       if (!pending || pending.terminalStatus !== 'active') return;
       const { key, leaseId, expectedRevision, requestId: predecessor } = pending.request;
       if (!leaseId || expectedRevision === null || key !== exactKey(envelope)) return;
-      return packLargeComments(envelope.payload as Draft.SessionDraftPayload).then(
+      const latest = envelope.payload as Draft.SessionDraftPayload;
+      return packLargeComments(latest, pending.request.draft, current.get(key)?.legacyCleanup).then(
         async (payload) => {
           const result = await exactClient.releaseLease({
             operation: 'releaseLease',
@@ -277,6 +278,9 @@ export function createSessionDraftRepository(
       let pending = pendingCompositeSaves.get(primaryRequestId);
       if (!pending) {
         const known = current.get(key);
+        const { draftId, mode, pageUrl, pageTitle } = envelope;
+        const metadata = { draftId, mode, pageUrl, pageTitle };
+        const raw = envelope.payload as Draft.SessionDraftPayload;
         pending = {
           request: {
             operation: 'save',
@@ -285,11 +289,8 @@ export function createSessionDraftRepository(
             expectedRevision: known?.revision ?? null,
             ...(known?.lease ? { leaseId: known.lease.leaseId } : {}),
             draft: {
-              draftId: envelope.draftId,
-              mode: envelope.mode,
-              pageUrl: envelope.pageUrl,
-              pageTitle: envelope.pageTitle,
-              payload: await packLargeComments(envelope.payload as Draft.SessionDraftPayload)
+              ...metadata,
+              payload: await packLargeComments(raw, metadata, known?.legacyCleanup)
             }
           },
           terminalStatus: envelope.status

@@ -1,9 +1,19 @@
 import { describe, expect, it, vi } from 'vitest';
 
+import { createMemoryStorageArea } from '@platform/preview/memoryStorage';
+import { buildReaderSessionDraftEnvelope } from '@content/reader/sessionDraftPayload';
+import {
+  buildVideoSessionDraftPayload,
+  createVideoSessionDraftEnvelope
+} from '@content/video/sessionDrafts';
+import { handleSessionDraftMessage } from '../../../../src/background/listeners/sessionDraftMessages';
+import { createSessionDraftStore } from '../../../../src/background/services/sessionDraftStore';
 import { createSessionDraftRepository } from '../../../../src/content/sessionDrafts/sessionDraftRepository';
 import {
   createSessionDraftPageKey,
   createSessionDraftStorageKey,
+  normalizeSessionDraftStoredValue,
+  SESSION_DRAFT_INDEX_KEY,
   SESSION_DRAFT_LEASE_DURATION_MS,
   SESSION_DRAFT_MAX_ENVELOPE_BYTES,
   measureSessionDraftValueBytes,
@@ -369,6 +379,13 @@ it('fits high-entropy CJK comments and notebook mirrors into a draft without tru
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
     return String.fromCharCode(0x4e00 + (seed % 20000));
   }).join('');
+  // Compressing the comment alone still exceeds the budget in either
+  // format. The notebook by itself is smaller than the trigger.
+  const mixed = { notebook: 'n'.repeat(500000), commentDrafts: { one: text.slice(0, 12000) } };
+  const combined = await packLargeComments(mixed);
+  expect(combined.notebook).toBeUndefined();
+  expect(measureSessionDraftValueBytes(combined)).toBeLessThan(SESSION_DRAFT_MAX_ENVELOPE_BYTES);
+  expect(await unpackLargeComments(combined)).toEqual(mixed);
   for (const mirror of [90000, 185000, 0]) {
     const comment = mirror ? text.slice(0, mirror) + '增补甲' : text;
     const data = {
@@ -398,4 +415,196 @@ it('restores confirmed and pending edits independently after a large notebook mi
   const packed = await packLargeComments(data);
   expect(new TextEncoder().encode(JSON.stringify(packed)).length).toBeLessThan(512 * 1024 - 8192);
   expect(await unpackLargeComments(packed)).toEqual(data);
+});
+
+// Only the platform transport and storage are local. Exercise the actual save,
+// lease creation, byte validation and readback through a fresh client.
+function draftStoreFor(draft: SessionDraftClientEnvelope) {
+  const storage = createMemoryStorageArea();
+  const storageKey = createSessionDraftStorageKey(draft);
+  const area = {
+    ...storage,
+    getAll: () => storage.getMany([SESSION_DRAFT_INDEX_KEY, storageKey])
+  };
+  const created = createSessionDraftStore(area, {
+    ownerLivenessProbe: () => Promise.resolve('inactive'),
+    createLeaseId: () => 'l'.repeat(128)
+  });
+  if (!created.ok) throw new Error(created.code);
+  const sender = asType<RuntimeMessageSender>((message: RuntimeMessage) =>
+    handleSessionDraftMessage(created.store, normalizeSessionDraftStoredValue(message), {
+      tabId: 9,
+      frameId: 0,
+      windowId: 11
+    })
+  );
+  return {
+    sender,
+    repository: createSessionDraftRepository(sender),
+    async read() {
+      const result = await createSessionDraftRepository(sender).readExact({
+        operation: 'readExact',
+        key: storageKey
+      });
+      if (result.outcome !== 'found' || result.envelope.schemaVersion !== 2)
+        throw new Error(result.outcome);
+      expect(measureSessionDraftValueBytes(result.envelope)).toBeLessThanOrEqual(
+        SESSION_DRAFT_MAX_ENVELOPE_BYTES
+      );
+      return result.envelope;
+    }
+  };
+}
+
+it.each([165000, 170000, 172100, 180000])(
+  'round-trips a Reader notebook of %i CJK characters alongside a 3000-character excerpt and HTML',
+  async (length) => {
+    const { unpackLargeComments } = await import('@content/sessionDrafts/largeComments');
+    const selectedText = '摘'.repeat(3000);
+    const draft = buildReaderSessionDraftEnvelope({
+      draftId: 'mixed',
+      pageTitle: 'Audit',
+      pageUrl,
+      createdAt: 1,
+      now: 2,
+      status: 'restorable',
+      highlights: [
+        {
+          id: 'h',
+          comment: '',
+          createdAt: 1,
+          selectedHtml: '<p>' + selectedText + '</p>',
+          selectedText,
+          fragmentUrl: pageUrl + '#:~:text=a',
+          wrapper: asType<HTMLElement>({}),
+          wrapperSegments: []
+        }
+      ],
+      commentDrafts: {},
+      notebook: '超'.repeat(length),
+      notebookBase: 'initial'
+    });
+    if (!draft) throw new Error('Missing Reader draft');
+    const store = draftStoreFor(draft);
+    await store.repository.save(draft);
+    const record = await store.read();
+    expect(record.status).toBe('restorable');
+    expect(Boolean(record.payload.compressedComments)).toBe(length !== 165000);
+    expect(await unpackLargeComments(record.payload)).toEqual(draft.payload);
+  }
+);
+
+it('packs short Video comments and pending edits together while keeping attachment links visible', async () => {
+  const { unpackLargeComments } = await import('@content/sessionDrafts/largeComments');
+  const captures = Array.from({ length: 20 }, (_, i) => ({
+    kind: 'timestamp' as const,
+    id: 'ts-' + i,
+    timeSec: i,
+    createdAt: 1,
+    url: pageUrl,
+    comment: '评'.repeat(3900) + i
+  }));
+  const payload = buildVideoSessionDraftPayload({
+    platform: 'unknown',
+    videoId: null,
+    videoUrl: pageUrl,
+    videoTitle: 'Video',
+    canonicalUrl: pageUrl,
+    captures,
+    commentDrafts: Object.fromEntries(captures.map(({ id, comment }) => [id, comment + '改'])),
+    notebook: '![image](aiob-attachment:image-1)' + 'n'.repeat(62000)
+  });
+  const draft = createVideoSessionDraftEnvelope({
+    draftId: 'short',
+    pageTitle: 'Video',
+    pageUrl,
+    updatedAt: 1,
+    payload
+  });
+  expect(measureSessionDraftValueBytes(payload)).toBeGreaterThan(SESSION_DRAFT_MAX_ENVELOPE_BYTES);
+  const store = draftStoreFor(draft);
+  await store.repository.save(draft);
+  const record = await store.read();
+  expect(record.payload.notebook).toBe(payload.notebook);
+  expect(await unpackLargeComments(record.payload)).toEqual(payload);
+});
+
+it('accounts for a long page title and the store-issued lease, preserving the last save on genuine overflow', async () => {
+  const { unpackLargeComments } = await import('@content/sessionDrafts/largeComments');
+  const pageTitle = '标'.repeat(4096);
+  const draft = buildReaderSessionDraftEnvelope({
+    draftId: 'long-title',
+    pageTitle,
+    pageUrl,
+    createdAt: 1,
+    now: 2,
+    status: 'active',
+    highlights: [],
+    commentDrafts: {},
+    notebook: 'x'
+  });
+  if (!draft) throw new Error('Missing Reader draft');
+  // Without the lease this fits, even though the title occurs twice.
+  draft.payload.notebook += 'n'.repeat(
+    SESSION_DRAFT_MAX_ENVELOPE_BYTES - 64 - measureSessionDraftValueBytes(draft)
+  );
+  expect(measureSessionDraftValueBytes(draft.payload)).toBeLessThan(
+    SESSION_DRAFT_MAX_ENVELOPE_BYTES - 8192
+  );
+  const store = draftStoreFor(draft);
+  await store.repository.save(draft);
+  const record = await store.read();
+  expect(record.lease?.leaseId).toHaveLength(128);
+  expect(await unpackLargeComments(record.payload)).toEqual(draft.payload);
+  await expect(
+    store.repository.save({
+      ...draft,
+      payload: {
+        ...draft.payload,
+        notebook: '![image](aiob-attachment:image-1)' + draft.payload.notebook
+      }
+    })
+  ).rejects.toThrow('PAYLOAD_TOO_LARGE');
+  expect(await store.read()).toEqual(record);
+});
+
+it('budgets a Video release against the in-flight title retained by the store', async () => {
+  const { unpackLargeComments } = await import('@content/sessionDrafts/largeComments');
+  const payload = buildVideoSessionDraftPayload({
+    platform: 'unknown',
+    videoId: null,
+    videoUrl: pageUrl,
+    videoTitle: 'Video',
+    canonicalUrl: pageUrl,
+    captures: [],
+    commentDrafts: {},
+    notebook: 'previous'
+  });
+  const draft = createVideoSessionDraftEnvelope({
+    draftId: 'handoff',
+    pageTitle: 'Video',
+    pageUrl,
+    updatedAt: 1,
+    payload
+  });
+  const latest = { ...draft, payload: { ...payload, notebook: 'x'.repeat(513000) } };
+  const store = draftStoreFor(draft);
+  const repository = createSessionDraftRepository(
+    asType<RuntimeMessageSender>(async (message: RuntimeMessage) => {
+      const result = await store.sender(message);
+      const { request } = SessionDraftRuntimeMessageSchema.parse(message);
+      if (request.operation === 'save' && request.requestId === 'predecessor') {
+        // Leave after the store has committed but before the editor sees its receipt.
+        await repository.releaseAfterSave(request.requestId, latest);
+      }
+      return result;
+    })
+  );
+  await repository.save(draft);
+  const pageTitle = '标'.repeat(4096);
+  await repository.save({ ...draft, pageTitle }, { requestId: 'predecessor' });
+  const record = await store.read();
+  expect(record.status).toBe('restorable');
+  expect(record.pageTitle).toBe(pageTitle);
+  expect(await unpackLargeComments(record.payload)).toEqual(latest.payload);
 });
