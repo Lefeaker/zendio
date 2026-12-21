@@ -177,6 +177,7 @@ export class SessionPanelController {
     if (this.disposed) return;
     this.writeStatus(hint, count, fallback);
     refreshSessionPanelRecovery(this.options.host.ownerDocument, this.options.mode);
+    this.notebook?.refresh();
   }
 
   private updateStatus(data: RuntimeSurfaceContent) {
