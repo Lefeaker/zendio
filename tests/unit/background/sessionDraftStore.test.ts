@@ -1962,3 +1962,176 @@ it.each(['discarded', 'exported'] as const)(
     }
   }
 );
+
+it.each(['saved', 'renewed', 'expired'])(
+  'binds a dual predecessor to the exact active receipt (%s)',
+  async (winner) => {
+    const { SESSION_DRAFT_RECEIPT_TTL_MS } = await import('@shared/sessionDrafts/types');
+    const harness = createStoreHarness();
+    const { store, storage } = harness;
+    const first = saveRequest('dual', 'initial');
+    const original = expectSaved(await store.save(first, OWNER, 'issuer'));
+    const leaseId = original.lease?.leaseId;
+    if (!leaseId) throw Error('Missing lease');
+    const { key } = first;
+    const next = saveRequest('dual', 'candidate', { leaseId, expectedRevision: 1 });
+    const other = expectSaved(
+      await store.save(saveRequest('separate', 'another'), OWNER, 'issuer')
+    );
+    expectSaved(
+      await store.save(
+        saveRequest('separate', 'other-key', {
+          expectedRevision: 1,
+          leaseId: other.lease?.leaseId
+        }),
+        OWNER,
+        'issuer'
+      )
+    );
+    const renew = {
+      operation: 'renewLease',
+      key,
+      leaseId,
+      expectedRevision: 1,
+      requestId: 'renew'
+    } satisfies SessionDraftRenewLeaseRequest;
+    if (winner === 'renewed')
+      expect((await store.renewLease(renew, OWNER, 'issuer')).outcome).toBe('renewed');
+    else expectSaved(await store.save(next, OWNER, 'issuer'));
+    const handoff = {
+      operation: 'releaseLease',
+      requestId: 'handoff',
+      key,
+      leaseId,
+      expectedRevision: 2,
+      afterSave: {
+        requestId: renew.requestId,
+        competingSaveId: next.requestId,
+        ifUnchanged: 1,
+        payload: { mode: 'reader', notebook: 'latest' }
+      }
+    } satisfies SessionDraftReleaseLeaseRequest;
+    expect(SessionDraftRequestSchema.safeParse(handoff).success).toBe(true);
+    expect(
+      SessionDraftRequestSchema.safeParse({
+        ...handoff,
+        afterSave: { ...handoff.afterSave, competingSaveId: ['one', 'two'] }
+      }).success
+    ).toBe(false);
+    const before = storage.values[key];
+    for (const owner of [FOREIGN_OWNER, { ...OWNER, frameId: 2 }, { ...OWNER, windowId: 3 }])
+      expect((await store.releaseLease(handoff, owner, 'issuer')).outcome).toBe('conflict');
+    for (const doc of ['new', undefined])
+      expect((await store.releaseLease(handoff, OWNER, doc)).outcome).toBe('conflict');
+    for (const change of [
+      { requestId: next.requestId },
+      { competingSaveId: 'handoff' },
+      { competingSaveId: 'renew' },
+      { competingSaveId: 'other-key' },
+      { competingSaveId: 'initial' },
+      { ifUnchanged: 2 },
+      { ifUnchanged: undefined }
+    ])
+      expect(
+        (
+          await store.releaseLease(
+            { ...handoff, afterSave: { ...handoff.afterSave, ...change } },
+            OWNER,
+            'issuer'
+          )
+        ).outcome
+      ).toBe('conflict');
+    expect(
+      (await store.releaseLease({ ...handoff, leaseId: 'other' }, OWNER, 'issuer')).outcome
+    ).toBe('conflict');
+    storage.values[key] = { ...original, revision: 2, payload: { notebook: 'tampered' } };
+    expect((await store.releaseLease(handoff, OWNER, 'issuer')).outcome).toBe('conflict');
+    storage.values[key] = before;
+    if (winner === 'expired') {
+      harness.setNow(BASE_TIME + SESSION_DRAFT_RECEIPT_TTL_MS + 1);
+      expect((await store.releaseLease(handoff, OWNER, 'issuer')).outcome).toBe('conflict');
+      expect(storage.values[key]).toEqual(before);
+      return;
+    }
+    expect(await store.releaseLease(handoff, OWNER, 'issuer')).toMatchObject({
+      outcome: 'released',
+      revision: 3,
+      envelope: { status: 'restorable', payload: { notebook: 'latest' } }
+    });
+    const final = storage.values[key];
+    expect(await store.releaseLease(handoff, OWNER, 'issuer')).toMatchObject({
+      outcome: 'released',
+      replay: { replayed: true }
+    });
+    await store.save(next, OWNER, 'issuer');
+    await store.renewLease(renew, OWNER, 'issuer');
+    expect(storage.values[key]).toEqual(final);
+  }
+);
+
+it.each(['retained', 'expired', 'full-tie', 'full-with-older'])(
+  'checks the evicted active record and receipt boundary at creation (%s)',
+  async (state) => {
+    const { SESSION_DRAFT_MAX_RECEIPTS, SESSION_DRAFT_RECEIPT_TTL_MS } =
+      await import('@shared/sessionDrafts/types');
+    const storage = new FakeEnumerableStorage();
+    let now = BASE_TIME;
+    let generation = 0;
+    const created = createSessionDraftStore(storage.area, {
+      maxEntries: 1,
+      now: () => now,
+      createLeaseId: () => 'lease-' + ++generation,
+      ownerLivenessProbe: () => Promise.resolve('inactive')
+    });
+    if (!created.ok) throw Error(created.code);
+    const { store } = created;
+    if (state === 'full-with-older') {
+      expectSaved(await store.save(saveRequest('older', 'older'), OWNER, 'old'));
+      now++;
+    }
+    const first = saveRequest('eviction', 'original');
+    const evicted = expectSaved(await store.save(first, OWNER, 'issuer'));
+    const next = saveRequest('eviction', 'recreate-v1', { payload: { notebook: 'updated' } });
+    const guarded = { ...next, evicted };
+    expect(SessionDraftRequestSchema.safeParse(guarded).success).toBe(true);
+    expect((await store.save(guarded, OWNER, 'issuer')).outcome).toBe('conflict');
+    expectSaved(await store.save(saveRequest('trigger', 'trigger'), FOREIGN_OWNER, 'other'));
+    expect(storage.values[first.key]).toBeUndefined();
+    if (state.startsWith('full')) {
+      const index = SessionDraftIndexSchema.parse(storage.values[SESSION_DRAFT_INDEX_KEY]);
+      const seed = index.receipts.find((item) => item.requestId === 'trigger');
+      if (!seed) throw Error('Missing trigger receipt');
+      while (index.receipts.length < SESSION_DRAFT_MAX_RECEIPTS)
+        index.receipts.push({ ...seed, requestId: 'fill-' + index.receipts.length });
+      storage.values[SESSION_DRAFT_INDEX_KEY] = SessionDraftIndexSchema.parse(index);
+    }
+    if (state === 'expired') now += SESSION_DRAFT_RECEIPT_TTL_MS + 1;
+    // A legacy recreation has no proof and must not revive a cancelled record.
+    for (const request of [next, { ...guarded, evicted: { ...evicted, pageTitle: 'tampered' } }])
+      expect((await store.save(request, OWNER, 'issuer')).outcome).toBe('conflict');
+    for (const owner of [FOREIGN_OWNER, { ...OWNER, windowId: 3 }, { ...OWNER, frameId: 7 }])
+      expect((await store.save(guarded, owner, 'issuer')).outcome).toBe('conflict');
+    expect((await store.save(guarded, OWNER, 'moved')).outcome).toBe('conflict');
+    expect(storage.values[first.key]).toBeUndefined();
+    const outcome = await store.save(guarded, OWNER, 'issuer');
+    if (state === 'expired' || state === 'full-tie') {
+      expect(outcome).toEqual({ outcome: 'conflict', code: 'RECORD_CHANGED' });
+      expect(storage.values[first.key]).toBeUndefined();
+      return;
+    }
+    const restored = expectSaved(outcome);
+    expect(restored.revision).toBe(1);
+    expect(restored.payload).toEqual(next.draft.payload);
+    expect(restored.lease?.leaseId).not.toBe(evicted.lease?.leaseId);
+    expectSaved(
+      await store.save(
+        saveRequest('eviction', 'new-write', {
+          leaseId: restored.lease?.leaseId,
+          expectedRevision: 1
+        }),
+        OWNER,
+        'issuer'
+      )
+    );
+  }
+);

@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z, type infer as Infer } from 'zod';
 import * as Schema from './schemas';
 import * as Key from './keys';
 import * as Type from './types';
@@ -36,6 +36,7 @@ export const SessionDraftSaveRequestSchema = strictObject({
   ...ExactMutationRequestSchema.shape,
   expectedRevision: RevisionSchema.nullable(),
   emptyClaim: IdentifierSchema.optional(),
+  evicted: Schema.SessionDraftEnvelopeSchema.optional(),
   leaseId: IdentifierSchema.optional(),
   draft: DraftInput
 });
@@ -50,6 +51,7 @@ export const SessionDraftRenewLeaseRequestSchema = ExactMutationRequestSchema.ex
   operation: z.literal('renewLease')
 });
 const AfterSaveSchema = strictObject({
+  competingSaveId: IdentifierSchema.optional(),
   ifUnchanged: z.union([RevisionSchema.min(1), FirstBase]).optional(),
   requestId: IdentifierSchema,
   payload: Schema.SessionDraftPayloadSchema
@@ -224,7 +226,6 @@ export const SessionDraftSelectAndClaimResultSchema = z.union([
   mutationResultSchema(InvalidRemovedFields).refine(validMutationResult, ResultContractError),
   ...mutationErrors
 ]);
-type Infer<SchemaType extends z.ZodType> = z.infer<SchemaType>;
 type RequestUnion = Infer<typeof SessionDraftRequestSchema>;
 export type SessionDraftRequest = RequestUnion;
 type Request<O extends RequestUnion['operation']> = Extract<RequestUnion, { operation: O }>;
@@ -241,9 +242,8 @@ export type SessionDraftSelectAndClaimRequest = Request<'selectAndClaim'>;
 export type SessionDraftRuntimeMessage = Infer<typeof SessionDraftRuntimeMessageSchema>;
 export type SessionDraftReadExactResult = Infer<typeof SessionDraftReadExactResultSchema>;
 export type SessionDraftListResult = Infer<typeof SessionDraftListResultSchema>;
-export type SessionDraftEnvelopeMutationResult = Infer<
-  typeof SessionDraftEnvelopeMutationResultSchema
->;
+type MutationResultSchema = typeof SessionDraftEnvelopeMutationResultSchema;
+export type SessionDraftEnvelopeMutationResult = Infer<MutationResultSchema>;
 export type SessionDraftRemoveResult = Infer<typeof SessionDraftRemoveResultSchema>;
 export type SessionDraftPruneResult = Infer<typeof SessionDraftPruneResultSchema>;
 export type SessionDraftSelectAndClaimResult = Infer<typeof SessionDraftSelectAndClaimResultSchema>;

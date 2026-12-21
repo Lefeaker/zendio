@@ -6,13 +6,8 @@ import {
   asLegacyEnvelope,
   conflictError
 } from './sessionDraftRequestIdentity';
-import {
-  creationRequestId,
-  createDraftDispatch,
-  saveActiveDraft,
-  type PendingCompositeSave
-} from './saveActiveDraft';
-import { DraftPayloadRejected } from './sessionDraftPersister';
+import { creationRequestId, createDraftDispatch, createPendingDraftSaves } from './saveActiveDraft';
+import { DraftPayloadRejected, DraftSaveSuperseded } from './sessionDraftPersister';
 import type { RuntimeMessageSender } from '../../platform/interfaces/runtime';
 import type { StorageAreaService } from '../../platform/interfaces/storage';
 import { isMessageListenerFailureMarker } from '../../platform/shared/messageListenerInvocation';
@@ -130,18 +125,9 @@ export function createSessionDraftRepository(
     }
   };
 
-  const current = createSessionDraftClientState(send);
   let emptyClaim: (Draft.SessionDraftSelectAndClaimRequest & { at: number }) | undefined;
-  const pendingCompositeSaves = new Map<string, PendingCompositeSave>();
-  const pendingCompositeSaveIdsByKey = new Map<string, string>();
-
-  function clearPendingCompositeSave(requestIdValue: string, key: string): void {
-    pendingCompositeSaves.delete(requestIdValue);
-    if (pendingCompositeSaveIdsByKey.get(key) === requestIdValue) {
-      pendingCompositeSaveIdsByKey.delete(key);
-    }
-  }
-
+  const saves = createPendingDraftSaves();
+  const current = createSessionDraftClientState(send, saves.observeRenewal);
   function send(
     request: Draft.SessionDraftReadExactRequest
   ): Promise<Draft.SessionDraftReadExactResult>;
@@ -187,9 +173,6 @@ export function createSessionDraftRepository(
   ): Promise<Draft.SessionDraftEnvelopeMutationResult> {
     const result = await send(request);
     remember(result);
-    if (result.outcome === 'released' || result.outcome === 'finalized') {
-      if (result.envelope) current.set(request.key, result.envelope);
-    }
     return result;
   }
 
@@ -217,11 +200,7 @@ export function createSessionDraftRepository(
       })
   };
 
-  const dispatch = createDraftDispatch(
-    pendingCompositeSaves,
-    current.renewal,
-    exactClient.releaseLease
-  );
+  const dispatch = createDraftDispatch(saves.byId, current.renewal, exactClient.releaseLease);
   return {
     ...exactClient,
     exit: dispatch.exit,
@@ -265,10 +244,9 @@ export function createSessionDraftRepository(
       options?: { requestId?: string; ownerContext?: Draft.SessionDraftOwnerContext | null }
     ) {
       const key = exactKey(envelope);
-      await current.settleLeases(key);
-      const primaryRequestId =
-        options?.requestId ?? pendingCompositeSaveIdsByKey.get(key) ?? saveRequestId();
-      let pending = pendingCompositeSaves.get(primaryRequestId);
+      const primaryRequestId = options?.requestId ?? saves.byKey.get(key) ?? saveRequestId();
+      let pending = saves.byId.get(primaryRequestId);
+      await current.settleLeases(key, pending?.request);
       if (!pending) {
         const { draftId, mode, pageUrl, pageTitle } = envelope;
         const payload = await dispatch.pack(key, envelope, current.get(key));
@@ -292,25 +270,30 @@ export function createSessionDraftRepository(
           },
           terminalStatus: envelope.status
         };
-        pendingCompositeSaves.set(primaryRequestId, pending);
-        pendingCompositeSaveIdsByKey.set(key, primaryRequestId);
+        saves.byId.set(primaryRequestId, pending);
+        saves.byKey.set(key, primaryRequestId);
       }
       const compositeKey = pending.request.key;
-      const result = await saveActiveDraft(
-        pending,
-        (request) => exactClient.saveExact(request),
-        () => {
-          // The next created record starts at revision one, even after many edits.
-          current.delete(compositeKey);
-          return compositeRequestId('recreate', primaryRequestId);
-        }
-      );
+      const result = await saves.write(pending, send, () => {
+        const evicted = current.get(compositeKey);
+        if (
+          !evicted ||
+          evicted.revision !== pending.request.expectedRevision ||
+          evicted.lease?.leaseId !== pending.request.leaseId
+        )
+          throw Error('RECORD_CHANGED');
+        return { evicted, requestId: compositeRequestId('recreate', primaryRequestId) };
+      });
+      if (!result) {
+        saves.clear(primaryRequestId, compositeKey);
+        throw new DraftSaveSuperseded();
+      }
       if (result.outcome !== 'saved' || !result.envelope) {
         if (
           result.outcome !== 'recovery_failed' &&
           !(result.outcome === 'conflict' && result.code === 'STORAGE_FAILURE')
         )
-          clearPendingCompositeSave(primaryRequestId, compositeKey);
+          saves.clear(primaryRequestId, compositeKey);
         if (
           result.outcome === 'conflict' &&
           (result.code === 'PAYLOAD_TOO_LARGE' || result.code === 'PAYLOAD_INVALID')
@@ -318,6 +301,8 @@ export function createSessionDraftRepository(
           throw new DraftPayloadRejected(result.code);
         throw conflictError(result);
       }
+      // Only an acknowledged recreation can reset the client's revision.
+      if (pending.request.evicted) current.delete(compositeKey);
       let persisted = result.envelope;
       if (pending.terminalStatus === 'restorable') {
         pending.releaseLeaseRequest ??= {
@@ -329,7 +314,7 @@ export function createSessionDraftRepository(
         };
         const released = await exactClient.releaseLease(pending.releaseLeaseRequest);
         if (released.outcome !== 'released' || !released.envelope) {
-          clearPendingCompositeSave(primaryRequestId, compositeKey);
+          saves.clear(primaryRequestId, compositeKey);
           throw conflictError(released);
         }
         persisted = released.envelope;
@@ -344,12 +329,12 @@ export function createSessionDraftRepository(
         };
         const finalized = await exactClient.finalizeExact(pending.finalizeExactRequest);
         if (finalized.outcome !== 'finalized' || !finalized.envelope) {
-          clearPendingCompositeSave(primaryRequestId, compositeKey);
+          saves.clear(primaryRequestId, compositeKey);
           throw conflictError(finalized);
         }
         persisted = finalized.envelope;
       }
-      clearPendingCompositeSave(primaryRequestId, compositeKey);
+      saves.clear(primaryRequestId, compositeKey);
       current.set(compositeKey, persisted);
       return persisted;
     },

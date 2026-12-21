@@ -6,21 +6,74 @@ import type * as Draft from '../../shared/sessionDrafts';
 export interface PendingCompositeSave {
   request: Draft.SessionDraftSaveRequest;
   terminalStatus: Draft.SessionDraftStatus;
+  renewed?: Draft.SessionDraftRenewLeaseRequest;
+  interrupt?: () => void;
   releaseLeaseRequest?: Draft.SessionDraftReleaseLeaseRequest;
   finalizeExactRequest?: Draft.SessionDraftFinalizeExactRequest;
 }
 
-export async function saveActiveDraft(
+type Recreate = () => { requestId: string; evicted: Draft.SessionDraftEnvelope };
+export function createPendingDraftSaves() {
+  const byId = new Map<string, PendingCompositeSave>();
+  const byKey = new Map<string, string>();
+  const uncertain = new Map<string, string>();
+  function clear(id: string, key: string) {
+    byId.delete(id);
+    if (byKey.get(key) === id) byKey.delete(key);
+  }
+  function observeRenewal(renewal: Draft.SessionDraftRenewLeaseRequest, committed: boolean) {
+    const id = byKey.get(renewal.key);
+    const pending = id && byId.get(id);
+    if (!pending || pending.terminalStatus !== 'active') return;
+    const { request, renewed } = pending;
+    if (
+      request.key !== renewal.key ||
+      request.leaseId !== renewal.leaseId ||
+      (renewed ? renewed.expectedRevision + 1 : request.expectedRevision) !==
+        renewal.expectedRevision
+    )
+      return;
+    // Only a contiguous chain of confirmed renewals supersedes the old save.
+    // On a revision conflict the exact save may have won, so keep its ID.
+    if (committed) pending.renewed = renewal;
+    pending.interrupt?.();
+  }
+  async function write(
+    pending: PendingCompositeSave,
+    save: Parameters<typeof saveActiveDraft>[1],
+    recreate: Recreate
+  ) {
+    const { key, leaseId } = pending.request;
+    // After an unconfirmed write a missing record can also mean cancellation
+    // by a new owner. Never reinterpret such a retry as a new live draft.
+    const retry = leaseId && uncertain.get(key) === leaseId;
+    if (leaseId) uncertain.set(key, leaseId);
+    const result = await saveActiveDraft(pending, save, retry ? undefined : recreate);
+    if (result?.outcome === 'saved' && result.envelope) uncertain.delete(key);
+    return result;
+  }
+  return { byId, byKey, clear, observeRenewal, write };
+}
+
+async function saveActiveDraft(
   pending: PendingCompositeSave,
   save: (
     request: Draft.SessionDraftSaveRequest
   ) => Promise<Draft.SessionDraftEnvelopeMutationResult>,
-  recreateId: () => string
+  recreate?: Recreate
 ) {
-  let result = await save(pending.request);
+  if (pending.renewed) return;
+  const initial = pending.request;
+  let result = await new Promise<Draft.SessionDraftEnvelopeMutationResult>((resolve, reject) => {
+    pending.interrupt = () => reject(new Error('REVISION_CONFLICT'));
+    void save(initial).then(resolve, reject);
+  }).finally(() => {
+    delete pending.interrupt;
+  });
   // Retention can evict an open page. Recreate only a live editor's own
   // missing record, with create-only semantics and an idempotent new request.
   if (
+    recreate &&
     result.outcome === 'conflict' &&
     result.code === 'DRAFT_NOT_FOUND' &&
     pending.request.leaseId &&
@@ -33,7 +86,7 @@ export async function saveActiveDraft(
       key,
       draft,
       expectedRevision: null,
-      requestId: recreateId()
+      ...recreate()
     };
     result = await save(pending.request);
   }
@@ -78,7 +131,8 @@ export function createDraftDispatch(
   function releaseAfter(
     previous: Draft.SessionDraftSaveRequest | Draft.SessionDraftRenewLeaseRequest,
     envelope: Envelope,
-    proof?: string
+    proof?: string,
+    competingSaveId?: string
   ) {
     const { key, leaseId, expectedRevision } = previous;
     const emptyClaim = previous.operation === 'save' ? previous.emptyClaim : undefined;
@@ -96,6 +150,7 @@ export function createDraftDispatch(
           }),
       afterSave: {
         requestId: previous.requestId,
+        ...(competingSaveId ? { competingSaveId } : {}),
         ...(expectedRevision !== null
           ? { ifUnchanged: expectedRevision }
           : proof && emptyClaim
@@ -119,6 +174,7 @@ export function createDraftDispatch(
   function releaseAfterSave(id: string, envelope: Envelope) {
     const prior = pending.get(id);
     if (prior?.terminalStatus !== 'active') return;
+    if (prior.renewed) return releaseAfter(prior.renewed, envelope);
     const proof =
       prior.request.expectedRevision === null &&
       prior.request.requestId !== id &&
@@ -142,8 +198,20 @@ export function createDraftDispatch(
     interrupt?.(latest.payload as Draft.SessionDraftPayload);
     const renewing = renewal(key);
     const transfer = persister.handoffPending?.(
-      (id) =>
-        (renewing ? releaseAfter(renewing, latest) : releaseAfterSave(id, latest))?.then(accept),
+      (id) => {
+        if (!renewing) return releaseAfterSave(id, latest)?.then(accept);
+        const active = pending.get(id);
+        if (active && active.terminalStatus !== 'active') return;
+        const save = active?.request;
+        const competing =
+          save &&
+          save.key === renewing.key &&
+          save.leaseId === renewing.leaseId &&
+          save.expectedRevision === renewing.expectedRevision
+            ? save.requestId
+            : undefined;
+        return releaseAfter(renewing, latest, undefined, competing)?.then(accept);
+      },
       dirty,
       renewing?.requestId
     );

@@ -4,8 +4,9 @@ import type {
   SessionDraftEnvelope as PersistedSessionDraftEnvelope
 } from '../../shared/sessionDrafts';
 
-// Only a validated, definitive rejection may supersede an unacknowledged save.
+// Only a payload rejection or a confirmed same-lease renewal invalidates a retry.
 export class DraftPayloadRejected extends Error {}
+export class DraftSaveSuperseded extends Error {}
 
 export function isDraftTooLarge(error: Error | undefined) {
   return error instanceof DraftPayloadRejected && error.message === 'PAYLOAD_TOO_LARGE';
@@ -92,13 +93,8 @@ export function createSessionDraftPersister<
     renewalId?: string
   ) {
     if (handoff) return handoff;
-    const predecessor = renewalId ?? retryRequestId;
-    if (
-      !predecessor ||
-      rejected ||
-      (!renewalId && activeRun && !dirty && scheduledGeneration <= retryGeneration)
-    )
-      return;
+    const predecessor = retryRequestId ?? renewalId;
+    if (!predecessor || rejected) return;
     const generation = scheduledGeneration;
     // A missing reply leaves a replayable predecessor even after its promise
     // rejects. Only skip a generation already handed to the background.
@@ -136,15 +132,18 @@ export function createSessionDraftPersister<
     return envelope;
   }
 
+  function clearRetry() {
+    retryRequestId = null;
+    retryEnvelope = null;
+    retryGeneration = 0;
+  }
   async function persist(envelope: TEnvelope | null, generation: number) {
     if (!envelope) return;
     retryRequestId ??= createRequestId();
     retryEnvelope ??= envelope;
     retryGeneration ||= generation;
     const persisted = await repository.save(envelope, { requestId: retryRequestId });
-    retryRequestId = null;
-    retryEnvelope = null;
-    retryGeneration = 0;
+    clearRetry();
     if (generation > handedOffThrough) onPersistedEnvelope?.(persisted);
   }
 
@@ -171,15 +170,19 @@ export function createSessionDraftPersister<
       activeRun = true;
       try {
         const targetGeneration = scheduledGeneration;
-        if (rejected && targetGeneration > retryGeneration) {
-          retryEnvelope = null;
-          retryGeneration = 0;
-          retryRequestId = null;
-        }
+        if (rejected && targetGeneration > retryGeneration) clearRetry();
         rejected = false;
         const replayEnvelope = retryEnvelope;
         const replayGeneration = retryGeneration;
-        await persist(replayEnvelope ?? (await buildOrRemoveEmpty()), targetGeneration);
+        try {
+          await persist(replayEnvelope ?? (await buildOrRemoveEmpty()), targetGeneration);
+        } catch (error) {
+          if (!(error instanceof DraftSaveSuperseded)) throw error;
+          clearRetry();
+          if (scheduledGeneration > handedOffThrough)
+            await persist(await buildOrRemoveEmpty(), scheduledGeneration);
+          return;
+        }
         if (
           replayEnvelope &&
           targetGeneration > replayGeneration &&

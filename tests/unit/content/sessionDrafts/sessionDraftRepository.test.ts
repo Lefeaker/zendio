@@ -441,6 +441,7 @@ function draftStoreFor(draft: SessionDraftClientEnvelope) {
   );
   return {
     sender,
+    store: created.store,
     repository: createSessionDraftRepository(sender),
     async read() {
       const result = await createSessionDraftRepository(sender).readExact({
@@ -945,3 +946,285 @@ describe('ambiguous write sequences with the real message store', () => {
     }
   }
 });
+
+describe('saving and renewing the same lease', () => {
+  function barrier() {
+    let resolve = () => {};
+    const promise = new Promise<void>((release) => {
+      resolve = release;
+    });
+    return { promise, resolve };
+  }
+  for (const fault of ['offline', 'storage', 'held-error', 'committed', 'held-success']) {
+    for (const count of [0, 1, 2, 3]) {
+      it(fault + ' followed by ' + count + ' lease ticks', async () => {
+        const { createSessionDraftPersister } =
+          await import('@content/sessionDrafts/sessionDraftPersister');
+        const draft = mixedReaderDraft('original');
+        draft.status = 'active';
+        const key = createSessionDraftStorageKey(draft);
+        for (const step of [
+          'only',
+          'exit',
+          'stay',
+          'return',
+          'renew-failure',
+          'renew-offline',
+          'renew-missing-reply',
+          'renew-live',
+          'renew-again',
+          'fail-again'
+        ]) {
+          const store = draftStoreFor(draft);
+          let fail = false;
+          const renewals: string[] = [];
+          const signal = barrier();
+          const gate = barrier();
+          const saves: RuntimeMessage[] = [];
+          const repository = createSessionDraftRepository(
+            asType<RuntimeMessageSender>(async (message: RuntimeMessage) => {
+              const { request } = SessionDraftRuntimeMessageSchema.parse(message);
+              if (request.operation === 'renewLease' && request.requestId === 'last-renew') {
+                renewals.push(request.requestId);
+                if (step === 'renew-live' && renewals.length === 2) return store.sender(message);
+                if (step === 'renew-failure')
+                  return { outcome: 'conflict', code: 'STORAGE_FAILURE' };
+                if (step !== 'renew-offline') await store.sender(message);
+                return;
+              }
+              if (request.operation !== 'save' || !fail) return store.sender(message);
+              saves.push(message);
+              if (step === 'fail-again' && request.draft.payload.notebook === 'B') return;
+              if (saves.length > 1) return store.sender(message);
+              const result =
+                fault === 'committed' || fault === 'held-success'
+                  ? await store.sender(message)
+                  : { outcome: 'conflict', code: 'STORAGE_FAILURE' };
+              signal.resolve();
+              if (fault.startsWith('held')) await gate.promise;
+              return fault === 'offline' || fault === 'committed' ? undefined : result;
+            })
+          );
+          const baseline = await repository.save(draft);
+          const leaseId = baseline.lease?.leaseId;
+          if (!leaseId) throw Error('missing lease');
+          let version = baseline.revision;
+          let text = 'A';
+          const buildEnvelope = () => ({ ...draft, payload: { ...draft.payload, notebook: text } });
+          const persister = createSessionDraftPersister({
+            repository,
+            buildEnvelope,
+            delayMs: 60000
+          });
+          const save = () => Promise.all([persister.scheduleSave(), persister.flushNow()]);
+          fail = true;
+          const first = save().catch(() => undefined);
+          await signal.promise;
+          if (!fault.startsWith('held')) await first;
+          try {
+            for (let tick = 0; tick < count; tick++) {
+              const result = await repository.renewLease({
+                operation: 'renewLease',
+                requestId: 'renew-' + tick,
+                leaseId,
+                key,
+                expectedRevision: version
+              });
+              if (result.outcome === 'renewed') {
+                expect(result.envelope?.lease?.leaseId).toBe(leaseId);
+                expect(result.revision).toBe(version + 1);
+                version = result.revision;
+              } else {
+                expect(['committed', 'held-success']).toContain(fault);
+                expect(result).toMatchObject({ outcome: 'conflict', code: 'REVISION_CONFLICT' });
+              }
+            }
+            if (step.startsWith('renew-')) {
+              const renewal = await repository
+                .renewLease({
+                  operation: 'renewLease',
+                  requestId: 'last-renew',
+                  key,
+                  leaseId,
+                  expectedRevision: version
+                })
+                .catch(() => undefined);
+              expect(renewal?.outcome).not.toBe('renewed');
+              if (step === 'renew-again') {
+                for (let i = 0; i < 3; i++)
+                  await repository
+                    .renewLease({
+                      operation: 'renewLease',
+                      requestId: 'other-' + i,
+                      key,
+                      leaseId,
+                      expectedRevision: version
+                    })
+                    .catch(() => undefined);
+                expect(renewals).toEqual(Array(4).fill('last-renew'));
+              }
+            }
+            if (step === 'stay' || step === 'renew-live') {
+              if (count === 0 && step === 'stay') gate.resolve();
+              await first;
+              for (const next of ['B', 'C', 'A']) {
+                text = next;
+                await save();
+                const current = await store.read();
+                expect(current.payload.notebook).toBe(next);
+                if (
+                  step === 'stay' &&
+                  count > 0 &&
+                  next === 'B' &&
+                  !['committed', 'held-success'].includes(fault)
+                ) {
+                  const writes = saves.map(
+                    (m) => SessionDraftRuntimeMessageSchema.parse(m).request
+                  );
+                  expect(writes).toHaveLength(2);
+                  if (writes[0].operation !== 'save' || writes[1].operation !== 'save')
+                    throw Error('Expected two saves');
+                  expect(writes[0].requestId).not.toBe(writes[1].requestId);
+                  expect(writes[1]).toMatchObject({
+                    expectedRevision: version,
+                    draft: { payload: { notebook: 'B' } }
+                  });
+                }
+                expect(current.lease?.leaseId).toBe(leaseId);
+              }
+              if (step === 'renew-live') expect(renewals).toEqual(['last-renew', 'last-renew']);
+            } else {
+              if (step === 'fail-again') {
+                gate.resolve();
+                await first;
+                text = 'B';
+                await expect(save()).rejects.toThrow();
+                expect(
+                  SessionDraftRuntimeMessageSchema.parse(saves[saves.length - 1]).request
+                ).toMatchObject({ draft: { payload: { notebook: 'B' } } });
+              }
+              if (step !== 'only') {
+                text = step === 'return' ? 'original' : step === 'fail-again' ? 'C' : 'B';
+                void persister.scheduleSave();
+              }
+              const transfer = repository.exit(persister, buildEnvelope, () => {});
+              expect(transfer).toBeDefined();
+              await transfer;
+              expect(await store.read()).toMatchObject({
+                status: 'restorable',
+                payload: { notebook: text }
+              });
+            }
+            const latest = await store.read();
+            gate.resolve();
+            await first;
+            await store.sender(saves[0]);
+            expect(await store.read()).toEqual(latest);
+          } finally {
+            gate.resolve();
+            await first;
+            await persister.dispose().catch(() => undefined);
+          }
+        }
+      });
+    }
+  }
+});
+
+it.each(['claimed', 'deleted'])(
+  'never revives a failed edit after the renewed key is %s',
+  async (operation) => {
+    const { createSessionDraftPersister } =
+      await import('@content/sessionDrafts/sessionDraftPersister');
+    const draft = mixedReaderDraft('before');
+    draft.status = 'active';
+    const key = createSessionDraftStorageKey(draft);
+    const { store, sender } = draftStoreFor(draft);
+    let block = false;
+    const repo = createSessionDraftRepository(
+      asType<RuntimeMessageSender>((message: RuntimeMessage) => {
+        if (block && SessionDraftRuntimeMessageSchema.parse(message).request.operation === 'save') {
+          block = false;
+          return Promise.resolve(undefined);
+        }
+        return sender(message);
+      })
+    );
+    const original = await repo.save(draft);
+    if (!original.lease) throw Error('missing active lease');
+    let text = 'A';
+    const buildEnvelope = () => ({ ...draft, payload: { ...draft.payload, notebook: text } });
+    const persister = createSessionDraftPersister({ repository: repo, buildEnvelope });
+    const save = () => Promise.all([persister.scheduleSave(), persister.flushNow()]);
+    block = true;
+    await expect(save()).rejects.toThrow();
+    for (const expectedRevision of [1, 2]) {
+      expect(
+        (
+          await repo.renewLease({
+            key,
+            operation: 'renewLease',
+            leaseId: original.lease.leaseId,
+            requestId: 'renew' + expectedRevision,
+            expectedRevision
+          })
+        ).outcome
+      ).toBe('renewed');
+    }
+    const released = await store.releaseLease(
+      {
+        operation: 'releaseLease',
+        requestId: 'other-exit',
+        leaseId: original.lease.leaseId,
+        expectedRevision: 3,
+        key
+      },
+      { tabId: 9, frameId: 0, windowId: 11 }
+    );
+    expect(released.outcome).toBe('released');
+    const other = { tabId: 11, frameId: 0 };
+    const claimed = await store.selectAndClaim(
+      { operation: 'selectAndClaim', requestId: 'new-owner', mode: 'reader', pageUrl },
+      other
+    );
+    if (claimed.outcome !== 'claimed' || !claimed.envelope?.lease) throw Error('not claimed');
+    if (operation === 'deleted') {
+      const exact = { key, leaseId: claimed.envelope.lease.leaseId };
+      const end = await store.finalizeExact(
+        {
+          ...exact,
+          operation: 'finalizeExact',
+          status: 'discarded',
+          requestId: 'cancel',
+          expectedRevision: claimed.revision
+        },
+        other
+      );
+      if (end.outcome !== 'finalized') throw Error('not finalized');
+      expect(
+        (
+          await store.removeExact(
+            {
+              ...exact,
+              operation: 'removeExact',
+              requestId: 'remove',
+              expectedRevision: end.revision
+            },
+            other
+          )
+        ).outcome
+      ).toBe('removed');
+    }
+    const before = await store.readExact({ operation: 'readExact', key });
+    text = 'B';
+    await expect(repo.exit(persister, buildEnvelope, () => {}, true)).rejects.toThrow();
+    await expect(save()).rejects.toThrow();
+    expect(await store.readExact({ operation: 'readExact', key })).toEqual(before);
+    // A clean old client must not confuse the other owner's cancellation with retention either.
+    const old = createSessionDraftRepository(sender);
+    old.adoptClaimed(original);
+    await expect(old.save(buildEnvelope())).rejects.toThrow();
+    expect(await store.readExact({ operation: 'readExact', key })).toEqual(before);
+    await persister.dispose().catch(() => undefined);
+  }
+);

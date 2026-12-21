@@ -17,6 +17,7 @@ import {
   saveSessionDraftTransition,
   type SessionDraftEnvelopeMutationRequest
 } from './sessionDraftStoreMutations';
+import { validEviction } from './sessionDraftStorageRecords';
 const editableText = z.object({
   highlights: z.array(z.object({ comment: z.string() })).optional(),
   commentDrafts: z.record(z.string()).optional(),
@@ -46,6 +47,12 @@ export async function transitionDraftEnvelope(
     request.emptyClaim &&
     !current &&
     !(await validEmptyClaim(request.emptyClaim, request.key, request.draft, owner, receipts))
+  )
+    return { outcome: 'conflict', code: 'RECORD_CHANGED' };
+  if (
+    request.operation === 'save' &&
+    (request.evicted || request.requestId.startsWith('recreate-')) &&
+    (current || !(await validEviction(request, owner, context.documentId, receipts)))
   )
     return { outcome: 'conflict', code: 'RECORD_CHANGED' };
   const transitioned =
@@ -88,8 +95,28 @@ async function releaseWithInput(
   const { afterSave, key, expectedRevision } = request;
   const conflict = { outcome: 'conflict', code: 'REVISION_CONFLICT' } as const;
   if (!afterSave || afterSave.requestId === request.requestId) return conflict;
-  const { payload, ifUnchanged } = afterSave;
-  const prior = receipts.find((item) => item.requestId === afterSave.requestId);
+  const { payload, ifUnchanged, competingSaveId } = afterSave;
+  let prior = receipts.find((item) => item.requestId === afterSave.requestId);
+  if (competingSaveId) {
+    // An in-flight renewal and a save can contend for exactly one revision.
+    // Only one can have committed. Both are still bound to the current digest.
+    const saved = receipts.find((item) => item.requestId === competingSaveId);
+    if (
+      request.leaseId === null ||
+      typeof ifUnchanged !== 'number' ||
+      expectedRevision !== ifUnchanged + 1 ||
+      current?.schemaVersion !== 2 ||
+      !current.lease ||
+      current.lease.owner.windowId !== context.owner.windowId ||
+      getSessionDraftLeaseDocumentId(current.lease.leaseId) !== context.documentId ||
+      competingSaveId === request.requestId ||
+      competingSaveId === afterSave.requestId ||
+      (prior && (saved || prior.operation !== 'renew')) ||
+      (saved && saved.operation !== 'save')
+    )
+      return conflict;
+    prior ??= saved;
+  }
   const proof =
     request.leaseId === null &&
     request.creationProof &&

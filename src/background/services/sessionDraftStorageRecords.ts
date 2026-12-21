@@ -1,6 +1,10 @@
 import type * as Storage from '../../platform/interfaces/storage';
 import * as Draft from '../../shared/sessionDrafts';
-import { pruneSessionDraftMutationReceipts } from './sessionDraftStoreReceipts';
+import { getSessionDraftLeaseDocumentId } from '@shared/sessionDrafts/leaseDocumentIdentity';
+import {
+  formatSessionDraftReceiptReplay,
+  pruneSessionDraftMutationReceipts
+} from './sessionDraftStoreReceipts';
 type StoredValue = Draft.SessionDraftStoredValue;
 type StorageArea = Storage.EnumerableStorageAreaService;
 export type SessionDraftStoredRecord = { key: string; record: Draft.SessionDraftRecord };
@@ -81,4 +85,47 @@ export async function loadExact(
     invalidRemovedKeys: [],
     invalidRemovedCount: 0
   } satisfies SessionDraftStorageSnapshot;
+}
+
+// A live editor may recreate an evicted record, never a cancelled one.
+// Verify the last active envelope against the retained receipt at create time.
+export async function validEviction(
+  request: Draft.SessionDraftSaveRequest,
+  owner: Draft.SessionDraftTrustedOwnerContext,
+  documentId: string | undefined,
+  receipts: readonly Draft.SessionDraftMutationReceipt[]
+) {
+  const { key, evicted } = request;
+  if (
+    request.expectedRevision !== null ||
+    request.leaseId ||
+    request.emptyClaim ||
+    evicted?.status !== 'active' ||
+    !evicted.lease ||
+    evicted.lease.owner.tabId !== owner.tabId ||
+    evicted.lease.owner.frameId !== owner.frameId ||
+    evicted.lease.owner.windowId !== owner.windowId ||
+    getSessionDraftLeaseDocumentId(evicted.lease.leaseId) !== documentId
+  )
+    return false;
+  const history = receipts.filter((item) => item.key === key);
+  const prior = history.find(
+    (item) =>
+      item.revision === evicted.revision &&
+      ['saved', 'claimed', 'renewed', 'migrated'].includes(item.outcome)
+  );
+  if (
+    !prior ||
+    history.some(
+      (item) =>
+        item !== prior &&
+        (item.timestamp > prior.timestamp ||
+          (item.timestamp === prior.timestamp && (item.revision ?? 0) >= evicted.revision))
+    ) ||
+    (receipts.length >= Draft.SESSION_DRAFT_MAX_RECEIPTS &&
+      !receipts.some((item) => item.timestamp < prior.timestamp))
+  )
+    return false;
+  return !(await formatSessionDraftReceiptReplay(prior, { key, envelope: evicted })).replay
+    .requiresReadExact;
 }
