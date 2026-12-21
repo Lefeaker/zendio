@@ -9,6 +9,7 @@
 ### 0.0 Stitch Secondary 正式主链
 
 - 正式 Options UI 启动链是 `src/options/index.ts -> src/options/runtimeEntry.ts -> src/options/app/bootstrap.ts -> src/options/app/productionStitchShell.ts`。
+- 首次挂载需要的设置视图、内容和持久化工厂共用 `app/productionStitchAssets.ts` 异步入口。页面控制器仍负责存储初始化，AI 配置、移动导航和引导保持按需加载。检查分块时同时验证开发包最大分块和生产入口体积。
 - `src/options/stitch/*` 是 preview 与 production 共享的 Stitch Secondary schema、renderer、class slots、content 与 CSS 真值。
 - 当前 production Stitch 可见文案真值通过 `SchemaContext.messages` / `SchemaContext.t` 消费 catalog-backed `Messages`；Settings panel、resource modal、runtime surface 与 shell fallback 不得再依赖中文 preview copy 作为 English fallback。
 - 全项目 production copy 总规则见 `docs/i18n-production-copy-governance.md`：产品自有可见文案只能来自 catalog 或 `UserVisibleMessageDescriptor` key；Options 消费 background/content 状态时应格式化 descriptor，而不是把 legacy message 字段当成新的中文 fallback。

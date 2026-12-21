@@ -1,3 +1,6 @@
+/** Shared by REST, local writes and their permission UI within the 150-second reply window. */
+export const VAULT_WRITE_TIMEOUT_MS = 120_000;
+
 /** Process-local request controls; never serialized into runtime messages or drafts. */
 export interface RequestDeadlineOptions {
   signal?: AbortSignal;

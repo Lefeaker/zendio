@@ -1,4 +1,4 @@
-import { DEFAULT_RUNTIME_MESSAGES, type Messages } from '@i18n';
+import { DEFAULT_RUNTIME_MESSAGES, type Messages } from '@i18n/locales';
 import type { CompleteOptions } from '@shared/types/options';
 import type { IOptionsRepository } from '@shared/repositories/IOptionsRepository';
 import { OptionsMutationError } from '@shared/types/optionsMutationMessages';

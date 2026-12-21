@@ -12,8 +12,7 @@ export interface RestConnection {
   apiKey: string;
 }
 
-/** Leaves 30 seconds for the existing 150-second content reply fallback. */
-export const REST_WRITE_TIMEOUT_MS = 120_000;
+export { VAULT_WRITE_TIMEOUT_MS as REST_WRITE_TIMEOUT_MS } from '../utils/requestDeadline';
 
 export interface RestWriteFileOptions extends RequestDeadlineOptions {
   contentType?: string;
