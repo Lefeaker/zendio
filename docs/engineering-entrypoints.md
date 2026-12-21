@@ -161,7 +161,7 @@ rg '"firstFailed":true|"status":"failed"|"aboveReference":true' tmp/quality/test
 
 ### State 资源与恢复耗时
 
-State 保持两个 worker，按文件分配。[会话生命周期](../tests/e2e/sessionLifecycleRecovery.browser.test.ts)覆盖草稿、附件续传和三种中断目的地。[笔记本](../tests/e2e/sessionNotebookRecovery.browser.test.ts)独立验证编辑、撤销、重载与导出。两者共享[逐例准备](../tests/e2e/utils/sessionRecoveryHarness.ts)。生产安装恢复仍单路运行，由[清单](../tests/e2e/performance/installedRecoveryReporter.ts)核对排队编辑 20 项、页面退出 26 项、故障交接 16 项、写入恢复 14 项、附件 7 项、中断 3 项、笔记本 14 项、导出 20 项、设置 20 项。移动测试后原始 Playwright 用例 ID 可能改变，跨版本比较要按迁移前后的标题及生产标签对齐。
+State 保持两个 worker，按文件分配。[会话生命周期](../tests/e2e/sessionLifecycleRecovery.browser.test.ts)覆盖草稿、附件续传和三种中断目的地。[笔记本](../tests/e2e/sessionNotebookRecovery.browser.test.ts)独立验证编辑、撤销、重载与导出。两者共享[逐例准备](../tests/e2e/utils/sessionRecoveryHarness.ts)。生产安装恢复使用单个 worker。各组用例以[正式清单](../tests/e2e/performance/installedRecoveryReporter.ts)为准。报告器逐项核对测试文件和标签，要求每项只运行一次且通过。移动测试后原始 Playwright 用例 ID 可能改变，跨版本比较要按迁移前后的标题及生产标签对齐。
 
 在 State 和生产恢复的 `zendio-test-run` 记录中按同一个 `run` 查找两类事件。仅列举用例不计入运行。
 
