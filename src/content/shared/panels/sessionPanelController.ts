@@ -169,12 +169,22 @@ export class SessionPanelController {
     this.options.host.remove();
   }
 
+  updateHint(hint: string, count: number, fallback: string): void {
+    if (this.disposed) return;
+    this.writeStatus(hint, count, fallback);
+    refreshSessionPanelRecovery(this.options.host.ownerDocument, this.options.mode);
+  }
+
   private updateStatus(data: RuntimeSurfaceContent) {
+    const { mode } = this.options;
+    const count = mode === 'reader' ? data.reader.highlights.length : data.video.captures.length;
+    this.writeStatus(data[mode].hint, count, data[mode].labels.subtitle ?? '');
+  }
+
+  private writeStatus(hint: string, count: number, fallback: string): void {
     const { mode } = this.options;
     const { status } = this.handle;
     const messages = getContentI18nResource()?.messages ?? RUNTIME_FALLBACK_MESSAGES;
-    const hint = data[mode].hint;
-    const count = mode === 'reader' ? data.reader.highlights.length : data.video.captures.length;
     const normal =
       mode === 'reader'
         ? hint === messages.readerPanelHint
@@ -190,7 +200,7 @@ export class SessionPanelController {
       delete status.dataset.sessionCount;
       delete status.dataset.sessionHint;
       status.removeAttribute('title');
-      if (hint) status.textContent = hint;
+      status.textContent = hint || fallback;
     }
   }
 

@@ -135,11 +135,17 @@ export class VideoDialogPanel implements UiMountable<
   }
   updateCount(count: number): void {
     this.captureCount = count;
-    this.rerender();
+    // The visible counter is the screenshot total. The title reports list entries.
+    const counter = this.renderRoot.shadowRoot?.querySelector<HTMLElement>('.session-counter');
+    if (!counter) return this.rerender();
+    const label = this.formatCounter(count);
+    if (label) counter.title = label;
+    else counter.removeAttribute('title');
   }
   updateHint(text: string): void {
+    if (this.texts.hint === text) return;
     this.texts = { ...this.texts, hint: text };
-    this.rerender();
+    this.controller.updateHint(text, this.captures.length, this.texts.status);
   }
   setCaptures(captures: VideoPanelCapture[]): void {
     this.applyCaptures(captures);

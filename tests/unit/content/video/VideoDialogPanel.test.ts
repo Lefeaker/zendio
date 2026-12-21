@@ -9,6 +9,7 @@ import type {
 } from '@content/video/application/videoPanelModel';
 import { createVideoSurfaceContent } from '@content/stitch/runtimeSurfaceContent';
 import { renderStitchRuntimeSurface } from '@content/stitch/runtimeSurfaceRenderer';
+import { SessionPanelController } from '@content/shared/panels/sessionPanelController';
 import { VideoDialogPanel } from '@content/video/ui/VideoDialogPanel';
 import { VIDEO_MODE_PANEL_ICON_PATH } from '@shared/assets/iconPaths';
 import { panelStyleSheetManager } from '@content/shared/panels/styleSheetManager';
@@ -142,7 +143,7 @@ describe('VideoDialogPanel', () => {
     const first = new VideoDialogPanel({ callbacks, texts });
     first.mount();
     await flushPanelPersistence();
-    first.updateHint('Updated');
+    first.update({ hint: 'Updated' });
     first.destroy();
     first.destroy();
     const second = new VideoDialogPanel({ callbacks, texts });
@@ -177,7 +178,7 @@ describe('VideoDialogPanel', () => {
     const panel = new VideoDialogPanel({ callbacks, texts });
 
     panel.show();
-    panel.updateHint('Updated before styles resolve');
+    panel.update({ hint: 'Updated before styles resolve' });
 
     expect(handle.refresh).not.toHaveBeenCalled();
     expect(panel.element.isConnected).toBe(true);
@@ -188,7 +189,7 @@ describe('VideoDialogPanel', () => {
     await vi.waitFor(() => expect(panel.element.hidden).toBe(false));
     expect(panel.element.hasAttribute('aria-busy')).toBe(false);
 
-    panel.updateHint('Updated after styles resolve');
+    panel.update({ hint: 'Updated after styles resolve' });
     expect(handle.refresh).not.toHaveBeenCalled();
     panel.destroy();
   });
@@ -216,7 +217,7 @@ describe('VideoDialogPanel', () => {
       'style[data-aiob-style-bridge="panel-video-style-pack"]'
     );
 
-    panel.updateHint('Rerendered');
+    panel.update({ hint: 'Rerendered' });
     await vi.waitFor(() =>
       expect(shadow?.querySelector('style[data-aiob-style-bridge="panel-video-style-pack"]')).toBe(
         initialStyle
@@ -432,7 +433,7 @@ describe('VideoDialogPanel', () => {
       expect(shadow?.activeElement).toBe(destinationSummary);
     };
 
-    panel.updateHint('Force a normal Video rerender');
+    panel.update({ hint: 'Force a normal Video rerender' });
     await Promise.resolve();
     expectDestinationIdentity();
     expect(shadow?.querySelector('.export-destination-label')?.textContent).toBe(
@@ -1603,6 +1604,24 @@ describe('VideoDialogPanel', () => {
     expect(preview?.getAttribute('tabindex')).toBe('0');
     expect(preview?.getAttribute('aria-expanded')).toBe('true');
 
+    panel.destroy();
+  });
+
+  it('updates Video status and entry count without reconciling the list or replacing the screenshot total', () => {
+    const panel = new VideoDialogPanel({ callbacks, texts });
+    panel.setCaptures(createCaptures(3));
+    const root = panel.element.shadowRoot;
+    const count = root?.querySelector('.session-counter');
+    const screenshots = count?.textContent;
+    const full = vi.spyOn(SessionPanelController.prototype, 'update');
+    panel.updateHint('Saving a note');
+    expect(root?.querySelector('[data-session-status]')?.textContent).toBe('Saving a note');
+    panel.updateHint('');
+    expect(root?.querySelector('[data-session-status]')?.textContent).toBe(texts.status);
+    panel.updateCount(4);
+    expect(count?.getAttribute('title')).toBe('4 captures');
+    expect(count?.textContent).toBe(screenshots);
+    expect(full).not.toHaveBeenCalled();
     panel.destroy();
   });
 

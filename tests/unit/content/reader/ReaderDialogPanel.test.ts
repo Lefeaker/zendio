@@ -119,7 +119,7 @@ describe('ReaderDialogPanel', () => {
     });
     first.mount();
     await flushPanelPersistence();
-    first.updateHint('Updated');
+    first.update({ hint: 'Updated' });
     first.destroy();
     first.destroy();
     const second = new ReaderDialogPanel({
@@ -160,7 +160,7 @@ describe('ReaderDialogPanel', () => {
     });
 
     panel.show();
-    panel.updateHint('Updated before styles resolve');
+    panel.update({ hint: 'Updated before styles resolve' });
 
     expect(handle.refresh).not.toHaveBeenCalled();
     expect(panel.element.isConnected).toBe(true);
@@ -171,7 +171,7 @@ describe('ReaderDialogPanel', () => {
     await vi.waitFor(() => expect(panel.element.hidden).toBe(false));
     expect(panel.element.hasAttribute('aria-busy')).toBe(false);
 
-    panel.updateHint('Updated after styles resolve');
+    panel.update({ hint: 'Updated after styles resolve' });
     expect(handle.refresh).not.toHaveBeenCalled();
     panel.destroy();
   });
@@ -202,7 +202,7 @@ describe('ReaderDialogPanel', () => {
       'style[data-aiob-style-bridge="panel-reader-style-pack"]'
     );
 
-    panel.updateHint('Rerendered');
+    panel.update({ hint: 'Rerendered' });
     await vi.waitFor(() =>
       expect(shadow?.querySelector('style[data-aiob-style-bridge="panel-reader-style-pack"]')).toBe(
         initialStyle
@@ -350,7 +350,7 @@ describe('ReaderDialogPanel', () => {
       expect(shadow?.activeElement).toBe(destinationSummary);
     };
 
-    panel.updateHint('Force a normal Reader rerender');
+    panel.update({ hint: 'Force a normal Reader rerender' });
     expectDestinationIdentity();
     expect(shadow?.querySelector('.export-destination-label')?.textContent).toBe(
       'Live Renamed Vault'
@@ -815,13 +815,19 @@ describe('ReaderDialogPanel', () => {
   it('skips only duplicate hint updates and still renders the count', () => {
     const texts = createReaderPanelTexts();
     const panel = new ReaderDialogPanel({ texts, callbacks: createReaderPanelCallbacks() });
-    const update = vi.spyOn(SessionPanelController.prototype, 'update');
+    const update = vi.spyOn(SessionPanelController.prototype, 'updateHint');
+    const fullUpdate = vi.spyOn(SessionPanelController.prototype, 'update');
     panel.updateHint(texts.hint);
     expect(update).not.toHaveBeenCalled();
     panel.updateHint('Updated hint');
     panel.updateHint('Updated hint');
     expect(update).toHaveBeenCalledTimes(1);
     expect(panel.element.shadowRoot?.textContent).toContain('Updated hint');
+    panel.updateHint('');
+    expect(panel.element.shadowRoot?.querySelector('[data-session-status]')?.textContent).toBe(
+      texts.status
+    );
+    expect(fullUpdate).not.toHaveBeenCalled();
     panel.updateCount(2);
     expect(panel.element.shadowRoot?.textContent).toContain('2 highlights');
     panel.destroy();

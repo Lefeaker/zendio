@@ -129,7 +129,7 @@ export class ReaderDialogPanel implements UiMountable<
   updateHint(text: string): void {
     if (this.texts.hint === text) return;
     this.texts = { ...this.texts, hint: text };
-    this.rerender();
+    this.controller.updateHint(text, this.highlights.length, this.texts.status);
   }
   setHighlights(highlights: ReaderPanelHighlight[], options: ReaderPanelRenderOptions = {}): void {
     // The mounted inputs still belong to the previous list until this render completes.
