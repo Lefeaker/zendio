@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
 import type { Mock } from 'vitest';
 import type { CompleteOptions, StoredOptions } from '@shared/types/options';
-import type { OptionsPatch } from '@shared/types/optionsMutationMessages';
+import { OptionsMutationError, type OptionsPatch } from '@shared/types/optionsMutationMessages';
 import { mergeOptions } from '@shared/config/optionsMerger';
 import { STORED_OPTIONS_DELETE } from '@shared/config/storedOptionsCodec';
 import { createOptionsController } from '@options/app/optionsController';
@@ -400,6 +400,51 @@ describe('OptionsController', () => {
     expect(controller.getSnapshot()?.fragmentClipper?.captureContext).toBe(baselineValue);
     expect(rebase.mock.calls.at(-1)?.[0].fragmentClipper.captureContext).toBe(baselineValue);
     expect(rebase.mock.calls.at(-1)?.[1].dirtyPathKeys).toEqual([]);
+  });
+
+  it.each(['worker restarted', 'read failed'])(
+    'requires explicit review before retrying an unconfirmed patch when %s',
+    async (failure) => {
+      const controller = createOptionsController({ persistence, formAdapter });
+      await controller.loadInitialState();
+      const desired = structuredClone(repositorySnapshot);
+      desired.fragmentClipper.captureContext = true;
+      const error = new OptionsMutationError('INVALID_OPTIONS_MUTATION', () =>
+        Promise.resolve(failure === 'read failed')
+      );
+      if (failure === 'read failed') loadMock.mockRejectedValueOnce(new Error('read unavailable'));
+      saveMock.mockRejectedValueOnce(error);
+      controller.scheduleAutoSave(() => desired);
+      await expect(controller.flushPendingAutoSave()).rejects.toBe(error);
+      await controller.flushPendingAutoSave();
+      await controller.flushPendingAutoSave('pagehide');
+      expect(saveMock).toHaveBeenCalledOnce();
+      expect(repositorySnapshot.fragmentClipper.captureContext).toBe(false);
+      await controller.flushPendingAutoSave('reviewed');
+      expect(saveMock).toHaveBeenCalledTimes(2);
+      expect(repositorySnapshot.fragmentClipper.captureContext).toBe(true);
+    }
+  );
+
+  it('preserves an edit made while checking an earlier commit on the same field', async () => {
+    const controller = createOptionsController({ persistence, formAdapter });
+    await controller.loadInitialState();
+    const first = structuredClone(repositorySnapshot);
+    first.fragmentClipper.captureContext = true;
+    const last = structuredClone(repositorySnapshot);
+    const check = vi.fn(() => Promise.resolve(true));
+    loadMock.mockResolvedValueOnce(first);
+    saveMock.mockRejectedValueOnce(new OptionsMutationError('INVALID_OPTIONS_MUTATION', check));
+    controller.scheduleAutoSave(() => first);
+    const flush = controller.flushPendingAutoSave();
+    controller.scheduleAutoSave(() => last);
+    await flush;
+    expect(check).toHaveBeenCalledOnce();
+    expect(saveMock).toHaveBeenCalledTimes(2);
+    expect(saveMock).toHaveBeenLastCalledWith([
+      { path: ['fragmentClipper', 'captureContext'], value: false }
+    ]);
+    expect(controller.getSnapshot()?.fragmentClipper?.captureContext).toBe(false);
   });
 
   it('does not resend a settled field with a queued edit after another page supersedes it', async () => {

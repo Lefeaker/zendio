@@ -7,11 +7,11 @@ import {
   OPTIONS_PATCH_PATHS,
   optionsPathKey as pathKey,
   readOptionsPath as readPath,
-  replaceOptionsPath,
-  type OptionsPath
+  replaceOptionsPath
 } from '../state/optionsPatchModel';
 import { areStateValuesEqual as valuesEqual, cloneStateValue } from '../state/stateValue';
 import {
+  draftTransition,
   matchesOptionsAcknowledgement,
   OptionsAuthorityRevisions
 } from './optionsAuthorityRevisions';
@@ -29,7 +29,7 @@ export type {
 
 type StateValue = Parameters<typeof valuesEqual>[0];
 
-type LocalEdit = Omit<DirtyPathOwnership, 'authorityRevision'>;
+type LocalEdit = Omit<DirtyPathOwnership, 'authorityRevision'> & { review?: boolean };
 
 export class OptionsDraftSession {
   private authoritative: CompleteOptions;
@@ -73,7 +73,7 @@ export class OptionsDraftSession {
     }
     this.reconcileDirtyWithAuthoritative();
     this.working = this.composeWorkingDraft();
-    return this.transition(changedPaths, previousDirtyKeys);
+    return draftTransition(changedPaths, previousDirtyKeys, this.getDirtyPathKeys());
   }
   observeAuthoritative(nextSnapshot: CompleteOptions): OptionsDraftSessionTransition {
     if (areOptionsSnapshotsEqual(this.authoritative, nextSnapshot)) {
@@ -96,7 +96,7 @@ export class OptionsDraftSession {
     this.reconcileDirtyWithAuthoritative();
     this.working = this.composeWorkingDraft();
     const changedPaths = diffOptionsPaths(previousWorking, this.working);
-    return this.transition(changedPaths, previousDirtyKeys);
+    return draftTransition(changedPaths, previousDirtyKeys, this.getDirtyPathKeys());
   }
   createIntent(exit?: 'pagehide'): OptionsMutationIntent | null {
     // A reversal has a fresh generation even when it equals the original value.
@@ -129,7 +129,10 @@ export class OptionsDraftSession {
   admit(intent: OptionsMutationIntent): OptionsMutationIntent | null {
     // A queued patch may still include fields settled by the previous write.
     // Recheck ownership before sending, preserving the original authority revisions.
-    const owned = intent.owned.filter(({ path }) => this.dirty.has(pathKey(path)));
+    const owned = intent.owned.filter(({ path, editGeneration }) => {
+      const current = this.dirty.get(pathKey(path));
+      return current?.editGeneration === editGeneration && !current.review;
+    });
     if (!owned.length) return null;
     this.admitted.set(intent.intentId, owned);
     if (owned.length === intent.owned.length) return intent;
@@ -138,7 +141,7 @@ export class OptionsDraftSession {
   }
   acknowledge(
     intent: OptionsMutationIntent,
-    snapshot: CompleteOptions
+    snapshot: CompleteOptions | 'confirmed-after-reload'
   ): OptionsDraftSessionTransition {
     const before = this.working;
     const dirtyBefore = this.getDirtyPathKeys();
@@ -146,8 +149,9 @@ export class OptionsDraftSession {
     let next = deepClone(this.authoritative);
 
     for (const { path, value, editGeneration, authorityRevision } of intent.owned) {
-      const ack = readPath(snapshot, path);
-      if (!matchesOptionsAcknowledgement(path, value, ack)) continue;
+      const fresh = snapshot === 'confirmed-after-reload';
+      const ack = fresh ? readPath(this.authoritative, path) : readPath(snapshot, path);
+      if (!fresh && !matchesOptionsAcknowledgement(path, value, ack)) continue;
       const owner = this.dirty.get(pathKey(path));
       if (owner?.editGeneration === editGeneration && valuesEqual(owner.value, value)) {
         this.dirty.delete(pathKey(path));
@@ -164,12 +168,20 @@ export class OptionsDraftSession {
     }
     this.working = this.composeWorkingDraft();
     const changedPaths = diffOptionsPaths(before, this.working);
-    return this.transition(changedPaths, dirtyBefore);
+    return draftTransition(changedPaths, dirtyBefore, this.getDirtyPathKeys());
   }
 
-  fail(_intent: OptionsMutationIntent): void {
-    this.admitted.delete(_intent.intentId);
-    // Dirty ownership is intentionally retained for the existing bounded retry owner.
+  fail(intent: OptionsMutationIntent, review = false): void {
+    this.admitted.delete(intent.intentId);
+    if (!review) return;
+    for (const { path, editGeneration } of intent.owned) {
+      const current = this.dirty.get(pathKey(path));
+      if (current?.editGeneration === editGeneration) current.review = true;
+    }
+  }
+  confirmRetry(): CompleteOptions {
+    for (const edit of this.dirty.values()) delete edit.review;
+    return this.getWorkingDraft();
   }
 
   beginImport(): void {
@@ -196,21 +208,7 @@ export class OptionsDraftSession {
     this.authorityRevisions.reset(this.revision);
     this.working = this.composeWorkingDraft();
     const changedPaths = diffOptionsPaths(previousWorking, this.working);
-    return this.transition(changedPaths, previousDirtyKeys);
-  }
-
-  private transition(
-    changedPaths: readonly OptionsPath[],
-    previousDirtyKeys: readonly string[]
-  ): OptionsDraftSessionTransition {
-    const currentDirtyKeys = this.getDirtyPathKeys();
-    return {
-      changed: changedPaths.length > 0,
-      changedPaths,
-      ownershipChanged:
-        currentDirtyKeys.length !== previousDirtyKeys.length ||
-        currentDirtyKeys.some((key, index) => key !== previousDirtyKeys[index])
-    };
+    return draftTransition(changedPaths, previousDirtyKeys, this.getDirtyPathKeys());
   }
 
   private admittedValueWillChangeBase(key: string, authoritativeValue: StateValue): boolean {
@@ -226,7 +224,9 @@ export class OptionsDraftSession {
       const authoritativeValue = readPath(this.authoritative, owned.path);
       if (
         owned.editGeneration < this.firstImportEdit &&
-        valuesEqual(owned.value, authoritativeValue) &&
+        (owned.review
+          ? matchesOptionsAcknowledgement(owned.path, owned.value, authoritativeValue)
+          : valuesEqual(owned.value, authoritativeValue)) &&
         !this.admittedValueWillChangeBase(key, authoritativeValue)
       )
         this.dirty.delete(key);

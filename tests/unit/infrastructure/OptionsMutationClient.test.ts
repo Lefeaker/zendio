@@ -3,6 +3,8 @@ import { OptionsMutationClient } from '../../../src/infrastructure/repositories/
 import { decodeStoredOptions } from '../../../src/shared/config/storedOptionsCodec';
 import {
   OPTIONS_MUTATION_RESPONSE_TYPE,
+  OPTIONS_PATCH_RECEIPT,
+  type OptionsMutationRequest,
   OptionsMutationError,
   type OptionsMutationResponse
 } from '../../../src/shared/types/optionsMutationMessages';
@@ -99,6 +101,38 @@ describe('OptionsMutationClient', () => {
       fragmentClipper: { selectionTriggerMode: 'direct' }
     });
   });
+
+  it.each(['exact', 'mismatched', 'extra', 'wrong type', 'lost'])(
+    'checks only the original request ID after a missing reply with an %s receipt',
+    async (shape) => {
+      const send = vi.fn((message: OptionsMutationRequest) => {
+        if (message.command.kind !== 'patchReceipt') return Promise.resolve(undefined);
+        if (shape === 'lost') return Promise.reject(new Error('channel closed'));
+        return Promise.resolve({
+          type: shape === 'wrong type' ? 'other' : OPTIONS_PATCH_RECEIPT,
+          requestId: shape === 'mismatched' ? 'wrong' : message.requestId,
+          committed: true,
+          ...(shape === 'extra' ? { unknown: true } : {})
+        });
+      });
+      const client = new OptionsMutationClient(
+        createReader(),
+        asType<Pick<MessagingService, 'send'>>({ send })
+      );
+      const error = await client
+        .patch({ path: ['interfaceTheme'], value: 'dark' })
+        .catch((reason: Error) => reason);
+      if (!(error instanceof OptionsMutationError))
+        throw new Error('Expected unavailable mutation result');
+      expect(send).toHaveBeenCalledOnce();
+      await expect(error.checkCommit?.()).resolves.toBe(shape === 'exact');
+      expect(send).toHaveBeenCalledTimes(2);
+      expect(send.mock.calls[1]?.[0]).toEqual({
+        ...send.mock.calls[0]?.[0],
+        command: { kind: 'patchReceipt' }
+      });
+    }
+  );
 
   it('rejects malformed or mismatched responses', async () => {
     const client = new OptionsMutationClient(createReader(), {

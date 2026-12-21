@@ -1,3 +1,7 @@
+import { OptionsMutationError } from '../../shared/types/optionsMutationMessages';
+import type { StoredOptions } from '../../shared/types/options';
+import { mergeOptions } from '../../shared/config/optionsMerger';
+import type { OptionsPersistenceService } from '../services/persistence';
 import { deepClone } from '../utils/clone';
 import type { OptionsDraftSession, OptionsMutationIntent } from './optionsDraftSession';
 
@@ -155,4 +159,27 @@ export function createOptionsControllerDurability(
   deps: OptionsControllerDurabilityDeps
 ): OptionsControllerDurability {
   return new OptionsControllerDurability(deps.persist);
+}
+
+export async function persistOptionsIntent(
+  session: OptionsDraftSession,
+  intent: OptionsMutationIntent,
+  persistence: OptionsPersistenceService,
+  reload: () => Promise<StoredOptions>
+) {
+  let snapshot: StoredOptions;
+  try {
+    snapshot = await persistence.save(intent.patches);
+  } catch (error) {
+    if (!(error instanceof OptionsMutationError) || !(await error.checkCommit?.())) throw error;
+    // The original patch committed, but another page may already have superseded it.
+    // Observe current storage, never synthesize the old response from submitted values.
+    try {
+      await reload();
+    } catch {
+      throw error;
+    }
+    return session.acknowledge(intent, 'confirmed-after-reload');
+  }
+  return session.acknowledge(intent, mergeOptions(snapshot));
 }

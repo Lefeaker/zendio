@@ -1,6 +1,6 @@
 import { decodeStoredOptions } from '../../shared/config/storedOptionsCodec';
 import { areStateValuesEqual } from '../state/stateValue';
-import type { DirtyPathOwnership } from './optionsDraftSessionTypes';
+import type { DirtyPathOwnership, OptionsDraftSessionTransition } from './optionsDraftSessionTypes';
 import { OPTIONS_PATCH_PATHS, optionsPathKey, type OptionsPath } from '../state/optionsPatchModel';
 
 export class OptionsAuthorityRevisions {
@@ -47,4 +47,17 @@ export function matchesOptionsAcknowledgement(
     decoded.canonical.vaultRouter !== undefined &&
     areStateValuesEqual(acknowledged, decoded.runtime.vaultRouter)
   );
+}
+
+export function draftTransition(
+  changedPaths: readonly OptionsPath[],
+  previous: readonly string[],
+  current: readonly string[]
+): OptionsDraftSessionTransition {
+  return {
+    changed: changedPaths.length > 0,
+    changedPaths,
+    ownershipChanged:
+      current.length !== previous.length || current.some((key, i) => key !== previous[i])
+  };
 }
