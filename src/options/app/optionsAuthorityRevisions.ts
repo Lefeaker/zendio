@@ -1,3 +1,6 @@
+import { decodeStoredOptions } from '../../shared/config/storedOptionsCodec';
+import { areStateValuesEqual } from '../state/stateValue';
+import type { DirtyPathOwnership } from './optionsDraftSessionTypes';
 import { OPTIONS_PATCH_PATHS, optionsPathKey, type OptionsPath } from '../state/optionsPatchModel';
 
 export class OptionsAuthorityRevisions {
@@ -28,4 +31,20 @@ export class OptionsAuthorityRevisions {
   canInstall(path: OptionsPath, capturedRevision: number, fallbackRevision: number): boolean {
     return this.capture(path, fallbackRevision) <= capturedRevision;
   }
+}
+
+// Only a lossless storage normalization can acknowledge a different value.
+export function matchesOptionsAcknowledgement(
+  path: OptionsPath,
+  value: DirtyPathOwnership['value'],
+  acknowledged: DirtyPathOwnership['value']
+): boolean {
+  if (areStateValuesEqual(acknowledged, value)) return true;
+  if (path.length !== 1 || path[0] !== 'vaultRouter') return false;
+  const decoded = decodeStoredOptions({ vaultRouter: value });
+  return (
+    decoded.automaticWritebackIsLossless &&
+    decoded.canonical.vaultRouter !== undefined &&
+    areStateValuesEqual(acknowledged, decoded.runtime.vaultRouter)
+  );
 }

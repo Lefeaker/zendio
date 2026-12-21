@@ -1,18 +1,20 @@
 import type { CompleteOptions } from '../../shared/types/options';
-import { decodeStoredOptions } from '../../shared/config/storedOptionsCodec';
 import { deepClone } from '../utils/clone';
 import {
   areOptionsSnapshotsEqual,
   createOptionsPatch,
   diffOptionsPaths,
   OPTIONS_PATCH_PATHS,
-  optionsPathKey,
-  readOptionsPath,
+  optionsPathKey as pathKey,
+  readOptionsPath as readPath,
   replaceOptionsPath,
   type OptionsPath
 } from '../state/optionsPatchModel';
-import { areStateValuesEqual, cloneStateValue } from '../state/stateValue';
-import { OptionsAuthorityRevisions } from './optionsAuthorityRevisions';
+import { areStateValuesEqual as valuesEqual, cloneStateValue } from '../state/stateValue';
+import {
+  matchesOptionsAcknowledgement,
+  OptionsAuthorityRevisions
+} from './optionsAuthorityRevisions';
 import type {
   DirtyPathOwnership,
   OptionsDraftSessionTransition,
@@ -25,9 +27,6 @@ export type {
   OptionsMutationIntent
 } from './optionsDraftSessionTypes';
 
-const valuesEqual = areStateValuesEqual,
-  readPath = readOptionsPath,
-  pathKey = optionsPathKey;
 type StateValue = Parameters<typeof valuesEqual>[0];
 
 type LocalEdit = Omit<DirtyPathOwnership, 'authorityRevision'>;
@@ -102,22 +101,17 @@ export class OptionsDraftSession {
   createIntent(exit?: 'pagehide'): OptionsMutationIntent | null {
     // A reversal has a fresh generation even when it equals the original value.
     // On exit, omit generations already sent and edits predating the active import.
+    const firstEligible = exit && Number.isFinite(this.firstImportEdit) ? this.firstImportEdit : 0;
     const sent = exit
       ? new Set([...this.admitted.values()].flat().map((edit) => edit.editGeneration))
       : undefined;
     const owned = OPTIONS_PATCH_PATHS.flatMap((path) => {
       const current = this.dirty.get(pathKey(path));
       if (!current || sent?.has(current.editGeneration)) return [];
-      if (
-        exit &&
-        this.firstImportEdit !== Infinity &&
-        current.editGeneration < this.firstImportEdit
-      )
-        return [];
+      if (current.editGeneration < firstEligible) return [];
       return [
         {
-          path: current.path,
-          editGeneration: current.editGeneration,
+          ...current,
           authorityRevision: this.authorityRevisions.capture(current.path, this.revision),
           value: cloneStateValue(current.value)
         }
@@ -139,11 +133,8 @@ export class OptionsDraftSession {
     if (!owned.length) return null;
     this.admitted.set(intent.intentId, owned);
     if (owned.length === intent.owned.length) return intent;
-    return {
-      ...intent,
-      owned,
-      patches: owned.map(({ path, value }) => createOptionsPatch(path, value))
-    };
+    const patches = owned.map(({ path, value }) => createOptionsPatch(path, value));
+    return { ...intent, owned, patches };
   }
   acknowledge(
     intent: OptionsMutationIntent,
@@ -156,16 +147,7 @@ export class OptionsDraftSession {
 
     for (const { path, value, editGeneration, authorityRevision } of intent.owned) {
       const ack = readPath(snapshot, path);
-      if (!valuesEqual(ack, value)) {
-        if (path.length !== 1 || path[0] !== 'vaultRouter') continue;
-        const decoded = decodeStoredOptions({ vaultRouter: value });
-        if (
-          !decoded.automaticWritebackIsLossless ||
-          decoded.canonical.vaultRouter === undefined ||
-          !valuesEqual(ack, decoded.runtime.vaultRouter)
-        )
-          continue;
-      }
+      if (!matchesOptionsAcknowledgement(path, value, ack)) continue;
       const owner = this.dirty.get(pathKey(path));
       if (owner?.editGeneration === editGeneration && valuesEqual(owner.value, value)) {
         this.dirty.delete(pathKey(path));

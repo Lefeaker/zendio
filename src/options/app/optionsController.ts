@@ -50,10 +50,8 @@ export class OptionsController {
       persist: async ({ intent: queued, reason }) => {
         const intent = this.requireDraftSession().admit(queued);
         if (!intent) return;
-        const identity = {
-          intentId: intent.intentId,
-          admissionGeneration: intent.admissionGeneration
-        };
+        const { intentId, admissionGeneration } = intent;
+        const identity = { intentId, admissionGeneration };
         try {
           const acknowledged = mergeOptions(await this.persistence.save(intent.patches));
           const transition = this.requireDraftSession().acknowledge(intent, acknowledged);
@@ -90,9 +88,7 @@ export class OptionsController {
     const transition = this.draftSession.observeAuthoritative(mergeOptions(options));
     this.snapshot = this.draftSession.getAuthoritativeSnapshot();
     this.applyMountedTransition(transition);
-    if (!this.draftSession.getDirtyPathKeys().length) {
-      this.reconcileCleanAutoSave();
-    }
+    if (!this.draftSession.getDirtyPathKeys().length) this.reconcileCleanAutoSave();
   }
   bindMountedDraftRebase(listener: MountedDraftRebaseListener): () => void {
     this.mountedDraftRebase = listener;
@@ -127,14 +123,10 @@ export class OptionsController {
       this.cancelAutoSave();
       return this.autoSaveDurability.handoffOnPageHide(this.draftSession);
     }
-    while (this.hasPendingAutoSave) {
-      await this.handoffPendingAutoSave();
-    }
-    await this.autoSaveDurability.flush();
-    while (this.hasPendingAutoSave) {
-      await this.handoffPendingAutoSave();
+    do {
+      while (this.hasPendingAutoSave) await this.handoffPendingAutoSave();
       await this.autoSaveDurability.flush();
-    }
+    } while (this.hasPendingAutoSave);
   }
   private async handoffPendingAutoSave(): Promise<void> {
     while (this.autoSaveDurability.pendingImport) await this.autoSaveDurability.pendingImport;
