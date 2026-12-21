@@ -107,8 +107,8 @@ describe('report-options-mainline', () => {
     expect(
       mutate(
         controllerPath,
-        'this.requireDraftSession().admit(intent);',
-        'this.requireDraftSession().admit(intent);\n this.callbacks.onSaveSuccess?.(reason, {});'
+        'this.requireDraftSession().admit(queued);',
+        'this.requireDraftSession().admit(queued);\n this.callbacks.onSaveSuccess?.(reason, {});'
       )
     ).toContainEqual(expect.stringContaining('durability persist must await'));
   });
