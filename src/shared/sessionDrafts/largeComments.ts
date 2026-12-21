@@ -15,7 +15,7 @@ const maxDecodedBytes = 32 * 1024 * 1024;
 // timestamps and page key). Variable-length metadata consumes its own bytes.
 const defaultTarget = SESSION_DRAFT_MAX_ENVELOPE_BYTES - 8192;
 type DraftMetadata = Pick<SessionDraftEnvelope, 'draftId' | 'mode' | 'pageUrl' | 'pageTitle'>;
-type Row = { comment: string };
+type Row = { comment?: string };
 type Comments = {
   highlights?: Row[];
   captures?: Row[];
@@ -27,7 +27,11 @@ type Comments = {
 // Only compact text. Attachment references, lease checks and export receipts
 // stay visible to the store. Ordinary drafts keep their original format.
 function mapText<T extends Comments>(source: T, convert: (text: string) => string): T {
-  const rows = (items: Row[]) => items.map((item) => ({ ...item, comment: convert(item.comment) }));
+  // Screenshot-only legacy rows have no text slot in the archive.
+  const rows = (items: Row[]) =>
+    items.map((item) =>
+      item.comment === undefined ? item : { ...item, comment: convert(item.comment) }
+    );
   return {
     ...source,
     ...(source.highlights ? { highlights: rows(source.highlights) } : {}),

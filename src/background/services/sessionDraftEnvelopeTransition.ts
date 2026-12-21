@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { isObjectRecord } from '@shared/guards/object';
+import { normalizeVideoScreenshotCacheRef } from '@shared/videoScreenshotCache/types';
 import { packLargeComments } from '@shared/sessionDrafts/largeComments';
 import { getSessionDraftLeaseDocumentId } from '@shared/sessionDrafts/leaseDocumentIdentity';
 import { formatSessionDraftReceiptReplay } from './sessionDraftStoreReceipts';
@@ -9,10 +11,8 @@ import {
   saveSessionDraftTransition,
   type SessionDraftEnvelopeMutationRequest
 } from './sessionDraftStoreMutations';
-const commentRows = z.array(z.object({ comment: z.string() }));
 const editableText = z.object({
-  highlights: commentRows.optional(),
-  captures: commentRows.optional(),
+  highlights: z.array(z.object({ comment: z.string() })).optional(),
   commentDrafts: z.record(z.string()).optional(),
   notebook: z.string().optional(),
   compressedComments: z.string().optional()
@@ -72,7 +72,20 @@ export async function transitionDraftEnvelope(
     transitioned.envelope.payload = request.afterSave.payload;
   if (request.operation === 'save' || (request.operation === 'releaseLease' && request.afterSave)) {
     const draft = transitioned.envelope;
-    if (!editableText.safeParse(draft.payload).success)
+    const captures = draft.payload.captures;
+    if (
+      !editableText.safeParse(draft.payload).success ||
+      (captures !== undefined &&
+        (!Array.isArray(captures) ||
+          !captures.every((row) => {
+            if (!isObjectRecord(row)) return false;
+            if (row.comment !== undefined) return typeof row.comment === 'string';
+            // Existing screenshot references can be retained without a text slot.
+            if (draft.mode !== 'video' || row.kind !== 'timestamp') return false;
+            const ref = normalizeVideoScreenshotCacheRef(row.screenshotRef);
+            return ref && ref.captureId === row.id && ref.pageKey === draft.pageKey;
+          })))
+    )
       return { outcome: 'conflict', code: 'PAYLOAD_INVALID' };
     draft.payload = await packLargeComments(draft.payload, draft, draft.legacyCleanup);
   }

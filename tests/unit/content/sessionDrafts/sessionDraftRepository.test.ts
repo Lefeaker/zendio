@@ -709,3 +709,77 @@ it('budgets a Video release against the in-flight title retained by the store', 
   expect(record.pageTitle).toBe(pageTitle);
   expect(await unpackLargeComments(record.payload)).toEqual(latest.payload);
 });
+
+it('leaves legacy screenshot-only rows unchanged beside compressed comments', async () => {
+  const { unpackLargeComments } = await import('@shared/sessionDrafts/largeComments');
+  const { createVideoScreenshotCacheStorageKey } =
+    await import('@shared/videoScreenshotCache/types');
+  const pageKey = createSessionDraftPageKey('video', pageUrl);
+  const screenshotRef = {
+    schemaVersion: 1,
+    pageKey,
+    captureId: 'frame',
+    id: 'shot',
+    key: createVideoScreenshotCacheStorageKey({
+      pageKey,
+      captureId: 'frame',
+      screenshotId: 'shot'
+    }),
+    fileName: 'shot.jpg',
+    mimeType: 'image/jpeg',
+    byteLength: 1,
+    capturedAt: 1,
+    expiresAt: 1001
+  };
+  const media = { id: 'frame', kind: 'timestamp', screenshotRef };
+  const payload = {
+    mode: 'video',
+    captures: [media, { id: 'note', kind: 'timestamp', comment: '评'.repeat(180000) }]
+  };
+  const draft = createVideoSessionDraftEnvelope({
+    draftId: 'legacy-frame',
+    pageTitle: 'Video',
+    pageUrl,
+    updatedAt: 1,
+    payload: buildVideoSessionDraftPayload({
+      platform: 'unknown',
+      videoId: null,
+      videoUrl: pageUrl,
+      videoTitle: 'Video',
+      canonicalUrl: pageUrl,
+      captures: [],
+      commentDrafts: {}
+    })
+  });
+  const store = draftStoreFor(draft);
+  for (const row of [{ id: 'empty' }, { ...media, comment: 42 }, { ...media, id: 'foreign' }]) {
+    await expect(store.repository.save({ ...draft, payload: { captures: [row] } })).rejects.toThrow(
+      'PAYLOAD_INVALID'
+    );
+  }
+  await store.repository.save({ ...draft, payload });
+  const record = await store.read();
+  expect(record.payload).toHaveProperty('compressedComments');
+  expect(record.payload).toMatchObject({ captures: [media, { id: 'note' }] });
+  expect(await unpackLargeComments(record.payload)).toEqual(payload);
+});
+
+it('rejects a missing Reader comment instead of creating an unreadable draft', async () => {
+  const draft = mixedReaderDraft('Saved text');
+  const store = draftStoreFor(draft);
+  const row = draft.payload.highlights?.[0];
+  if (!row) throw new Error('Missing highlight');
+  // Remove only the required comment from the serialized input.
+  const { comment, ...invalid } = row;
+  expect(comment).toBe('');
+  const { draftId, pageUrl, pageTitle, mode } = draft;
+  await expect(
+    store.repository.saveExact({
+      operation: 'save',
+      requestId: 'no-comment',
+      expectedRevision: null,
+      key: createSessionDraftStorageKey(draft),
+      draft: { draftId, pageUrl, pageTitle, mode, payload: { highlights: [invalid] } }
+    })
+  ).resolves.toEqual({ outcome: 'conflict', code: 'PAYLOAD_INVALID' });
+});
