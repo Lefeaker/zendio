@@ -214,6 +214,57 @@ describe('runtimeSurfaceRenderer content translation context', () => {
     }
   );
 
+  it('indexes mounted actions once per update without touching row actions or stale buttons', () => {
+    const appData = createSurfaceContent();
+    appData.video.labels.subtitle = 'Test actions';
+    const handle = renderStitchRuntimeSessionSurface({ surfaceId: 'video', appData });
+    const next = renderStitchRuntimeSessionTemplate({ surfaceId: 'video', appData });
+    const addAction = (root: HTMLElement, text: string) => {
+      const button = document.createElement('button');
+      button.dataset.actionId = 'panel:action';
+      button.textContent = text;
+      root.append(button);
+      return button;
+    };
+    const destination = document.createElement('div');
+    destination.className = 'export-destination-row';
+    handle.root.prepend(destination);
+    const excluded = addAction(destination, 'destination');
+    const first = addAction(handle.root, 'first');
+    const second = addAction(handle.root, 'second');
+    const target = addAction(next, 'updated');
+    for (let index = 0; index < 40; index++) {
+      const row = document.createElement('div');
+      row.dataset.captureId = String(index);
+      addAction(row, 'row').dataset.actionId = 'capture:delete';
+      handle.itemList.append(row);
+      const template = document.createElement('div');
+      template.dataset.captureId = String(index);
+      addAction(template, 'changed').dataset.actionId = 'capture:delete';
+      next.append(template);
+    }
+    const queries = vi.spyOn(handle.root, 'querySelectorAll');
+    try {
+      handle.patchChrome(next);
+      expect(first.textContent).toBe('updated');
+      expect(second.textContent).toBe('second');
+      expect(excluded.textContent).toBe('destination');
+      expect(handle.itemList.querySelector('[data-action-id="capture:delete"]')?.textContent).toBe(
+        'row'
+      );
+      expect(
+        queries.mock.calls.filter(([selector]) => selector === '[data-action-id]')
+      ).toHaveLength(1);
+      first.remove();
+      target.textContent = 'again';
+      handle.patchChrome(next);
+      expect(second.textContent).toBe('again');
+    } finally {
+      queries.mockRestore();
+      handle.dispose();
+    }
+  });
+
   it('updates guide language without replacing its button or changing acknowledgement state', async () => {
     const appData = createSurfaceContent();
     appData.video.labels.subtitle = 'Capture timestamps and quick notes';
