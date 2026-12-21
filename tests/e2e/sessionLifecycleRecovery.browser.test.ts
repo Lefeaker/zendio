@@ -1730,10 +1730,11 @@ for (const mode of ['reader', 'video'] as const) {
 }
 
 for (const mode of ['reader', 'video'] as const) {
-  for (const edit of ['revert', 'replace']) {
-    for (const action of ['focus', 'blur', 'finish', 'failure']) {
+  for (const edit of ['revert', 'replace', 'queue']) {
+    const nested = edit === 'queue';
+    for (const action of nested ? ['blur', 'finish'] : ['focus', 'blur', 'finish', 'failure']) {
       installedTest(
-        mode + ' keeps a later ' + edit + ' while a second Enter is queued: ' + action,
+        mode + ' keeps the latest input through ' + edit + ' followed by ' + action,
         { tag: '@recovery/edit/' + mode + '/' + edit + '/' + action },
         async ({ context, extensionPage }) => {
           const { page, row, tabId, finish, verifyFinished, reopen } = await openDraftForDownload(
@@ -1741,14 +1742,23 @@ for (const mode of ['reader', 'video'] as const) {
             context,
             extensionPage
           );
-          const latest = edit === 'revert' ? 'Initial list edit' : 'Replacement after queue';
+          const original = 'Initial list edit';
+          const middle = 'Queued second edit';
+          const latest = nested ? middle : edit === 'revert' ? original : 'Replacement after queue';
+          let revision = 0;
           const html = page.locator('html');
           await interceptRecoveryReply(extensionPage, tabId, 'save', 'delay');
           await row.press('Enter');
           try {
             await expect(html).toHaveAttribute('data-recovery-fault', 'save');
-            await row.fill('Queued second edit');
+            if (nested)
+              revision = (await recoveryDrafts(extensionPage, page.url()))[0].record.revision;
+            await row.fill(middle);
             await row.press('Enter');
+            if (nested) {
+              await row.fill(original);
+              await row.press('Enter');
+            }
             await row.fill(latest);
             await expect(row).toHaveValue(latest);
             if (action === 'finish') {
@@ -1773,12 +1783,15 @@ for (const mode of ['reader', 'video'] as const) {
             );
             if (!id) throw new Error('Missing edited row');
             await expect
-              .poll(
-                async () => (await recoveryDrafts(extensionPage, page.url()))[0]?.record.payload
-              )
+              .poll(async () => {
+                const record = (await recoveryDrafts(extensionPage, page.url()))[0]?.record;
+                // An earlier autosave can also contain the first value. Observe both queued commits.
+                if (nested && record?.revision < revision + 2) return;
+                return record?.payload;
+              })
               .toMatchObject({
                 [mode === 'reader' ? 'highlights' : 'captures']: [
-                  { comment: 'Queued second edit' }
+                  { comment: nested ? original : middle }
                 ],
                 commentDrafts: { [id]: latest }
               });
@@ -1792,8 +1805,9 @@ for (const mode of ['reader', 'video'] as const) {
             await finish.click();
           }
           const markdown = await verifyFinished(latest);
-          expect(markdown).not.toContain('Queued second edit');
-          if (edit === 'replace') expect(markdown).not.toContain('Initial list edit');
+          if (!nested) expect(markdown).not.toContain(middle);
+          if (latest !== original) expect(markdown).not.toContain(original);
+          expect(markdown).not.toContain('Initial video note');
         }
       );
     }

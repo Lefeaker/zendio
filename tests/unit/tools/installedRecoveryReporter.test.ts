@@ -70,6 +70,10 @@ const cases = [
   'exit/reader/initial/close/short',
   'exit/video/initial/close/short',
   'notebook/literal',
+  'edit/reader/queue/blur',
+  'edit/reader/queue/finish',
+  'edit/video/queue/blur',
+  'edit/video/queue/finish',
   ...['cancel', 'cached', 'renewal', 'lost-save', 'lost-close', 'unknown-export'].flatMap(
     (reason) => [`handoff/reader/${reason}`, `handoff/video/${reason}`]
   ),

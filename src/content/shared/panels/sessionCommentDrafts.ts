@@ -16,10 +16,6 @@ export type SessionCommentDraftKeyboardEvent = Pick<
 > &
   Partial<Pick<KeyboardEvent, 'shiftKey' | 'repeat'>>;
 
-interface SessionCommentDraftMutationOptions {
-  notify?: boolean;
-}
-
 function isSessionCommentDraftMap(
   drafts: SessionCommentDraftSnapshot | ReadonlyMap<string, string>
 ): drafts is ReadonlyMap<string, string> {
@@ -44,6 +40,15 @@ function indexComments(items: SessionCommentDraftItem[]): Map<string, string> {
   return comments;
 }
 
+interface PendingEdit {
+  submitted: string;
+  latest?: string;
+}
+
+function intendedText(edit: PendingEdit, canonical: string): string {
+  return edit.latest ?? (edit.submitted.trim() === canonical ? canonical : edit.submitted);
+}
+
 export class SessionCommentDraftStore {
   private readonly drafts = new Map<string, string>();
 
@@ -56,9 +61,7 @@ export class SessionCommentDraftStore {
   }
 
   set(id: string, draft: string, canonicalComment: string): boolean {
-    if (draft === canonicalComment) {
-      return this.drafts.delete(id);
-    }
+    if (draft === canonicalComment) return this.drafts.delete(id);
     const previous = this.drafts.get(id);
     this.drafts.set(id, draft);
     return previous !== draft;
@@ -72,10 +75,18 @@ export class SessionCommentDraftStore {
     return Boolean(id && this.drafts.get(id) === expectedDraft && this.drafts.delete(id));
   }
 
-  reconcile(items: SessionCommentDraftItem[]): boolean {
-    if (!this.hasDrafts()) return false;
+  reconcile(
+    items: SessionCommentDraftItem[],
+    pending: Map<string, PendingEdit> = new Map()
+  ): boolean {
+    if (!this.hasDrafts() && !pending.size) return false;
     const commentsById = indexComments(items);
     let changed = false;
+    for (const [id, edit] of pending) {
+      const comment = commentsById.get(id);
+      if (comment === undefined) pending.delete(id);
+      else changed = this.set(id, intendedText(edit, comment), comment) || changed;
+    }
     for (const [id, draft] of this.drafts) {
       const comment = commentsById.get(id);
       if (comment === undefined || draft === comment) {
@@ -90,51 +101,46 @@ export class SessionCommentDraftStore {
   }
 
   hydrate(drafts: SessionCommentDraftSnapshot | ReadonlyMap<string, string>): boolean {
-    const next = new Map<string, string>();
-    const entries = isSessionCommentDraftMap(drafts) ? drafts.entries() : Object.entries(drafts);
-    for (const [id, draft] of entries) {
-      if (!id) {
-        continue;
-      }
-      next.set(id, draft);
-    }
     const previous = this.snapshot();
+    const entries = isSessionCommentDraftMap(drafts) ? drafts.entries() : Object.entries(drafts);
     this.drafts.clear();
-    for (const [id, draft] of next.entries()) {
-      this.drafts.set(id, draft);
-    }
+    for (const [id, draft] of entries) if (id) this.drafts.set(id, draft);
     return JSON.stringify(previous) !== JSON.stringify(this.snapshot());
   }
 }
 
 export class SessionCommentDraftController<T extends SessionCommentDraftItem> {
   private readonly store = new SessionCommentDraftStore();
+  // A diff can disappear at any intermediate commit. Keep the actual input
+  // until the newest submit on this row settles, even when the value is empty.
+  private readonly pending = new Map<string, PendingEdit>();
 
   constructor(private readonly options: SessionCommentDraftControllerOptions<T>) {}
 
   remember(id: string, value: string, options: { notify?: boolean } = {}): void {
-    if (this.store.set(id, value, this.findCanonicalComment(id)) && options.notify !== false) {
+    const edit = this.pending.get(id);
+    if (edit) edit.latest = value;
+    if (this.store.set(id, value, this.findCanonicalComment(id)) && options.notify !== false)
       this.notifyChange();
-    }
   }
 
-  clear(id: string | null | undefined, options: SessionCommentDraftMutationOptions = {}): void {
-    if (this.store.clear(id) && options.notify !== false) {
-      this.notifyChange();
-    }
+  clear(id: string | null | undefined, options: { notify?: boolean } = {}): void {
+    if (id) this.pending.delete(id);
+    if (this.store.clear(id) && options.notify !== false) this.notifyChange();
   }
 
-  restore(
-    id: string,
-    draft: string | undefined,
-    options: SessionCommentDraftMutationOptions = {}
-  ): void {
-    if (draft === undefined) this.clear(id, options);
-    else this.remember(id, draft, options);
+  restore(id: string, draft: string | undefined, options: { notify?: boolean } = {}): void {
+    // A programmatic commit or rollback cannot clear later keyboard input.
+    const edit = this.pending.get(id);
+    const canonical = this.findCanonicalComment(id);
+    const latest = edit ? intendedText(edit, canonical) : draft;
+    const changed =
+      latest === undefined ? this.store.clear(id) : this.store.set(id, latest, canonical);
+    if (changed && options.notify !== false) this.notifyChange();
   }
 
   reconcile(items: T[]): void {
-    if (this.store.reconcile(items)) this.notifyChange();
+    if (this.store.reconcile(items, this.pending)) this.notifyChange();
   }
 
   withDraft(item: T): SessionCommentDraftedItem<T> {
@@ -149,6 +155,7 @@ export class SessionCommentDraftController<T extends SessionCommentDraftItem> {
 
   hydrate(drafts: SessionCommentDraftSnapshot | ReadonlyMap<string, string>): void {
     this.store.hydrate(drafts);
+    if (this.pending.size) this.store.reconcile(this.options.getItems(), this.pending);
   }
 
   handleInput(input: SessionCommentField, id: string): void {
@@ -163,7 +170,7 @@ export class SessionCommentDraftController<T extends SessionCommentDraftItem> {
     if (event.key !== 'Enter' || event.isComposing || event.shiftKey) return;
     event.preventDefault();
     if (event.repeat) return;
-    void this.runAsync(() => this.submit(id, input.value));
+    this.observeAsync(this.submit(id, input.value));
   }
 
   captureRenderedInputs(): ReadonlyMap<string, string> | undefined {
@@ -192,10 +199,13 @@ export class SessionCommentDraftController<T extends SessionCommentDraftItem> {
   }
 
   async submit(id: string, value: string): Promise<void> {
-    this.remember(id, value, { notify: false });
-    await this.options.submitDraft(id, value);
-    if (this.store.clearIfCurrent(id, value)) {
-      this.notifyChange();
+    const edit = { submitted: value };
+    this.pending.set(id, edit);
+    this.store.set(id, value, this.findCanonicalComment(id));
+    try {
+      await this.options.submitDraft(id, value);
+    } finally {
+      if (this.pending.get(id) === edit) this.pending.delete(id);
     }
   }
 
@@ -218,19 +228,11 @@ export class SessionCommentDraftController<T extends SessionCommentDraftItem> {
       await this.options.submitDraft(id, draft);
       changed = this.store.clearIfCurrent(id, draft) || changed;
     }
-    if (changed) {
-      this.notifyChange();
-    }
+    if (changed) this.notifyChange();
   }
 
   private findCanonicalComment(id: string): string {
     return this.options.getItems().find((item) => item.id === id)?.comment ?? '';
-  }
-
-  private runAsync(action: () => void | Promise<void>): Promise<void> {
-    const task = Promise.resolve().then(action);
-    this.observeAsync(task);
-    return task;
   }
 
   private observeAsync(task: Promise<void>): void {

@@ -20,6 +20,8 @@ const required = {
           ['short', 'long'].map((size) => `exit/${mode}/${first}/${exit}/${size}`)
         )
       ),
+      `edit/${mode}/queue/blur`,
+      `edit/${mode}/queue/finish`,
       `exit/${mode}/initial/close/short`,
       ...['unknown-export', 'lost-save', 'lost-close', 'renewal', 'cancel', 'cached'].map(
         (reason) => `handoff/${mode}/${reason}`
