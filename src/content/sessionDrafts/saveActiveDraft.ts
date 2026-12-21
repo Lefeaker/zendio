@@ -81,6 +81,7 @@ export function createDraftDispatch(
     proof?: string
   ) {
     const { key, leaseId, expectedRevision } = previous;
+    const emptyClaim = previous.operation === 'save' ? previous.emptyClaim : undefined;
     if (key !== exactKey(envelope) || (expectedRevision !== null && !leaseId)) return;
     return release({
       operation: 'releaseLease',
@@ -95,6 +96,19 @@ export function createDraftDispatch(
           }),
       afterSave: {
         requestId: previous.requestId,
+        ...(expectedRevision !== null
+          ? { ifUnchanged: expectedRevision }
+          : proof && emptyClaim
+            ? {
+                ifUnchanged: {
+                  emptyClaim,
+                  draftId: envelope.draftId,
+                  pageTitle: envelope.pageTitle,
+                  mode: envelope.mode,
+                  pageUrl: envelope.pageUrl
+                }
+              }
+            : {}),
         payload: envelope.payload as Draft.SessionDraftPayload
       }
     }).then((result) => {
@@ -126,14 +140,14 @@ export function createDraftDispatch(
     const key = exactKey(latest);
     const interrupt = preparing.get(key);
     interrupt?.(latest.payload as Draft.SessionDraftPayload);
+    const renewing = renewal(key);
     const transfer = persister.handoffPending?.(
-      (id) => releaseAfterSave(id, latest)?.then(accept),
-      dirty
+      (id) =>
+        (renewing ? releaseAfter(renewing, latest) : releaseAfterSave(id, latest))?.then(accept),
+      dirty,
+      renewing?.requestId
     );
     if (transfer) return transfer;
-    const renewing = renewal(key);
-    if (renewing && (dirty || persister.hasPending()))
-      return releaseAfter(renewing, latest)?.then(accept);
     // A queued flush that has not started must also send before teardown.
     // This controller can be used again after an in-page URL change.
     if (!interrupt) urgentKey = key;

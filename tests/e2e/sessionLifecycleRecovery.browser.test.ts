@@ -1523,7 +1523,7 @@ async function openDraftForDownload(
   mode: 'reader' | 'video',
   context: BrowserContext,
   extensionPage: Page,
-  holdInitialSave = false
+  holdInitialSave: boolean | 'pending' = false
 ) {
   const url =
     mode === 'reader'
@@ -1541,7 +1541,13 @@ async function openDraftForDownload(
       url,
       youtubeFixtureHtml()
     ));
-    if (holdInitialSave) await interceptRecoveryReply(extensionPage, tabId, 'save', 'delay');
+    if (holdInitialSave)
+      await interceptRecoveryReply(
+        extensionPage,
+        tabId,
+        'save',
+        holdInitialSave === 'pending' ? 'pending' : 'delay'
+      );
     await openVideoPanelFromControlBar(page, 'Initial video note', {
       captureScreenshotEnabled: false
     });
@@ -1621,6 +1627,92 @@ for (const shortcut of ['Control+Enter', 'Meta+Enter']) {
       await verifyFinished('Initial list edit');
     }
   );
+}
+
+for (const mode of ['reader', 'video'] as const) {
+  for (const reason of [
+    'io',
+    'io-live',
+    'offline',
+    'first-pending',
+    'renew-lost',
+    'renew-lost-exit',
+    'renew-io'
+  ]) {
+    installedTest(
+      mode + ' preserves newer input across ' + reason,
+      { tag: '@recovery/write/' + mode + '/' + reason },
+      async ({ context, extensionPage }) => {
+        const first = reason === 'first-pending';
+        const { page, tabId, row, reopen, verifyFinished } = await openDraftForDownload(
+          mode,
+          context,
+          extensionPage,
+          first ? 'pending' : false
+        );
+        const url = page.url();
+        const records = () => recoveryDrafts(extensionPage, url);
+        const [initial] = await records();
+        const renewal = reason.startsWith('renew-');
+        const lost = reason.startsWith('renew-lost');
+        const operation = renewal ? 'renewLease' : 'save';
+        const marker = first
+          ? 'pending'
+          : reason === 'offline'
+            ? 'offline'
+            : lost
+              ? operation
+              : 'STORAGE_FAILURE';
+        if (!first) {
+          expect(initial.record.lease?.leaseId).toBeTruthy();
+          await interceptRecoveryReply(
+            extensionPage,
+            tabId,
+            operation,
+            lost ? 'lose' : reason === 'offline' ? 'offline' : 'storage'
+          );
+          if (!renewal) await row.fill('Failed draft A');
+        }
+        await expect(page.locator('html')).toHaveAttribute(
+          'data-recovery-fault',
+          marker,
+          renewal ? { timeout: 15000 } : {}
+        );
+        const afterFault = await records();
+        if (first) expect(afterFault).toHaveLength(0);
+        else {
+          expect(afterFault).toHaveLength(1);
+          expect(afterFault[0].record.revision).toBe(initial.record.revision + (lost ? 1 : 0));
+          expect(afterFault[0].record.lease?.leaseId).toBe(initial.record.lease?.leaseId);
+          expect(JSON.stringify(afterFault[0].record.payload)).not.toContain('Failed draft A');
+        }
+        let latest = 'Next draft B';
+        await row.fill(latest);
+        await expect(row).toHaveValue(latest);
+        if (reason === 'renew-lost' || reason === 'io-live') {
+          for (const value of [latest, 'Next draft C']) {
+            if (value !== latest) await row.fill(value);
+            await expect.poll(async () => JSON.stringify(await records())).toContain(value);
+            const [active] = await records();
+            expect(active.key).toBe(initial.key);
+            expect(active.record.lease?.leaseId).toBe(initial.record.lease?.leaseId);
+            latest = value;
+          }
+        }
+        const restored = await reopen(false);
+        await expect(restored.row).toHaveValue(latest);
+        const after = await records();
+        expect(after).toHaveLength(1);
+        if (!first) expect(after[0].key).toBe(initial.key);
+        expect(after[0].record.lease?.leaseId).toBeTruthy();
+        expect(after[0].record.lease?.leaseId).not.toBe(initial?.record.lease?.leaseId);
+        await restored.finish.click();
+        const markdown = await verifyFinished(latest);
+        expect(markdown).not.toContain('Failed draft A');
+        if (latest === 'Next draft C') expect(markdown).not.toContain('Next draft B');
+      }
+    );
+  }
 }
 
 for (const mode of ['reader', 'video'] as const) {

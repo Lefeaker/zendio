@@ -6,9 +6,11 @@ import { packLargeComments } from '@shared/sessionDrafts/largeComments';
 import { getSessionDraftLeaseDocumentId } from '@shared/sessionDrafts/leaseDocumentIdentity';
 import {
   createSessionDraftValueDigest,
+  createSessionDraftRequestDigest,
   formatSessionDraftReceiptReplay
 } from './sessionDraftStoreReceipts';
 import type * as Draft from '../../shared/sessionDrafts';
+import { SESSION_DRAFT_MAX_RECEIPTS } from '@shared/sessionDrafts/types';
 import type { SessionDraftStoreTransactionContext } from './sessionDraftOwnerLivenessProbe';
 import {
   mutateSessionDraftLeaseTransition,
@@ -39,61 +41,19 @@ export async function transitionDraftEnvelope(
     newLeaseId: context.leaseId(),
     documentId: context.documentId
   };
-  if (request.operation === 'releaseLease' && request.afterSave) {
-    const { afterSave, key, expectedRevision } = request;
-    const receipt = receipts.find(
-      (item) =>
-        item.requestId === afterSave.requestId &&
-        ((item.operation === 'save' && item.outcome === 'saved') ||
-          (item.operation === 'renew' && item.outcome === 'renewed' && request.leaseId !== null)) &&
-        item.key === key &&
-        item.revision === expectedRevision
-    );
-    if (!receipt || (afterSave.payload.mode ?? 'video') !== current?.mode)
-      return { outcome: 'conflict', code: 'REVISION_CONFLICT' };
-    if (current.schemaVersion !== 2 || !current.lease)
-      return { outcome: 'conflict', code: 'LEASE_REQUIRED' };
-    if (
-      (await formatSessionDraftReceiptReplay(receipt, { key, envelope: current })).replay
-        .requiresReadExact
-    )
-      return { outcome: 'conflict', code: 'LEASE_CONFLICT' };
-    // Edits made while the old file is uncertain must never erase its
-    // operation, original snapshot or progress. Confirmation uses that snapshot.
-    if (
-      current.payload.exportAttempt !== undefined ||
-      afterSave.payload.exportAttempt !== undefined
-    ) {
-      const [previous, latest] = await Promise.all(
-        [current.payload, afterSave.payload].map(({ exportAttempt }) =>
-          createSessionDraftValueDigest({ exportAttempt })
-        )
-      );
-      if (previous !== latest) return { outcome: 'conflict', code: 'RECORD_CHANGED' };
-    }
-    if (request.leaseId === null) {
-      // Only the issuing document may finish a create whose reply is still
-      // pending. A deleted and recreated record can also have revision one.
-      const { lease } = current;
-      const { leaseId } = lease;
-      const boundDocument = getSessionDraftLeaseDocumentId(leaseId);
-      // The creation UUID stays in the originating client. Only its commitment
-      // is sent with the first save. A document binding always takes precedence.
-      const sameOrigin =
-        boundDocument || context.documentId
-          ? !!boundDocument && context.documentId === boundDocument
-          : request.creationProof &&
-            lease.owner.windowId === owner.windowId &&
-            afterSave.requestId === 'create-' + sha256Hex(request.creationProof);
-      if (!sameOrigin || expectedRevision !== 1)
-        return { outcome: 'conflict', code: 'LEASE_CONFLICT' };
-      request = { ...request, leaseId };
-    }
-  }
+  if (
+    request.operation === 'save' &&
+    request.emptyClaim &&
+    !current &&
+    !(await validEmptyClaim(request.emptyClaim, request.key, request.draft, owner, receipts))
+  )
+    return { outcome: 'conflict', code: 'RECORD_CHANGED' };
   const transitioned =
     request.operation === 'save'
       ? saveSessionDraftTransition(current, request, mutationContext)
-      : mutateSessionDraftLeaseTransition(current, request, mutationContext);
+      : request.operation === 'releaseLease' && request.afterSave
+        ? await releaseWithInput(current, request, mutationContext, receipts)
+        : mutateSessionDraftLeaseTransition(current, request, mutationContext);
   if (transitioned.outcome === 'conflict') return transitioned;
   if (request.operation === 'releaseLease' && request.afterSave)
     transitioned.envelope.payload = request.afterSave.payload;
@@ -117,4 +77,138 @@ export async function transitionDraftEnvelope(
     draft.payload = await packLargeComments(draft.payload, draft, draft.legacyCleanup);
   }
   return transitioned;
+}
+
+async function releaseWithInput(
+  current: Parameters<typeof saveSessionDraftTransition>[0],
+  request: Draft.SessionDraftReleaseLeaseRequest,
+  context: Parameters<typeof saveSessionDraftTransition>[2],
+  receipts: readonly Draft.SessionDraftMutationReceipt[]
+): Promise<Draft.SessionDraftTransitionResult> {
+  const { afterSave, key, expectedRevision } = request;
+  const conflict = { outcome: 'conflict', code: 'REVISION_CONFLICT' } as const;
+  if (!afterSave || afterSave.requestId === request.requestId) return conflict;
+  const { payload, ifUnchanged } = afterSave;
+  const prior = receipts.find((item) => item.requestId === afterSave.requestId);
+  const proof =
+    request.leaseId === null &&
+    request.creationProof &&
+    afterSave.requestId === 'create-' + sha256Hex(request.creationProof);
+
+  // A first message may never have reached this writer. Create only when
+  // this exact key has neither a record nor any retained mutation history.
+  if (!current) {
+    if (
+      !proof ||
+      prior ||
+      typeof ifUnchanged !== 'object' ||
+      (payload.mode ?? 'video') !== ifUnchanged.mode
+    )
+      return conflict;
+    // An empty selection proves that a missing first message is still recent.
+    // Never treat a deleted, expired or rebuilt history as proof of absence.
+    const { emptyClaim, ...metadata } = ifUnchanged;
+    if (!(await validEmptyClaim(emptyClaim, key, metadata, context.owner, receipts)))
+      return conflict;
+    const created = saveSessionDraftTransition(
+      undefined,
+      {
+        operation: 'save',
+        requestId: request.requestId,
+        key,
+        expectedRevision: null,
+        draft: { ...metadata, payload }
+      },
+      context
+    );
+    if (created.outcome === 'success') {
+      created.envelope.status = 'restorable';
+      delete created.envelope.lease;
+    }
+    return created;
+  }
+
+  if (current.schemaVersion !== 2 || !current.lease)
+    return { outcome: 'conflict', code: 'LEASE_REQUIRED' };
+  if ((payload.mode ?? 'video') !== current.mode) return conflict;
+  if (prior) {
+    if (
+      prior.key !== key ||
+      prior.revision !== expectedRevision ||
+      !(
+        (prior.operation === 'save' && prior.outcome === 'saved') ||
+        (prior.operation === 'renew' && prior.outcome === 'renewed' && request.leaseId !== null)
+      )
+    )
+      return conflict;
+  } else {
+    // No commit for the missing request. An explicit base permits only
+    // the exact, unchanged active state, never a newer or re-claimed lease.
+    if (
+      typeof ifUnchanged !== 'number' ||
+      request.leaseId === null ||
+      current.lease.owner.windowId !== context.owner.windowId ||
+      getSessionDraftLeaseDocumentId(current.lease.leaseId) !== context.documentId ||
+      ifUnchanged !== current.revision ||
+      expectedRevision !== ifUnchanged + 1
+    )
+      return conflict;
+    request = { ...request, expectedRevision: ifUnchanged };
+  }
+  const receipt =
+    prior ?? receipts.find((item) => item.key === key && item.revision === current.revision);
+  if (
+    !receipt ||
+    (await formatSessionDraftReceiptReplay(receipt, { key, envelope: current })).replay
+      .requiresReadExact
+  )
+    return { outcome: 'conflict', code: 'LEASE_CONFLICT' };
+  if (current.payload.exportAttempt !== undefined || payload.exportAttempt !== undefined) {
+    const [previous, latest] = await Promise.all(
+      [current.payload, payload].map(({ exportAttempt }) =>
+        createSessionDraftValueDigest({ exportAttempt })
+      )
+    );
+    if (previous !== latest) return { outcome: 'conflict', code: 'RECORD_CHANGED' };
+  }
+  const { leaseId } = current.lease;
+  if (request.leaseId === null) {
+    const boundDocument = getSessionDraftLeaseDocumentId(leaseId);
+    const sameOrigin =
+      boundDocument || context.documentId
+        ? !!boundDocument && context.documentId === boundDocument
+        : proof && current.lease.owner.windowId === context.owner.windowId;
+    if (!sameOrigin || expectedRevision !== 1)
+      return { outcome: 'conflict', code: 'LEASE_CONFLICT' };
+    request = { ...request, leaseId };
+  }
+  return mutateSessionDraftLeaseTransition(current, request, context);
+}
+
+// Only a fresh, successful absence check by this owner grants create-only
+// recovery. After deletion, expiry, index loss or a tied eviction, fail closed.
+async function validEmptyClaim(
+  requestId: string,
+  key: string,
+  { mode, pageUrl }: Pick<Draft.SessionDraftSaveRequest['draft'], 'mode' | 'pageUrl'>,
+  owner: Draft.SessionDraftTrustedOwnerContext,
+  receipts: readonly Draft.SessionDraftMutationReceipt[]
+) {
+  const claim = receipts.find((item) => item.requestId === requestId);
+  if (
+    !claim ||
+    claim.operation !== 'claim' ||
+    claim.outcome !== 'none' ||
+    receipts.some((item) => item.key === key) ||
+    (receipts.length >= SESSION_DRAFT_MAX_RECEIPTS &&
+      !receipts.some((item) => item.timestamp < claim.timestamp))
+  )
+    return false;
+  return (
+    claim.digest ===
+    (await createSessionDraftRequestDigest(
+      { operation: 'selectAndClaim', requestId, mode, pageUrl },
+      owner
+    ))
+  );
 }

@@ -402,7 +402,7 @@ describe('ReaderSession drafts', () => {
   });
 
   it.each(['owned', 'first-save', 'uncommitted'])(
-    'only transfers a Reader edit after its own committed save (%s)',
+    'transfers a Reader edit against its committed save or unchanged owned revision (%s)',
     async (state) => {
       vi.useFakeTimers();
       const context = createSessionContext();
@@ -450,21 +450,17 @@ describe('ReaderSession drafts', () => {
         }
         await vi.waitFor(async () =>
           expect(await read()).toMatchObject([
-            state !== 'uncommitted'
-              ? {
-                  status: 'restorable',
-                  draftId: prior.draftId,
-                  payload: { commentDrafts: { note: 'latest' } }
-                }
-              : prior
+            {
+              status: 'restorable',
+              draftId: prior.draftId,
+              payload: { commentDrafts: { note: 'latest' } }
+            }
           ])
         );
+        const snapshot = await read();
         held.resolve();
-        await vi.waitFor(async () =>
-          expect(await read()).toMatchObject([
-            { status: 'restorable', payload: { commentDrafts: { note: 'latest' } } }
-          ])
-        );
+        await flushDraftPersistence();
+        expect(await read()).toEqual(snapshot);
       } finally {
         held.resolve();
         context.session.suspendForReload();

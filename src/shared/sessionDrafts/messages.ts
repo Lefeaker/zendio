@@ -14,12 +14,13 @@ const PageRequestFields = {
   mode: Schema.SessionDraftModeSchema,
   pageUrl: z.string().url().max(4096)
 };
-const DraftInputSchema = strictObject({
+const DraftMetadata = {
   draftId: z.string().min(1).max(256),
   ...PageRequestFields,
-  pageTitle: z.string().max(4096),
-  payload: Schema.SessionDraftPayloadSchema
-});
+  pageTitle: z.string().max(4096)
+};
+const DraftInput = strictObject({ ...DraftMetadata, payload: Schema.SessionDraftPayloadSchema });
+const FirstBase = strictObject({ ...DraftMetadata, emptyClaim: IdentifierSchema });
 const ExactMutationRequestSchema = strictObject({
   requestId: IdentifierSchema,
   key: StorageKeySchema,
@@ -34,8 +35,9 @@ export const SessionDraftSaveRequestSchema = strictObject({
   operation: z.literal('save'),
   ...ExactMutationRequestSchema.shape,
   expectedRevision: RevisionSchema.nullable(),
+  emptyClaim: IdentifierSchema.optional(),
   leaseId: IdentifierSchema.optional(),
-  draft: DraftInputSchema
+  draft: DraftInput
 });
 export const SessionDraftFinalizeExactRequestSchema = ExactMutationRequestSchema.extend({
   operation: z.literal('finalizeExact'),
@@ -48,6 +50,7 @@ export const SessionDraftRenewLeaseRequestSchema = ExactMutationRequestSchema.ex
   operation: z.literal('renewLease')
 });
 const AfterSaveSchema = strictObject({
+  ifUnchanged: z.union([RevisionSchema.min(1), FirstBase]).optional(),
   requestId: IdentifierSchema,
   payload: Schema.SessionDraftPayloadSchema
 });
@@ -70,7 +73,7 @@ export const SessionDraftMigrateLegacyVideoCaptureRequestSchema = strictObject({
   rawDigest: DigestSchema,
   canonicalDigest: DigestSchema,
   canonicalLegacy: z.unknown(),
-  draft: DraftInputSchema
+  draft: DraftInput
 });
 export const SessionDraftPruneRequestSchema = strictObject({
   operation: z.literal('prune'),
@@ -166,12 +169,9 @@ const LegacyRecordResponseSchema = Schema.SessionDraftRecordMetadataSchema.exten
   revision: z.literal(0),
   payload: Schema.SessionDraftPayloadSchema
 }).strict();
-const DraftRecordResponseSchema = z.union([
-  Schema.SessionDraftEnvelopeSchema,
-  LegacyRecordResponseSchema
-]);
+const RecordResponse = z.union([Schema.SessionDraftEnvelopeSchema, LegacyRecordResponseSchema]);
 export const SessionDraftReadExactResultSchema = z.union([
-  z.object({ outcome: z.literal('found'), envelope: DraftRecordResponseSchema }).strict(),
+  z.object({ outcome: z.literal('found'), envelope: RecordResponse }).strict(),
   z.object({ outcome: z.literal('missing') }).strict(),
   strictObject(InvalidRemovedFields),
   RecoveryFailedResultSchema
@@ -179,7 +179,7 @@ export const SessionDraftReadExactResultSchema = z.union([
 export const SessionDraftListResultSchema = z.union([
   strictObject({
     outcome: z.literal('listed'),
-    envelopes: z.array(DraftRecordResponseSchema),
+    envelopes: z.array(RecordResponse),
     invalidRemovedCount: z.number().int().nonnegative()
   }),
   RecoveryFailedResultSchema

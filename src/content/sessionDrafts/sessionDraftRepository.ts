@@ -130,7 +130,8 @@ export function createSessionDraftRepository(
     }
   };
 
-  const current = createSessionDraftClientState();
+  const current = createSessionDraftClientState(send);
+  let emptyClaim: (Draft.SessionDraftSelectAndClaimRequest & { at: number }) | undefined;
   const pendingCompositeSaves = new Map<string, PendingCompositeSave>();
   const pendingCompositeSaveIdsByKey = new Map<string, string>();
 
@@ -201,8 +202,7 @@ export function createSessionDraftRepository(
       if (result.outcome === 'removed') current.delete(request.key);
       return result;
     },
-    renewLease: (request: Draft.SessionDraftRenewLeaseRequest) =>
-      current.trackLease(request.key, envelopeMutation(request), request),
+    renewLease: current.renewLease,
     releaseLease: (request: Draft.SessionDraftReleaseLeaseRequest) =>
       current.trackLease(request.key, envelopeMutation(request)),
     migrateLegacyVideoCapture: (request: Draft.SessionDraftMigrateLegacyVideoCaptureRequest) =>
@@ -211,6 +211,7 @@ export function createSessionDraftRepository(
     list: (request: Draft.SessionDraftListRequest) => send(request),
     selectAndClaim: (request: Draft.SessionDraftSelectAndClaimRequest) =>
       send(request).then((result) => {
+        emptyClaim = result.outcome === 'none' ? { ...request, at: Date.now() } : undefined;
         remember(result);
         return result;
       })
@@ -264,7 +265,7 @@ export function createSessionDraftRepository(
       options?: { requestId?: string; ownerContext?: Draft.SessionDraftOwnerContext | null }
     ) {
       const key = exactKey(envelope);
-      if (await current.settleLeases(key)) await readExact({ operation: 'readExact', key });
+      await current.settleLeases(key);
       const primaryRequestId =
         options?.requestId ?? pendingCompositeSaveIdsByKey.get(key) ?? saveRequestId();
       let pending = pendingCompositeSaves.get(primaryRequestId);
@@ -272,11 +273,16 @@ export function createSessionDraftRepository(
         const { draftId, mode, pageUrl, pageTitle } = envelope;
         const payload = await dispatch.pack(key, envelope, current.get(key));
         // A renewal may have started during asynchronous compression.
-        if (current.renewal(key) && (await current.settleLeases(key)))
-          await readExact({ operation: 'readExact', key });
+        if (current.renewal(key)) await current.settleLeases(key);
         const known = current.get(key);
         pending = {
           request: {
+            ...(!known &&
+            emptyClaim?.pageUrl === pageUrl &&
+            emptyClaim.mode === mode &&
+            Date.now() - emptyClaim.at < Draft.SESSION_DRAFT_LEASE_DURATION_MS
+              ? { emptyClaim: emptyClaim.requestId }
+              : {}),
             operation: 'save',
             requestId: known ? primaryRequestId : creationRequestId(primaryRequestId),
             key,
@@ -300,7 +306,11 @@ export function createSessionDraftRepository(
         }
       );
       if (result.outcome !== 'saved' || !result.envelope) {
-        clearPendingCompositeSave(primaryRequestId, compositeKey);
+        if (
+          result.outcome !== 'recovery_failed' &&
+          !(result.outcome === 'conflict' && result.code === 'STORAGE_FAILURE')
+        )
+          clearPendingCompositeSave(primaryRequestId, compositeKey);
         if (
           result.outcome === 'conflict' &&
           (result.code === 'PAYLOAD_TOO_LARGE' || result.code === 'PAYLOAD_INVALID')

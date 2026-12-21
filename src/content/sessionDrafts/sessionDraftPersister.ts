@@ -28,7 +28,8 @@ export interface SessionDraftPersister {
   hasPending(): boolean;
   handoffPending?(
     transfer: (id: string) => Promise<void> | undefined,
-    dirty: boolean
+    dirty: boolean,
+    renewalId?: string
   ): Promise<void> | undefined;
   scheduleSave(): Promise<void>;
   flushNow(): Promise<void>;
@@ -85,13 +86,22 @@ export function createSessionDraftPersister<
   let transferredRequest: string | undefined;
   let handoff: Promise<void> | undefined;
 
-  function handoffPending(transfer: (id: string) => Promise<void> | undefined, dirty: boolean) {
+  function handoffPending(
+    transfer: (id: string) => Promise<void> | undefined,
+    dirty: boolean,
+    renewalId?: string
+  ) {
     if (handoff) return handoff;
-    if (!retryRequestId || rejected || (!dirty && scheduledGeneration <= retryGeneration)) return;
+    const predecessor = renewalId ?? retryRequestId;
+    if (
+      !predecessor ||
+      rejected ||
+      (!renewalId && activeRun && !dirty && scheduledGeneration <= retryGeneration)
+    )
+      return;
     const generation = scheduledGeneration;
     // A missing reply leaves a replayable predecessor even after its promise
     // rejects. Only skip a generation already handed to the background.
-    const predecessor = retryRequestId;
     if (!dirty && predecessor === transferredRequest && generation === handedOffThrough)
       return Promise.resolve();
     const result = transfer(predecessor);
@@ -126,6 +136,18 @@ export function createSessionDraftPersister<
     return envelope;
   }
 
+  async function persist(envelope: TEnvelope | null, generation: number) {
+    if (!envelope) return;
+    retryRequestId ??= createRequestId();
+    retryEnvelope ??= envelope;
+    retryGeneration ||= generation;
+    const persisted = await repository.save(envelope, { requestId: retryRequestId });
+    retryRequestId = null;
+    retryEnvelope = null;
+    retryGeneration = 0;
+    if (generation > handedOffThrough) onPersistedEnvelope?.(persisted);
+  }
+
   async function flushPending(): Promise<void> {
     if (timer) {
       clearTimeout(timer);
@@ -157,36 +179,13 @@ export function createSessionDraftPersister<
         rejected = false;
         const replayEnvelope = retryEnvelope;
         const replayGeneration = retryGeneration;
-        const envelope = replayEnvelope ?? (await buildOrRemoveEmpty());
-        if (envelope) {
-          retryRequestId ??= createRequestId();
-          retryEnvelope ??= envelope;
-          retryGeneration ||= targetGeneration;
-          const persisted = await repository.save(envelope, { requestId: retryRequestId });
-          retryRequestId = null;
-          retryEnvelope = null;
-          retryGeneration = 0;
-          if (targetGeneration > handedOffThrough) onPersistedEnvelope?.(persisted);
-        }
+        await persist(replayEnvelope ?? (await buildOrRemoveEmpty()), targetGeneration);
         if (
           replayEnvelope &&
           targetGeneration > replayGeneration &&
           targetGeneration > handedOffThrough
-        ) {
-          const latestEnvelope = await buildOrRemoveEmpty();
-          if (latestEnvelope) {
-            retryRequestId = createRequestId();
-            retryEnvelope = latestEnvelope;
-            retryGeneration = targetGeneration;
-            const persisted = await repository.save(latestEnvelope, {
-              requestId: retryRequestId
-            });
-            retryRequestId = null;
-            retryEnvelope = null;
-            retryGeneration = 0;
-            if (targetGeneration > handedOffThrough) onPersistedEnvelope?.(persisted);
-          }
-        }
+        )
+          await persist(await buildOrRemoveEmpty(), targetGeneration);
       } catch (error) {
         rejected = error instanceof DraftPayloadRejected;
         throw error;

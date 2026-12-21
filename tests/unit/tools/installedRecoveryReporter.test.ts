@@ -71,6 +71,15 @@ const cases = [
   'exit/reader/initial/close/short',
   'exit/video/initial/close/short',
   'notebook/literal',
+  ...[
+    'renew-lost-exit',
+    'renew-lost',
+    'renew-io',
+    'first-pending',
+    'offline',
+    'io-live',
+    'io'
+  ].flatMap((reason) => ['write/reader/' + reason, 'write/video/' + reason]),
   'edit/reader/queue/blur',
   'edit/reader/queue/finish',
   'edit/video/queue/blur',

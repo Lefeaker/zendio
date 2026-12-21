@@ -1798,3 +1798,166 @@ it('matches a delayed renewal and preserves unknown export progress across key o
   ).toBe('conflict');
   expect(storage.values[first.key]).toMatchObject({ lease: { owner: FOREIGN_OWNER } });
 });
+
+it.each(['before', 'after', 'offline'] as const)(
+  'only accepts a conditional successor at the exact active base or its saved result (%s)',
+  async (failure) => {
+    const { store, storage } = createStoreHarness();
+    const first = saveRequest('base', 'initial');
+    const saved = expectSaved(await store.save(first, OWNER, 'current'));
+    const leaseId = saved.lease?.leaseId;
+    if (!leaseId) throw Error('Missing lease');
+    const next = saveRequest('base', 'predecessor', { expectedRevision: 1, leaseId });
+    if (failure !== 'offline') {
+      if (failure === 'before') storage.failNextSetManyBeforeCommit();
+      else storage.failNextSetManyAfterCommit();
+      expect(await store.save(next, OWNER, 'current')).toEqual({
+        outcome: 'conflict',
+        code: 'STORAGE_FAILURE'
+      });
+    }
+    const unchanged = storage.values[first.key];
+    const handoff = {
+      operation: 'releaseLease',
+      requestId: 'exit',
+      key: first.key,
+      leaseId,
+      expectedRevision: 2,
+      afterSave: {
+        requestId: next.requestId,
+        ifUnchanged: 1,
+        payload: { mode: 'reader', notebook: 'latest' }
+      }
+    } satisfies SessionDraftReleaseLeaseRequest;
+    expect(SessionDraftRequestSchema.safeParse(handoff).success).toBe(true);
+    for (const owner of [FOREIGN_OWNER, { ...OWNER, frameId: 1 }])
+      expect((await store.releaseLease(handoff, owner, 'current')).outcome).toBe('conflict');
+    expect((await store.releaseLease(handoff, OWNER, 'not-current')).outcome).toBe('conflict');
+    expect(
+      (await store.releaseLease({ ...handoff, leaseId: 'wrong' }, OWNER, 'current')).outcome
+    ).toBe('conflict');
+    if (failure !== 'after') {
+      const strict = { requestId: next.requestId, payload: handoff.afterSave.payload };
+      expect(
+        (await store.releaseLease({ ...handoff, afterSave: strict }, OWNER, 'current')).outcome
+      ).toBe('conflict');
+      expect(
+        (
+          await store.releaseLease(
+            { ...handoff, afterSave: { ...strict, ifUnchanged: 3 } },
+            OWNER,
+            'current'
+          )
+        ).outcome
+      ).toBe('conflict');
+      storage.values[first.key] = { ...saved, payload: { commentDrafts: { x: 'foreign' } } };
+      expect((await store.releaseLease(handoff, OWNER, 'current')).outcome).toBe('conflict');
+      storage.values[first.key] = unchanged;
+    }
+    expect(storage.values[first.key]).toEqual(unchanged);
+    const released = await store.releaseLease(handoff, OWNER, 'current');
+    expect(released).toMatchObject({
+      outcome: 'released',
+      revision: failure === 'after' ? 3 : 2,
+      envelope: { status: 'restorable', payload: handoff.afterSave.payload }
+    });
+    const claimed = await store.selectAndClaim(
+      selectRequest(first.draft.pageUrl, 'take-over'),
+      FOREIGN_OWNER,
+      'new'
+    );
+    expect(claimed.outcome).toBe('claimed');
+    const owned = storage.values[first.key];
+    await store.save(next, OWNER, 'current');
+    expect(
+      (await store.releaseLease({ ...handoff, requestId: 'late' }, OWNER, 'current')).outcome
+    ).toBe('conflict');
+    expect(storage.values[first.key]).toEqual(owned);
+  }
+);
+
+it.each(['discarded', 'exported'] as const)(
+  'never recreates a %s first handoff from a late request or expired history',
+  async (status) => {
+    const { sha256Hex } = await import('@shared/sessionDrafts/pageIdentity');
+    const { SESSION_DRAFT_RECEIPT_TTL_MS } = await import('@shared/sessionDrafts/types');
+    const { store, storage, setNow } = createStoreHarness();
+    const token = crypto.randomUUID();
+    const first = { ...saveRequest('first', 'create-' + sha256Hex(token)), emptyClaim: 'empty' };
+    const { draftId, pageTitle, mode, pageUrl } = first.draft;
+    const handoff = {
+      operation: 'releaseLease',
+      requestId: 'leave',
+      key: first.key,
+      leaseId: null,
+      expectedRevision: 1,
+      creationProof: token,
+      afterSave: {
+        requestId: first.requestId,
+        ifUnchanged: { draftId, pageTitle, mode, pageUrl, emptyClaim: 'empty' },
+        payload: { mode, notebook: 'B' }
+      }
+    } satisfies SessionDraftReleaseLeaseRequest;
+    expect((await store.releaseLease(handoff, OWNER, 'initial')).outcome).toBe('conflict');
+    expect(
+      (await store.selectAndClaim(selectRequest(pageUrl, 'empty'), OWNER, 'initial')).outcome
+    ).toBe('none');
+    expect((await store.releaseLease(handoff, FOREIGN_OWNER, 'other')).outcome).toBe('conflict');
+    expect(
+      (
+        await store.releaseLease(
+          { ...handoff, creationProof: crypto.randomUUID() },
+          OWNER,
+          'initial'
+        )
+      ).outcome
+    ).toBe('conflict');
+    expect(storage.values[first.key]).toBeUndefined();
+    expect(await store.releaseLease(handoff, OWNER, 'initial')).toMatchObject({
+      outcome: 'released',
+      envelope: { status: 'restorable', revision: 1, payload: { notebook: 'B' } }
+    });
+    const claimed = await store.selectAndClaim(
+      selectRequest(pageUrl, 'claim'),
+      FOREIGN_OWNER,
+      'next'
+    );
+    if (claimed.outcome !== 'claimed' || !claimed.envelope?.lease)
+      throw Error('Expected a new active owner');
+    const live = {
+      key: first.key,
+      leaseId: claimed.envelope.lease.leaseId,
+      expectedRevision: claimed.revision
+    };
+    expect((await store.save(first, OWNER, 'initial')).outcome).toBe('conflict');
+    const terminal = await store.finalizeExact(
+      { ...live, operation: 'finalizeExact', status, requestId: 'terminal' },
+      FOREIGN_OWNER,
+      'next'
+    );
+    if (terminal.outcome !== 'finalized') throw Error('Expected finalization');
+    expect(
+      (
+        await store.removeExact(
+          {
+            ...live,
+            operation: 'removeExact',
+            expectedRevision: terminal.revision,
+            requestId: 'delete'
+          },
+          FOREIGN_OWNER,
+          'next'
+        )
+      ).outcome
+    ).toBe('removed');
+    for (const advance of [1, SESSION_DRAFT_RECEIPT_TTL_MS + 1]) {
+      setNow(BASE_TIME + advance);
+      expect(
+        (await store.releaseLease({ ...handoff, requestId: 'late-' + advance }, OWNER, 'initial'))
+          .outcome
+      ).toBe('conflict');
+      expect((await store.save(first, OWNER, 'initial')).outcome).toBe('conflict');
+      expect(storage.values[first.key]).toBeUndefined();
+    }
+  }
+);

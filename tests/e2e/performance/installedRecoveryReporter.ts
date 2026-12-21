@@ -20,6 +20,15 @@ const required = {
           ['short', 'long'].map((size) => `exit/${mode}/${first}/${exit}/${size}`)
         )
       ),
+      ...[
+        'io',
+        'io-live',
+        'offline',
+        'first-pending',
+        'renew-lost',
+        'renew-lost-exit',
+        'renew-io'
+      ].map((reason) => 'write/' + mode + '/' + reason),
       `edit/${mode}/queue/blur`,
       `edit/${mode}/queue/finish`,
       `exit/${mode}/initial/close/short`,

@@ -856,3 +856,92 @@ it('interrupts unfinished page compression and sends the current body before tea
     payload: { notebook: latest.payload.notebook }
   });
 });
+
+describe('ambiguous write sequences with the real message store', () => {
+  for (const stage of ['first', 'active', 'renew'] as const) {
+    for (const loss of ['offline', 'refused', 'committed', 'lost'] as const) {
+      it(stage + ' ' + loss + ' survives another failure, a reversal or an exit', async () => {
+        const { createSessionDraftPersister } =
+          await import('@content/sessionDrafts/sessionDraftPersister');
+        for (const path of ['exit', 'retry-exit', 'stay', 'return'] as const) {
+          const draft = mixedReaderDraft('original');
+          draft.status = 'active';
+          const store = draftStoreFor(draft);
+          const operation = stage === 'renew' ? 'renewLease' : 'save';
+          const failures = path === 'retry-exit' ? 2 : 1;
+          const attempts: RuntimeMessage[] = [];
+          let armed = false;
+          const repository = createSessionDraftRepository(
+            asType<RuntimeMessageSender>(async (message: RuntimeMessage) => {
+              const { request } = SessionDraftRuntimeMessageSchema.parse(message);
+              if (!armed || request.operation !== operation || attempts.length >= failures)
+                return store.sender(message);
+              attempts.push(message);
+              if (loss === 'offline') return;
+              if (loss !== 'refused') await store.sender(message);
+              return loss === 'lost' ? undefined : { outcome: 'conflict', code: 'STORAGE_FAILURE' };
+            })
+          );
+          await repository.selectAndClaim({
+            operation: 'selectAndClaim',
+            requestId: 'before-edit',
+            mode: 'reader',
+            pageUrl
+          });
+          const existing = stage === 'first' ? undefined : await repository.save(draft);
+          let value = 'A';
+          const buildEnvelope = () => ({
+            ...draft,
+            payload: { ...draft.payload, notebook: value }
+          });
+          const persister = createSessionDraftPersister({ repository, buildEnvelope });
+          const save = async () => Promise.all([persister.scheduleSave(), persister.flushNow()]);
+          armed = true;
+          if (stage === 'renew' && existing?.lease) {
+            await repository
+              .renewLease({
+                operation: 'renewLease',
+                key: createSessionDraftStorageKey(draft),
+                requestId: 'held-renew',
+                leaseId: existing.lease.leaseId,
+                expectedRevision: existing.revision
+              })
+              .catch(() => undefined);
+          } else await expect(save()).rejects.toThrow();
+          if (failures === 2) {
+            value = 'B';
+            await expect(save()).rejects.toThrow();
+          }
+          expect(attempts).toHaveLength(failures);
+          value = path === 'return' ? 'original' : failures === 2 ? 'C' : 'B';
+          if (path === 'stay') {
+            await save();
+            expect((await store.read()).payload.notebook).toBe('B');
+            value = 'C';
+            await save();
+            expect((await store.read()).payload.notebook).toBe('C');
+            value = 'A';
+            await save();
+            expect((await store.read()).payload.notebook).toBe('A');
+          } else {
+            const waiting = persister.scheduleSave();
+            const transfer = repository.exit(persister, buildEnvelope, () => {});
+            expect(transfer).toBeDefined();
+            await transfer;
+            await waiting;
+            expect(await store.read()).toMatchObject({
+              status: 'restorable',
+              payload: { notebook: value }
+            });
+          }
+          // Deliver the older operation after the successor, including a request
+          // the writer had never seen. No late reply may change the new revision.
+          const before = await store.read();
+          await store.sender(attempts[0]);
+          expect(await store.read()).toEqual(before);
+          await persister.dispose().catch(() => undefined);
+        }
+      });
+    }
+  }
+});
