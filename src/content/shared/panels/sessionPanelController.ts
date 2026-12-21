@@ -68,20 +68,17 @@ export class SessionPanelController {
     const shadow = host.attachShadow({ mode: 'open' });
     prepareStyleHost(host);
     const appData = options.content();
-    this.handle = renderStitchRuntimeSessionSurface({
-      surfaceId: mode,
-      appData
-    });
+    this.handle = renderStitchRuntimeSessionSurface({ surfaceId: mode, appData });
+    const { sessionWindow, itemList } = this.handle;
     this.updateStatus(appData);
     shadow.replaceChildren(this.handle.root);
-    const initial = collectItems(this.handle.itemList, mode);
+    const initial = collectItems(itemList, mode);
     this.items = createKeyedSessionList({
-      container: this.handle.itemList,
+      container: itemList,
       keyOf: (item) => item.id,
       create: (item) => item.element.cloneNode(true) as HTMLElement,
       update: (element, item) => patchSessionElement(element, item.element),
-      before:
-        mode === 'video' ? this.handle.itemList.querySelector('.session-add-capture-card') : null,
+      before: mode === 'video' ? itemList.querySelector('.session-add-capture-card') : null,
       initial: initial.map((item) => ({ key: item.id, element: item.element }))
     });
     const bindFlush = callbacks.notebook?.bindFlush?.bind(callbacks.notebook);
@@ -110,11 +107,7 @@ export class SessionPanelController {
     if (callbacks.notebook)
       this.notebook = bindSessionNotebook(this.handle, callbacks.notebook, mode);
     if (bindFlush && this.notebook)
-      this.unbindFlush = bindSessionPanelFlush(
-        this.handle.sessionWindow,
-        bindFlush,
-        this.notebook.flush
-      );
+      this.unbindFlush = bindSessionPanelFlush(sessionWindow, bindFlush, this.notebook.flush);
     void options.collapse.restore();
   }
 

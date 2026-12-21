@@ -1517,3 +1517,136 @@ for (const destination of ['downloads', 'local', 'rest'] as const) {
     }
   );
 }
+
+async function openDraftForDownload(
+  mode: 'reader' | 'video',
+  context: BrowserContext,
+  extensionPage: Page
+) {
+  const url =
+    mode === 'reader'
+      ? 'https://session-recovery.test/last-input'
+      : YOUTUBE_URL + '&recovery=last-input';
+  let page: Page;
+  let tabId: number;
+  if (mode === 'reader') {
+    page = await context.newPage();
+    tabId = await openRecoveryReader(page, extensionPage, url);
+  } else {
+    ({ page, tabId } = await openFixtureWithRuntime(
+      context,
+      extensionPage,
+      url,
+      youtubeFixtureHtml()
+    ));
+    await openVideoPanelFromControlBar(page, 'Initial video note', {
+      captureScreenshotEnabled: false
+    });
+    await expandVideoPanel(page);
+  }
+  const panel = page.locator('#aiob-' + mode + '-panel');
+  const destination = panel.locator('.export-destination-row');
+  await destination.locator('summary').click();
+  await destination.locator('[data-destination-id="downloads"]').click();
+  const row = panel
+    .locator(mode === 'reader' ? '[data-highlight-input]' : '[data-capture-input]')
+    .first();
+  async function typeDraft(text: string) {
+    await row.fill(text);
+    await expect(row).toHaveValue(text);
+    await expect
+      .poll(async () => JSON.stringify(await recoveryDrafts(extensionPage, url)))
+      .toContain(text);
+  }
+  const downloads = () => extensionPage.evaluate(() => chrome.downloads.search({}));
+  async function readOutput(previousId?: number) {
+    const files = await downloads();
+    expect(files).toHaveLength(previousId === undefined ? 1 : 2);
+    const output = files.find((item) => item.id !== previousId);
+    if (!output?.filename) throw new Error('Missing Markdown output');
+    expect(output.state).toBe('complete');
+    return { id: output.id, markdown: await readFile(output.filename, 'utf8') };
+  }
+  async function verifyFinished(text: string, previousId?: number) {
+    await expect(panel).toHaveCount(0);
+    await expect.poll(async () => (await recoveryDrafts(extensionPage, url)).length).toBe(0);
+    const { markdown } = await readOutput(previousId);
+    expect(markdown).toContain(text);
+    return markdown;
+  }
+  await typeDraft('Initial list edit');
+  return {
+    page,
+    tabId,
+    row,
+    finish: panel.locator('[data-action-id="' + mode + ':finish"]'),
+    typeDraft,
+    readOutput,
+    verifyFinished
+  };
+}
+
+for (const shortcut of ['Control+Enter', 'Meta+Enter']) {
+  test(
+    'Reader exports an unsubmitted list edit via ' + shortcut,
+    async ({ context, extensionPage }) => {
+      const { row, page, verifyFinished } = await openDraftForDownload(
+        'reader',
+        context,
+        extensionPage
+      );
+      if (shortcut === 'Meta+Enter') await row.press('Tab');
+      await page.keyboard.press(shortcut);
+      await verifyFinished('Initial list edit');
+    }
+  );
+}
+
+for (const mode of ['reader', 'video'] as const) {
+  test(
+    mode + ' protects the list while Finish awaits the last comment save',
+    async ({ context, extensionPage }) => {
+      const { row, page, finish, tabId, verifyFinished } = await openDraftForDownload(
+        mode,
+        context,
+        extensionPage
+      );
+      await interceptRecoveryReply(extensionPage, tabId, 'save', 'delay');
+      await finish.click();
+      try {
+        await expect(page.locator('html')).toHaveAttribute('data-recovery-fault', 'save');
+        await expect(row).toBeVisible();
+        await expect(row).not.toBeEditable();
+        await expect(finish).toBeDisabled();
+      } finally {
+        await releaseRecoveryReply(extensionPage, tabId);
+      }
+      await verifyFinished('Initial list edit');
+    }
+  );
+
+  test(
+    mode + ' saves the latest unsubmitted edit on explicit save-again',
+    async ({ context, extensionPage }) => {
+      const { page, finish, tabId, typeDraft, readOutput, verifyFinished } =
+        await openDraftForDownload(mode, context, extensionPage);
+      await interceptRecoveryReply(
+        extensionPage,
+        tabId,
+        mode === 'reader' ? 'CLIP_RESULT' : 'videoClip',
+        'lose'
+      );
+      await finish.click();
+      const again = page.locator('[data-export-recovery="save-again"]');
+      await expect(again).toBeVisible();
+      const first = await readOutput();
+      expect(first.markdown).toContain('Initial list edit');
+      const overlay = page.locator('#aiob-support-prompt');
+      if (await overlay.isVisible()) await overlay.click({ position: { x: 3, y: 3 } });
+      await typeDraft('Changed after missing reply');
+      await again.click();
+      const second = await verifyFinished('Changed after missing reply', first.id);
+      expect(second).not.toContain('Initial list edit');
+    }
+  );
+}
