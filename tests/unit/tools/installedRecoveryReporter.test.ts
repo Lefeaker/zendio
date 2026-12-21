@@ -70,6 +70,9 @@ const cases = [
   'exit/reader/initial/close/short',
   'exit/video/initial/close/short',
   'notebook/literal',
+  ...['cancel', 'cached', 'renewal', 'lost-save', 'lost-close', 'unknown-export'].flatMap(
+    (reason) => [`handoff/reader/${reason}`, `handoff/video/${reason}`]
+  ),
   'export/reader/control',
   'export/reader/meta',
   ...[

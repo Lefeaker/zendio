@@ -1,11 +1,17 @@
 import {
   requestId,
+  saveRequestId,
   compositeRequestId,
   exactKey,
   asLegacyEnvelope,
   conflictError
 } from './sessionDraftRequestIdentity';
-import { saveActiveDraft, type PendingCompositeSave } from './saveActiveDraft';
+import {
+  creationRequestId,
+  createDraftDispatch,
+  saveActiveDraft,
+  type PendingCompositeSave
+} from './saveActiveDraft';
 import { DraftPayloadRejected } from './sessionDraftPersister';
 import type { RuntimeMessageSender } from '../../platform/interfaces/runtime';
 import type { StorageAreaService } from '../../platform/interfaces/storage';
@@ -104,6 +110,7 @@ export function createSessionDraftRepository(
   senderInput?: RuntimeMessageSender | StorageAreaService,
   _legacyOptions?: LegacyRepositoryOptions
 ): SessionDraftMessageRepository & {
+  exit: ReturnType<typeof createDraftDispatch>['exit'];
   releaseAfterSave(
     id: string,
     envelope: Draft.VideoSessionDraftEnvelope | Draft.ReaderSessionDraftEnvelope
@@ -195,7 +202,7 @@ export function createSessionDraftRepository(
       return result;
     },
     renewLease: (request: Draft.SessionDraftRenewLeaseRequest) =>
-      current.trackLease(request.key, envelopeMutation(request)),
+      current.trackLease(request.key, envelopeMutation(request), request),
     releaseLease: (request: Draft.SessionDraftReleaseLeaseRequest) =>
       current.trackLease(request.key, envelopeMutation(request)),
     migrateLegacyVideoCapture: (request: Draft.SessionDraftMigrateLegacyVideoCaptureRequest) =>
@@ -209,34 +216,15 @@ export function createSessionDraftRepository(
       })
   };
 
+  const dispatch = createDraftDispatch(
+    pendingCompositeSaves,
+    current.renewal,
+    exactClient.releaseLease
+  );
   return {
     ...exactClient,
-    releaseAfterSave(id, envelope) {
-      const pending = pendingCompositeSaves.get(id);
-      if (!pending || pending.terminalStatus !== 'active') return;
-      const { key, leaseId, expectedRevision, requestId: predecessor } = pending.request;
-      if (key !== exactKey(envelope)) return;
-      if (expectedRevision !== null && !leaseId) return;
-      // Send before page teardown. Even starting an asynchronous compression
-      // stream here can strand the last edit when a tab closes.
-      return exactClient
-        .releaseLease({
-          operation: 'releaseLease',
-          requestId: requestId('handoff'),
-          key,
-          ...(leaseId && expectedRevision !== null
-            ? { leaseId, expectedRevision: expectedRevision + 1 }
-            : { leaseId: null, expectedRevision: 1 as const }),
-          afterSave: {
-            requestId: predecessor,
-            payload: envelope.payload as Draft.SessionDraftPayload
-          }
-        })
-        .then((result) => {
-          if (result.outcome !== 'released' || !result.envelope) throw conflictError(result);
-          return result.envelope;
-        });
-    },
+    exit: dispatch.exit,
+    releaseAfterSave: dispatch.releaseAfterSave,
     adoptClaimed(envelope) {
       current.set(exactKey(asLegacyEnvelope(envelope)), envelope);
     },
@@ -278,16 +266,19 @@ export function createSessionDraftRepository(
       const key = exactKey(envelope);
       if (await current.settleLeases(key)) await readExact({ operation: 'readExact', key });
       const primaryRequestId =
-        options?.requestId ?? pendingCompositeSaveIdsByKey.get(key) ?? requestId('save');
+        options?.requestId ?? pendingCompositeSaveIdsByKey.get(key) ?? saveRequestId();
       let pending = pendingCompositeSaves.get(primaryRequestId);
       if (!pending) {
-        const known = current.get(key);
         const { draftId, mode, pageUrl, pageTitle } = envelope;
-        const payload = envelope.payload as Draft.SessionDraftPayload;
+        const payload = await dispatch.pack(key, envelope, current.get(key));
+        // A renewal may have started during asynchronous compression.
+        if (current.renewal(key) && (await current.settleLeases(key)))
+          await readExact({ operation: 'readExact', key });
+        const known = current.get(key);
         pending = {
           request: {
             operation: 'save',
-            requestId: primaryRequestId,
+            requestId: known ? primaryRequestId : creationRequestId(primaryRequestId),
             key,
             expectedRevision: known?.revision ?? null,
             ...(known?.lease ? { leaseId: known.lease.leaseId } : {}),

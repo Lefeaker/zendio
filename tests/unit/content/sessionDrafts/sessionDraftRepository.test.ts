@@ -783,3 +783,75 @@ it('rejects a missing Reader comment instead of creating an unreadable draft', a
     })
   ).resolves.toEqual({ outcome: 'conflict', code: 'PAYLOAD_INVALID' });
 });
+
+it('sends the normal compressed notebook in one small request before the store validates it', async () => {
+  const { unpackLargeComments } = await import('@shared/sessionDrafts/largeComments');
+  const comment = '评'.repeat(176000);
+  const draft = mixedReaderDraft(
+    'Keep just this line',
+    '摘'.repeat(3000) + '\n[^1]: ' + comment,
+    comment
+  );
+  draft.payload.commentDrafts = { h: comment + ' pending' };
+  draft.status = 'active';
+  const store = draftStoreFor(draft);
+  const sizes: number[] = [];
+  const repository = createSessionDraftRepository(
+    asType<RuntimeMessageSender>((message: RuntimeMessage) => {
+      sizes.push(measureSessionDraftValueBytes(SessionDraftRuntimeMessageSchema.parse(message)));
+      return store.sender(message);
+    })
+  );
+  await repository.save(draft);
+  expect(sizes).toHaveLength(1);
+  expect(sizes[0]).toBeLessThan(32 * 1024);
+  const restored = await unpackLargeComments((await store.read()).payload);
+  expect(restored).toEqual(draft.payload);
+});
+
+it('interrupts unfinished page compression and sends the current body before teardown', async () => {
+  const compression = await import('@shared/sessionDrafts/largeComments');
+  const { createSessionDraftPersister } =
+    await import('@content/sessionDrafts/sessionDraftPersister');
+  const initial = mixedReaderDraft('preparing');
+  initial.status = 'active';
+  const latest = mixedReaderDraft('last body before teardown');
+  const store = draftStoreFor(initial);
+  let release = () => {};
+  let signal = () => {};
+  const blocked = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const started = new Promise<void>((resolve) => {
+    signal = resolve;
+  });
+  const spy = vi.spyOn(compression, 'packLargeComments').mockImplementationOnce(async (payload) => {
+    signal();
+    await blocked;
+    return payload;
+  });
+  const active = store.repository.save(initial);
+  try {
+    await started;
+    const persister = createSessionDraftPersister({
+      repository: store.repository,
+      buildEnvelope: () => latest
+    });
+    const pending = persister.scheduleSave();
+    store.repository.exit(
+      persister,
+      () => latest,
+      () => undefined
+    );
+    await expect(active).resolves.toMatchObject({ payload: { notebook: latest.payload.notebook } });
+    await persister.dispose();
+    await pending;
+  } finally {
+    release();
+    spy.mockRestore();
+  }
+  expect(await store.read()).toMatchObject({
+    revision: 1,
+    payload: { notebook: latest.payload.notebook }
+  });
+});

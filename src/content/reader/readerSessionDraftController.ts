@@ -220,8 +220,10 @@ export class ReaderSessionDraftController {
   bindLifecycleListeners(): void {
     if (this.removeLifecycleListeners) return;
 
-    const removeListeners = bindReaderSessionDraftLifecycle(this.options.doc, () =>
-      this.flushForRestore()
+    const removeListeners = bindReaderSessionDraftLifecycle(
+      this.options.doc,
+      () => this.flushForRestore(),
+      () => this.persister.flushNow()
     );
     this.removeLifecycleListeners = () => {
       removeListeners();
@@ -234,16 +236,14 @@ export class ReaderSessionDraftController {
       persister: this.persister,
       repository: this.repository,
       buildRestorableEnvelope: () => this.buildEnvelope('restorable'),
-      handoff: () => {
-        if (this.isTerminalPending || this.options.getExportAttempt?.()) return;
-        return this.persister.handoffPending?.((id) => {
-          const latest = this.buildEnvelope('restorable');
-          if (latest)
-            return this.repository
-              .releaseAfterSave(id, latest)
-              ?.then((saved) => void this.leaseLifecycle.accept(saved));
-        }, false);
-      },
+      handoff: () =>
+        this.isTerminalPending
+          ? undefined
+          : this.repository.exit(
+              this.persister,
+              () => this.buildEnvelope('restorable'),
+              this.leaseLifecycle.accept
+            ),
       releasePersistedLease: this.leaseLifecycle.release,
       clearPersistedDraft: () => this.clearPersistedDraft()
     });

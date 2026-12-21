@@ -245,7 +245,7 @@ describe('content/bootstrap', () => {
     logSpy.mockRestore();
   });
 
-  it('exposes services, transient-closes popups during page visibility changes, and disposes on beforeunload', async () => {
+  it('exposes services, transient-closes popups during page visibility changes, and disposes only after an irreversible pagehide', async () => {
     const dialogRegistry = { closeAll: vi.fn(), closeTransient: vi.fn() };
     const customToken = Symbol('custom');
     scopedRegistryMock.has.mockImplementation((token?: symbol) => token === TOKENS.dialogRegistry);
@@ -277,7 +277,8 @@ describe('content/bootstrap', () => {
     Object.defineProperty(document, 'hidden', { configurable: true, value: true });
     document.dispatchEvent(new Event('visibilitychange'));
 
-    window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: false }));
+    window.dispatchEvent(new Event('beforeunload'));
+    expect(context.disposed).toBe(false);
     expect(dialogRegistry.closeTransient).toHaveBeenCalledTimes(1);
     expect(dialogRegistry.closeAll).not.toHaveBeenCalled();
 
@@ -286,7 +287,9 @@ describe('content/bootstrap', () => {
     expect(dialogRegistry.closeAll).not.toHaveBeenCalled();
     expect(context.disposed).toBe(false);
 
-    window.dispatchEvent(new Event('beforeunload'));
+    window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+    expect(context.getService(customToken)).toEqual({ ok: true });
+    window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: false }));
     expect(context.disposed).toBe(true);
     expect(scopedRegistryMock.disposeScope).toHaveBeenCalledTimes(1);
     expect(() => context.getService(customToken)).toThrow(/disposed/);

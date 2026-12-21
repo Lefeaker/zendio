@@ -2,11 +2,13 @@ import {
   matchesSessionDraftPageIdentity,
   type SessionDraftEnvelope,
   type SessionDraftEnvelopeMutationResult,
+  type SessionDraftRenewLeaseRequest,
   type SessionDraftMode
 } from '../../shared/sessionDrafts';
 
 /** Per-client observations only; the background store remains the durable writer. */
 export function createSessionDraftClientState() {
+  const renewals = new Map<string, SessionDraftRenewLeaseRequest>();
   const envelopes = new Map<string, SessionDraftEnvelope>();
   const leases = new Map<string, Set<Promise<SessionDraftEnvelopeMutationResult>>>();
   return {
@@ -16,10 +18,17 @@ export function createSessionDraftClientState() {
       if (!previous || envelope.revision >= previous.revision) envelopes.set(key, envelope);
     },
     delete: (key: string) => envelopes.delete(key),
-    trackLease(key: string, operation: Promise<SessionDraftEnvelopeMutationResult>) {
+    renewal: (key: string) => renewals.get(key),
+    trackLease(
+      key: string,
+      operation: Promise<SessionDraftEnvelopeMutationResult>,
+      renewal?: SessionDraftRenewLeaseRequest
+    ) {
+      if (renewal) renewals.set(key, renewal);
       const pending = leases.get(key) ?? new Set<Promise<SessionDraftEnvelopeMutationResult>>();
       leases.set(key, pending);
       const completion = operation.finally(() => {
+        if (renewal && renewals.get(key) === renewal) renewals.delete(key);
         pending.delete(completion);
         if (pending.size === 0) leases.delete(key);
       });

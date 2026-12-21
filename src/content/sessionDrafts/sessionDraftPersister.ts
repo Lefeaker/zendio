@@ -1,3 +1,4 @@
+import { saveRequestId } from './sessionDraftRequestIdentity';
 import type {
   SessionDraftClientEnvelope,
   SessionDraftEnvelope as PersistedSessionDraftEnvelope
@@ -67,10 +68,7 @@ export function createSessionDraftPersister<
   buildEnvelope,
   removeEmpty,
   delayMs = 150,
-  createRequestId = () =>
-    typeof globalThis.crypto?.randomUUID === 'function'
-      ? globalThis.crypto.randomUUID()
-      : `save-${Date.now()}-${Math.random().toString(16).slice(2)}`,
+  createRequestId = saveRequestId,
   onPersistedEnvelope
 }: SessionDraftPersisterOptions<TEnvelope, TPersistedEnvelope>): SessionDraftPersister {
   let disposed = false;
@@ -89,10 +87,10 @@ export function createSessionDraftPersister<
 
   function handoffPending(transfer: (id: string) => Promise<void> | undefined, dirty: boolean) {
     if (handoff) return handoff;
-    if (!activeRun || !retryRequestId || (!dirty && scheduledGeneration <= retryGeneration)) return;
+    if (!retryRequestId || rejected || (!dirty && scheduledGeneration <= retryGeneration)) return;
     const generation = scheduledGeneration;
-    // pagehide can follow a completed beforeunload transfer while its save
-    // reply is still held. A new generation or unscheduled DOM input wins.
+    // A missing reply leaves a replayable predecessor even after its promise
+    // rejects. Only skip a generation already handed to the background.
     const predecessor = retryRequestId;
     if (!dirty && predecessor === transferredRequest && generation === handedOffThrough)
       return Promise.resolve();

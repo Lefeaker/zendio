@@ -58,6 +58,7 @@ const ReleaseWithLease = ExactMutationRequestSchema.extend({
 const ReleaseFirstSave = ReleaseWithLease.extend({
   expectedRevision: z.literal(1),
   leaseId: z.null(),
+  creationProof: z.string().uuid().optional(),
   afterSave: AfterSaveSchema
 });
 export const SessionDraftReleaseLeaseRequestSchema = z.union([ReleaseWithLease, ReleaseFirstSave]);

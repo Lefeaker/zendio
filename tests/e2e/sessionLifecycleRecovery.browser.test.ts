@@ -1859,3 +1859,132 @@ for (const mode of ['reader', 'video'] as const) {
     }
   }
 }
+
+for (const mode of ['reader', 'video'] as const) {
+  for (const scenario of [
+    'unknown-export',
+    'lost-save',
+    'lost-close',
+    'renewal',
+    'cancel',
+    'cached'
+  ]) {
+    installedTest(
+      `${mode} keeps the latest edit across ${scenario} and reopen`,
+      { tag: `@recovery/handoff/${mode}/${scenario}` },
+      async ({ context, extensionPage }) => {
+        const { page, tabId, row, finish, reopen, verifyFinished, readOutput } =
+          await openDraftForDownload(mode, context, extensionPage);
+        const html = page.locator('html');
+        const records = () => recoveryDrafts(extensionPage, page.url());
+        const [initial] = await records();
+        let previousId: number | undefined;
+        if (scenario === 'unknown-export') {
+          const operation = mode === 'reader' ? 'CLIP_RESULT' : 'videoClip';
+          await interceptRecoveryReply(extensionPage, tabId, operation, 'lose');
+          await finish.click();
+          await expect(html).toHaveAttribute('data-recovery-fault', operation);
+          await expect(page.locator('[data-export-recovery="save-again"]')).toBeVisible();
+          const first = await readOutput();
+          expect(first.markdown).toContain('Initial list edit');
+          previousId = first.id;
+          const prompt = page.locator('#aiob-support-prompt');
+          if (await prompt.isVisible()) await prompt.click({ position: { x: 3, y: 3 } });
+        }
+        const operation = scenario === 'renewal' ? 'renewLease' : 'save';
+        await interceptRecoveryReply(
+          extensionPage,
+          tabId,
+          operation,
+          scenario.startsWith('lost-') ? 'lose' : 'delay'
+        );
+        if (operation === 'save') await row.fill('Intermediate value');
+        // One actual renewal is scheduled after 10s. Other operations retain
+        // the default assertion deadline.
+        await expect(html).toHaveAttribute(
+          'data-recovery-fault',
+          operation,
+          operation === 'renewLease' ? { timeout: 15000 } : {}
+        );
+        const [before] = await records();
+        expect(before.record.revision).toBeGreaterThan(initial.record.revision);
+        if (operation === 'save')
+          expect(JSON.stringify(before.record.payload)).toContain('Intermediate value');
+        const close = scenario === 'lost-close';
+        const draft = close ? 'Last edit ' + '长'.repeat(180000) : 'Most recent edit';
+        if (close) {
+          await row.selectText();
+          const cdp = await context.newCDPSession(page);
+          try {
+            await cdp.send('Input.insertText', { text: draft });
+          } finally {
+            await cdp.detach();
+          }
+        } else await row.fill(draft);
+        expect((await row.inputValue()) === draft).toBe(true);
+        let expected = draft;
+        if (scenario === 'cancel' || scenario === 'cached') {
+          if (scenario === 'cancel') {
+            await page.evaluate(() =>
+              window.addEventListener(
+                'beforeunload',
+                (e) => {
+                  e.preventDefault();
+                  e.returnValue = 'stop';
+                },
+                { once: true }
+              )
+            );
+            const dialogEvent = page.waitForEvent('dialog');
+            const reload = page
+              .reload({ waitUntil: 'commit', timeout: 3000 })
+              .catch((err: Error) => err);
+            const dialog = await dialogEvent;
+            expect(dialog.type()).toBe('beforeunload');
+            await dialog.dismiss();
+            expect(await reload).toBeInstanceOf(Error);
+          } else {
+            await page.evaluate(() => {
+              window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
+              window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+            });
+          }
+          await releaseRecoveryReply(extensionPage, tabId);
+          await expect(row).toBeVisible();
+          await expect(row).toBeEditable();
+          for (const value of ['Resumed first', 'Resumed second']) {
+            await row.fill(value);
+            await expect.poll(async () => JSON.stringify(await records())).toContain(value);
+            expected = value;
+          }
+        }
+        if (scenario === 'renewal') {
+          // Cross the 150 ms save debounce while the real renewal receipt is held.
+          await page.evaluate(() => new Promise<void>((resolve) => setTimeout(resolve, 610)));
+        }
+        const restored = await reopen(close);
+        await expect.poll(async () => (await restored.row.inputValue()) === expected).toBe(true);
+        const drafts = await recoveryDrafts(extensionPage, page.url());
+        if (close) expect(drafts[0].record.payload).toHaveProperty('compressedComments');
+        expect(drafts).toHaveLength(1);
+        expect(drafts[0].key).toEqual(initial.key);
+        expect(drafts[0].record.lease?.leaseId).toBeTruthy();
+        expect(drafts[0].record.lease?.leaseId).not.toEqual(before.record.lease?.leaseId);
+        if (scenario === 'unknown-export') {
+          const previous = before.record.payload;
+          if (!('exportAttempt' in previous)) throw Error('No pending export');
+          expect(previous.exportAttempt).toMatchObject({ outcome: 'unknown' });
+          expect(drafts[0].record.payload).toHaveProperty('exportAttempt', previous.exportAttempt);
+          await page.locator('[data-export-recovery="confirm-saved"]').click();
+          await expect(page.locator('[data-session-export-notice]')).toContainText('changed');
+          await expect(restored.row).toHaveValue(expected);
+          expect((await readOutput()).id).toBe(previousId);
+        }
+        await restored.finish.click();
+        const markdown = await verifyFinished(expected, previousId);
+        expect(markdown).not.toContain('Intermediate value');
+        expect(markdown).not.toContain('Initial list edit');
+      }
+    );
+  }
+}

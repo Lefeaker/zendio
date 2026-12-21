@@ -540,7 +540,7 @@ describe('VideoSessionDraftController', () => {
     });
   });
 
-  it('binds pagehide and beforeunload persistence and unregisters cleanly on dispose', async () => {
+  it('persists on committed pagehide and unregisters cleanly on dispose', async () => {
     const { controller, repository, state, setDomDrafts, storage } = createHarness();
     state.captures = [createTimestampCapture()];
     setDomDrafts({ 'timestamp-1': 'draft note' });

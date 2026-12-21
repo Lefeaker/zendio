@@ -36,7 +36,9 @@
 
 安装版的 `@recovery/export/` 组沿用状态组测试体。Reader 和 Video 在列表改写、清空、两行输入、切到笔记本、再切回列表后完成。等待保存时再按快捷键和 Escape，仍只能写一份。首次导出回执丢失后，区分重新保存、清空后再保存、先确认旧文件再完成新稿。用实际下载 ID 区分两次写入，检查文件内容和草稿清理。Reader 另测 Control 和 Meta 快捷键。
 
-`@recovery/edit/` 扣住第一笔真实保存的回执，第二次回车后改回原值或改为第三个值。验证焦点保留、失焦、立即完成和丢失回执后重试。`@recovery/exit/` 交叉检查短文与 18 万字批注、刷新与关闭、回车与自动保存的在途回复以及普通退出。首笔租约未送达时单独检查原文档身份，覆盖接管和前序失败的单测见 `sessionDraftStore.test.ts`。没有可信文档标识时，首笔租约未送达的交接会被拒绝，保留先前已写入版本。
+`@recovery/edit/` 扣住第一笔真实保存的回执，第二次回车后改回原值或改为第三个值。验证焦点保留、失焦、立即完成和丢失回执后重试。`@recovery/exit/` 交叉检查短文与 18 万字批注、刷新与关闭、回车与自动保存的在途回复以及普通退出。首笔租约未送达时单独检查原文档身份，覆盖接管和前序失败的单测见 `sessionDraftStore.test.ts`。无可信文档标识时，提交首笔请求的私有创建凭据，缺失或不匹配时拒绝交接并保留已写入版本。
+
+`@recovery/handoff/` 组在 Reader 和 Video 中覆盖未知导出后编辑、保存回执丢失后刷新或长文关闭、续租成功回执未返、真实取消导航后继续编辑以及可恢复的页面生命周期事件。缓存用例主动分派 `pagehide.persisted` 和 `pageshow`，不能据此证明浏览器实际命中 BFCache。重开检查原稿键、唯一记录、新租约、最终文件和清理。确认旧导出后必须还能单独完成新稿。
 
 对上述场景继续检查第二次操作，避免只覆盖首次成功。
 
@@ -100,7 +102,7 @@ node scripts/run-bounded-command.mjs --profile playwright-v1 -- test --config=te
 开发包用下列命令单独运行两种编辑器和设置页的关键组合。需要完整状态组时使用上面的 `test:e2e:browser:state`，它同时收集这些测试和其他故障恢复路径。安装恢复单路运行相同测试体，验证生产包及固定清单。禁止将筛选参数传给完整安装恢复命令，缺少清单项时报告器会拒绝通过。
 
 ```bash
-node scripts/run-bounded-command.mjs --profile playwright-v1 -- test tests/e2e/sessionLifecycleRecovery.browser.test.ts tests/e2e/sessionNotebookRecovery.browser.test.ts tests/e2e/optionsCrossContextMutation.browser.test.ts --project=chromium-desktop -g 'recovery/(edit|exit|export|options|notebook/(replacement|literal))/?.*'
+node scripts/run-bounded-command.mjs --profile playwright-v1 -- test tests/e2e/sessionLifecycleRecovery.browser.test.ts tests/e2e/sessionNotebookRecovery.browser.test.ts tests/e2e/optionsCrossContextMutation.browser.test.ts --project=chromium-desktop -g 'recovery/(edit|exit|handoff|export|options|notebook/(replacement|literal))/?.*'
 ```
 
 设置用 `@recovery/options/` 验证同字段反转、跨字段修改、读剪贴板和整份配置替换期间退出。校验故障实际命中，核对后台存储、另页、重开、导出 JSON 和下一次保存。第一笔写入被拒绝时不得恢复旧表单覆盖另一页。另用集成测试 `yamlOverridesFlow.test.ts` 和单元测试 `optionsController.test.ts` 区分通知与回执到达顺序。保留首次失败、当时的实际版本、耗时和复测结果。等待输入框、消息发送、写入、回执、关闭和最终文件各属不同阶段，未到达目标操作的超时不能推断写入内容错误。
@@ -155,7 +157,7 @@ rg '"firstFailed":true|"status":"failed"|"aboveReference":true' tmp/quality/test
 
 ### State 资源与恢复耗时
 
-State 保持两个 worker，按文件分配。[会话生命周期](../tests/e2e/sessionLifecycleRecovery.browser.test.ts)覆盖草稿、附件续传和三种中断目的地。[笔记本](../tests/e2e/sessionNotebookRecovery.browser.test.ts)独立验证编辑、撤销、重载与导出。两者共享[逐例准备](../tests/e2e/utils/sessionRecoveryHarness.ts)。生产安装恢复仍单路运行，由[清单](../tests/e2e/performance/installedRecoveryReporter.ts)核对排队编辑 16 项、页面退出 26 项、附件 7 项、中断 3 项、笔记本 14 项、导出 20 项、设置 11 项。移动测试后原始 Playwright 用例 ID 可能改变，跨版本比较要按迁移前后的标题及生产标签对齐。
+State 保持两个 worker，按文件分配。[会话生命周期](../tests/e2e/sessionLifecycleRecovery.browser.test.ts)覆盖草稿、附件续传和三种中断目的地。[笔记本](../tests/e2e/sessionNotebookRecovery.browser.test.ts)独立验证编辑、撤销、重载与导出。两者共享[逐例准备](../tests/e2e/utils/sessionRecoveryHarness.ts)。生产安装恢复仍单路运行，由[清单](../tests/e2e/performance/installedRecoveryReporter.ts)核对排队编辑 16 项、页面退出 26 项、故障交接 12 项、附件 7 项、中断 3 项、笔记本 14 项、导出 20 项、设置 11 项。移动测试后原始 Playwright 用例 ID 可能改变，跨版本比较要按迁移前后的标题及生产标签对齐。
 
 在 State 和生产恢复的 `zendio-test-run` 记录中按同一个 `run` 查找两类事件。仅列举用例不计入运行。
 

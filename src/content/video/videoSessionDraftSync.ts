@@ -195,11 +195,9 @@ export function bindVideoSessionDraftPersistence(
   };
   view.document.addEventListener('visibilitychange', flushActiveWhenHidden, { passive: true });
   view.addEventListener('pagehide', leave, { capture: true, passive: true });
-  view.addEventListener('beforeunload', leave, true);
   return () => {
     view.document.removeEventListener('visibilitychange', flushActiveWhenHidden);
     view.removeEventListener('pagehide', leave, true);
-    view.removeEventListener('beforeunload', leave, true);
   };
 }
 

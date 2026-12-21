@@ -71,7 +71,7 @@ export class ContentScriptContext {
   private readonly handlePageHide = (event: PageTransitionEvent): void => {
     if (event.persisted) {
       this.closeActivePopups({ transient: true });
-    }
+    } else this.dispose();
   };
 
   constructor(storage?: StorageService) {
@@ -160,20 +160,14 @@ export class ContentScriptContext {
   }
 
   private setupCleanupListeners(): void {
-    window.addEventListener('beforeunload', this.handleBeforeUnload);
     window.addEventListener('pagehide', this.handlePageHide, { passive: true });
     document.addEventListener('visibilitychange', this.handleVisibilityChange, { passive: true });
   }
 
   private removeCleanupListeners(): void {
-    window.removeEventListener('beforeunload', this.handleBeforeUnload);
     window.removeEventListener('pagehide', this.handlePageHide);
     document.removeEventListener('visibilitychange', this.handleVisibilityChange);
   }
-
-  private handleBeforeUnload = (): void => {
-    this.dispose();
-  };
 
   private closeActivePopups(options: { transient?: boolean } = {}): void {
     try {

@@ -436,9 +436,10 @@ describe('ReaderSession drafts', () => {
         await flushDraftPersistence();
         const releases = draftMessages.observed.filter((r) => r.operation === 'releaseLease');
         expect(releases).toHaveLength(1);
-        // This harness has no trusted documentId. Keep the original record
-        // until a live sender can use its actual first lease.
-        if (state === 'first-save') expect(releases[0]?.leaseId).toBeNull();
+        // No documentId is available. Possession of the private first-save
+        // token must be verified before applying a first-lease transfer.
+        if (state === 'first-save')
+          expect(releases[0]).toMatchObject({ leaseId: null, creationProof: expect.any(String) });
         else {
           expect(releases[0]?.afterSave).toMatchObject({
             requestId: draftMessages.observed.filter((r) => r.operation === 'save').at(-1)
@@ -448,7 +449,7 @@ describe('ReaderSession drafts', () => {
         }
         await vi.waitFor(async () =>
           expect(await read()).toMatchObject([
-            state === 'owned'
+            state !== 'uncommitted'
               ? {
                   status: 'restorable',
                   draftId: prior.draftId,

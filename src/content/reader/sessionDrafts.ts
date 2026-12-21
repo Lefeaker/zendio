@@ -34,20 +34,23 @@ export { buildReaderSessionDraftEnvelope, createReaderSessionDraftId };
 
 export function bindReaderSessionDraftLifecycle(
   doc: Document,
-  flushForRestore: () => Promise<void>
+  flushForRestore: () => Promise<void>,
+  flushActive?: () => Promise<void>
 ): () => void {
   let flushing: Promise<void> | undefined;
-  const flush = () => {
+  const flush = (event: PageTransitionEvent) => {
+    if (event.persisted) {
+      void flushActive?.().catch((error) =>
+        console.warn('[ReaderSession] Cached draft save failed', error)
+      );
+      return;
+    }
     flushing ??= flushForRestore().finally(() => {
       flushing = undefined;
     });
   };
-  doc.defaultView?.addEventListener('pagehide', flush, { passive: true });
-  doc.defaultView?.addEventListener('beforeunload', flush);
-  return () => {
-    doc.defaultView?.removeEventListener('pagehide', flush);
-    doc.defaultView?.removeEventListener('beforeunload', flush);
-  };
+  doc.defaultView?.addEventListener('pagehide', flush, { capture: true, passive: true });
+  return () => doc.defaultView?.removeEventListener('pagehide', flush, true);
 }
 
 export async function discardReaderSessionDraftCandidate(
@@ -195,11 +198,10 @@ async function loadReaderDraftCandidate(
   }
 
   const destinationSelection = parseExportDestinationMetadata(parsed.data.destination);
+  const exportAttempt = readSessionExportAttempt(parsed.data.exportAttempt);
   const payload: ReaderSessionDraftPayloadV1 = {
     mode: 'reader',
-    ...(readSessionExportAttempt(parsed.data.exportAttempt)
-      ? { exportAttempt: readSessionExportAttempt(parsed.data.exportAttempt)! }
-      : {}),
+    ...(exportAttempt ? { exportAttempt } : {}),
     ...restoreNotebook(unpacked),
     url: parsed.data.url,
     title: parsed.data.title,
@@ -218,14 +220,7 @@ async function loadReaderDraftCandidate(
     ...(legacyCleanup ? { legacyCleanup } : {})
   };
 
-  return {
-    kind: 'loaded',
-    draft: {
-      envelope,
-      storageKey,
-      payload
-    }
-  };
+  return { kind: 'loaded', draft: { envelope, storageKey, payload } };
 }
 
 export async function loadLatestReaderSessionDraftResult(

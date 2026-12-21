@@ -1,9 +1,13 @@
 import { z } from 'zod';
+import { sha256Hex } from '@shared/sessionDrafts/pageIdentity';
 import { isObjectRecord } from '@shared/guards/object';
 import { normalizeVideoScreenshotCacheRef } from '@shared/videoScreenshotCache/types';
 import { packLargeComments } from '@shared/sessionDrafts/largeComments';
 import { getSessionDraftLeaseDocumentId } from '@shared/sessionDrafts/leaseDocumentIdentity';
-import { formatSessionDraftReceiptReplay } from './sessionDraftStoreReceipts';
+import {
+  createSessionDraftValueDigest,
+  formatSessionDraftReceiptReplay
+} from './sessionDraftStoreReceipts';
 import type * as Draft from '../../shared/sessionDrafts';
 import type { SessionDraftStoreTransactionContext } from './sessionDraftOwnerLivenessProbe';
 import {
@@ -40,25 +44,48 @@ export async function transitionDraftEnvelope(
     const receipt = receipts.find(
       (item) =>
         item.requestId === afterSave.requestId &&
-        item.operation === 'save' &&
-        item.outcome === 'saved' &&
+        ((item.operation === 'save' && item.outcome === 'saved') ||
+          (item.operation === 'renew' && item.outcome === 'renewed' && request.leaseId !== null)) &&
         item.key === key &&
         item.revision === expectedRevision
     );
     if (!receipt || (afterSave.payload.mode ?? 'video') !== current?.mode)
       return { outcome: 'conflict', code: 'REVISION_CONFLICT' };
+    if (current.schemaVersion !== 2 || !current.lease)
+      return { outcome: 'conflict', code: 'LEASE_REQUIRED' };
+    if (
+      (await formatSessionDraftReceiptReplay(receipt, { key, envelope: current })).replay
+        .requiresReadExact
+    )
+      return { outcome: 'conflict', code: 'LEASE_CONFLICT' };
+    // Edits made while the old file is uncertain must never erase its
+    // operation, original snapshot or progress. Confirmation uses that snapshot.
+    if (
+      current.payload.exportAttempt !== undefined ||
+      afterSave.payload.exportAttempt !== undefined
+    ) {
+      const [previous, latest] = await Promise.all(
+        [current.payload, afterSave.payload].map(({ exportAttempt }) =>
+          createSessionDraftValueDigest({ exportAttempt })
+        )
+      );
+      if (previous !== latest) return { outcome: 'conflict', code: 'RECORD_CHANGED' };
+    }
     if (request.leaseId === null) {
       // Only the issuing document may finish a create whose reply is still
       // pending. A deleted and recreated record can also have revision one.
-      const leaseId = current.schemaVersion === 2 && current.lease?.leaseId;
-      if (
-        !leaseId ||
-        expectedRevision !== 1 ||
-        !context.documentId ||
-        getSessionDraftLeaseDocumentId(leaseId) !== context.documentId ||
-        (await formatSessionDraftReceiptReplay(receipt, { key, envelope: current })).replay
-          .requiresReadExact
-      )
+      const { lease } = current;
+      const { leaseId } = lease;
+      const boundDocument = getSessionDraftLeaseDocumentId(leaseId);
+      // The creation UUID stays in the originating client. Only its commitment
+      // is sent with the first save. A document binding always takes precedence.
+      const sameOrigin =
+        boundDocument || context.documentId
+          ? !!boundDocument && context.documentId === boundDocument
+          : request.creationProof &&
+            lease.owner.windowId === owner.windowId &&
+            afterSave.requestId === 'create-' + sha256Hex(request.creationProof);
+      if (!sameOrigin || expectedRevision !== 1)
         return { outcome: 'conflict', code: 'LEASE_CONFLICT' };
       request = { ...request, leaseId };
     }

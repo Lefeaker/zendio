@@ -245,8 +245,7 @@ export class VideoSessionDraftController implements VideoSessionDraftRuntimePort
     const cleanupState = this.options.readCleanupState();
     try {
       const previous = this.options.state.commentDrafts;
-      const canHandoff =
-        status === 'restorable' && !this.legacyMigration && !this.options.state.exportAttempt;
+      const canHandoff = status === 'restorable' && !this.legacyMigration;
       let unscheduledInput = false;
       return await flushVideoSessionDraftNow({
         state: this.options.state,
@@ -263,13 +262,12 @@ export class VideoSessionDraftController implements VideoSessionDraftRuntimePort
         removeDraft: () => this.flushEmptyDraft(),
         persistDraft: () => {
           if (canHandoff) {
-            const transfer = this.draftPersister.handoffPending?.((id) => {
-              const envelope = this.buildDraftEnvelope();
-              if (!envelope) return;
-              return this.draftRepository
-                .releaseAfterSave(id, envelope)
-                ?.then((saved) => void this.leaseLifecycle.accept(saved));
-            }, unscheduledInput);
+            const transfer = this.draftRepository.exit(
+              this.draftPersister,
+              () => this.buildDraftEnvelope(),
+              this.leaseLifecycle.accept,
+              unscheduledInput
+            );
             if (transfer) return transfer.catch(() => this.persistDraftNow());
           }
           return status === 'restorable' && !unscheduledInput

@@ -20,7 +20,10 @@ const required = {
           ['short', 'long'].map((size) => `exit/${mode}/${first}/${exit}/${size}`)
         )
       ),
-      `exit/${mode}/initial/close/short`
+      `exit/${mode}/initial/close/short`,
+      ...['unknown-export', 'lost-save', 'lost-close', 'renewal', 'cancel', 'cached'].map(
+        (reason) => `handoff/${mode}/${reason}`
+      )
     ]),
     'export/reader/control',
     'export/reader/meta',
