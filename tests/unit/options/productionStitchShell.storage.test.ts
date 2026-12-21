@@ -2,6 +2,7 @@
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  type OptionsController,
   asOptionsController,
   createController,
   createMessaging,
@@ -271,6 +272,8 @@ describe('mountProductionStitchShell storage', () => {
 
   it('writes routing table edits back into vaultRouter before autosave collection', () => {
     const controller = createController();
+    const capture = vi.fn<OptionsController['scheduleAutoSave']>();
+    controller.scheduleAutoSave = capture;
     const mounted = mountProductionStitchShell({
       controller: asOptionsController(controller),
       initialOptions: {
@@ -319,6 +322,7 @@ describe('mountProductionStitchShell storage', () => {
       })
     );
     expect(vi.mocked(controller.scheduleAutoSave)).toHaveBeenCalled();
+    expect(capture.mock.calls.at(-1)?.[0]?.()?.vaultRouter).toEqual(collected.vaultRouter);
   });
 
   it('keeps storage controller draft sync delegated through the vault router helpers', () => {

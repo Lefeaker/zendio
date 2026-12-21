@@ -14,6 +14,7 @@ import type {
 import {
   OPTIONS_MUTATION_MESSAGE_TYPE,
   OPTIONS_PATCH_RECEIPT,
+  OPTIONS_REPLACE_RECEIPT,
   createOptionsMutationFailureResponse,
   createOptionsMutationSuccessResponse,
   type OptionsMutationRequest,
@@ -74,7 +75,8 @@ function isOptionsMutationCommand(
   return (
     (value.kind === 'migrate' ||
       value.kind === 'clearAnalyticsData' ||
-      value.kind === 'patchReceipt') &&
+      value.kind === 'patchReceipt' ||
+      value.kind === 'replaceReceipt') &&
     hasExactKeys(value, ['kind'])
   );
 }
@@ -96,15 +98,15 @@ function responseRequestId(value: PlainStructuredObject): string {
 }
 
 // Receipts contain no option values. Eviction, duplicate IDs, worker restarts and
-// platforms without a document identity all leave the patch unconfirmed.
-type Receipt = { committed: boolean };
+// platforms without a document identity all leave the write unconfirmed.
+type Receipt = { kind: 'patch' | 'replace'; committed: boolean };
 const receipts = new WeakMap<OptionsMutationCoordinator, Map<string, Receipt | null>>();
-const recentPatchLimit = 128;
-function patchReceipt(
+const recentMutationLimit = 128;
+function mutationReceipt(
   coordinator: OptionsMutationCoordinator,
   sender: MessageSenderInfo,
   requestId: string,
-  lookup: boolean
+  kind: Receipt['kind'] | 'patchReceipt' | 'replaceReceipt'
 ) {
   if (!sender.documentId) return;
   const key = JSON.stringify([
@@ -115,10 +117,13 @@ function patchReceipt(
     requestId
   ]);
   const recent = receipts.get(coordinator) ?? new Map<string, Receipt | null>();
-  if (lookup) return recent.get(key);
-  const receipt = recent.has(key) ? null : { committed: false };
+  if (kind === 'patchReceipt' || kind === 'replaceReceipt') {
+    const saved = recent.get(key);
+    return saved?.kind === (kind === 'patchReceipt' ? 'patch' : 'replace') ? saved : undefined;
+  }
+  const receipt = recent.has(key) ? null : { kind, committed: false };
   recent.set(key, receipt);
-  if (recent.size > recentPatchLimit) {
+  if (recent.size > recentMutationLimit) {
     const oldest = recent.keys().next();
     if (!oldest.done) recent.delete(oldest.value);
   }
@@ -146,16 +151,17 @@ export async function handleOptionsMutationMessage(
       createOptionsMutationFailureResponse(requestId, 'INVALID_OPTIONS_MUTATION')
     );
   }
-  if (candidate.command.kind === 'patchReceipt') {
+  const { kind } = candidate.command;
+  if (kind === 'patchReceipt' || kind === 'replaceReceipt') {
     return {
-      type: OPTIONS_PATCH_RECEIPT,
+      type: kind === 'patchReceipt' ? OPTIONS_PATCH_RECEIPT : OPTIONS_REPLACE_RECEIPT,
       requestId,
-      committed: patchReceipt(coordinator, sender, requestId, true)?.committed === true
+      committed: mutationReceipt(coordinator, sender, requestId, kind)?.committed === true
     };
   }
   const receipt =
-    candidate.command.kind === 'patch'
-      ? patchReceipt(coordinator, sender, requestId, false)
+    kind === 'patch' || kind === 'replace'
+      ? mutationReceipt(coordinator, sender, requestId, kind)
       : undefined;
   try {
     const result =

@@ -1,5 +1,6 @@
 import { mergeOptions, omitLegacyRestRootDirFromOptions } from '@shared/config/optionsMerger';
 import { YamlConfigEditorWidgetAdapter } from '@options/yaml-config-editor/widgetAdapter';
+import { routerFromRest } from './productionStitchStorageLoad';
 import type { Messages } from '@i18n';
 import type { CompleteOptions } from '@shared/types/options';
 import type { PreviewContent, PreviewStoreState } from '@options/stitch/types';
@@ -18,7 +19,7 @@ interface ProductionStitchWidgetHostOptions {
 }
 
 export interface ProductionStitchWidgetHost {
-  collectDraftWithWidgets(): CompleteOptions;
+  collectDraftWithWidgets(mode?: 'autosave'): CompleteOptions;
   createWidgetFactory(widgetType: string): WidgetFactory<PreviewStoreState, PreviewContent> | null;
   destroyWidgets(): void;
   flushDirtyWidgets(): void;
@@ -68,7 +69,14 @@ export function createProductionStitchWidgetHost(
     );
   }
 
-  function collectDraftWithWidgets(): CompleteOptions {
+  function collectDraftWithWidgets(mode?: 'autosave'): CompleteOptions {
+    // The full backup includes the default vault. Keep that projection out of
+    // the live draft so later, unrelated interactions do not persist it.
+    if (!dirtyWidgetKeys.size && options.getDraft().vaultRouter === undefined) {
+      const collected = collectBaseDraft();
+      if (mode !== 'autosave') collected.vaultRouter = routerFromRest(collected);
+      return collected;
+    }
     if (!options.getDraft().vaultRouter?.vaults?.length) {
       options.ensureVaultRouter();
     }

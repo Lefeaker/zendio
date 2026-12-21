@@ -12,6 +12,9 @@ import {
 import { areStateValuesEqual as valuesEqual, cloneStateValue } from '../state/stateValue';
 import {
   draftTransition,
+  type LocalEdit,
+  reconcileImportEdits,
+  matchesDraftBase,
   matchesOptionsAcknowledgement,
   OptionsAuthorityRevisions
 } from './optionsAuthorityRevisions';
@@ -26,10 +29,6 @@ export type {
   OptionsDraftSessionTransition,
   OptionsMutationIntent
 } from './optionsDraftSessionTypes';
-
-type StateValue = Parameters<typeof valuesEqual>[0];
-
-type LocalEdit = Omit<DirtyPathOwnership, 'authorityRevision'> & { review?: boolean };
 
 export class OptionsDraftSession {
   private authoritative: CompleteOptions;
@@ -65,7 +64,9 @@ export class OptionsDraftSession {
     const changedPaths = diffOptionsPaths(this.working, nextDraft);
     this.admissionGeneration += 1;
     for (const path of changedPaths) {
-      this.dirty.set(pathKey(path), {
+      const key = pathKey(path);
+      this.dirty.set(key, {
+        ...(this.dirty.get(key)?.unverifiedBase ? { unverifiedBase: true } : {}),
         path,
         editGeneration: this.nextEditGeneration++,
         value: cloneStateValue(readPath(nextDraft, path))
@@ -184,6 +185,11 @@ export class OptionsDraftSession {
     return this.getWorkingDraft();
   }
 
+  holdUnconfirmedImport() {
+    if (reconcileImportEdits(this.dirty.values(), this.firstImportEdit))
+      return { intentId: this.nextIntentId++, admissionGeneration: this.admissionGeneration };
+  }
+
   beginImport(): void {
     this.firstImportEdit = this.nextEditGeneration;
   }
@@ -211,11 +217,9 @@ export class OptionsDraftSession {
     return draftTransition(changedPaths, previousDirtyKeys, this.getDirtyPathKeys());
   }
 
-  private admittedValueWillChangeBase(key: string, authoritativeValue: StateValue): boolean {
+  private admittedValueWillChangeBase(key: string, base: LocalEdit['value']): boolean {
     return [...this.admitted.values()].some((ownedPaths) =>
-      ownedPaths.some(
-        (owned) => pathKey(owned.path) === key && !valuesEqual(owned.value, authoritativeValue)
-      )
+      ownedPaths.some((owned) => pathKey(owned.path) === key && !valuesEqual(owned.value, base))
     );
   }
 
@@ -224,9 +228,7 @@ export class OptionsDraftSession {
       const authoritativeValue = readPath(this.authoritative, owned.path);
       if (
         owned.editGeneration < this.firstImportEdit &&
-        (owned.review
-          ? matchesOptionsAcknowledgement(owned.path, owned.value, authoritativeValue)
-          : valuesEqual(owned.value, authoritativeValue)) &&
+        matchesDraftBase(owned, authoritativeValue) &&
         !this.admittedValueWillChangeBase(key, authoritativeValue)
       )
         this.dirty.delete(key);

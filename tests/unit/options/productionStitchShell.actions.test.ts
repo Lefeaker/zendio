@@ -48,6 +48,7 @@ import * as storageControllerModule from '@options/app/productionStitchStorageCo
 import { DEFAULT_RUNTIME_MESSAGES, type Language, type Messages } from '@i18n';
 import { mergeOptions } from '@shared/config/optionsMerger';
 import {
+  OptionsMutationError,
   createOptionsMutationSuccessResponse,
   createOptionsMutationFailureResponse,
   OPTIONS_MUTATION_MESSAGE_TYPE
@@ -1809,6 +1810,74 @@ describe('mountProductionStitchShell actions', () => {
       }
     });
   });
+
+  it.each(['unknown', 'confirmed', 'transfer failed'])(
+    'reports actual analytics transfer after a lost replacement reply: %s',
+    async (outcome) => {
+      const completion = observeMaintenanceCompletion();
+      const initial = mergeOptions({});
+      const imported = mergeOptions({ aiChat: { userName: 'Imported' } });
+      const check = vi.fn(() => Promise.resolve(outcome !== 'unknown'));
+      const replace = vi.fn(() =>
+        Promise.reject(new OptionsMutationError('INVALID_OPTIONS_MUTATION', check))
+      );
+      const controller = createOptionsController({
+        persistence: {
+          load: () => Promise.resolve(replace.mock.calls.length ? imported : initial),
+          getCached: () => initial,
+          replace,
+          save: () => Promise.resolve(initial)
+        },
+        formAdapter: { read: () => initial, apply: () => Promise.resolve() }
+      });
+      await controller.loadInitialState();
+      const messagingRepository = createMessaging();
+      const original = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+      const analytics = { consent: { analytics: true, errorReporting: false } };
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: {
+          readText: () =>
+            Promise.resolve(
+              JSON.stringify({ options: { aiChat: { userName: 'Imported' } }, analytics })
+            )
+        }
+      });
+      if (outcome === 'transfer failed')
+        applyAnalyticsTransferPayloadMock.mockRejectedValueOnce(new Error('transfer failed'));
+      const mounted = mountProductionStitchShell({
+        controller,
+        initialOptions: initial,
+        messages: null,
+        language: 'en',
+        messagingRepository: messagingRepository as never
+      });
+      onTestFinished(async () => {
+        if (original) Object.defineProperty(navigator, 'clipboard', original);
+        else Reflect.deleteProperty(navigator, 'clipboard');
+        mounted.cleanup();
+        await controller.dispose();
+      });
+      await completion.ready;
+      findButton('Import and Save').click();
+      await completion.waitForIdle();
+      expect(check).toHaveBeenCalledOnce();
+      expect(replace).toHaveBeenCalledOnce();
+      expect(applyAnalyticsTransferPayloadMock).toHaveBeenCalledTimes(
+        outcome === 'unknown' ? 0 : 1
+      );
+      const event = (result: string) => ({
+        type: 'ANALYTICS_EVENT',
+        event: 'config_import_completed',
+        params: { outcome: result, analytics_payload_present: true }
+      });
+      expect(messagingRepository.send).toHaveBeenCalledWith(
+        event(outcome === 'confirmed' ? 'completed' : 'failed')
+      );
+      if (outcome !== 'confirmed')
+        expect(messagingRepository.send).not.toHaveBeenCalledWith(event('completed'));
+    }
+  );
 
   it('does not apply analytics when imported options fail to save', async () => {
     const controller = {

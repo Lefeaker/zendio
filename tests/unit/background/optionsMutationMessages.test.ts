@@ -102,6 +102,52 @@ describe('handleOptionsMutationMessage', () => {
     });
   });
 
+  it('never confirms a replacement from a patch, another document, or a reused ID', async () => {
+    const coordinator = createCoordinator();
+    const sender = { id: 'extension', documentId: 'options', tabId: 3, frameId: 0 };
+    const replace = createOptionsMutationRequest('import-id', {
+      kind: 'replace',
+      replacement: { interfaceTheme: 'dark' }
+    });
+    const execute = vi.spyOn(coordinator, 'execute').mockResolvedValue({
+      snapshot: DEFAULT_OPTIONS,
+      operationId: 'import',
+      rawSignature: 'raw',
+      didWrite: true
+    });
+    const receipt = { ...replace, command: { kind: 'replaceReceipt' } };
+    const read = (kind: string, source = sender) =>
+      handleOptionsMutationMessage(coordinator, { ...receipt, command: { kind } }, source);
+    await handleOptionsMutationMessage(coordinator, replace, sender);
+    expect(await read('replaceReceipt')).toEqual({
+      type: 'ZENDIO_OPTIONS_REPLACE_RECEIPT',
+      requestId: 'import-id',
+      committed: true
+    });
+    expect(await read('patchReceipt')).toMatchObject({ committed: false });
+    expect(await read('replaceReceipt', { ...sender, documentId: 'other' })).toMatchObject({
+      committed: false
+    });
+    expect(
+      await handleOptionsMutationMessage(
+        coordinator,
+        { ...receipt, command: { kind: 'replaceReceipt', replacement: {} } },
+        sender
+      )
+    ).toMatchObject({ errorCode: 'INVALID_OPTIONS_MUTATION' });
+    expect(execute).toHaveBeenCalledOnce();
+    await handleOptionsMutationMessage(coordinator, replace, sender);
+    expect(await read('replaceReceipt')).toMatchObject({ committed: false });
+    const patch = createOptionsMutationRequest('patch-id', {
+      kind: 'patch',
+      patches: [{ path: ['interfaceTheme'], value: 'light' }]
+    });
+    await handleOptionsMutationMessage(coordinator, patch, sender);
+    expect(
+      await handleOptionsMutationMessage(coordinator, { ...receipt, requestId: 'patch-id' }, sender)
+    ).toMatchObject({ committed: false });
+  });
+
   it('accepts valid reviewed-value conditions and rejects malformed conditions before dispatch', async () => {
     const coordinator = createCoordinator();
     const execute = vi

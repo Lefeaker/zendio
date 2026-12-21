@@ -7,7 +7,7 @@ import type { IOptionsRepository } from '../../shared/repositories/IOptionsRepos
 import type { CompleteOptions, StoredOptions } from '../../shared/types/options';
 import {
   OptionsMutationError,
-  confirmsOptionsPatch,
+  confirmsOptionsMutation,
   createOptionsMutationRequest,
   isOptionsMutationResponse,
   type OptionsMutationCommand,
@@ -74,16 +74,19 @@ export class OptionsMutationClient implements IOptionsRepository {
 
   private async send(command: OptionsMutationCommand) {
     const currentRequestId = requestId();
+    const { kind } = command;
     const uncertain = (
       code: 'OPTIONS_MUTATION_AUTHORITY_UNAVAILABLE' | 'INVALID_OPTIONS_MUTATION'
     ) =>
-      command.kind === 'patch'
+      kind === 'patch' || kind === 'replace'
         ? new OptionsMutationError(code, async () => {
             try {
               const receipt = await this.messaging.send<MutationResponseValue>(
-                createOptionsMutationRequest(currentRequestId, { kind: 'patchReceipt' })
+                createOptionsMutationRequest(currentRequestId, {
+                  kind: kind === 'patch' ? 'patchReceipt' : 'replaceReceipt'
+                })
               );
-              return confirmsOptionsPatch(receipt, currentRequestId);
+              return confirmsOptionsMutation(receipt, currentRequestId, kind);
             } catch {
               return false;
             }
