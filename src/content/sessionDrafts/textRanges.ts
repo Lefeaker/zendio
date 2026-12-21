@@ -23,6 +23,7 @@ export function textRangeEncoder(text: string) {
     hashes.add(blockHash(text, i));
   }
   return (base: string) => {
+    if (!hashes.size) return base ? [base] : [];
     const result: Fragment[] = [];
     let start = 0;
     let hash = 0;

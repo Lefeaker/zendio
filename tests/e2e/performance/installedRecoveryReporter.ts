@@ -21,7 +21,12 @@ const required = {
     'notebook/pending-list',
     'notebook/pending-save',
     'notebook/timestamp-focus',
-    'notebook/pending-deletion'
+    'notebook/pending-deletion',
+    'notebook/replacement/164000',
+    'notebook/replacement/168000',
+    'notebook/replacement/170000',
+    'notebook/replacement/176000',
+    'notebook/literal'
   ]
 };
 

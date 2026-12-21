@@ -1722,3 +1722,82 @@ test('hands a redo to the same draft on reload before the committed undo save ca
     await extensionPage.evaluate(() => chrome.downloads.search({ state: 'complete' }))
   ).toHaveLength(1);
 });
+
+async function verifySingleNotebookDownload(page: Page, extensionPage: Page) {
+  await expect.poll(() => recoveryDrafts(extensionPage, page.url())).toHaveLength(0);
+  expect(await extensionPage.evaluate(() => chrome.downloads.search({}))).toHaveLength(1);
+}
+
+for (const size of [164000, 168000, 170000, 176000]) {
+  installedTest(
+    `Reader replaces a ${size}-character annotation in the notebook and reopens both versions`,
+    { tag: `@recovery/notebook/replacement/${size}` },
+    async ({ context, extensionPage }) => {
+      const { editor, panel, input, toggle, page, tabId, current, finish } =
+        await openEditedArticle(context, extensionPage, '', '摘'.repeat(3000));
+      const original = '评'.repeat(size);
+      await toggle.click();
+      await input.focus();
+      await fillLargeNotebook(input, original);
+      expect((await input.inputValue()) === original).toBe(true);
+      await input.press('Enter');
+      await toggle.click();
+      await expect.poll(async () => (await editor.innerText()).includes(original)).toBe(true);
+      const replacement = 'Keep just this line';
+      await editor.fill(replacement);
+      const backup = panel.locator('.session-notebook-sheet textarea');
+      await expect
+        .poll(async () => {
+          if (await backup.isVisible()) return 'over budget';
+          const draft = await current();
+          return draft && 'notebook' in draft && draft.notebook === replacement
+            ? 'durable'
+            : 'waiting';
+        })
+        .toBe('durable');
+      await expect(backup).toBeHidden();
+      await page.reload();
+      await injectContentRuntime(extensionPage, tabId);
+      await expect.poll(async () => (await input.inputValue()) === original).toBe(true);
+      await toggle.click();
+      await expect(editor).toHaveText(replacement);
+      if (size === 170000) {
+        await toggle.click();
+        await addSecondAnnotation(page, extensionPage, tabId, panel, 'New annotation');
+        await toggle.click();
+        await expect(editor).toContainText('New annotation');
+        const md = await finish();
+        expect(md).toContain(replacement);
+        expect(md).toContain('==Other paragraphs== [^2]');
+        expect(md.match(/\[\^2\]: New annotation/gu)).toHaveLength(1);
+        expect(md).not.toContain('评');
+        expect(md).not.toContain('摘');
+      } else {
+        expect(await finish()).toBe(replacement);
+      }
+      await verifySingleNotebookDownload(page, extensionPage);
+    }
+  );
+}
+
+installedTest(
+  'Reader stores a large note mentioning the attachment protocol as plain text',
+  { tag: '@recovery/notebook/literal' },
+  async ({ context, extensionPage }) => {
+    const { editor, toggle, page, tabId, current, finish } = await openEditedArticle(
+      context,
+      extensionPage,
+      '',
+      '摘'.repeat(3000)
+    );
+    const note = 'Protocol aiob-attachment: in plain text. ' + '文'.repeat(170000);
+    await fillLargeNotebook(editor, note);
+    await expect.poll(current).toMatchObject({ compressedComments: expect.any(String) });
+    await page.reload();
+    await injectContentRuntime(extensionPage, tabId);
+    await toggle.click();
+    await expect.poll(async () => (await editor.innerText()).trim() === note).toBe(true);
+    expect((await finish()) === note).toBe(true);
+    await verifySingleNotebookDownload(page, extensionPage);
+  }
+);

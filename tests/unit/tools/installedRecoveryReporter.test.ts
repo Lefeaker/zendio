@@ -37,7 +37,12 @@ const cases = [
   'notebook/pending-list',
   'notebook/pending-save',
   'notebook/timestamp-focus',
-  'notebook/pending-deletion'
+  'notebook/pending-deletion',
+  'notebook/replacement/164000',
+  'notebook/replacement/168000',
+  'notebook/replacement/170000',
+  'notebook/replacement/176000',
+  'notebook/literal'
 ].map(scenario);
 
 describe('Chrome installed recovery', () => {
@@ -103,19 +108,19 @@ describe('Chrome installed recovery', () => {
   it('accepts the complete collection and requires results only for execution', () => {
     const collected = cases.map((test) => ({ ...test, results: [] }));
     expect(recoveryErrors(collected, true)).toEqual([]);
-    expect(recoveryErrors(collected, false)).toHaveLength(19);
+    expect(recoveryErrors(collected, false)).toHaveLength(cases.length);
     expect(recoveryErrors(cases, false)).toEqual([]);
   });
 
   it('rejects an empty collection and an equal-count destination substitution', () => {
-    expect(recoveryErrors([], true)).toHaveLength(19);
+    expect(recoveryErrors([], true)).toHaveLength(cases.length);
     expect(recoveryErrors([cases[1], ...cases.slice(1)], true)).toEqual([
       expect.stringMatching(/duplicate: .*interruption\/rest/),
       expect.stringMatching(/Missing: .*interruption\/local/)
     ]);
   });
 
-  it('rejects a notebook registered under the old owner even if all 19 tags remain', () => {
+  it('rejects a notebook registered under the old owner even if all tags remain', () => {
     const moved = cases.map((row) =>
       row.tags[0] === '@recovery/notebook/manual-citations'
         ? { ...row, location: { file: 'sessionLifecycleRecovery.browser.test.ts' } }

@@ -55,6 +55,8 @@ export async function packLargeComments(
   if (notebook && notebook.length * 2 >= maxDecodedBytes) return payload;
   if (
     !notebook &&
+    !payload.notebookBase &&
+    !payload.notebookBaseParts &&
     !source.highlights?.some((row) => row.comment) &&
     !source.captures?.some((row) => row.comment) &&
     !Object.values(source.commentDrafts ?? {}).some(Boolean)
@@ -79,16 +81,9 @@ export async function packLargeComments(
   if (bestBytes < targetBytes || !SessionDraftPayloadSchema.safeParse(payload).success)
     return payload;
 
-  // The background image cache scans plaintext attachment links.
-  const canPackNotebook =
-    typeof notebook === 'string' && notebook.length > 0 && !notebook.includes('aiob-attachment:');
-  const text: string[] = [];
-  const packed = mapText(source, (s) => '@' + (text.push(s) - 1));
-  const hasComments = text.some(Boolean);
-  if (!canPackNotebook && !hasComments) return payload;
-  const blob = new Blob([JSON.stringify(text)]);
-  if (blob.size > maxDecodedBytes) return payload;
-
+  // Only a generated baseline can be rebuilt from retained rows on reload.
+  // Keep the user's body (including an intentional empty string), metadata,
+  // confirmed rows and unsent edits. Legacy append-only notes have no base.
   let best = payload;
   function consider(candidate: SessionDraftPayload) {
     const size = measureSessionDraftValueBytes(candidate);
@@ -98,11 +93,44 @@ export async function packLargeComments(
     }
     return bestBytes < targetBytes;
   }
-  const legacy = async () =>
-    consider({ ...payload, ...packed, compressedComments: await gzip(blob) });
-  // Subtracting the JSON array of comments (including its delimiters)
-  // underestimates the bytes left visible. No second full serialization.
+  const canDetach =
+    typeof notebook === 'string' &&
+    (payload.mode === 'reader' || payload.mode === 'video') &&
+    (payload.notebookBase || payload.notebookBaseParts);
+  function detached(candidate: SessionDraftPayload) {
+    const fields = { ...candidate };
+    delete fields.notebookBaseParts;
+    const meta = fields.notebookMeta;
+    fields.notebookBase = '';
+    fields.notebookMeta = { ...(meta && typeof meta === 'object' ? meta : {}), detached: true };
+    return fields;
+  }
+
+  // Keep cache tokens and even uncertain legacy destinations in plaintext.
+  // A bare scheme in prose, followed by whitespace or EOF, has no identifier.
+  const canPackNotebook = Boolean(
+    notebook && !/\(aiob-attachment:|aiob-attachment:\S/u.test(notebook)
+  );
+  const text: string[] = [];
+  let packed: SessionDraftPayload = mapText(payload, (s) => '@' + (text.push(s) - 1));
+  const hasComments = text.some(Boolean);
+  if (!canPackNotebook && !hasComments) {
+    if (canDetach) consider(detached(payload));
+    return best;
+  }
+  const blob = new Blob([JSON.stringify(text)]);
+  if (blob.size > maxDecodedBytes) return payload;
+
+  // Removing the comment array (including delimiters) underestimates the
+  // bytes left visible. Even a fully escaped notebook costs at most six
+  // bytes per code unit, plus its JSON field. When neither archive can fit,
+  // detach first so the same large rows only need to be compressed once.
+  if (canDetach && bestBytes - blob.size - (notebook?.length ?? 0) * 6 - 16 >= targetBytes) {
+    if (consider(detached(payload))) return best;
+    packed = detached(packed);
+  }
   const visibleFloor = bestBytes - blob.size;
+  const legacy = async () => consider({ ...packed, compressedComments: await gzip(blob) });
   const skipLegacy = canPackNotebook && (!hasComments || visibleFloor >= targetBytes);
   if (!skipLegacy && (await legacy())) return best;
 
@@ -123,7 +151,7 @@ export async function packLargeComments(
     const bytes = new DataView(new ArrayBuffer(body.length * 2));
     for (let i = 0; i < body.length; i++) bytes.setUint16(i * 2, body.charCodeAt(i), true);
     const encoded = 'u:' + (await gzip(new Blob([bytes])));
-    const candidate = { ...payload, ...packed, compressedComments: encoded };
+    const candidate: SessionDraftPayload = { ...packed, compressedComments: encoded };
     if (includeNotebook) delete candidate.notebook;
     return consider(candidate);
   };
@@ -135,6 +163,7 @@ export async function packLargeComments(
     await legacy();
     await compact(false);
   }
+  if (canDetach && bestBytes >= targetBytes) consider(detached(best));
   return best;
 }
 

@@ -19,6 +19,7 @@ import {
   measureSessionDraftValueBytes,
   SESSION_DRAFT_RUNTIME_MESSAGE_TYPE,
   SessionDraftRuntimeMessageSchema,
+  SessionDraftPayloadSchema,
   type SessionDraftClientEnvelope,
   type SessionDraftEnvelope,
   type SessionDraftRequest
@@ -456,35 +457,135 @@ function draftStoreFor(draft: SessionDraftClientEnvelope) {
   };
 }
 
+function mixedReaderDraft(notebook: string, notebookBase = 'initial', comment = '') {
+  const selectedText = '摘'.repeat(3000);
+  const draft = buildReaderSessionDraftEnvelope({
+    draftId: 'mixed',
+    pageTitle: 'Audit',
+    pageUrl,
+    createdAt: 1,
+    now: 2,
+    status: 'restorable',
+    highlights: [
+      {
+        id: 'h',
+        comment,
+        createdAt: 1,
+        selectedHtml: '<p>' + selectedText + '</p>',
+        selectedText,
+        fragmentUrl: pageUrl + '#:~:text=a',
+        wrapper: asType<HTMLElement>({}),
+        wrapperSegments: []
+      }
+    ],
+    commentDrafts: {},
+    notebook,
+    notebookBase,
+    notebookMeta: { reader: true },
+    ...(comment ? { notebookFootnotes: ['h'] } : {})
+  });
+  if (!draft) throw new Error('Missing Reader draft');
+  return draft;
+}
+
+it.each([164000, 168000, 169000, 170000, 171000, 172000, 173000, 174000, 175000, 176000])(
+  'stores a short Reader replacement with a %i-character baseline and a pending annotation',
+  async (length) => {
+    const { unpackLargeComments } = await import('@content/sessionDrafts/largeComments');
+    const comment = '评'.repeat(length);
+    const draft = mixedReaderDraft(
+      'Keep just this line',
+      '摘'.repeat(3000) + '\n[^1]: ' + comment,
+      comment
+    );
+    draft.payload.commentDrafts = { h: comment + '改' };
+    const store = draftStoreFor(draft);
+    await store.repository.save(draft);
+    const record = await store.read();
+    expect(record.payload.notebook).toBe('Keep just this line');
+    expect(record.payload.notebookMeta).toMatchObject({ reader: true });
+    expect(measureSessionDraftValueBytes(record)).toBeLessThan(
+      SESSION_DRAFT_MAX_ENVELOPE_BYTES - 8192
+    );
+    const expanded = await unpackLargeComments(record.payload);
+    expect(expanded.highlights).toEqual(draft.payload.highlights);
+    expect(expanded.commentDrafts).toEqual(draft.payload.commentDrafts);
+  }
+);
+
+it.each(['', '![diagram](aiob-attachment:old-id)'])(
+  'detaches an oversized generated baseline while preserving uncompressed body "%s"',
+  async (notebook) => {
+    const draft = mixedReaderDraft(notebook, '源'.repeat(170000));
+    const store = draftStoreFor(draft);
+    await store.repository.save(draft);
+    expect((await store.read()).payload).toMatchObject({
+      notebook,
+      notebookBase: '',
+      notebookMeta: { reader: true, detached: true }
+    });
+  }
+);
+
+it('removes only the rebuildable range baseline before compressing a large annotation once', async () => {
+  const { packLargeComments, unpackLargeComments } =
+    await import('@content/sessionDrafts/largeComments');
+  const text = '文'.repeat(168000);
+  const draft = mixedReaderDraft(
+    'Shared block'.repeat(200),
+    'Shared block'.repeat(200) + text,
+    text
+  );
+  expect(draft.payload.notebookBaseParts).toBeDefined();
+  const streams = vi.spyOn(Blob.prototype, 'stream');
+  try {
+    const stored = await packLargeComments(SessionDraftPayloadSchema.parse(draft.payload), draft);
+    expect(streams).toHaveBeenCalledTimes(1);
+    expect(stored).not.toHaveProperty('notebookBaseParts');
+    expect(stored).toMatchObject({ notebookBase: '', notebookMeta: { detached: true } });
+    const expanded = await unpackLargeComments(stored);
+    expect(expanded.highlights).toEqual(draft.payload.highlights);
+    expect(expanded.notebook).toBe(draft.payload.notebook);
+  } finally {
+    streams.mockRestore();
+  }
+});
+
+it.each(['aiob-attachment: ', 'aiob-attachment;', 'aiob-attachment:'])(
+  'round-trips the protocol name as plain notebook text with marker "%s"',
+  async (marker) => {
+    const { unpackLargeComments } = await import('@content/sessionDrafts/largeComments');
+    const draft = mixedReaderDraft('文'.repeat(170000) + marker);
+    const store = draftStoreFor(draft);
+    await store.repository.save(draft);
+    expect(await unpackLargeComments((await store.read()).payload)).toEqual(draft.payload);
+  }
+);
+
+it.each([
+  '![link](aiob-attachment:image-1)',
+  'aiob-attachment:ai-image-' + 'f'.repeat(64),
+  'aiob-attachment:unknown',
+  '![legacy](aiob-attachment: old id)'
+])(
+  'keeps the prior version when an oversized note contains a visible reference %s',
+  async (marker) => {
+    const draft = mixedReaderDraft('last saved');
+    draft.status = 'active';
+    const store = draftStoreFor(draft);
+    await store.repository.save(draft);
+    const prior = await store.read();
+    const latest = mixedReaderDraft('文'.repeat(170000) + marker);
+    await expect(store.repository.save(latest)).rejects.toThrow('PAYLOAD_TOO_LARGE');
+    expect(await store.read()).toEqual(prior);
+  }
+);
+
 it.each([165000, 170000, 172100, 180000])(
   'round-trips a Reader notebook of %i CJK characters alongside a 3000-character excerpt and HTML',
   async (length) => {
     const { unpackLargeComments } = await import('@content/sessionDrafts/largeComments');
-    const selectedText = '摘'.repeat(3000);
-    const draft = buildReaderSessionDraftEnvelope({
-      draftId: 'mixed',
-      pageTitle: 'Audit',
-      pageUrl,
-      createdAt: 1,
-      now: 2,
-      status: 'restorable',
-      highlights: [
-        {
-          id: 'h',
-          comment: '',
-          createdAt: 1,
-          selectedHtml: '<p>' + selectedText + '</p>',
-          selectedText,
-          fragmentUrl: pageUrl + '#:~:text=a',
-          wrapper: asType<HTMLElement>({}),
-          wrapperSegments: []
-        }
-      ],
-      commentDrafts: {},
-      notebook: '超'.repeat(length),
-      notebookBase: 'initial'
-    });
-    if (!draft) throw new Error('Missing Reader draft');
+    const draft = mixedReaderDraft('超'.repeat(length));
     const store = draftStoreFor(draft);
     await store.repository.save(draft);
     const record = await store.read();
