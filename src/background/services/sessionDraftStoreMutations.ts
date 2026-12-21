@@ -98,9 +98,8 @@ function validateLease(
   documentId?: string
 ): SessionDraftConflictCode | undefined {
   if (record.revision !== expectedRevision) return 'REVISION_CONFLICT';
-  if (record.schemaVersion === 1 || record.status === 'restorable' || !record.lease) {
+  if (record.schemaVersion === 1 || record.status === 'restorable' || !record.lease)
     return 'LEASE_REQUIRED';
-  }
   if (record.lease.leaseId !== leaseId) return 'LEASE_CONFLICT';
   const boundDocument = getSessionDraftLeaseDocumentId(leaseId);
   if (boundDocument && boundDocument !== documentId) return 'OWNER_CONFLICT';
@@ -204,6 +203,7 @@ export function mutateSessionDraftLeaseTransition(
 ): SessionDraftTransitionResult {
   if (!record) return conflict('DRAFT_NOT_FOUND');
   if (isSessionDraftTerminalStatus(record.status)) return conflict('TERMINAL_DRAFT');
+  if (!request.leaseId) return conflict('LEASE_REQUIRED');
   const invalid = validateLease(
     record,
     request.expectedRevision,

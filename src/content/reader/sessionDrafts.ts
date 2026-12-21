@@ -1,5 +1,6 @@
+import { requestId } from '../sessionDrafts/sessionDraftRequestIdentity';
 import { matchesSessionDraftRecordPageIdentity } from '@shared/sessionDrafts/pageIdentity';
-import { unpackLargeComments } from '../sessionDrafts/largeComments';
+import { unpackLargeComments } from '@shared/sessionDrafts/largeComments';
 import { notebookPayloadSchema } from '@shared/sessionDrafts/notebook';
 import { restoreNotebook } from '@content/shared/panels/notebookStorage';
 import { readSessionExportAttempt } from '../../shared/sessionDrafts/exportAttempt';
@@ -35,7 +36,12 @@ export function bindReaderSessionDraftLifecycle(
   doc: Document,
   flushForRestore: () => Promise<void>
 ): () => void {
-  const flush = () => void flushForRestore();
+  let flushing: Promise<void> | undefined;
+  const flush = () => {
+    flushing ??= flushForRestore().finally(() => {
+      flushing = undefined;
+    });
+  };
   doc.defaultView?.addEventListener('pagehide', flush, { passive: true });
   doc.defaultView?.addEventListener('beforeunload', flush);
   return () => {
@@ -155,10 +161,7 @@ async function loadReaderDraftCandidate(
       }
     : await repository.selectAndClaim({
         operation: 'selectAndClaim',
-        requestId:
-          typeof globalThis.crypto?.randomUUID === 'function'
-            ? globalThis.crypto.randomUUID()
-            : `reader-claim-${Date.now()}-${Math.random().toString(16).slice(2)}`,
+        requestId: requestId('reader-claim'),
         mode: 'reader',
         pageUrl
       });
@@ -178,11 +181,7 @@ async function loadReaderDraftCandidate(
     return { kind: 'none' };
   }
   const stored = selected.envelope;
-  const storageKey = createSessionDraftStorageKey({
-    mode: stored.mode,
-    pageKey: stored.pageKey,
-    draftId: stored.draftId
-  });
+  const storageKey = createSessionDraftStorageKey(stored);
   const unpacked = await unpackLargeComments(stored.payload);
   const parsed = ReaderDraftPayloadSchema.safeParse(unpacked);
   if (!parsed.success) {

@@ -662,10 +662,14 @@ describe('VideoSession drafts', () => {
     { queued: false, fail: true, latest: 'Still typing' },
     { queued: true, fail: true, latest: 'Still typing' },
     { queued: true, fail: false, latest: 'First' },
-    { queued: true, fail: false, latest: '' }
+    { queued: true, fail: false, latest: '' },
+    { queued: true, fail: false, latest: 'First', blur: true },
+    { queued: true, fail: false, latest: 'Still typing', blur: true },
+    { queued: true, fail: false, latest: 'First', blur: true, rejectSecond: true },
+    { queued: true, fail: false, latest: 'Still typing', blur: true, rejectSecond: true }
   ])(
-    'preserves newer video input "$latest" (queued $queued, failure $fail)',
-    async ({ queued, fail, latest }) => {
+    'preserves newer video input "$latest" (queued $queued, failure $fail, blur $blur, rejected second $rejectSecond)',
+    async ({ queued, fail, latest, blur, rejectSecond }) => {
       vi.useFakeTimers();
       const deps = createDependencies({ commentEditorAutoPause: true });
       deps.viewFactory = createVideoPanelViewFactory();
@@ -710,6 +714,8 @@ describe('VideoSession drafts', () => {
           await enter();
         }
         type(latest);
+        if (blur) field.blur();
+        if (rejectSecond) messages.rejectNext('save', new Error('Second save rejected'));
         if (fail) delayed.reject(new Error('Save failed'));
         else delayed.resolve();
         await api.mutationCoordinator.waitForIdle();
@@ -717,18 +723,25 @@ describe('VideoSession drafts', () => {
         const saved = readVideoDraftPayload(await loadLatestVideoDraft(deps));
         expect(field.isConnected).toBe(true);
         expect(field.value).toBe(latest);
-        expect.soft(api.state.commentDrafts?.[id]).toBe(latest);
-        expect.soft(saved?.commentDrafts?.[id]).toBe(latest);
-        expect
-          .soft(saved?.captures[0]?.comment)
-          .toBe(queued ? 'Second' : fail ? 'Original' : 'First');
-        expect.soft(play).not.toHaveBeenCalled();
+        if (rejectSecond) {
+          expect(api.state.captures[0].comment).toBe('First');
+          expect(saved?.captures[0]?.comment).toBe('First');
+        } else {
+          expect.soft(api.state.commentDrafts?.[id]).toBe(latest);
+          expect.soft(saved?.commentDrafts?.[id]).toBe(latest);
+          expect
+            .soft(saved?.captures[0]?.comment)
+            .toBe(queued ? 'Second' : fail ? 'Original' : 'First');
+        }
+        if (blur) expect(play).toHaveBeenCalledOnce();
+        else expect.soft(play).not.toHaveBeenCalled();
+        if (blur) field.focus();
         await enter();
         await api.mutationCoordinator.waitForIdle();
         const committed = readVideoDraftPayload(await loadLatestVideoDraft(deps));
         expect.soft(committed?.captures[0]?.comment).toBe(latest);
         expect.soft(committed?.commentDrafts?.[id]).toBeUndefined();
-        expect(play).toHaveBeenCalledTimes(1);
+        expect(play).toHaveBeenCalledTimes(blur ? 2 : 1);
       } finally {
         delayed?.resolve();
         api.cleanup();

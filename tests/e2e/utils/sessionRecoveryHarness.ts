@@ -77,11 +77,7 @@ export async function recoveryDrafts(
   }, pageUrl);
 }
 
-export async function openRecoveryReader(
-  page: Page,
-  extensionPage: Page,
-  url: string
-): Promise<number> {
+export async function openRecoveryArticle(page: Page, url: string) {
   await page.route(url, (route) =>
     route.fulfill({
       contentType: 'text/html',
@@ -89,6 +85,15 @@ export async function openRecoveryReader(
     })
   );
   await page.goto(url);
+}
+
+export async function openRecoveryReader(
+  page: Page,
+  extensionPage: Page,
+  url: string,
+  holdInitialSave = false
+): Promise<number> {
+  await openRecoveryArticle(page, url);
   const tabId = await findCurrentTabId(extensionPage, url);
   await injectContentRuntime(extensionPage, tabId);
   await page.evaluate(() => {
@@ -111,6 +116,7 @@ export async function openRecoveryReader(
       }, tabId)
     )
     .toBe(true);
+  if (holdInitialSave) await interceptRecoveryReply(extensionPage, tabId, 'save', 'delay');
   await page.locator('[data-action-id="reader"]').click();
   await expect(page.locator('#aiob-reader-panel')).toHaveCount(1);
   await expect.poll(async () => (await recoveryDrafts(extensionPage, url)).length).toBe(1);

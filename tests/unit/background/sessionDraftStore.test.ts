@@ -22,6 +22,7 @@ import {
   SessionDraftEnvelopeSchema,
   SessionDraftIndexSchema,
   SessionDraftPayloadSchema,
+  SessionDraftRequestSchema,
   SessionDraftReadExactResultSchema,
   SessionDraftSelectAndClaimResultSchema,
   type SessionDraftEnvelope,
@@ -1506,68 +1507,155 @@ describe('sessionDraftStore facade', () => {
   });
 });
 
-it('commits a video successor with release only against its precise saved predecessor', async () => {
-  const { store } = createStoreHarness();
-  const pageUrl = 'https://example.org/recording';
-  const draftId = 'visible-undo';
-  const key = createSessionDraftStorageKey({
-    mode: 'video',
-    pageKey: createSessionDraftPageKey('video', pageUrl),
-    draftId
-  });
-  const draft: import('@shared/sessionDrafts').SessionDraftSaveRequest['draft'] = {
-    mode: 'video',
-    pageUrl,
-    pageTitle: 'Video',
-    draftId,
-    payload: { notebook: 'visible' }
-  };
-  const first = expectSaved(
-    await store.save(
-      { operation: 'save', key, expectedRevision: null, draft, requestId: 'first' },
-      OWNER,
-      'doc1'
-    )
-  );
-  const leaseId = first.lease?.leaseId;
-  if (!leaseId) throw Error('No lease');
+it('links an unacknowledged first lease only to its saved result and issuing document', async () => {
+  const { store, storage } = createStoreHarness();
+  const first = saveRequest('initial', 'create');
   const next = {
     operation: 'releaseLease',
-    key,
+    key: first.key,
+    requestId: 'exit',
     expectedRevision: 1,
-    requestId: 'leave-with-redo',
-    leaseId,
-    afterSave: { requestId: 'first', payload: { notebook: 'latest' } }
+    leaseId: null,
+    afterSave: { requestId: first.requestId, payload: { mode: 'reader', notebook: 'successor' } }
   } satisfies SessionDraftReleaseLeaseRequest;
+  expect(SessionDraftRequestSchema.safeParse(next).success).toBe(true);
+  expect(SessionDraftRequestSchema.safeParse({ ...next, afterSave: undefined }).success).toBe(
+    false
+  );
+  expect(SessionDraftRequestSchema.safeParse({ ...next, expectedRevision: 2 }).success).toBe(false);
+  storage.failNextSetManyBeforeCommit();
+  expect((await store.save(first, OWNER, 'doc1')).outcome).toBe('conflict');
+  expect((await store.releaseLease(next, OWNER, 'doc1')).outcome).toBe('conflict');
+  expect(storage.values[first.key]).toBeUndefined();
+  const saved = expectSaved(await store.save(first, OWNER, 'doc1'));
+  expect((await store.releaseLease(next, FOREIGN_OWNER, 'doc1')).outcome).toBe('conflict');
+  expect((await store.releaseLease(next, OWNER, 'doc2')).outcome).toBe('conflict');
+  expect((await store.releaseLease(next, OWNER)).outcome).toBe('conflict');
   expect(
     (
       await store.releaseLease(
-        { ...next, afterSave: { ...next.afterSave, requestId: 'different' } },
+        { ...next, afterSave: { ...next.afterSave, requestId: 'another' } },
         OWNER,
         'doc1'
       )
     ).outcome
   ).toBe('conflict');
-  expect((await store.releaseLease(next, FOREIGN_OWNER, 'doc1')).outcome).toBe('conflict');
-  expect((await store.releaseLease(next, OWNER, 'doc2')).outcome).toBe('conflict');
+  expect(
+    (
+      await store.releaseLease(
+        { ...next, afterSave: { ...next.afterSave, payload: { mode: 'video' } } },
+        OWNER,
+        'doc1'
+      )
+    ).outcome
+  ).toBe('conflict');
+  expect(
+    await store.releaseLease(
+      {
+        ...next,
+        afterSave: {
+          ...next.afterSave,
+          payload: { mode: 'reader', highlights: [{ comment: 123 }] }
+        }
+      },
+      OWNER,
+      'doc1'
+    )
+  ).toEqual({ outcome: 'conflict', code: 'PAYLOAD_INVALID' });
+  expect(storage.values[first.key]).toEqual(saved);
+  storage.values[first.key] = { ...saved, payload: { notebook: 'replaced' } };
+  expect((await store.releaseLease(next, OWNER, 'doc1')).outcome).toBe('conflict');
+  storage.values[first.key] = saved;
   expect(await store.releaseLease(next, OWNER, 'doc1')).toMatchObject({
     outcome: 'released',
-    envelope: { revision: 2, status: 'restorable', payload: { notebook: 'latest' } }
+    envelope: { revision: 2, status: 'restorable', payload: next.afterSave.payload }
   });
   expect((await store.releaseLease(next, OWNER, 'doc1')).outcome).toBe('released');
-  const claim = await store.selectAndClaim(
-    { operation: 'selectAndClaim', mode: 'video', pageUrl, requestId: 'new-page' },
+  await store.selectAndClaim(
+    {
+      operation: 'selectAndClaim',
+      mode: 'reader',
+      pageUrl: first.draft.pageUrl,
+      requestId: 'claim'
+    },
     FOREIGN_OWNER,
     'doc2'
   );
-  expect(claim).toMatchObject({
-    outcome: 'claimed',
-    envelope: { revision: 3, payload: { notebook: 'latest' } }
-  });
-  expect(
-    (await store.releaseLease({ ...next, requestId: 'delayed-release' }, OWNER, 'doc1')).outcome
-  ).toBe('conflict');
-  expect(await store.readExact({ operation: 'readExact', key })).toMatchObject({
-    envelope: { revision: 3, status: 'active', payload: { notebook: 'latest' } }
+  expect((await store.releaseLease({ ...next, requestId: 'stale' }, OWNER, 'doc1')).outcome).toBe(
+    'conflict'
+  );
+  expect(storage.values[first.key]).toMatchObject({
+    revision: 3,
+    status: 'active',
+    lease: { owner: FOREIGN_OWNER }
   });
 });
+
+it.each(['reader', 'video'] as const)(
+  'commits a %s successor with release only against its precise saved predecessor',
+  async (mode) => {
+    const { store } = createStoreHarness();
+    const pageUrl = 'https://example.org/recording';
+    const draftId = 'visible-undo';
+    const key = createSessionDraftStorageKey({
+      mode,
+      pageKey: createSessionDraftPageKey(mode, pageUrl),
+      draftId
+    });
+    const draft: import('@shared/sessionDrafts').SessionDraftSaveRequest['draft'] = {
+      mode,
+      pageUrl,
+      pageTitle: 'Video',
+      draftId,
+      payload: { notebook: 'visible' }
+    };
+    const first = expectSaved(
+      await store.save(
+        { operation: 'save', key, expectedRevision: null, draft, requestId: 'first' },
+        OWNER,
+        'doc1'
+      )
+    );
+    const leaseId = first.lease?.leaseId;
+    if (!leaseId) throw Error('No lease');
+    const next = {
+      operation: 'releaseLease',
+      key,
+      expectedRevision: 1,
+      requestId: 'leave-with-redo',
+      leaseId,
+      afterSave: { requestId: 'first', payload: { mode, notebook: 'latest' } }
+    } satisfies SessionDraftReleaseLeaseRequest;
+    expect(
+      (
+        await store.releaseLease(
+          { ...next, afterSave: { ...next.afterSave, requestId: 'different' } },
+          OWNER,
+          'doc1'
+        )
+      ).outcome
+    ).toBe('conflict');
+    expect((await store.releaseLease(next, FOREIGN_OWNER, 'doc1')).outcome).toBe('conflict');
+    expect((await store.releaseLease(next, OWNER, 'doc2')).outcome).toBe('conflict');
+    expect(await store.releaseLease(next, OWNER, 'doc1')).toMatchObject({
+      outcome: 'released',
+      envelope: { revision: 2, status: 'restorable', payload: { mode, notebook: 'latest' } }
+    });
+    expect((await store.releaseLease(next, OWNER, 'doc1')).outcome).toBe('released');
+    const claim = await store.selectAndClaim(
+      { operation: 'selectAndClaim', mode, pageUrl, requestId: 'new-page' },
+      FOREIGN_OWNER,
+      'doc2'
+    );
+    expect(claim).toMatchObject({
+      outcome: 'claimed',
+      envelope: { revision: 3, payload: { mode, notebook: 'latest' } }
+    });
+    expect(
+      (await store.releaseLease({ ...next, requestId: 'delayed-release' }, OWNER, 'doc1')).outcome
+    ).toBe('conflict');
+    expect(await store.readExact({ operation: 'readExact', key })).toMatchObject({
+      envelope: { revision: 3, status: 'active', payload: { mode, notebook: 'latest' } }
+    });
+  }
+);

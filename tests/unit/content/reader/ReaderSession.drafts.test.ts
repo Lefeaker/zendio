@@ -401,6 +401,75 @@ describe('ReaderSession drafts', () => {
     ).resolves.toBeNull();
   });
 
+  it.each(['owned', 'first-save', 'uncommitted'])(
+    'only transfers a Reader edit after its own committed save (%s)',
+    async (state) => {
+      vi.useFakeTimers();
+      const context = createSessionContext();
+      await context.session.initialize();
+      getSessionHarness(context.session).__setTestHighlights([
+        createPersistedHighlightRecord({ id: 'note', comment: 'original' })
+      ]);
+      const { draftMessages, emitCommentDraftChange, draftRepository } = context;
+      const read = () => draftRepository.listCandidates('reader', 'https://example.com/article');
+      if (state !== 'first-save') {
+        emitCommentDraftChange({ note: 'owned' });
+        await settleReaderMutation(getSessionHarness(context.session).persistDraftMutation());
+      }
+      const held =
+        state === 'uncommitted'
+          ? draftMessages.deferNext('save')
+          : draftMessages.deferNextResponse('save');
+      try {
+        emitCommentDraftChange({ note: 'first' });
+        await flushDraftPersistence();
+        await vi.waitFor(async () => {
+          expect((await read())[0]?.payload.commentDrafts).toEqual({
+            note: state === 'uncommitted' ? 'owned' : 'first'
+          });
+        });
+        const [prior] = await read();
+
+        emitCommentDraftChange({ note: 'latest' });
+        window.dispatchEvent(new Event('beforeunload'));
+        window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: false }));
+        await flushDraftPersistence();
+        const releases = draftMessages.observed.filter((r) => r.operation === 'releaseLease');
+        expect(releases).toHaveLength(1);
+        // This harness has no trusted documentId. Keep the original record
+        // until a live sender can use its actual first lease.
+        if (state === 'first-save') expect(releases[0]?.leaseId).toBeNull();
+        else {
+          expect(releases[0]?.afterSave).toMatchObject({
+            requestId: draftMessages.observed.filter((r) => r.operation === 'save').at(-1)
+              ?.requestId,
+            payload: { commentDrafts: { note: 'latest' } }
+          });
+        }
+        await vi.waitFor(async () =>
+          expect(await read()).toMatchObject([
+            state === 'owned'
+              ? {
+                  status: 'restorable',
+                  draftId: prior.draftId,
+                  payload: { commentDrafts: { note: 'latest' } }
+                }
+              : prior
+          ])
+        );
+        held.resolve();
+        await vi.waitFor(async () =>
+          expect(await read()).toMatchObject([
+            { status: 'restorable', payload: { commentDrafts: { note: 'latest' } } }
+          ])
+        );
+      } finally {
+        held.resolve();
+        context.session.suspendForReload();
+      }
+    }
+  );
+
   it('flushes a restorable reader draft on pagehide after prior mutation-time saves', async () => {
     vi.useFakeTimers();
     const context = createSessionContext();

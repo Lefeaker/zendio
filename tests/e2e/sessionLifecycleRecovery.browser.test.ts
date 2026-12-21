@@ -34,6 +34,7 @@ import {
   durableNote,
   interceptRecoveryReply,
   openRecoveryReader,
+  openRecoveryArticle,
   recoveryDrafts,
   releaseRecoveryReply,
   prepareRecoverySession
@@ -1521,7 +1522,8 @@ for (const destination of ['downloads', 'local', 'rest'] as const) {
 async function openDraftForDownload(
   mode: 'reader' | 'video',
   context: BrowserContext,
-  extensionPage: Page
+  extensionPage: Page,
+  holdInitialSave = false
 ) {
   const url =
     mode === 'reader'
@@ -1531,7 +1533,7 @@ async function openDraftForDownload(
   let tabId: number;
   if (mode === 'reader') {
     page = await context.newPage();
-    tabId = await openRecoveryReader(page, extensionPage, url);
+    tabId = await openRecoveryReader(page, extensionPage, url, holdInitialSave);
   } else {
     ({ page, tabId } = await openFixtureWithRuntime(
       context,
@@ -1539,6 +1541,7 @@ async function openDraftForDownload(
       url,
       youtubeFixtureHtml()
     ));
+    if (holdInitialSave) await interceptRecoveryReply(extensionPage, tabId, 'save', 'delay');
     await openVideoPanelFromControlBar(page, 'Initial video note', {
       captureScreenshotEnabled: false
     });
@@ -1568,19 +1571,36 @@ async function openDraftForDownload(
     return { id: output.id, markdown: await readFile(output.filename, 'utf8') };
   }
   async function verifyFinished(text: string, previousId?: number) {
-    await expect(panel).toHaveCount(0);
+    await expect(page.locator('#aiob-' + mode + '-panel')).toHaveCount(0);
     await expect.poll(async () => (await recoveryDrafts(extensionPage, url)).length).toBe(0);
     const { markdown } = await readOutput(previousId);
     expect(markdown).toContain(text);
     return markdown;
   }
-  await typeDraft('Initial list edit');
+  async function reopen(close: boolean) {
+    if (close) {
+      await page.close();
+      page = await context.newPage();
+      if (mode === 'reader') await openRecoveryArticle(page, url);
+      else await page.goto(url);
+    } else await page.reload();
+    await injectContentRuntime(extensionPage, await findCurrentTabId(extensionPage, url));
+    if (mode === 'video') await expandVideoPanel(page);
+    const restored = page
+      .locator(mode === 'reader' ? '[data-highlight-input]' : '[data-capture-input]')
+      .first();
+    await expect(restored).toBeVisible();
+    return { row: restored, finish: page.locator('[data-action-id="' + mode + ':finish"]') };
+  }
+  if (!holdInitialSave) await typeDraft('Initial list edit');
+
   return {
     page,
     tabId,
     row,
     finish: panel.locator('[data-action-id="' + mode + ':finish"]'),
     typeDraft,
+    reopen,
     readOutput,
     verifyFinished
   };
@@ -1649,4 +1669,135 @@ for (const mode of ['reader', 'video'] as const) {
       expect(second).not.toContain('Initial list edit');
     }
   );
+}
+
+for (const mode of ['reader', 'video'] as const) {
+  for (const edit of ['revert', 'replace']) {
+    for (const action of ['focus', 'blur', 'finish', 'failure']) {
+      installedTest(
+        mode + ' keeps a later ' + edit + ' while a second Enter is queued: ' + action,
+        { tag: '@recovery/edit/' + mode + '/' + edit + '/' + action },
+        async ({ context, extensionPage }) => {
+          const { page, row, tabId, finish, verifyFinished, reopen } = await openDraftForDownload(
+            mode,
+            context,
+            extensionPage
+          );
+          const latest = edit === 'revert' ? 'Initial list edit' : 'Replacement after queue';
+          const html = page.locator('html');
+          await interceptRecoveryReply(extensionPage, tabId, 'save', 'delay');
+          await row.press('Enter');
+          try {
+            await expect(html).toHaveAttribute('data-recovery-fault', 'save');
+            await row.fill('Queued second edit');
+            await row.press('Enter');
+            await row.fill(latest);
+            await expect(row).toHaveValue(latest);
+            if (action === 'finish') {
+              await finish.click();
+              await expect(finish).toBeDisabled();
+            } else if (action !== 'focus') {
+              await row.press('Tab');
+              await expect(row).not.toBeFocused();
+            }
+            if (action === 'failure') {
+              await html.evaluate((el) => el.removeAttribute('data-recovery-fault'));
+              await interceptRecoveryReply(extensionPage, tabId, 'save', 'lose');
+            }
+          } finally {
+            await releaseRecoveryReply(extensionPage, tabId);
+          }
+          if (action !== 'finish') {
+            if (action === 'failure')
+              await expect(html).toHaveAttribute('data-recovery-fault', 'save');
+            const id = await row.getAttribute(
+              mode === 'reader' ? 'data-highlight-input' : 'data-capture-input'
+            );
+            if (!id) throw new Error('Missing edited row');
+            await expect
+              .poll(
+                async () => (await recoveryDrafts(extensionPage, page.url()))[0]?.record.payload
+              )
+              .toMatchObject({
+                [mode === 'reader' ? 'highlights' : 'captures']: [
+                  { comment: 'Queued second edit' }
+                ],
+                commentDrafts: { [id]: latest }
+              });
+            await expect(row).toHaveValue(latest);
+            if (action === 'blur') {
+              const restored = await reopen(false);
+              await expect(restored.row).toHaveValue(latest);
+              await restored.row.focus();
+            }
+            if (action === 'failure') await row.press('Enter');
+            await finish.click();
+          }
+          const markdown = await verifyFinished(latest);
+          expect(markdown).not.toContain('Queued second edit');
+          if (edit === 'replace') expect(markdown).not.toContain('Initial list edit');
+        }
+      );
+    }
+  }
+  for (const first of ['enter', 'autosave', 'ordinary', 'initial']) {
+    for (const action of first === 'initial' ? ['close'] : ['reload', 'close']) {
+      for (const size of first === 'initial' ? ['short'] : ['short', 'long']) {
+        installedTest(
+          mode + ' restores the ' + size + ' edit on ' + action + ' during ' + first,
+          { tag: '@recovery/exit/' + mode + '/' + first + '/' + action + '/' + size },
+          async ({ context, extensionPage }) => {
+            const { page, tabId, row, reopen, verifyFinished } = await openDraftForDownload(
+              mode,
+              context,
+              extensionPage,
+              first === 'initial'
+            );
+            const url = page.url();
+            if (first === 'enter' || first === 'autosave') {
+              await interceptRecoveryReply(extensionPage, tabId, 'save', 'delay');
+              if (first === 'enter') await row.press('Enter');
+              else await row.fill('Autosaved first');
+            }
+            if (first !== 'ordinary')
+              await expect(page.locator('html')).toHaveAttribute('data-recovery-fault', 'save');
+            const [before] = await recoveryDrafts(extensionPage, url);
+            expect(before.record.lease).toBeDefined();
+            if (first === 'initial') expect(before.record.revision).toBe(1);
+            const latest =
+              'Next-edit-' + (size === 'short' ? 'short' : '测'.repeat(180000)) + '-end';
+            await row.selectText();
+            const cdp = await context.newCDPSession(page);
+            try {
+              await cdp.send('Input.insertText', { text: latest });
+            } finally {
+              await cdp.detach();
+            }
+            expect((await row.inputValue()) === latest).toBe(true);
+            // Do not release held replies. Only the next document can finish.
+            const restored = await reopen(action === 'close');
+            const recovered = await restored.row.inputValue();
+            expect(
+              recovered === latest,
+              'Restored ' + recovered.length + ' chars starting with ' + recovered.slice(0, 24)
+            ).toBe(true);
+            const drafts = await recoveryDrafts(extensionPage, url);
+            expect(drafts).toHaveLength(1);
+            expect(drafts[0].key).toBe(before.key);
+            expect(drafts[0].record.revision).toBeGreaterThan(before.record.revision);
+            expect(drafts[0].record.lease).toBeDefined();
+            expect(drafts[0].record.lease?.leaseId).not.toBe(before.record.lease?.leaseId);
+            if (size === 'long')
+              expect(drafts[0].record.payload).toHaveProperty('compressedComments');
+            else expect(JSON.stringify(drafts[0].record.payload)).toContain(latest);
+            await restored.finish.click();
+            const markdown = await verifyFinished(latest);
+            expect(markdown).not.toContain('Initial list edit');
+            expect(markdown).not.toContain('Autosaved first');
+            expect(markdown).not.toContain('Initial video note');
+          }
+        );
+      }
+    }
+  }
 }

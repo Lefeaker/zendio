@@ -1,7 +1,6 @@
 import {
   createSessionDraftRepository,
   finalizeTerminalSessionDraft,
-  settleSessionDraftPersister,
   type FinalizeTerminalSessionDraftResult,
   type SessionDraftTerminalState,
   type SessionDraftPersister
@@ -91,13 +90,22 @@ export async function flushReaderSessionDraftForRestore(args: {
   persister: Pick<SessionDraftPersister, 'flushNow' | 'hasPending'>;
   repository: Pick<ReturnType<typeof createSessionDraftRepository>, 'save'>;
   buildRestorableEnvelope: () => ReaderSessionDraftEnvelope | null;
-  releasePersistedLease: (() => Promise<object | null>) | null;
+  handoff: () => Promise<void> | undefined;
+  releasePersistedLease: () => Promise<object | null>;
   clearPersistedDraft: () => Promise<void>;
 }): Promise<void> {
   try {
-    if (args.releasePersistedLease)
-      return settleSessionDraftPersister(args.persister, args.releasePersistedLease);
-    await args.persister.flushNow();
+    const transfer = args.handoff();
+    if (transfer) {
+      try {
+        await transfer;
+        return;
+      } catch {
+        // A live page can still drain the original chain under its own lease.
+      }
+    }
+    if (args.persister.hasPending()) await args.persister.flushNow();
+    if (await args.releasePersistedLease()) return;
     const envelope = args.buildRestorableEnvelope();
     if (!envelope) return args.clearPersistedDraft();
     await args.repository.save(envelope);

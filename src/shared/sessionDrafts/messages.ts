@@ -10,10 +10,13 @@ const RevisionSchema = z.number().int().nonnegative();
 const SessionDraftTerminalStatusSchema = z.enum(['discarded', 'exported']);
 export const SESSION_DRAFT_RUNTIME_MESSAGE_TYPE = 'AIIOB_SESSION_DRAFT_V2' as const;
 const strictObject = <Shape extends z.ZodRawShape>(shape: Shape) => z.object(shape).strict();
+const PageRequestFields = {
+  mode: Schema.SessionDraftModeSchema,
+  pageUrl: z.string().url().max(4096)
+};
 const DraftInputSchema = strictObject({
   draftId: z.string().min(1).max(256),
-  mode: Schema.SessionDraftModeSchema,
-  pageUrl: z.string().url().max(4096),
+  ...PageRequestFields,
   pageTitle: z.string().max(4096),
   payload: Schema.SessionDraftPayloadSchema
 });
@@ -23,10 +26,6 @@ const ExactMutationRequestSchema = strictObject({
   expectedRevision: RevisionSchema,
   leaseId: IdentifierSchema
 });
-const PageRequestFields = {
-  mode: Schema.SessionDraftModeSchema,
-  pageUrl: z.string().url().max(4096)
-};
 export const SessionDraftReadExactRequestSchema = strictObject({
   operation: z.literal('readExact'),
   key: StorageKeySchema
@@ -48,13 +47,20 @@ export const SessionDraftRemoveExactRequestSchema = ExactMutationRequestSchema.e
 export const SessionDraftRenewLeaseRequestSchema = ExactMutationRequestSchema.extend({
   operation: z.literal('renewLease')
 });
-export const SessionDraftReleaseLeaseRequestSchema = ExactMutationRequestSchema.extend({
-  operation: z.literal('releaseLease'),
-  afterSave: strictObject({
-    requestId: IdentifierSchema,
-    payload: Schema.SessionDraftPayloadSchema
-  }).optional()
+const AfterSaveSchema = strictObject({
+  requestId: IdentifierSchema,
+  payload: Schema.SessionDraftPayloadSchema
 });
+const ReleaseWithLease = ExactMutationRequestSchema.extend({
+  operation: z.literal('releaseLease'),
+  afterSave: AfterSaveSchema.optional()
+});
+const ReleaseFirstSave = ReleaseWithLease.extend({
+  expectedRevision: z.literal(1),
+  leaseId: z.null(),
+  afterSave: AfterSaveSchema
+});
+export const SessionDraftReleaseLeaseRequestSchema = z.union([ReleaseWithLease, ReleaseFirstSave]);
 export const SessionDraftMigrateLegacyVideoCaptureRequestSchema = strictObject({
   operation: z.literal('migrateLegacyVideoCapture'),
   requestId: IdentifierSchema,
@@ -78,18 +84,19 @@ export const SessionDraftSelectAndClaimRequestSchema = strictObject({
   requestId: IdentifierSchema,
   ...PageRequestFields
 });
-export const SessionDraftRequestSchema = z.discriminatedUnion('operation', [
+const ExactRequests = z.discriminatedUnion('operation', [
   SessionDraftReadExactRequestSchema,
   SessionDraftSaveRequestSchema,
   SessionDraftFinalizeExactRequestSchema,
   SessionDraftRemoveExactRequestSchema,
   SessionDraftRenewLeaseRequestSchema,
-  SessionDraftReleaseLeaseRequestSchema,
+  ReleaseWithLease,
   SessionDraftMigrateLegacyVideoCaptureRequestSchema,
   SessionDraftPruneRequestSchema,
   SessionDraftListRequestSchema,
   SessionDraftSelectAndClaimRequestSchema
 ]);
+export const SessionDraftRequestSchema = z.union([ExactRequests, ReleaseFirstSave]);
 export const SessionDraftRuntimeMessageSchema = strictObject({
   type: z.literal(SESSION_DRAFT_RUNTIME_MESSAGE_TYPE),
   request: SessionDraftRequestSchema
@@ -104,21 +111,15 @@ const RecoveryFailedResultSchema = strictObject({
 });
 const InvalidRemovedFields = {
   outcome: z.literal('invalid_removed'),
-  invalidRemovedCount: z.number().int().min(1)
+  invalidRemovedCount: RevisionSchema.min(1)
 };
-const InvalidRemovedResultSchema = strictObject(InvalidRemovedFields);
 export const SessionDraftReceiptReplaySchema = strictObject({
   replayed: z.literal(true),
   commit: Schema.SessionDraftCommitMetadataSchema,
   requiresReadExact: z.boolean()
 });
-type PortableMutationResult = {
-  outcome: Type.SessionDraftMutationOutcome;
-  revision?: number | undefined;
+type PortableMutationResult = Omit<Type.SessionDraftCommitMetadata, 'operation' | 'key'> & {
   key?: string | undefined;
-  removedCount?: number | undefined;
-  selectionReason?: string | undefined;
-  invalidRemovedCount?: number | undefined;
   envelope?: object | undefined;
   replay?: z.infer<typeof SessionDraftReceiptReplaySchema> | undefined;
 };
@@ -171,7 +172,7 @@ const DraftRecordResponseSchema = z.union([
 export const SessionDraftReadExactResultSchema = z.union([
   z.object({ outcome: z.literal('found'), envelope: DraftRecordResponseSchema }).strict(),
   z.object({ outcome: z.literal('missing') }).strict(),
-  InvalidRemovedResultSchema,
+  strictObject(InvalidRemovedFields),
   RecoveryFailedResultSchema
 ]);
 export const SessionDraftListResultSchema = z.union([
@@ -182,6 +183,7 @@ export const SessionDraftListResultSchema = z.union([
   }),
   RecoveryFailedResultSchema
 ]);
+const mutationErrors = [ConflictResultSchema, RecoveryFailedResultSchema] as const;
 const EnvelopeMutationSuccessSchema = mutationResultSchema({
   outcome: z.enum(['saved', 'finalized', 'renewed', 'released', 'migrated']),
   revision: RevisionSchema.min(1),
@@ -189,8 +191,7 @@ const EnvelopeMutationSuccessSchema = mutationResultSchema({
 }).refine(validMutationResult, ResultContractError);
 export const SessionDraftEnvelopeMutationResultSchema = z.union([
   EnvelopeMutationSuccessSchema,
-  ConflictResultSchema,
-  RecoveryFailedResultSchema
+  ...mutationErrors
 ]);
 export const SessionDraftRemoveResultSchema = z.union([
   mutationResultSchema({
@@ -198,16 +199,14 @@ export const SessionDraftRemoveResultSchema = z.union([
     key: ExactStorageKeySchema,
     revision: RevisionSchema.min(1)
   }).refine(validMutationResult, ResultContractError),
-  ConflictResultSchema,
-  RecoveryFailedResultSchema
+  ...mutationErrors
 ]);
 export const SessionDraftPruneResultSchema = z.union([
   mutationResultSchema({
     outcome: z.literal('pruned'),
     removedCount: z.number().int().nonnegative()
   }).refine(validMutationResult, ResultContractError),
-  ConflictResultSchema,
-  RecoveryFailedResultSchema
+  ...mutationErrors
 ]);
 export const SessionDraftSelectAndClaimResultSchema = z.union([
   mutationResultSchema({
@@ -222,8 +221,7 @@ export const SessionDraftSelectAndClaimResultSchema = z.union([
     invalidRemovedCount: z.literal(0)
   }).refine(validMutationResult, ResultContractError),
   mutationResultSchema(InvalidRemovedFields).refine(validMutationResult, ResultContractError),
-  ConflictResultSchema,
-  RecoveryFailedResultSchema
+  ...mutationErrors
 ]);
 type Infer<SchemaType extends z.ZodType> = z.infer<SchemaType>;
 type RequestUnion = Infer<typeof SessionDraftRequestSchema>;

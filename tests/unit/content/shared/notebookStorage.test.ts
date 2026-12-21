@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { restoreNotebook, storedNotebook } from '@content/shared/panels/notebookStorage';
 import { notebookPayloadSchema } from '@shared/sessionDrafts/notebook';
-import { textRangeEncoder } from '@content/sessionDrafts/textRanges';
+import { textRangeEncoder } from '@shared/sessionDrafts/textRanges';
 import { buildReaderSessionDraftEnvelope } from '@content/reader/sessionDraftPayload';
 import { buildVideoSessionDraftPayload } from '@content/video/sessionDrafts';
 import {
