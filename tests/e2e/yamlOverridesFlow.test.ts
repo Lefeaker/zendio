@@ -10,7 +10,11 @@ import { repositoryContainer } from '../../src/shared/di/serviceRegistry';
 import { DI_TOKENS } from '../../src/shared/di/tokens';
 import { OptionsMutationClient } from '../../src/infrastructure/repositories/OptionsMutationClient';
 import { DEFAULT_OPTIONS } from '../../src/shared/config/defaultOptions';
-import { createOptionsMutationSuccessResponse } from '../../src/shared/types/optionsMutationMessages';
+import { handleOptionsMutationMessage } from '../../src/background/listeners/optionsMutationMessages';
+import {
+  OptionsMutationError,
+  createOptionsMutationSuccessResponse
+} from '../../src/shared/types/optionsMutationMessages';
 import {
   getYamlConfigOverrides,
   resetYamlConfigOverridesStore,
@@ -39,6 +43,7 @@ describe('YAML overrides integration flow', () => {
   let syncArea: StorageAreaService;
   let optionsStore: OptionsStore;
   let optionsRepository: IOptionsRepository;
+  let coordinator: ReturnType<typeof createOptionsMutationCoordinator>;
   let harness: ReturnType<typeof createTestPlatformHarness>;
 
   beforeEach(async () => {
@@ -65,14 +70,11 @@ describe('YAML overrides integration flow', () => {
     registerService(TOKENS.platformServices, () => platformServices);
     repositoryContainer.reset();
     const rawOptionsRepository = new ChromeOptionsRepository(storageService);
-    const optionsMutationCoordinator = createOptionsMutationCoordinator(rawOptionsRepository, {
+    coordinator = createOptionsMutationCoordinator(rawOptionsRepository, {
       createOperationId: () => 'yaml-overrides-e2e',
       yieldAfterWrite: () => Promise.resolve()
     });
-    optionsRepository = createBackgroundOptionsRepository(
-      rawOptionsRepository,
-      optionsMutationCoordinator
-    );
+    optionsRepository = createBackgroundOptionsRepository(rawOptionsRepository, coordinator);
     repositoryContainer.registerSingleton(DI_TOKENS.IOptionsRepository, () => optionsRepository);
     optionsStore = (await import('../../src/options/state/optionsStore')).optionsStore;
     optionsStore.reset();
@@ -282,19 +284,21 @@ describe('YAML overrides integration flow', () => {
     }
   );
 
+  function delayStorageInvalidations() {
+    // optionsStore.reset() can already have installed the shared repository watcher.
+    resetYamlConfigOverridesStore();
+    const delayed: Array<() => void> = [];
+    const watch = syncArea.watchKey.bind(syncArea);
+    vi.spyOn(syncArea, 'watchKey').mockImplementation((key, callback) =>
+      watch(key, (value, change) => delayed.push(() => callback(value, change)))
+    );
+    return delayed;
+  }
+
   it.each(['notification', 'acknowledgement', 'failure'])(
     'persists the final YAML on pagehide with the prior patch in the %s case',
     async (first) => {
-      // Delay only the storage invalidation. The real reader re-reads the current value.
-      const delayed: Array<() => void> = [];
-      if (first === 'acknowledgement') {
-        // optionsStore.reset() can already have installed the shared repository watcher.
-        resetYamlConfigOverridesStore();
-        const watch = syncArea.watchKey.bind(syncArea);
-        vi.spyOn(syncArea, 'watchKey').mockImplementation((key, callback) =>
-          watch(key, (value, change) => delayed.push(() => callback(value, change)))
-        );
-      }
+      const delayed = first === 'acknowledgement' ? delayStorageInvalidations() : [];
       const onSaveError = vi.fn();
       const controller = createOptionsController({
         onSaveError,
@@ -355,6 +359,88 @@ describe('YAML overrides integration flow', () => {
       expect(onSaveError).toHaveBeenCalledTimes(first === 'failure' ? 1 : 0);
       expect((await optionsRepository.get()).yamlConfig).toMatchObject(latest);
       expect(getYamlConfigOverrides()).toMatchObject(latest);
+    }
+  );
+
+  it.each(['confirmed', 'unknown', 'rejected'])(
+    'preserves queued YAML after a prior patch with outcome %s',
+    async (outcome) => {
+      const previous = optionsRepository;
+      const delayed = delayStorageInvalidations();
+      registerOptionsClient();
+      const owner = { id: 'extension', tabId: 2, frameId: 0, documentId: 'options' };
+      const sent: string[][] = [];
+      let committed = () => {};
+      const stored = new Promise<void>((resolve) => {
+        committed = resolve;
+      });
+      let release = () => {};
+      const hold = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      harness.messaging.setHandler(async (message) => {
+        const result = await handleOptionsMutationMessage(coordinator, message, owner);
+        if (
+          !message ||
+          typeof message !== 'object' ||
+          !('command' in message) ||
+          !message.command ||
+          typeof message.command !== 'object' ||
+          !('patches' in message.command) ||
+          !Array.isArray(message.command.patches)
+        )
+          return result;
+        sent.push(message.command.patches.map((p: { path: string[] }) => p.path.join('.')));
+        if (sent.length !== 1) return result;
+        committed();
+        await hold;
+        return outcome === 'rejected' ? result : undefined;
+      });
+      const controller = createOptionsController({
+        persistence: createChromeOptionsPersistence(),
+        formAdapter: createOptionsFormAdapter()
+      });
+      const initial = await controller.loadInitialState();
+      if (outcome === 'rejected')
+        vi.spyOn(coordinator, 'execute').mockRejectedValueOnce(
+          new OptionsMutationError('OPTIONS_STORAGE_FAILURE')
+        );
+      const local: StoredOptions = { ...initial, interfaceTheme: 'dark' };
+      const latest: NonNullable<StoredOptions['yamlConfig']> = {
+        contentTypes: {
+          article: {
+            customFields: [{ name: 'latest', type: 'text', enabled: true, isCustom: true }]
+          }
+        }
+      };
+      controller.scheduleAutoSave(() => local);
+      const flush = controller.flushPendingAutoSave();
+      try {
+        await stored;
+        if (outcome !== 'rejected')
+          await previous.patch({ path: ['interfaceTheme'], value: 'light' });
+        if (outcome === 'unknown')
+          coordinator = createOptionsMutationCoordinator(
+            new ChromeOptionsRepository(harness.storage)
+          );
+        controller.scheduleAutoSave(() => ({ ...local, yamlConfig: latest }));
+        const next = controller.flushPendingAutoSave();
+        release();
+        await Promise.all([flush, next]);
+        expect(delayed.length).toBeGreaterThan(0);
+        delayed.forEach((notify) => notify());
+        expect(sent).toEqual([
+          ['interfaceTheme'],
+          outcome === 'rejected' ? ['interfaceTheme', 'yamlConfig'] : ['yamlConfig']
+        ]);
+        expect(await previous.get()).toMatchObject({
+          interfaceTheme: outcome === 'rejected' ? 'dark' : 'light',
+          yamlConfig: latest
+        });
+      } finally {
+        release();
+        await controller.dispose();
+      }
     }
   );
 

@@ -1,4 +1,4 @@
-import type { MessagePayload } from '../../platform/interfaces/messaging';
+import type { MessagePayload, MessageSenderInfo } from '../../platform/interfaces/messaging';
 import { clearBackgroundAnalyticsData } from '../services/analyticsEvents';
 import type { OptionsMutationCoordinator } from '../services/optionsMutationCoordinator';
 import {
@@ -13,6 +13,7 @@ import type {
 } from '../../shared/config/losslessObjectBoundaryTypes';
 import {
   OPTIONS_MUTATION_MESSAGE_TYPE,
+  OPTIONS_PATCH_RECEIPT,
   createOptionsMutationFailureResponse,
   createOptionsMutationSuccessResponse,
   type OptionsMutationRequest,
@@ -71,7 +72,9 @@ function isOptionsMutationCommand(
     );
   }
   return (
-    (value.kind === 'migrate' || value.kind === 'clearAnalyticsData') &&
+    (value.kind === 'migrate' ||
+      value.kind === 'clearAnalyticsData' ||
+      value.kind === 'patchReceipt') &&
     hasExactKeys(value, ['kind'])
   );
 }
@@ -92,9 +95,41 @@ function responseRequestId(value: PlainStructuredObject): string {
     : 'invalid-options-request';
 }
 
+// Receipts contain no option values. Eviction, duplicate IDs, worker restarts and
+// platforms without a document identity all leave the patch unconfirmed.
+type Receipt = { committed: boolean };
+const receipts = new WeakMap<OptionsMutationCoordinator, Map<string, Receipt | null>>();
+const recentPatchLimit = 128;
+function patchReceipt(
+  coordinator: OptionsMutationCoordinator,
+  sender: MessageSenderInfo,
+  requestId: string,
+  lookup: boolean
+) {
+  if (!sender.documentId) return;
+  const key = JSON.stringify([
+    sender.id,
+    sender.documentId,
+    sender.tabId,
+    sender.frameId,
+    requestId
+  ]);
+  const recent = receipts.get(coordinator) ?? new Map<string, Receipt | null>();
+  if (lookup) return recent.get(key);
+  const receipt = recent.has(key) ? null : { committed: false };
+  recent.set(key, receipt);
+  if (recent.size > recentPatchLimit) {
+    const oldest = recent.keys().next();
+    if (!oldest.done) recent.delete(oldest.value);
+  }
+  receipts.set(coordinator, recent);
+  return receipt;
+}
+
 export async function handleOptionsMutationMessage(
   coordinator: OptionsMutationCoordinator | undefined,
-  message: UntrustedValue
+  message: UntrustedValue,
+  sender: MessageSenderInfo = {}
 ): Promise<MessagePayload | undefined> {
   const snapshot = snapshotPlainStructuredData(message);
   if (!snapshot.ok || !isObject(snapshot.value)) return undefined;
@@ -111,25 +146,34 @@ export async function handleOptionsMutationMessage(
       createOptionsMutationFailureResponse(requestId, 'INVALID_OPTIONS_MUTATION')
     );
   }
+  if (candidate.command.kind === 'patchReceipt') {
+    return {
+      type: OPTIONS_PATCH_RECEIPT,
+      requestId,
+      committed: patchReceipt(coordinator, sender, requestId, true)?.committed === true
+    };
+  }
+  const receipt =
+    candidate.command.kind === 'patch'
+      ? patchReceipt(coordinator, sender, requestId, false)
+      : undefined;
   try {
-    return toMessagePayload(
-      createOptionsMutationSuccessResponse(
-        candidate.requestId,
-        candidate.command.kind === 'clearAnalyticsData'
-          ? await coordinator.execute(
-              {
-                kind: 'patch',
-                patches: [
-                  { path: ['privacyPreferences', 'analytics'], value: false },
-                  { path: ['privacyPreferences', 'errorReporting'], value: false },
-                  { path: ['privacyPreferences', 'debugMode'], value: false }
-                ]
-              },
-              clearBackgroundAnalyticsData
-            )
-          : await coordinator.execute(candidate.command)
-      )
-    );
+    const result =
+      candidate.command.kind === 'clearAnalyticsData'
+        ? await coordinator.execute(
+            {
+              kind: 'patch',
+              patches: [
+                { path: ['privacyPreferences', 'analytics'], value: false },
+                { path: ['privacyPreferences', 'errorReporting'], value: false },
+                { path: ['privacyPreferences', 'debugMode'], value: false }
+              ]
+            },
+            clearBackgroundAnalyticsData
+          )
+        : await coordinator.execute(candidate.command);
+    if (receipt) receipt.committed = true;
+    return toMessagePayload(createOptionsMutationSuccessResponse(requestId, result));
   } catch (error) {
     return toMessagePayload(
       createOptionsMutationFailureResponse(candidate.requestId, asOptionsMutationError(error).code)

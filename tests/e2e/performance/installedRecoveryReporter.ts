@@ -45,6 +45,9 @@ const required = {
   ],
   'optionsCrossContextMutation.browser.test.ts': [
     'options/late-replacement',
+    'options/queued/ack',
+    'options/queued/lost',
+    'options/queued/unknown',
     'options/rejected-patch/close',
     'options/rejected-replace/reload',
     ...['reverse', 'disjoint', 'clipboard', 'replace'].flatMap((flow) => [

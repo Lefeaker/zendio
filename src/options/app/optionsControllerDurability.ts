@@ -1,3 +1,4 @@
+import type { StoredOptions } from '../../shared/types/options';
 import { deepClone } from '../utils/clone';
 import type { OptionsDraftSession, OptionsMutationIntent } from './optionsDraftSession';
 
@@ -155,4 +156,21 @@ export function createOptionsControllerDurability(
   deps: OptionsControllerDurabilityDeps
 ): OptionsControllerDurability {
   return new OptionsControllerDurability(deps.persist);
+}
+
+// A commit receipt proves the write ran, not that its value is still current.
+// A missing receipt or a failed re-read must leave the edit available for review.
+export async function recoverCommittedIntent(
+  check: () => Promise<boolean>,
+  session: OptionsDraftSession,
+  intent: OptionsMutationIntent,
+  reload: () => Promise<StoredOptions>
+) {
+  try {
+    if (!(await check())) return;
+    await reload();
+  } catch {
+    return;
+  }
+  return session.acknowledge(intent, 'confirmed-after-reload');
 }

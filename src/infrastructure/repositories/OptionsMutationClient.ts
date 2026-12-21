@@ -7,6 +7,7 @@ import type { IOptionsRepository } from '../../shared/repositories/IOptionsRepos
 import type { CompleteOptions, StoredOptions } from '../../shared/types/options';
 import {
   OptionsMutationError,
+  confirmsOptionsPatch,
   createOptionsMutationRequest,
   isOptionsMutationResponse,
   type OptionsMutationCommand,
@@ -73,16 +74,31 @@ export class OptionsMutationClient implements IOptionsRepository {
 
   private async send(command: OptionsMutationCommand) {
     const currentRequestId = requestId();
+    const uncertain = (
+      code: 'OPTIONS_MUTATION_AUTHORITY_UNAVAILABLE' | 'INVALID_OPTIONS_MUTATION'
+    ) =>
+      command.kind === 'patch'
+        ? new OptionsMutationError(code, async () => {
+            try {
+              const receipt = await this.messaging.send<MutationResponseValue>(
+                createOptionsMutationRequest(currentRequestId, { kind: 'patchReceipt' })
+              );
+              return confirmsOptionsPatch(receipt, currentRequestId);
+            } catch {
+              return false;
+            }
+          })
+        : new OptionsMutationError(code);
     let response: MutationResponseValue;
     try {
       response = await this.messaging.send<MutationResponseValue>(
         createOptionsMutationRequest(currentRequestId, command)
       );
     } catch {
-      throw new OptionsMutationError('OPTIONS_MUTATION_AUTHORITY_UNAVAILABLE');
+      throw uncertain('OPTIONS_MUTATION_AUTHORITY_UNAVAILABLE');
     }
     if (!isOptionsMutationResponse(response) || response.requestId !== currentRequestId) {
-      throw new OptionsMutationError('INVALID_OPTIONS_MUTATION');
+      throw uncertain('INVALID_OPTIONS_MUTATION');
     }
     if (response.success === true) return response.result;
     throw new OptionsMutationError(response.errorCode);

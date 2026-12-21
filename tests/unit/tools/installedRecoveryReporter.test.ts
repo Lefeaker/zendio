@@ -45,6 +45,7 @@ const cases = [
   'notebook/replacement/170000',
   'notebook/replacement/176000',
   'options/late-replacement',
+  ...['ack', 'lost', 'unknown'].map((kind) => `options/queued/${kind}`),
   'options/rejected-patch/close',
   'options/rejected-replace/reload',
   ...['reload', 'close'].flatMap((action) => [

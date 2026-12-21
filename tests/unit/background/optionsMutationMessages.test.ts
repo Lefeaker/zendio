@@ -1,3 +1,4 @@
+import { DEFAULT_OPTIONS } from '../../../src/shared/config/defaultOptions';
 import { describe, expect, it, vi } from 'vitest';
 import { handleOptionsMutationMessage } from '../../../src/background/listeners/optionsMutationMessages';
 import { OptionsMutationCoordinator } from '../../../src/background/services/optionsMutationCoordinator';
@@ -38,6 +39,69 @@ function failureResponse(errorCode: OptionsMutationErrorCode): OptionsMutationRe
 }
 
 describe('handleOptionsMutationMessage', () => {
+  it('looks up a committed patch only for its issuing document and active worker', async () => {
+    const coordinator = createCoordinator();
+    const sender = { id: 'extension', documentId: 'document', tabId: 7, frameId: 0 };
+    const patch = createOptionsMutationRequest('lookup', {
+      kind: 'patch',
+      patches: [{ path: ['interfaceTheme'], value: 'dark' }]
+    });
+    const lookup = { ...patch, command: { kind: 'patchReceipt' } };
+    const execute = vi.spyOn(coordinator, 'execute').mockResolvedValue({
+      snapshot: DEFAULT_OPTIONS,
+      operationId: 'confirmed',
+      rawSignature: 'sync',
+      didWrite: true
+    });
+    await expect(handleOptionsMutationMessage(coordinator, patch, sender)).resolves.toMatchObject({
+      success: true
+    });
+    await expect(handleOptionsMutationMessage(coordinator, lookup, sender)).resolves.toEqual({
+      type: 'ZENDIO_OPTIONS_PATCH_RECEIPT',
+      requestId: 'lookup',
+      committed: true
+    });
+    for (const other of [{ ...sender, tabId: 8 }, { ...sender, documentId: 'reopened' }, {}]) {
+      await expect(handleOptionsMutationMessage(coordinator, lookup, other)).resolves.toMatchObject(
+        { committed: false }
+      );
+    }
+    await expect(
+      handleOptionsMutationMessage(createCoordinator(), lookup, sender)
+    ).resolves.toMatchObject({ committed: false });
+    await expect(
+      handleOptionsMutationMessage(
+        coordinator,
+        { ...lookup, command: { kind: 'patchReceipt', patches: [] } },
+        sender
+      )
+    ).resolves.toMatchObject({ errorCode: 'INVALID_OPTIONS_MUTATION' });
+    expect(execute).toHaveBeenCalledOnce();
+    execute.mockRejectedValueOnce(new OptionsMutationError('OPTIONS_STORAGE_FAILURE'));
+    await expect(handleOptionsMutationMessage(coordinator, patch, sender)).resolves.toMatchObject({
+      success: false
+    });
+    await expect(handleOptionsMutationMessage(coordinator, lookup, sender)).resolves.toMatchObject({
+      committed: false
+    });
+    const retained = { ...lookup, requestId: 'retained' };
+    await handleOptionsMutationMessage(coordinator, { ...patch, requestId: 'retained' }, sender);
+    await expect(
+      handleOptionsMutationMessage(coordinator, retained, sender)
+    ).resolves.toMatchObject({ committed: true });
+    for (let i = 0; i < 128; i++)
+      await handleOptionsMutationMessage(
+        coordinator,
+        { ...patch, requestId: 'later-' + i },
+        sender
+      );
+    await expect(
+      handleOptionsMutationMessage(coordinator, retained, sender)
+    ).resolves.toMatchObject({
+      committed: false
+    });
+  });
+
   it('accepts valid reviewed-value conditions and rejects malformed conditions before dispatch', async () => {
     const coordinator = createCoordinator();
     const execute = vi

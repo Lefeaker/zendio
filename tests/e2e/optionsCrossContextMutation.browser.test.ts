@@ -297,6 +297,8 @@ type MountedMutationProbe = {
   falseHeld: boolean;
   held: boolean;
   released: boolean;
+  lookups: number;
+  committed?: boolean;
   failNext: boolean;
   holdNextFalse: boolean;
   holdNextTrue: boolean;
@@ -434,10 +436,11 @@ async function installDelayedOptionsEventProbe(page: Page, queueAll = false): Pr
 async function installMountedMutationProbe(
   page: Page,
   holdFirstTrue = true,
-  delayNativeAck = false
+  delayNativeAck = false,
+  reply: 'ack' | 'lost' | 'unknown' = 'ack'
 ): Promise<void> {
   await page.addInitScript(
-    ({ shouldHoldFirstTrue, shouldDelayNativeAck }) => {
+    ({ shouldHoldFirstTrue, shouldDelayNativeAck, replyMode }) => {
       const runtime = chrome.runtime;
       const original: (...args: never[]) => unknown = runtime.sendMessage.bind(runtime);
       type SendArgs = unknown[];
@@ -450,6 +453,7 @@ async function installMountedMutationProbe(
         falseHeld: false,
         held: false,
         released: false,
+        lookups: 0,
         failNext: false,
         holdNextFalse: false,
         holdNextTrue: shouldHoldFirstTrue,
@@ -485,6 +489,17 @@ async function installMountedMutationProbe(
         return { requestId: value.requestId, patches };
       };
       const wrapped = (...args: SendArgs) => {
+        const message = args[0];
+        if (record(message) && record(message.command) && message.command.kind === 'patchReceipt') {
+          probe.lookups++;
+          const callback = args.at(-1);
+          if (typeof callback === 'function') {
+            args[args.length - 1] = (receipt: { committed: boolean }) => {
+              probe.committed = receipt.committed;
+              Reflect.apply(callback, undefined, [receipt]);
+            };
+          }
+        }
         const mutation = decodeMutation(args[0]);
         if (!mutation) return forward(args);
         const captureValues: boolean[] = [];
@@ -534,7 +549,7 @@ async function installMountedMutationProbe(
           args[args.length - 1] = (response: MutationResponse) => {
             probe.response = response;
             pending = () => {
-              Reflect.apply(callback, undefined, [response]);
+              Reflect.apply(callback, undefined, [replyMode === 'ack' ? response : undefined]);
             };
           };
           return forward(args);
@@ -560,7 +575,7 @@ async function installMountedMutationProbe(
         value: probe
       });
     },
-    { shouldHoldFirstTrue: holdFirstTrue, shouldDelayNativeAck: delayNativeAck }
+    { shouldHoldFirstTrue: holdFirstTrue, shouldDelayNativeAck: delayNativeAck, replyMode: reply }
   );
 }
 
@@ -607,7 +622,10 @@ async function armNativeStorageFailure(worker: Worker, holdRetry = true): Promis
   }, holdRetry);
 }
 
-async function installImportProbe(page: Page, holdClipboard = false): Promise<void> {
+async function installImportProbe(
+  page: Page,
+  holdClipboard: boolean | 'copy' = false
+): Promise<void> {
   await page.addInitScript((holdRead) => {
     const probe: typeof globalThis.importProbe = {};
     Object.defineProperty(globalThis, 'importProbe', { value: probe });
@@ -630,6 +648,7 @@ async function installImportProbe(page: Page, holdClipboard = false): Promise<vo
         }
       }
     });
+    if (holdRead === 'copy') return;
     const runtime = chrome.runtime;
     const original = runtime.sendMessage.bind(runtime);
     Object.defineProperty(runtime, 'sendMessage', {
@@ -1367,6 +1386,126 @@ test.describe('Options cross-context mutation authority', () => {
       await rm(userDataDir, { recursive: true, force: true });
     }
   });
+
+  for (const reply of ['ack', 'lost', 'unknown'] as const) {
+    test(
+      `queued edit preserves another page's reversal with delayed notifications and ${reply} receipt`,
+      { tag: `@recovery/options/queued/${reply}` },
+      async () => {
+        await second.evaluate(() =>
+          chrome.storage.sync.set({
+            language: 'en',
+            options: {
+              interfaceTheme: 'light',
+              fragmentClipper: { captureContext: false },
+              video: { floatingPromptEnabled: false }
+            }
+          })
+        );
+        await installMountedMutationProbe(first, true, true, reply);
+        await installDelayedOptionsEventProbe(first, true);
+        await installImportProbe(first, 'copy');
+        await installImportProbe(second, 'copy');
+        await Promise.all([first.reload(), second.reload()]);
+        const local = await openCaptureBehavior(first);
+        const remote = await openCaptureBehavior(second);
+        await expect(local.input).not.toBeChecked();
+        await first.evaluate(() => globalThis.__m05DelayedOptionsEventProbe?.arm());
+        await local.toggle.click();
+        await expect
+          .poll(() => first.evaluate(() => globalThis.__m05MountedMutationProbe?.response?.success))
+          .toBe(true);
+        await expect(remote.input).toBeChecked();
+        await remote.toggle.click();
+        await expect
+          .poll(() => readRaw(second))
+          .toMatchObject({ fragmentClipper: { captureContext: false } });
+        await expect
+          .poll(() => first.evaluate(() => globalThis.__m05DelayedOptionsEventProbe?.pending))
+          .toBeGreaterThan(0);
+        await first.locator('[data-nav-panel="capture-sources"]').click();
+        const video = first.locator('.video-entry-toggle input[type="checkbox"]').first();
+        await expect(video).not.toBeChecked();
+        await video.locator('..').click();
+        await expect(video).toBeChecked();
+        // Cross the 400 ms debounce with the previous reply and notifications still held.
+        await first.evaluate(() => new Promise<void>((resolve) => setTimeout(resolve, 401)));
+        const issued = await first.evaluate(
+          () => globalThis.__m05MountedMutationProbe?.paths.length ?? 0
+        );
+        expect(issued).toBeGreaterThan(0);
+        if (reply === 'unknown') {
+          // This isolated profile owns its only worker. The restart loses its receipt index.
+          await background.evaluate(() => {
+            Object.defineProperty(globalThis, 'queuedOptionsWorker', { value: true });
+          });
+          expect(await background.evaluate(() => 'queuedOptionsWorker' in globalThis)).toBe(true);
+          const cdp = await context.newCDPSession(first);
+          try {
+            await cdp.send('ServiceWorker.enable');
+            await cdp.send('ServiceWorker.stopAllWorkers');
+          } finally {
+            await cdp.detach();
+          }
+        }
+        await first.evaluate(() => globalThis.__m05MountedMutationProbe?.release());
+        await expect
+          .poll(() => readRaw(second))
+          .toMatchObject({ video: { floatingPromptEnabled: true } });
+        const expected = {
+          fragmentClipper: { captureContext: false },
+          video: { floatingPromptEnabled: true }
+        };
+        expect(await readRaw(second)).toMatchObject(expected);
+        expect(
+          await first.evaluate((n) => globalThis.__m05MountedMutationProbe?.paths.slice(n), issued)
+        ).toEqual([['video', 'floatingPromptEnabled']]);
+        expect(await first.evaluate(() => globalThis.__m05MountedMutationProbe?.lookups)).toBe(
+          reply === 'ack' ? 0 : 1
+        );
+        if (reply !== 'ack')
+          expect(await first.evaluate(() => globalThis.__m05MountedMutationProbe?.committed)).toBe(
+            reply === 'lost'
+          );
+        if (reply === 'unknown') {
+          const resumed = context
+            .serviceWorkers()
+            .find((worker) => worker.url() === background.url());
+          if (!resumed) throw new Error('Missing restarted settings worker');
+          expect(await resumed.evaluate(() => 'queuedOptionsWorker' in globalThis)).toBe(false);
+        }
+        await first.evaluate(() => {
+          const events = globalThis.__m05DelayedOptionsEventProbe;
+          if (!events) throw new Error('Expected delayed notifications');
+          events.armed = false;
+          while (events.pending) events.releaseNext();
+        });
+        const alert = first.locator('[data-message-lane="autosave"]');
+        if (reply === 'unknown') {
+          await expect(alert).toContainText('Could not confirm the save');
+          // No confirmation was available. The local value stays editable until reviewed.
+          await expect(local.input).toBeChecked();
+          await (await openCaptureBehavior(first)).toggle.click();
+        }
+        await expect(local.input).not.toBeChecked();
+        await expect(alert).toBeHidden();
+        await second.reload();
+        await expect((await openCaptureBehavior(second)).input).not.toBeChecked();
+        for (const page of [first, second]) {
+          await page.locator('[data-nav-panel="maintenance"]').click();
+          await expectBackup(page, expected);
+        }
+        await first.locator('[data-nav-panel="capture-sources"]').click();
+        await video.locator('..').click();
+        await expect
+          .poll(() => readRaw(second))
+          .toMatchObject({ ...expected, video: { floatingPromptEnabled: false } });
+        await first.reload();
+        await expect((await openCaptureBehavior(first)).input).not.toBeChecked();
+        await expect(video).not.toBeChecked();
+      }
+    );
+  }
 
   const exitCases = [
     ...['reverse', 'disjoint', 'clipboard', 'replace'].flatMap((waiting) =>
