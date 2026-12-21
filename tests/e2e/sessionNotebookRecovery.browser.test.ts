@@ -859,12 +859,17 @@ async function readNotebookDownload(file: string | undefined) {
   return content.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/u, '').trim();
 }
 
-async function openEditedArticle(context: BrowserContext, extensionPage: Page, comment = '') {
+async function openEditedArticle(
+  context: BrowserContext,
+  extensionPage: Page,
+  comment = '',
+  selection = 'First highlight'
+) {
   const { page, tabId } = await openFixtureWithRuntime(
     context,
     extensionPage,
     'https://session-notebook.test/recheck',
-    '<title>Book</title><article><p id="selectable">First highlight</p><p>Other paragraphs which are long enough for article parsing and still remain in the article after edits.</p></article>',
+    `<title>Book</title><article><p id="selectable">${selection}</p><p>Other paragraphs which are long enough for article parsing and still remain in the article after edits.</p></article>`,
     createOptionsFixture({ selectionTriggerMode: 'disabled' }, { exportMode: 'full' })
   );
   await page.bringToFront();
@@ -1627,23 +1632,27 @@ installedTest(
   }
 );
 
-test('compressible notebook text above 512 KiB survives a reader reload and export', async ({
-  context,
-  extensionPage
-}) => {
-  const { page, tabId, editor, current, toggle, finish } = await openEditedArticle(
-    context,
-    extensionPage
-  );
-  const text = '超'.repeat(180000) + ' END';
-  await fillLargeNotebook(editor, text);
-  await expect.poll(current).toMatchObject({ compressedComments: expect.any(String) });
-  await page.reload();
-  await injectContentRuntime(extensionPage, tabId);
-  await toggle.click();
-  await expect.poll(async () => (await editor.innerText()).trim() === text).toBe(true);
-  expect((await finish()).includes(text)).toBe(true);
-});
+for (const sample of [
+  { name: 'compressible notebook text above 512 KiB', size: 180000, selection: 'First highlight' },
+  { name: 'a smaller notebook with a large clipping', size: 170000, selection: '摘'.repeat(3000) }
+]) {
+  test(sample.name + ' survives a reader reload and export', async ({ context, extensionPage }) => {
+    const { page, tabId, editor, current, toggle, finish } = await openEditedArticle(
+      context,
+      extensionPage,
+      '',
+      sample.selection
+    );
+    const text = '超'.repeat(sample.size) + ' END';
+    await fillLargeNotebook(editor, text);
+    await expect.poll(current).toMatchObject({ compressedComments: expect.any(String) });
+    await page.reload();
+    await injectContentRuntime(extensionPage, tabId);
+    await toggle.click();
+    await expect.poll(async () => (await editor.innerText()).trim() === text).toBe(true);
+    expect((await finish()).includes(text)).toBe(true);
+  });
+}
 
 test('hands a redo to the same draft on reload before the committed undo save callback', async ({
   context,
