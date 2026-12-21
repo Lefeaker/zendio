@@ -56,14 +56,23 @@ export async function submitVideoSessionCaptureEdit(
   id: string,
   comment: string
 ): Promise<void> {
+  if (context.state.ending || context.state.disconnected) return;
+  await commitVideoSessionCaptureEdit(context, id, comment);
+}
+
+export async function commitVideoSessionCaptureEdit(
+  context: VideoSessionOperationContext,
+  id: string,
+  comment: string
+): Promise<boolean> {
   const target = context.state.captures.find((capture) => capture.id === id);
-  if (!target) return;
+  if (!target) return false;
   const submission = Symbol();
   latestSubmit.set(target, submission);
   const nextComment = comment.trim();
   let applied = false;
 
-  await runVideoSessionCaptureMutation(context, {
+  return context.runCaptureMutation({
     apply: () => {
       if (!context.state.captures.includes(target)) return null;
       const previousDraft = context.state.commentDrafts[id];
@@ -96,10 +105,12 @@ export async function submitVideoSessionCaptureEdit(
       const { previousComment, previousDraft: draftSnapshot } = result;
       const latest = context.drafts.syncCommentDrafts()[id];
       target.comment = previousComment;
-      if (latest === undefined && draftSnapshot !== undefined) {
-        context.state.commentDrafts[id] = draftSnapshot;
-      }
       context.syncPanel();
+      if (latest === undefined && draftSnapshot !== undefined) {
+        // Reconcile against the rolled-back comment before restoring its editor.
+        context.state.commentDrafts[id] = draftSnapshot;
+        context.dom.setCommentDrafts(context.state.commentDrafts);
+      }
       context.applyHint('failure');
     },
     onSaveError: (error) => {

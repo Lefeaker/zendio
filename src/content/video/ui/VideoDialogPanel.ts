@@ -74,6 +74,7 @@ export class VideoDialogPanel implements UiMountable<
       collapse: this.collapsePersistence,
       content: () => this.surfaceContent(),
       callbacks: options.callbacks,
+      runAfterFlush: (action) => this.commentDrafts.runAfterFlush(action),
       bindEvents: (handle, onFinish, shadow) => {
         const releaseKeyboard = bindVideoInputKeyboardIsolationBoundary(shadow);
         const handlers = createVideoDialogPanelEventHandlers({

@@ -224,3 +224,26 @@ export function clearSessionExportNotice(doc: Document, surface: Surface): void 
   const host = doc.getElementById(`aiob-${surface}-panel`);
   (host?.shadowRoot ?? host)?.querySelector('[data-session-export-notice]')?.remove();
 }
+
+/** Recovery actions can bypass the focused editor and the video note launcher. */
+export function bindSessionPanelFlush(
+  panel: HTMLElement,
+  bind: (flush: () => Promise<boolean>) => () => void,
+  flushNotebook: () => Promise<boolean>
+) {
+  let composing: EventTarget | null = null;
+  function update(event: Event) {
+    composing = event.type === 'compositionstart' ? event.target : null;
+  }
+  const events = ['compositionstart', 'compositionend'];
+  for (const type of events) panel.addEventListener(type, update, true);
+  const unbind = bind(async () => {
+    if (!(await flushNotebook()) || (composing instanceof Node && panel.contains(composing)))
+      return false;
+    return !panel.querySelector<HTMLTextAreaElement>('[data-role="add-note-input"]')?.value;
+  });
+  return () => {
+    unbind();
+    for (const type of events) panel.removeEventListener(type, update, true);
+  };
+}

@@ -15,8 +15,9 @@ export function handleReaderKeydown(event: KeyboardEvent, options: ReaderKeydown
   }
 
   if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
+    if (event.isComposing || event.shiftKey) return;
     event.preventDefault();
-    void options.onFinish();
+    if (!event.repeat) void options.onFinish();
   }
 }
 

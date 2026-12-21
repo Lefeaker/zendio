@@ -702,10 +702,22 @@ export async function removeReaderHighlight(
   });
 }
 
+export async function submitReaderExportComment(
+  context: ReaderSessionOperationContext,
+  id: string,
+  comment: string
+): Promise<boolean> {
+  // Do not pay the autosave debounce for every row during Finish.
+  const saved = await submitReaderHighlightEdit(context, id, comment, context.persistExportAttempt);
+  if (!saved) context.dependencies.showSupportProgress?.({ value: 100, variant: 'failure' });
+  return saved;
+}
+
 export async function submitReaderHighlightEdit(
   context: ReaderSessionOperationContext,
   id: string,
-  nextComment: string
+  nextComment: string,
+  persist = context.persistDraftMutation
 ): Promise<boolean> {
   if (context.state.exporting || context.state.exportDispatched) {
     return true;
@@ -722,7 +734,7 @@ export async function submitReaderHighlightEdit(
     context.highlightManager.updateComment(highlight, nextComment);
     syncReaderHighlightsUi(context);
   };
-  if (!context.runDraftMutation || !context.persistDraftMutation) {
+  if (!context.runDraftMutation || !persist) {
     applyComment();
     panel.clearCommentDraft(id);
     panel.applyHint('panel', context.state.highlights.length);
@@ -750,7 +762,7 @@ export async function submitReaderHighlightEdit(
       panel.applyHint('panel', context.state.highlights.length);
       return { draft, editing, previousComment, previousFootnoteIndex };
     },
-    save: () => context.persistDraftMutation?.() ?? Promise.resolve(),
+    save: persist,
     commit: () => {
       if (ownsEditor() && panel.snapshotCommentDrafts()[id] === undefined) panel.finishEditing();
     },
