@@ -42,7 +42,20 @@ const cases = [
   'notebook/replacement/168000',
   'notebook/replacement/170000',
   'notebook/replacement/176000',
-  'notebook/literal'
+  'notebook/literal',
+  'export/reader/control',
+  'export/reader/meta',
+  ...[
+    'busy',
+    'instant',
+    'clear',
+    'lines',
+    'notebook',
+    'switch-back',
+    'save-again',
+    'clear-again',
+    'confirm-edited'
+  ].flatMap((route) => [`export/reader/${route}`, `export/video/${route}`])
 ].map(scenario);
 
 describe('Chrome installed recovery', () => {

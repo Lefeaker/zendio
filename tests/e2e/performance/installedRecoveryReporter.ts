@@ -10,7 +10,22 @@ const required = {
     )
   ],
   'sessionLifecycleRecovery.browser.test.ts': [
-    ...['downloads', 'local', 'rest'].map((destination) => `interruption/${destination}`)
+    ...['downloads', 'local', 'rest'].map((destination) => `interruption/${destination}`),
+    'export/reader/control',
+    'export/reader/meta',
+    ...['reader', 'video'].flatMap((mode) =>
+      [
+        'busy',
+        'instant',
+        'clear',
+        'lines',
+        'notebook',
+        'switch-back',
+        'save-again',
+        'clear-again',
+        'confirm-edited'
+      ].map((route) => `export/${mode}/${route}`)
+    )
   ],
   'sessionNotebookRecovery.browser.test.ts': [
     'notebook/undo-reopen',

@@ -1587,8 +1587,9 @@ async function openDraftForDownload(
 }
 
 for (const shortcut of ['Control+Enter', 'Meta+Enter']) {
-  test(
+  installedTest(
     'Reader exports an unsubmitted list edit via ' + shortcut,
+    { tag: '@recovery/export/reader/' + (shortcut === 'Meta+Enter' ? 'meta' : 'control') },
     async ({ context, extensionPage }) => {
       const { row, page, verifyFinished } = await openDraftForDownload(
         'reader',
@@ -1603,8 +1604,9 @@ for (const shortcut of ['Control+Enter', 'Meta+Enter']) {
 }
 
 for (const mode of ['reader', 'video'] as const) {
-  test(
+  installedTest(
     mode + ' protects the list while Finish awaits the last comment save',
+    { tag: '@recovery/export/' + mode + '/busy' },
     async ({ context, extensionPage }) => {
       const { row, page, finish, tabId, verifyFinished } = await openDraftForDownload(
         mode,
@@ -1618,6 +1620,9 @@ for (const mode of ['reader', 'video'] as const) {
         await expect(row).toBeVisible();
         await expect(row).not.toBeEditable();
         await expect(finish).toBeDisabled();
+        await page.keyboard.press('Control+Enter');
+        await page.keyboard.press('Escape');
+        await expect(finish).toBeDisabled();
       } finally {
         await releaseRecoveryReply(extensionPage, tabId);
       }
@@ -1625,28 +1630,81 @@ for (const mode of ['reader', 'video'] as const) {
     }
   );
 
-  test(
-    mode + ' saves the latest unsubmitted edit on explicit save-again',
-    async ({ context, extensionPage }) => {
-      const { page, finish, tabId, typeDraft, readOutput, verifyFinished } =
-        await openDraftForDownload(mode, context, extensionPage);
-      await interceptRecoveryReply(
-        extensionPage,
-        tabId,
-        mode === 'reader' ? 'CLIP_RESULT' : 'videoClip',
-        'lose'
-      );
-      await finish.click();
-      const again = page.locator('[data-export-recovery="save-again"]');
-      await expect(again).toBeVisible();
-      const first = await readOutput();
-      expect(first.markdown).toContain('Initial list edit');
-      const overlay = page.locator('#aiob-support-prompt');
-      if (await overlay.isVisible()) await overlay.click({ position: { x: 3, y: 3 } });
-      await typeDraft('Changed after missing reply');
-      await again.click();
-      const second = await verifyFinished('Changed after missing reply', first.id);
-      expect(second).not.toContain('Initial list edit');
-    }
-  );
+  const retained = mode === 'video' ? 'browserListenerScope' : 'A durable highlight';
+  for (const route of ['instant', 'clear', 'lines', 'notebook', 'switch-back'] as const) {
+    installedTest(
+      mode + ' exports only the last list input through ' + route,
+      { tag: '@recovery/export/' + mode + '/' + route },
+      async ({ context, extensionPage }) => {
+        const { page, row, finish, verifyFinished } = await openDraftForDownload(
+          mode,
+          context,
+          extensionPage
+        );
+        const value =
+          route === 'clear'
+            ? ''
+            : route === 'lines'
+              ? 'First line\nFinal line'
+              : 'Unsubmitted annotation';
+        await row.fill(value);
+        await expect(row).toHaveValue(value);
+        if (route === 'notebook' || route === 'switch-back') {
+          const toggle = page.locator('.session-notebook-toggle');
+          await toggle.click();
+          await expect(page.locator('.session-notebook-editor')).toContainText(value);
+          if (route === 'switch-back') {
+            await toggle.click();
+            await expect(row).toHaveValue(value);
+          }
+        }
+        await finish.click();
+        const md = await verifyFinished(value.split('\n')[0] || retained);
+        if (route === 'lines') expect(md).toContain('Final line');
+        expect(md).not.toContain('Initial list edit');
+        expect(md).not.toContain('Initial video note');
+      }
+    );
+  }
+
+  for (const recovery of ['save-again', 'clear-again', 'confirm-edited'] as const) {
+    installedTest(
+      recovery === 'save-again'
+        ? mode + ' saves the latest unsubmitted edit on explicit save-again'
+        : mode +
+            ' preserves later edits when the export reply is lost and the user selects ' +
+            recovery,
+      { tag: '@recovery/export/' + mode + '/' + recovery },
+      async ({ context, extensionPage }) => {
+        const { page, finish, tabId, row, typeDraft, readOutput, verifyFinished } =
+          await openDraftForDownload(mode, context, extensionPage);
+        const operation = mode === 'reader' ? 'CLIP_RESULT' : 'videoClip';
+        await interceptRecoveryReply(extensionPage, tabId, operation, 'lose');
+        await finish.click();
+        await expect(page.locator('html')).toHaveAttribute('data-recovery-fault', operation);
+        const again = page.locator('[data-export-recovery="save-again"]');
+        await expect(again).toBeVisible();
+        const first = await readOutput();
+        expect(first.markdown).toContain('Initial list edit');
+        const overlay = page.locator('#aiob-support-prompt');
+        if (await overlay.isVisible()) await overlay.click({ position: { x: 3, y: 3 } });
+        const latest = 'Changed after missing reply';
+        if (recovery === 'clear-again') await row.fill('');
+        else await typeDraft(latest);
+        if (recovery === 'confirm-edited') {
+          await page.locator('[data-export-recovery="confirm-saved"]').click();
+          await expect(row).toHaveValue(latest);
+          await expect(page.locator('[data-session-export-notice]')).toContainText('changed');
+          expect((await readOutput()).id).toBe(first.id);
+          await finish.click();
+        } else await again.click();
+        const second = await verifyFinished(
+          recovery === 'clear-again' ? retained : latest,
+          first.id
+        );
+        expect(second).not.toContain('Initial list edit');
+        expect(second).not.toContain('Initial video note');
+      }
+    );
+  }
 }
