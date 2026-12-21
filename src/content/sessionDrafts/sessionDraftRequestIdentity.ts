@@ -19,7 +19,9 @@ export function compositeRequestId(
   return `${operation}-${digestKey}`;
 }
 
-export function exactKey(envelope: LegacySessionDraftEnvelope): string {
+export function exactKey(
+  envelope: Pick<LegacySessionDraftEnvelope, 'mode' | 'pageUrl' | 'draftId'>
+): string {
   return Draft.createSessionDraftStorageKey({
     mode: envelope.mode,
     pageKey: Draft.createSessionDraftPageKey(envelope.mode, envelope.pageUrl),
