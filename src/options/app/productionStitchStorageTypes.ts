@@ -24,7 +24,8 @@ export interface ProductionStitchPersistenceOptions {
   getDraft(): CompleteOptions;
   getState(): PreviewStoreState;
   isActive(): boolean;
-  installImportedOptions(options: CompleteOptions): void;
+  captureWidgetReset(): () => void;
+  hasProtectedWidgets(): boolean;
   setAppData(appData: PreviewContent): void;
   setMaintenanceActionNotice(notice: ProductionMaintenanceActionNotice): void;
   collectDraftWithWidgets(): CompleteOptions;

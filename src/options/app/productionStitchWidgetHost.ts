@@ -26,6 +26,7 @@ export interface ProductionStitchWidgetHost {
   markDirty(key: string): void;
   mountWidget(widgetType: string, host: HTMLElement): void;
   reconcileRenderProtection(persistentDirtyPathKeys: readonly string[]): void;
+  captureDirtyReset(): () => void;
   resetDirty(): void;
 }
 
@@ -116,7 +117,9 @@ export function createProductionStitchWidgetHost(
       {
         notifyDirty: (keys = [], meta) => {
           keys.forEach((key) => {
-            dirtyWidgetKeys.add(key);
+            // Invalid text stays in the widget. Its last valid value can predate a rebase.
+            if (meta?.invalid) dirtyWidgetKeys.delete(key);
+            else dirtyWidgetKeys.add(key);
             renderProtection.set(key, { invalid: meta?.invalid === true });
           });
           if (meta?.invalid) {
@@ -169,6 +172,16 @@ export function createProductionStitchWidgetHost(
       renderProtection.forEach((protection, key) => {
         if (!protection.invalid && !persistent.has(key)) renderProtection.delete(key);
       });
+    },
+    captureDirtyReset() {
+      const prior = new Map(renderProtection);
+      return () => {
+        for (const [key, edit] of prior) {
+          if (renderProtection.get(key) !== edit) continue;
+          dirtyWidgetKeys.delete(key);
+          renderProtection.delete(key);
+        }
+      };
     },
     resetDirty() {
       dirtyWidgetKeys.clear();

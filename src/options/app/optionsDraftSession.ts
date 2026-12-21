@@ -30,19 +30,17 @@ const valuesEqual = areStateValuesEqual,
   pathKey = optionsPathKey;
 type StateValue = Parameters<typeof valuesEqual>[0];
 
-interface MutableDirtyPathOwnership {
-  path: OptionsPath;
-  editGeneration: number;
-  value: StateValue;
-}
+type LocalEdit = Omit<DirtyPathOwnership, 'authorityRevision'>;
+
 export class OptionsDraftSession {
   private authoritative: CompleteOptions;
   private working: CompleteOptions;
   private revision = 1;
   private nextEditGeneration = 1;
+  private firstImportEdit = Infinity;
   private nextIntentId = 1;
   private admissionGeneration = 0;
-  private readonly dirty = new Map<string, MutableDirtyPathOwnership>();
+  private readonly dirty = new Map<string, LocalEdit>();
   private readonly admitted = new Map<number, readonly DirtyPathOwnership[]>();
   private readonly authorityRevisions = new OptionsAuthorityRevisions(this.revision);
 
@@ -68,21 +66,11 @@ export class OptionsDraftSession {
     const changedPaths = diffOptionsPaths(this.working, nextDraft);
     this.admissionGeneration += 1;
     for (const path of changedPaths) {
-      const key = pathKey(path);
-      const nextValue = readPath(nextDraft, path);
-      const authoritativeValue = readPath(this.authoritative, path);
-      if (
-        valuesEqual(nextValue, authoritativeValue) &&
-        !this.admittedValueWillChangeBase(key, authoritativeValue)
-      ) {
-        this.dirty.delete(key);
-      } else {
-        this.dirty.set(key, {
-          path,
-          editGeneration: this.nextEditGeneration++,
-          value: cloneStateValue(nextValue)
-        });
-      }
+      this.dirty.set(pathKey(path), {
+        path,
+        editGeneration: this.nextEditGeneration++,
+        value: cloneStateValue(readPath(nextDraft, path))
+      });
     }
     this.reconcileDirtyWithAuthoritative();
     this.working = this.composeWorkingDraft();
@@ -185,15 +173,29 @@ export class OptionsDraftSession {
     // Dirty ownership is intentionally retained for the existing bounded retry owner.
   }
 
+  beginImport(): void {
+    this.firstImportEdit = this.nextEditGeneration;
+  }
+
+  endImport(): boolean {
+    const before = this.dirty.size;
+    this.firstImportEdit = Infinity;
+    this.reconcileDirtyWithAuthoritative();
+    return before !== this.dirty.size;
+  }
+
   resetAuthoritative(nextSnapshot: CompleteOptions): OptionsDraftSessionTransition {
     const previousWorking = this.working;
     const previousDirtyKeys = this.getDirtyPathKeys();
     this.authoritative = deepClone(nextSnapshot);
-    this.dirty.clear();
+    for (const [key, edit] of this.dirty) {
+      if (edit.editGeneration < this.firstImportEdit) this.dirty.delete(key);
+    }
+    this.endImport();
     this.admitted.clear();
     this.revision += 1;
     this.authorityRevisions.reset(this.revision);
-    this.working = deepClone(nextSnapshot);
+    this.working = this.composeWorkingDraft();
     const changedPaths = diffOptionsPaths(previousWorking, this.working);
     return this.transition(changedPaths, previousDirtyKeys);
   }
@@ -224,6 +226,7 @@ export class OptionsDraftSession {
     for (const [key, owned] of this.dirty) {
       const authoritativeValue = readPath(this.authoritative, owned.path);
       if (
+        owned.editGeneration < this.firstImportEdit &&
         valuesEqual(owned.value, authoritativeValue) &&
         !this.admittedValueWillChangeBase(key, authoritativeValue)
       )

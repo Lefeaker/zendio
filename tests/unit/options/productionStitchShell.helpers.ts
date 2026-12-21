@@ -55,6 +55,7 @@ export function createController() {
     applyToForm: vi.fn(),
     saveSnapshot: vi.fn(),
     saveRaw: vi.fn(),
+    beginImport: vi.fn(() => () => undefined),
     applyImportedConfig: vi.fn(),
     readForm: vi.fn(),
     cancelAutoSave: vi.fn(),

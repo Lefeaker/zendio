@@ -132,12 +132,9 @@ export class OptionsController {
     }
   }
   private async handoffPendingAutoSave(): Promise<void> {
+    while (this.autoSaveDurability.pendingImport) await this.autoSaveDurability.pendingImport;
     if (!this.hasPendingAutoSave) return;
-    if (this.autoSaveTimer) {
-      clearTimeout(this.autoSaveTimer);
-      this.autoSaveTimer = null;
-    }
-    this.hasPendingAutoSave = false;
+    this.cancelAutoSave();
     const intent = this.requireDraftSession().createIntent();
     if (intent) this.autoSaveDurability.enqueue({ intent, reason: 'auto' });
     else this.reconcileCleanAutoSave();
@@ -156,51 +153,60 @@ export class OptionsController {
     return stored;
   }
   async applyToForm(options?: StoredOptions): Promise<void> {
-    const target = options ?? this.snapshot ?? {};
-    await this.formAdapter.apply(target);
+    await this.formAdapter.apply(options ?? this.snapshot ?? {});
+  }
+  beginImport(): () => void {
+    return this.autoSaveDurability.beginImport(this.requireDraftSession(), () =>
+      this.applyMountedTransition({ changed: false, changedPaths: [], ownershipChanged: true })
+    );
   }
   async saveSnapshot({
     reason,
     draft
   }: SaveSnapshotOptions): Promise<CompleteOptions | StoredOptions> {
-    const payload = draft ?? this.formAdapter.read(this.snapshot);
-    const cloned = deepClone(payload);
+    const cloned = deepClone(draft ?? this.formAdapter.read(this.snapshot));
+    const session = this.requireDraftSession();
     if (reason === 'import') {
       if (!this.persistence.replace) throw new Error('OPTIONS_STRICT_REPLACE_UNAVAILABLE');
-      const shouldResumeAutoSave =
-        this.hasPendingAutoSave || this.requireDraftSession().getDirtyPathKeys().length > 0;
-      this.cancelAutoSave();
-      await this.autoSaveDurability.flush();
+      const finish = this.beginImport();
       try {
-        const acknowledged = mergeOptions(await this.persistence.replace(cloned));
-        const transition = this.requireDraftSession().resetAuthoritative(acknowledged);
-        this.snapshot = acknowledged;
-        this.applyMountedTransition(transition);
-        this.callbacks.onSaveSuccess?.(reason, acknowledged);
-        return acknowledged;
+        await this.autoSaveDurability.flush();
+        const before = session.getRevision();
+        const receipt = await this.persistence.replace(cloned);
+        const current =
+          session.getRevision() === before
+            ? mergeOptions(receipt)
+            : session.getAuthoritativeSnapshot();
+        const transition = session.resetAuthoritative(current);
+        this.snapshot = current;
+        this.applyMountedTransition(transition, true);
+        this.callbacks.onSaveSuccess?.(reason, current);
+        return session.getWorkingDraft();
       } catch (error) {
-        if (shouldResumeAutoSave) this.armCapturedAutoSave();
         this.callbacks.onSaveError?.(reason, error);
         throw error;
+      } finally {
+        finish();
       }
     }
-    this.requireDraftSession().captureLocalDraft(mergeOptions(cloned));
-    const intent = this.requireDraftSession().createIntent();
+    session.captureLocalDraft(mergeOptions(cloned));
+    while (this.autoSaveDurability.pendingImport) await this.autoSaveDurability.pendingImport;
+    const intent = session.createIntent();
     if (intent) {
       this.autoSaveDurability.enqueue({ intent, reason });
       await this.autoSaveDurability.flush();
     } else {
       this.reconcileCleanAutoSave();
-      this.callbacks.onSaveSuccess?.(reason, this.requireDraftSession().getWorkingDraft());
+      this.callbacks.onSaveSuccess?.(reason, session.getWorkingDraft());
     }
-    return this.requireDraftSession().getWorkingDraft();
+    return session.getWorkingDraft();
   }
   async saveRaw(options: StoredOptions | CompleteOptions): Promise<void> {
     await this.saveSnapshot({ reason: 'manual', draft: options });
   }
   async applyImportedConfig(options: CompleteOptions): Promise<void> {
     await this.saveSnapshot({ reason: 'import', draft: options });
-    await this.applyToForm(this.snapshot ?? undefined);
+    await this.applyToForm(this.requireDraftSession().getWorkingDraft());
   }
   async dispose(): Promise<void> {
     await this.flushPendingAutoSave();
@@ -208,10 +214,7 @@ export class OptionsController {
     this.unsubscribePersistence = null;
   }
   private requireDraftSession(): OptionsDraftSession {
-    if (!this.draftSession) {
-      this.draftSession = createOptionsDraftSession(mergeOptions(this.snapshot ?? {}));
-    }
-    return this.draftSession;
+    return (this.draftSession ??= createOptionsDraftSession(mergeOptions(this.snapshot ?? {})));
   }
   private applyMountedTransition(
     transition: OptionsDraftSessionTransition,

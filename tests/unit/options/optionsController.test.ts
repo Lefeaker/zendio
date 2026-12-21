@@ -412,6 +412,102 @@ describe('OptionsController', () => {
     expect(saveMock).not.toHaveBeenCalled();
   });
 
+  it('uses the latest observed snapshot for the form and callbacks after a late import acknowledgement', async () => {
+    const onSaveSuccess = vi.fn();
+    const controller = createOptionsController({ persistence, formAdapter, onSaveSuccess });
+    await controller.loadInitialState();
+    const imported = mergeOptions({ interfaceTheme: 'dark', aiChat: { userName: 'imported' } });
+    const remote = mergeOptions({ interfaceTheme: 'light', aiChat: { userName: 'updated' } });
+    replaceMock.mockImplementationOnce(async () => {
+      controller.setSnapshot(imported);
+      controller.setSnapshot(remote);
+      return imported;
+    });
+    await controller.applyImportedConfig(imported);
+    expect(controller.getSnapshot()).toEqual(remote);
+    expect(applyMock).toHaveBeenCalledWith(remote);
+    expect(onSaveSuccess).toHaveBeenCalledWith('import', remote);
+  });
+
+  it.each([true, false])(
+    'keeps new edits through an import when replacement succeeds=%s',
+    async (succeeds) => {
+      vi.useFakeTimers();
+      const controller = createOptionsController({
+        persistence,
+        formAdapter,
+        autoSaveDebounceMs: 10
+      });
+      await controller.loadInitialState();
+      const original = structuredClone(repositorySnapshot);
+      original.aiChat.userName = 'before';
+      original.templates.article = 'before';
+      controller.scheduleAutoSave(() => original);
+      const imported = mergeOptions({
+        aiChat: { userName: 'imported' },
+        templates: { article: 'imported' }
+      });
+      let release: (() => void) | undefined;
+      replaceMock.mockImplementationOnce(
+        () =>
+          new Promise((resolve, reject) => {
+            release = () => {
+              if (!succeeds) return reject(new Error('replace failed'));
+              repositorySnapshot = structuredClone(imported);
+              resolve(imported);
+            };
+          })
+      );
+      const pending = controller.applyImportedConfig(imported);
+      await vi.advanceTimersByTimeAsync(0);
+      const latest = structuredClone(original);
+      latest.aiChat.userName = 'after';
+      controller.scheduleAutoSave(() => latest);
+      await vi.advanceTimersByTimeAsync(10);
+      expect(saveMock).not.toHaveBeenCalled();
+      release?.();
+      if (succeeds) {
+        await pending;
+        expect(applyMock).toHaveBeenCalledWith(
+          expect.objectContaining({
+            aiChat: expect.objectContaining({ userName: 'after' }),
+            templates: expect.objectContaining({ article: 'imported' })
+          })
+        );
+      } else await expect(pending).rejects.toThrow('replace failed');
+      await controller.flushPendingAutoSave();
+      expect(saveMock).toHaveBeenCalledTimes(1);
+      expect(repositorySnapshot.aiChat.userName).toBe('after');
+      expect(repositorySnapshot.templates.article).toBe(succeeds ? 'imported' : 'before');
+      expect(controller.getSnapshot()).toEqual(repositorySnapshot);
+    }
+  );
+
+  it.each([true, false])(
+    'reconciles a reversal to the original value when replacement succeeds=%s',
+    async (succeeds) => {
+      const controller = createOptionsController({ persistence, formAdapter });
+      await controller.loadInitialState();
+      const mounted = vi.fn<(draft: CompleteOptions, transition: MountedDraftRebase) => void>();
+      controller.bindMountedDraftRebase(mounted);
+      const original = structuredClone(repositorySnapshot);
+      const imported = structuredClone(original);
+      imported.interfaceTheme = 'dark';
+      const before = structuredClone(original);
+      before.interfaceTheme = 'light';
+      controller.scheduleAutoSave(() => before);
+      if (!succeeds) replaceMock.mockRejectedValueOnce(new Error('replace failed'));
+      const pending = controller.applyImportedConfig(imported);
+      controller.scheduleAutoSave(() => original);
+      if (succeeds) await pending;
+      else await expect(pending).rejects.toThrow('replace failed');
+      await controller.flushPendingAutoSave();
+      expect(repositorySnapshot.interfaceTheme).toBe(original.interfaceTheme);
+      expect(saveMock).toHaveBeenCalledTimes(succeeds ? 1 : 0);
+      expect(mounted.mock.calls.at(-1)?.[1].dirtyPathKeys).toEqual([]);
+    }
+  );
+
   it('preserves the pre-import dirty intent when strict replacement fails', async () => {
     vi.useFakeTimers();
     const failure = new Error('replace failed');
