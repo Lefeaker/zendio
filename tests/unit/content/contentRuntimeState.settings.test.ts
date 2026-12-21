@@ -1,4 +1,5 @@
 /* @vitest-environment jsdom */
+import { observePageTransitions } from '../../utils/pageTransition';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createContentRuntimeState } from '../../../src/content/runtime/contentRuntimeState';
 import { ChromeOptionsRepository } from '../../../src/infrastructure/repositories/ChromeOptionsRepository';
@@ -62,7 +63,16 @@ async function settle() {
 }
 
 describe('content configuration ordering', () => {
+  it('still applies live configuration after a script dispatches pagehide without pageshow', () => {
+    const f = fixture(enabled);
+    f.state.startOptionsLifecycle();
+    window.dispatchEvent(new PageTransitionEvent('pagehide'));
+    f.listeners[0]?.(disabled);
+    expect(f.state.getFragmentClipperConfig().selectionTriggerMode).toBe('disabled');
+    expect(f.off).not.toHaveBeenCalled();
+  });
   it('reads one production Options snapshot at startup and one at BFCache resume', async () => {
+    const native = observePageTransitions();
     const harness = createTestPlatformHarness();
     const raw = new ChromeOptionsRepository(harness.storage);
     const optionsRepository = new OptionsMutationClient(raw, harness.messaging);
@@ -73,11 +83,12 @@ describe('content configuration ordering', () => {
     state.startOptionsLifecycle();
     await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(1));
 
-    window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
-    window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+    native('pagehide', true);
+    native('pageshow', true);
     await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(2));
   });
   it('keeps ordinary configuration active after a persisted transition in the content entry', async () => {
+    const native = observePageTransitions();
     const harness = createTestPlatformHarness();
     harness.configure();
     harness.runtime.sendMessage = harness.messaging.send.bind(harness.messaging);
@@ -89,11 +100,11 @@ describe('content configuration ordering', () => {
       await import('@content/index');
       await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(1));
 
-      window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
-      window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+      native('pagehide', true);
+      native('pageshow', true);
       await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(2));
     } finally {
-      window.dispatchEvent(new PageTransitionEvent('pagehide'));
+      native('pagehide', false);
     }
   });
 
@@ -161,6 +172,7 @@ describe('content configuration ordering', () => {
   });
 
   it('handles the latest selection with the first saved snapshot and drops suspended gestures', () => {
+    const native = observePageTransitions();
     const f = fixture();
     const stale = vi.fn();
     const applied: string[] = [];
@@ -172,8 +184,8 @@ describe('content configuration ordering', () => {
     f.listeners[0]?.(enabled);
     f.state.withSelectionConfig(select);
     expect(applied).toEqual(['direct', 'direct']);
-    window.dispatchEvent(new Event('pagehide'));
-    window.dispatchEvent(new Event('pageshow'));
+    native('pagehide');
+    native('pageshow');
     f.state.withSelectionConfig(stale);
     f.state.stopOptionsLifecycle();
     f.listeners[1]?.(enabled);
@@ -181,13 +193,14 @@ describe('content configuration ordering', () => {
   });
 
   it('is idempotent and refreshes once on BFCache resume', () => {
+    const native = observePageTransitions();
     const f = fixture();
     f.state.startOptionsLifecycle();
     f.state.startOptionsLifecycle();
     expect(f.listeners).toHaveLength(1);
     expect(f.get).not.toHaveBeenCalled();
-    window.dispatchEvent(new Event('pagehide'));
-    window.dispatchEvent(new Event('pageshow'));
+    native('pagehide');
+    native('pageshow');
     f.listeners[1]?.(disabled);
     f.listeners[0]?.(enabled);
     expect(f.get).not.toHaveBeenCalled();

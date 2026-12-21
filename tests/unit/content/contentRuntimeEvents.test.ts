@@ -65,12 +65,13 @@ function createTracker(options: { insideUi?: boolean } = {}) {
   };
 }
 
-it('requires an explicit exit or a native legacy pagehide before releasing the editor', () => {
+it('releases the editor only on native non-cached pagehide, including a missing cache flag', () => {
   expect(isPageExit(new Event('pagehide'))).toBe(false);
+  expect(isPageExit(new PageTransitionEvent('pagehide'))).toBe(false);
   expect(isPageExit({ isTrusted: true })).toBe(true);
   for (const isTrusted of [true, false]) {
     expect(isPageExit({ isTrusted, persisted: true })).toBe(false);
-    expect(isPageExit({ isTrusted, persisted: false })).toBe(true);
+    expect(isPageExit({ isTrusted, persisted: false })).toBe(isTrusted);
   }
 });
 

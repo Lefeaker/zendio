@@ -71,7 +71,7 @@ export class ContentScriptContext {
   };
   private readonly handlePageHide = (event: PageTransitionEvent): void => {
     if (isPageExit(event)) this.dispose();
-    else if (event.persisted) this.closeActivePopups({ transient: true });
+    else if (event.isTrusted && event.persisted) this.closeActivePopups({ transient: true });
   };
 
   constructor(storage?: StorageService) {

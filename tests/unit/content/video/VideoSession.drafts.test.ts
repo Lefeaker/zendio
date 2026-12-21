@@ -1,4 +1,5 @@
 /* @vitest-environment jsdom */
+import { observePageTransitions } from '../../../utils/pageTransition';
 
 import {
   __resetContentSessionRegistryForTests,
@@ -283,6 +284,7 @@ describe('VideoSession drafts', () => {
   );
 
   it('syncs live sixth draft before pagehide flush persists a restorable draft', async () => {
+    const native = observePageTransitions();
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-03-14T10:00:00Z'));
     const sixthDraft = 'sixth draft that must survive pagehide flush';
@@ -305,7 +307,7 @@ describe('VideoSession drafts', () => {
     };
 
     vi.mocked(deps.storage.local.setMany).mockClear();
-    window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: false }));
+    native('pagehide', false);
     await vi.advanceTimersByTimeAsync(200);
     await waitForMockCalls(vi.mocked(deps.storage.local.setMany), 2);
     await flushMutationWork();

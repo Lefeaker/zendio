@@ -7,6 +7,7 @@ import {
   type TestInfo
 } from '@playwright/test';
 import fs from 'node:fs/promises';
+import { recoveryDrafts } from './utils/sessionRecoveryHarness';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -1359,29 +1360,56 @@ test.describe('Video Panel persistent browser relaunch flow', () => {
         });
 
       const initialExtensionId = initialHarness.extensionId;
-      await runStage(testInfo, 'dispatch persistent pagehide', () =>
-        initialPage.evaluate(() => {
-          window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: false }));
-        })
-      );
-      await runStage(testInfo, 'wait persistent draft lease release', async () => {
-        await expect
-          .poll(
-            async () => {
-              const summary = await readVideoStorageSummary(initialHarness.extensionPage);
-              return (
-                summary.drafts.find((entry) => entry.pageUrl?.includes('persistent-relaunch'))
-                  ?.status ?? null
-              );
-            },
-            { timeout: 10000, message: 'pagehide did not release the persistent draft lease' }
-          )
-          .toBe('restorable');
+      const records = () => recoveryDrafts(initialHarness.extensionPage, relaunchUrl);
+      const [original] = await records();
+      const leaseId = original.record.lease?.leaseId;
+      expect(leaseId).toBeTruthy();
+      await runStage(testInfo, 'dispatch persistent pagehide', async () => {
+        expect(
+          await initialPage.evaluate(() => {
+            const event = new PageTransitionEvent('pagehide', { persisted: false });
+            window.dispatchEvent(event);
+            return event.isTrusted;
+          })
+        ).toBe(false);
       });
+      const row = initialPage.locator('[data-capture-input]').first();
+      await expect(row).toBeVisible();
+      await expect(row).toBeEditable();
+      await expect(row).toHaveValue(persistentDraft);
+      const finalDraft = persistentDraft + ' after two more edits';
+      let revision = original.record.revision;
+      for (const value of [persistentDraft + ' resumed', finalDraft]) {
+        await row.fill(value);
+        await expect
+          .poll(async () => JSON.stringify((await records())[0]?.record.payload))
+          .toContain(value);
+        const active = await records();
+        expect(active).toHaveLength(1);
+        expect(active[0]).toMatchObject({
+          key: original.key,
+          record: { status: 'active', lease: { leaseId } }
+        });
+        expect(active[0].record.revision).toBeGreaterThan(revision);
+        revision = active[0].record.revision;
+      }
+      const [priorClose] = await readVideoDraftEntries(initialHarness.extensionPage);
+      expect(Object.values(priorClose.commentDrafts)).toEqual([finalDraft]);
       await runStage(testInfo, 'close initial fixture page before browser relaunch', () =>
         initialPage.close()
       );
       page = null;
+      await runStage(testInfo, 'wait persistent draft lease release', async () => {
+        await expect
+          .poll(() => readVideoDraftEntries(initialHarness.extensionPage), {
+            timeout: 10000,
+            message: 'real tab close did not release the persistent draft lease'
+          })
+          .toEqual([{ ...priorClose, status: 'restorable' }]);
+        const [released] = await records();
+        expect(released.record.lease).toBeUndefined();
+        expect(released.record.revision).toBeGreaterThan(revision);
+      });
       const initialContext = context;
       await runStage(testInfo, 'close initial persistent context', () => initialContext.close());
       context = null;
@@ -1408,9 +1436,7 @@ test.describe('Video Panel persistent browser relaunch flow', () => {
       });
       await expandVideoPanel(relaunchedPage);
       await expect(relaunchedPage.locator('[data-role="capture-item"]')).toHaveCount(1);
-      await expect(relaunchedPage.locator('[data-capture-input]').first()).toHaveValue(
-        persistentDraft
-      );
+      await expect(relaunchedPage.locator('[data-capture-input]').first()).toHaveValue(finalDraft);
 
       const relaunchedToggle = relaunchedPage
         .locator('[data-role="capture-item"]')
@@ -1437,7 +1463,7 @@ test.describe('Video Panel persistent browser relaunch flow', () => {
               screenshotRefCount: firstDraft?.screenshotRefCount ?? 0,
               containsInlineScreenshotPayload: firstDraft?.containsInlineScreenshotPayload ?? false,
               draftTextCount: Object.values(firstDraft?.commentDrafts ?? {}).filter(
-                (draft) => draft === persistentDraft
+                (draft) => draft === finalDraft
               ).length,
               cacheEntryCount: summary.cacheEntryCount,
               cacheIndexEntryCount: summary.cacheIndexEntryCount,
@@ -1460,6 +1486,11 @@ test.describe('Video Panel persistent browser relaunch flow', () => {
           cacheIndexEntryCount: 1,
           legacyStorageCacheEntryCount: 0
         });
+      const [claimed] = await recoveryDrafts(relaunchedHarness.extensionPage, relaunchUrl);
+      expect(claimed.key).toBe(original.key);
+      expect(claimed.record.status).toBe('active');
+      expect(claimed.record.lease?.leaseId).toBeTruthy();
+      expect(claimed.record.lease?.leaseId).not.toBe(leaseId);
       const prior = await readVideoDraftEntries(relaunchedHarness.extensionPage);
       await relaunchedPage.close();
       await expect
