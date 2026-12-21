@@ -89,9 +89,19 @@ CI 的 Browser smoke flow 先跑迁移冒烟，再用 `build:fast` 重建 Chrome
 node scripts/run-bounded-command.mjs --profile playwright-v1 -- test --config=tests/e2e/performance/installedRecovery.config.ts
 ```
 
-### 视觉回归
+### 保存、退出和恢复回归
 
 [生产恢复配置](../tests/e2e/performance/installedRecovery.config.ts)按稳定标签收集。加 `--list` 可检查清单。正式运行还会核对每条结果，缺失、重复、意外增加或跳过都会使任务失败。若看到 `Installed recovery contract failed`，按诊断中的文件和标签检查相应注册与[场景清单](../tests/e2e/performance/installedRecoveryReporter.ts)，不要覆盖配置中的报告器。
+
+开发包用下列命令单独运行两种编辑器和设置页的关键组合。需要完整状态组时使用上面的 `test:e2e:browser:state`，它同时收集这些测试和其他故障恢复路径。安装恢复单路运行相同测试体，验证生产包及固定清单。禁止将筛选参数传给完整安装恢复命令，缺少清单项时报告器会拒绝通过。
+
+```bash
+node scripts/run-bounded-command.mjs --profile playwright-v1 -- test tests/e2e/sessionLifecycleRecovery.browser.test.ts tests/e2e/sessionNotebookRecovery.browser.test.ts tests/e2e/optionsCrossContextMutation.browser.test.ts --project=chromium-desktop -g 'recovery/(edit|exit|export|options|notebook/(replacement|literal))/?.*'
+```
+
+设置用 `@recovery/options/` 验证同字段反转、跨字段修改、读剪贴板和整份配置替换期间退出。校验故障实际命中，核对后台存储、另页、重开、导出 JSON 和下一次保存。第一笔写入被拒绝时不得恢复旧表单覆盖另一页。另用集成测试 `yamlOverridesFlow.test.ts` 和单元测试 `optionsController.test.ts` 区分通知与回执到达顺序。保留首次失败、当时的实际版本、耗时和复测结果。等待输入框、消息发送、写入、回执、关闭和最终文件各属不同阶段，未到达目标操作的超时不能推断写入内容错误。
+
+### 视觉回归
 
 [CI 视觉配置](../playwright.visual-ci.config.ts)只用于 GitHub Actions 的三个 visual 任务。独立的 YAML 任务已覆盖三个设备，Browser smoke flow 已覆盖桌面迁移。CI 视觉矩阵继续运行平板与手机迁移。复现某个 CI 任务时用下列命令，将项目名按需替换为 `chromium-tablet` 或 `chromium-mobile`。单独执行这条命令不会补跑专用任务。
 
@@ -141,7 +151,7 @@ rg '"firstFailed":true|"status":"failed"|"aboveReference":true' tmp/quality/test
 
 ### State 资源与恢复耗时
 
-State 保持两个 worker，按文件分配。[会话生命周期](../tests/e2e/sessionLifecycleRecovery.browser.test.ts)覆盖草稿、附件续传和三种中断目的地。[笔记本](../tests/e2e/sessionNotebookRecovery.browser.test.ts)独立验证编辑、撤销、重载与导出。两者共享[逐例准备](../tests/e2e/utils/sessionRecoveryHarness.ts)。生产安装恢复仍单路运行，由[清单](../tests/e2e/performance/installedRecoveryReporter.ts)核对附件 7 项、中断 3 项、笔记本 14 项和导出 20 项。移动测试后原始 Playwright 用例 ID 可能改变，跨版本比较要按迁移前后的标题及生产标签对齐。
+State 保持两个 worker，按文件分配。[会话生命周期](../tests/e2e/sessionLifecycleRecovery.browser.test.ts)覆盖草稿、附件续传和三种中断目的地。[笔记本](../tests/e2e/sessionNotebookRecovery.browser.test.ts)独立验证编辑、撤销、重载与导出。两者共享[逐例准备](../tests/e2e/utils/sessionRecoveryHarness.ts)。生产安装恢复仍单路运行，由[清单](../tests/e2e/performance/installedRecoveryReporter.ts)核对附件 7 项、中断 3 项、笔记本 14 项、导出 20 项、设置 11 项。移动测试后原始 Playwright 用例 ID 可能改变，跨版本比较要按迁移前后的标题及生产标签对齐。
 
 在 State 和生产恢复的 `zendio-test-run` 记录中按同一个 `run` 查找两类事件。仅列举用例不计入运行。
 
@@ -336,7 +346,7 @@ in private ops assets, not this product repository.
 - exact retained usage-chart owner：`src/ui/domains/usage-chart/*`；不授权恢复 generic domain/pattern layer
 - Options mainline audit：`audit:options-mainline:report` 使用 TypeScript AST 检查生产 patch/ack 链：persistence 的 readonly patches 与 store Promise 传递、controller 等待保存后才确认 intent/报告成功、store 等待 repository.patch 并返回经规范化的 authoritative acknowledgement。此静态契约忽略格式与注释差异；retired repository/sectionRegistry、single persistence adapter 和 section 直接写入限制继续生效。section 禁止直写的 source rule 由生产扫描与合成故障测试共用；测试直接提供源文本，不虚构退役目录中的文件消费者。行为正确性仍由 Options persistence/controller 的单元与浏览器路径验证。
 - Options 主链：`src/options/index.ts -> src/options/runtimeEntry.ts -> src/options/app/bootstrap.ts`
-- Options 持久化：`optionsDraftSession.ts` 持有 authoritative snapshot/revision 与逐路径 edit generation；`optionsController.ts` 经 `optionsStore.save()` 发送 scoped patch，`optionsControllerDurability.ts` 串行持有写入与 page-exit flush。失败 admission 由新的用户交互或显式 bounded flush 重新接纳；dirty intent 清空时同步丢弃 blocked/pending 状态。`productionStitchAuthoritativeRebase.ts` 负责 mounted view 的局部重投影与 dirty/invalid widget 保护，不能用完整旧 draft 覆盖远端快照
+- Options 持久化：`optionsDraftSession.ts` 持有 authoritative snapshot/revision 与逐路径 edit generation；`optionsController.ts` 经 `optionsStore.save()` 发送 scoped patch，`optionsControllerDurability.ts` 串行处理普通写入与可取消的退出。不可恢复的 `pagehide` 在页面仍能发消息时提交尚未交付的本地字段，交由后台按顺序写入。它不等待剪贴板和先前回执，也不重放已发送的编辑或导入前旧表单。失败 admission 由新的用户交互或显式 bounded flush 重新接纳；dirty intent 清空时同步丢弃 blocked/pending 状态。`productionStitchAuthoritativeRebase.ts` 负责 mounted view 的局部重投影与 dirty/invalid widget 保护，不能用完整旧 draft 覆盖远端快照
 - 设置导入从读取剪贴板前记录本页的编辑代次。等待期间照常收集输入，等替换完成再生成保存补丁。成功时只丢弃导入前的编辑，失败时保留未保存输入。若替换期间观察到更新，控制器采用最新快照并叠加本页的新编辑。设置页与复制备份共用这份草稿，无效的 YAML 输入仅留在编辑器。双页回归见 `optionsCrossContextMutation.browser.test.ts`。
 - Local Vault 事务：`src/background/services/optionsMutationCoordinator.ts` 的 FIFO 在 mutation 前完成 privacy、Local Vault recovery 与 migration；初始化失败后允许下一次外部请求重新进入 barrier。`src/shared/config/deviceLocalVaultCleanupJournal.ts` 与 `deviceLocalVaultRecovery{Schema,Codec,Transaction}.ts` 持有 v3 journal；`deviceLocalVaultBindingCommitter.ts`、`deviceLocalVaultAuthoritativePublication.ts`、`deviceLocalVaultCleanupExecutor.ts` 分别负责 binding、repository publication 与 commit 后 cleanup。对应 unit 入口在 `tests/unit/background/optionsMutationCoordinator.test.ts`、`tests/unit/infrastructure/ChromeOptionsRepository.test.ts` 和 `tests/unit/shared/deviceLocalVault*.test.ts`
 - Video bootstrap：`src/content/clipper/services/selectionController.ts` 调用 `src/content/video/application/videoSessionPort.ts` 的 `resolveVideoDestinationBootstrap()`，先 await session start，再 ingest capture；选择来源由 `destinationBootstrap.provenance` 显式携带。专项 unit 入口为 `tests/unit/content/selectionController.test.ts` 与 `tests/unit/content/video/VideoSession.test.ts`

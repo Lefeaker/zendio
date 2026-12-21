@@ -99,19 +99,29 @@ export class OptionsDraftSession {
     const changedPaths = diffOptionsPaths(previousWorking, this.working);
     return this.transition(changedPaths, previousDirtyKeys);
   }
-  createIntent(): OptionsMutationIntent | null {
+  createIntent(exit?: 'pagehide'): OptionsMutationIntent | null {
+    // A reversal has a fresh generation even when it equals the original value.
+    // On exit, omit generations already sent and edits predating the active import.
+    const sent = exit
+      ? new Set([...this.admitted.values()].flat().map((edit) => edit.editGeneration))
+      : undefined;
     const owned = OPTIONS_PATCH_PATHS.flatMap((path) => {
       const current = this.dirty.get(pathKey(path));
-      return current
-        ? [
-            {
-              path: current.path,
-              editGeneration: current.editGeneration,
-              authorityRevision: this.authorityRevisions.capture(current.path, this.revision),
-              value: cloneStateValue(current.value)
-            }
-          ]
-        : [];
+      if (!current || sent?.has(current.editGeneration)) return [];
+      if (
+        exit &&
+        this.firstImportEdit !== Infinity &&
+        current.editGeneration < this.firstImportEdit
+      )
+        return [];
+      return [
+        {
+          path: current.path,
+          editGeneration: current.editGeneration,
+          authorityRevision: this.authorityRevisions.capture(current.path, this.revision),
+          value: cloneStateValue(current.value)
+        }
+      ];
     });
     if (owned.length === 0) return null;
     return {
@@ -122,11 +132,18 @@ export class OptionsDraftSession {
       patches: owned.map(({ path, value }) => createOptionsPatch(path, value))
     };
   }
-  admit(intent: OptionsMutationIntent): void {
-    this.admitted.set(
-      intent.intentId,
-      intent.owned.map((owned) => ({ ...owned }))
-    );
+  admit(intent: OptionsMutationIntent): OptionsMutationIntent | null {
+    // A queued patch may still include fields settled by the previous write.
+    // Recheck ownership before sending, preserving the original authority revisions.
+    const owned = intent.owned.filter(({ path }) => this.dirty.has(pathKey(path)));
+    if (!owned.length) return null;
+    this.admitted.set(intent.intentId, owned);
+    if (owned.length === intent.owned.length) return intent;
+    return {
+      ...intent,
+      owned,
+      patches: owned.map(({ path, value }) => createOptionsPatch(path, value))
+    };
   }
   acknowledge(
     intent: OptionsMutationIntent,

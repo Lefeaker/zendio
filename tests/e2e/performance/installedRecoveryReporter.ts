@@ -27,6 +27,15 @@ const required = {
       ].map((route) => `export/${mode}/${route}`)
     )
   ],
+  'optionsCrossContextMutation.browser.test.ts': [
+    'options/late-replacement',
+    'options/rejected-patch/close',
+    'options/rejected-replace/reload',
+    ...['reverse', 'disjoint', 'clipboard', 'replace'].flatMap((flow) => [
+      `options/${flow}/reload`,
+      `options/${flow}/close`
+    ])
+  ],
   'sessionNotebookRecovery.browser.test.ts': [
     'notebook/undo-reopen',
     'notebook/manual-citations',

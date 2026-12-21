@@ -9,7 +9,9 @@ function scenario(id: string): RecoveryCase {
     ? 'attachmentOutputIntegrity'
     : id.startsWith('notebook/')
       ? 'sessionNotebookRecovery'
-      : 'sessionLifecycleRecovery';
+      : id.startsWith('options/')
+        ? 'optionsCrossContextMutation'
+        : 'sessionLifecycleRecovery';
   return {
     location: { file: `/tests/e2e/${suite}.browser.test.ts` },
     tags: [`@recovery/${id}`],
@@ -42,6 +44,15 @@ const cases = [
   'notebook/replacement/168000',
   'notebook/replacement/170000',
   'notebook/replacement/176000',
+  'options/late-replacement',
+  'options/rejected-patch/close',
+  'options/rejected-replace/reload',
+  ...['reload', 'close'].flatMap((action) => [
+    `options/reverse/${action}`,
+    `options/disjoint/${action}`,
+    `options/clipboard/${action}`,
+    `options/replace/${action}`
+  ]),
   'notebook/literal',
   'export/reader/control',
   'export/reader/meta',
@@ -72,6 +83,7 @@ describe('Chrome installed recovery', () => {
       expect(config.retries).toBe(0);
       expect(config.testMatch).toEqual([
         '**/sessionLifecycleRecovery.browser.test.ts',
+        '**/optionsCrossContextMutation.browser.test.ts',
         '**/sessionNotebookRecovery.browser.test.ts',
         '**/attachmentOutputIntegrity.browser.test.ts'
       ]);

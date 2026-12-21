@@ -209,6 +209,7 @@ describe('OptionsController', () => {
   });
 
   it('rebases mounted non-dirty values while preserving captured local ownership', async () => {
+    vi.useFakeTimers();
     const listeners: Array<(options: StoredOptions) => void> = [];
     persistence.subscribe = vi.fn((listener: (options: StoredOptions) => void) => {
       listeners.push(listener);
@@ -400,6 +401,112 @@ describe('OptionsController', () => {
     expect(rebase.mock.calls.at(-1)?.[0].fragmentClipper.captureContext).toBe(baselineValue);
     expect(rebase.mock.calls.at(-1)?.[1].dirtyPathKeys).toEqual([]);
   });
+
+  it('does not resend a settled field with a queued edit after another page supersedes it', async () => {
+    vi.useFakeTimers();
+    const controller = createOptionsController({ persistence, formAdapter });
+    await controller.loadInitialState();
+    const original = structuredClone(repositorySnapshot);
+    const first = structuredClone(original);
+    first.fragmentClipper.captureContext = true;
+    let release = () => {};
+    saveMock.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          repositorySnapshot = structuredClone(first);
+          release = () => resolve(first);
+        })
+    );
+    controller.scheduleAutoSave(() => first);
+    await vi.advanceTimersByTimeAsync(400);
+    const latest = structuredClone(first);
+    latest.video.floatingPromptEnabled = !first.video.floatingPromptEnabled;
+    controller.scheduleAutoSave(() => latest);
+    await vi.advanceTimersByTimeAsync(400);
+    // A second page writes before the first reply, with both notifications delayed.
+    repositorySnapshot = original;
+    release();
+    await controller.flushPendingAutoSave();
+    expect(saveMock).toHaveBeenLastCalledWith([
+      { path: ['video', 'floatingPromptEnabled'], value: latest.video.floatingPromptEnabled }
+    ]);
+    expect(repositorySnapshot.fragmentClipper.captureContext).toBe(false);
+  });
+
+  it.each(['success', 'failure'])(
+    'hands off a queued reversal on pagehide before the first %s is delivered',
+    async (result) => {
+      vi.useFakeTimers();
+      const controller = createOptionsController({ persistence, formAdapter });
+      await controller.loadInitialState();
+      const original = structuredClone(repositorySnapshot);
+      const first = structuredClone(original);
+      first.fragmentClipper.captureContext = !original.fragmentClipper.captureContext;
+      first.interfaceTheme = 'dark';
+      let release = () => {};
+      saveMock.mockImplementationOnce(
+        () =>
+          new Promise((resolve, reject) => {
+            release = () => (result === 'success' ? resolve(first) : reject(new Error('failed')));
+          })
+      );
+      controller.scheduleAutoSave(() => first);
+      await vi.advanceTimersByTimeAsync(400);
+      controller.scheduleAutoSave(() => ({ ...first, fragmentClipper: original.fragmentClipper }));
+      await vi.advanceTimersByTimeAsync(400);
+      expect(saveMock).toHaveBeenCalledTimes(1);
+      const exit = controller.flushPendingAutoSave('pagehide');
+      try {
+        expect(saveMock).toHaveBeenCalledTimes(2);
+        expect(saveMock).toHaveBeenLastCalledWith([
+          {
+            path: ['fragmentClipper', 'captureContext'],
+            value: original.fragmentClipper.captureContext
+          }
+        ]);
+      } finally {
+        release();
+        await exit;
+      }
+      await vi.advanceTimersByTimeAsync(0);
+      expect(saveMock).toHaveBeenCalledTimes(2);
+    }
+  );
+
+  it.each(['clipboard', 'replace'])(
+    'transfers only edits since import started on immediate pagehide during %s',
+    async (phase) => {
+      const controller = createOptionsController({ persistence, formAdapter });
+      await controller.loadInitialState();
+      const before = structuredClone(repositorySnapshot);
+      before.templates.article = 'obsolete';
+      controller.scheduleAutoSave(() => before);
+      const finish = controller.beginImport();
+      let release = () => {};
+      const imported = mergeOptions({ templates: { article: 'imported' } });
+      replaceMock.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            release = () => resolve(imported);
+          })
+      );
+      const pending = phase === 'replace' ? controller.applyImportedConfig(imported) : undefined;
+      if (pending) await vi.waitFor(() => expect(replaceMock).toHaveBeenCalledOnce());
+      const latest = structuredClone(before);
+      latest.aiChat.userName = 'edited';
+      controller.scheduleAutoSave(() => latest);
+      const exit = controller.flushPendingAutoSave('pagehide');
+      try {
+        expect(saveMock).toHaveBeenCalledWith([{ path: ['aiChat', 'userName'], value: 'edited' }]);
+      } finally {
+        release();
+        await pending;
+        finish();
+        await exit;
+      }
+      expect(saveMock).toHaveBeenCalledOnce();
+    }
+  );
 
   it('uses strict replacement for imported configuration', async () => {
     const controller = createOptionsController({ persistence, formAdapter });
