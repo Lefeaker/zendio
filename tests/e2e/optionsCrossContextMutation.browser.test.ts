@@ -1309,20 +1309,23 @@ test.describe('Options cross-context mutation authority', () => {
       Object.defineProperty(globalThis, 'importProbe', { value: probe });
       Object.defineProperty(navigator, 'clipboard', {
         value: {
-          readText: async () =>
-            JSON.stringify({
-              interfaceTheme: 'dark',
-              fragmentClipper: { captureContext: false }
-            }),
-          writeText: async (text: string) => {
+          readText: () =>
+            Promise.resolve(
+              JSON.stringify({
+                interfaceTheme: 'dark',
+                fragmentClipper: { captureContext: false }
+              })
+            ),
+          writeText: (text: string) => {
             probe.backup = text;
+            return Promise.resolve();
           }
         }
       });
       const runtime = chrome.runtime;
       const original = runtime.sendMessage.bind(runtime);
       Object.defineProperty(runtime, 'sendMessage', {
-        value: (...args: unknown[]) => {
+        value: (...args: unknown[]): unknown => {
           const message = args[0];
           const callback = args.at(-1);
           if (
@@ -1337,7 +1340,9 @@ test.describe('Options cross-context mutation authority', () => {
           ) {
             args[args.length - 1] = (response: MutationResponse) => {
               probe.success = response.success === true;
-              probe.release = () => Reflect.apply(callback, undefined, [response]);
+              probe.release = () => {
+                Reflect.apply(callback, undefined, [response]);
+              };
             };
           }
           return Reflect.apply(original, runtime, args);

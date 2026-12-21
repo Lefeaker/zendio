@@ -1884,15 +1884,15 @@ describe('mountProductionStitchShell actions', () => {
         configurable: true,
         value: { readText: () => read.promise, writeText: copy }
       });
-      const save = vi.fn(async (_patches: readonly OptionsPatch[]) => config(43));
+      const save = vi.fn((_patches: readonly OptionsPatch[]) => Promise.resolve(config(43)));
       const controller = createOptionsController({
         persistence: {
-          load: async () => initial,
+          load: () => Promise.resolve(initial),
           getCached: () => initial,
-          replace: async (draft) => draft,
+          replace: (draft) => Promise.resolve(draft),
           save
         },
-        formAdapter: { read: () => initial, apply: async () => undefined }
+        formAdapter: { read: () => initial, apply: () => Promise.resolve() }
       });
       await controller.loadInitialState();
       const mounted = mountProductionStitchShell({
@@ -1947,15 +1947,15 @@ describe('mountProductionStitchShell actions', () => {
     const initial = mergeOptions({ aiChat: { userName: 'Before' } });
     const controller = createOptionsController({
       persistence: {
-        load: async () => initial,
+        load: () => Promise.resolve(initial),
         getCached: () => initial,
-        save: async () => initial,
-        replace: async (draft) => draft
+        save: () => Promise.resolve(initial),
+        replace: (draft) => Promise.resolve(draft)
       },
-      formAdapter: { read: () => initial, apply: async () => undefined }
+      formAdapter: { read: () => initial, apply: () => Promise.resolve() }
     });
     await controller.loadInitialState();
-    vi.spyOn(controller, 'applyImportedConfig');
+    const applyImport = vi.spyOn(controller, 'applyImportedConfig');
     const messagingRepository = createMessaging();
     applyAnalyticsTransferPayloadMock.mockRejectedValueOnce(new Error('analytics failed'));
     Object.defineProperty(navigator, 'clipboard', {
@@ -1999,7 +1999,7 @@ describe('mountProductionStitchShell actions', () => {
     findButton('Import and Save').click();
     await flushPromises();
 
-    expect(vi.mocked(controller.applyImportedConfig)).toHaveBeenCalledTimes(1);
+    expect(applyImport).toHaveBeenCalledTimes(1);
     expect(mounted.collectDraft().aiChat.userName).toBe('Imported');
     expect(mounted.collectDraft().interfaceTheme).toBe('light');
     expect(document.documentElement.dataset.theme).toBe('light');

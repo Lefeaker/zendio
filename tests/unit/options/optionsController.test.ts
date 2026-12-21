@@ -418,10 +418,10 @@ describe('OptionsController', () => {
     await controller.loadInitialState();
     const imported = mergeOptions({ interfaceTheme: 'dark', aiChat: { userName: 'imported' } });
     const remote = mergeOptions({ interfaceTheme: 'light', aiChat: { userName: 'updated' } });
-    replaceMock.mockImplementationOnce(async () => {
+    replaceMock.mockImplementationOnce(() => {
       controller.setSnapshot(imported);
       controller.setSnapshot(remote);
-      return imported;
+      return Promise.resolve(imported);
     });
     await controller.applyImportedConfig(imported);
     expect(controller.getSnapshot()).toEqual(remote);
@@ -468,12 +468,10 @@ describe('OptionsController', () => {
       release?.();
       if (succeeds) {
         await pending;
-        expect(applyMock).toHaveBeenCalledWith(
-          expect.objectContaining({
-            aiChat: expect.objectContaining({ userName: 'after' }),
-            templates: expect.objectContaining({ article: 'imported' })
-          })
-        );
+        expect(applyMock.mock.calls.at(-1)?.[0]).toMatchObject({
+          aiChat: { userName: 'after' },
+          templates: { article: 'imported' }
+        });
       } else await expect(pending).rejects.toThrow('replace failed');
       await controller.flushPendingAutoSave();
       expect(saveMock).toHaveBeenCalledTimes(1);
