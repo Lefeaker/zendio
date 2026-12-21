@@ -67,7 +67,6 @@ export async function commitVideoSessionCaptureEdit(
   if (!target) return false;
   const submission = Symbol();
   latestSubmit.set(target, submission);
-  const submittedDraft = context.state.commentDrafts[id];
   let applied = false;
 
   return context.runCaptureMutation({
@@ -75,23 +74,16 @@ export async function commitVideoSessionCaptureEdit(
       if (!context.state.captures.includes(target)) return null;
       const previousDraft = context.state.commentDrafts[id];
       const syncedDraft = context.drafts.syncCommentDrafts()[id];
-      // Reverting to the current comment removes the diff while this Enter
-      // waits. It becomes a real draft again as soon as we apply the queued edit.
-      const reverted = syncedDraft === undefined && submittedDraft === comment;
-      const draftToRestore = reverted ? target.comment : (syncedDraft ?? previousDraft);
+      const draftToRestore = syncedDraft ?? previousDraft;
       if (syncedDraft === comment) delete context.state.commentDrafts[id];
       const previousComment = target.comment;
       target.comment = comment.trim();
       applied = true;
-      return { previousComment, previousDraft: draftToRestore, reverted };
+      return { previousComment, previousDraft: draftToRestore };
     },
     afterApply: (result) => {
       if (!result) return;
       context.syncPanel();
-      if (result.reverted) {
-        context.state.commentDrafts[id] = result.previousComment;
-        context.dom.setCommentDrafts(context.state.commentDrafts);
-      }
       context.applyHint('saving');
     },
     save: () => (applied ? saveVideoSessionCaptures(context) : Promise.resolve(null)),

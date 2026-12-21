@@ -161,8 +161,7 @@ export class ReaderDialogPanel implements UiMountable<
     this.rerender({ captureDrafts: false });
   }
   clearCommentDraft(id: string): void {
-    this.commentDrafts.clear(id, { notify: false });
-    this.rerender({ captureDrafts: false });
+    this.restoreCommentDraft(id, undefined);
   }
   restoreCommentDraft(id: string, draft: string | undefined): void {
     this.commentDrafts.restore(id, draft, { notify: false });

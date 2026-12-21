@@ -666,10 +666,14 @@ describe('VideoSession drafts', () => {
     { queued: true, fail: false, latest: 'First', blur: true },
     { queued: true, fail: false, latest: 'Still typing', blur: true },
     { queued: true, fail: false, latest: 'First', blur: true, rejectSecond: true },
-    { queued: true, fail: false, latest: 'Still typing', blur: true, rejectSecond: true }
+    { queued: true, fail: false, latest: 'Still typing', blur: true, rejectSecond: true },
+    { queued: true, fail: false, latest: 'Second', tail: ['First'], blur: true },
+    { queued: true, fail: false, latest: '', tail: ['', 'Third', 'First'], blur: true },
+    { queued: true, fail: false, latest: 'Second', tail: ['First'], blur: false },
+    { queued: true, fail: false, latest: 'Third', tail: ['Third'], blur: true, rejectLast: true }
   ])(
-    'preserves newer video input "$latest" (queued $queued, failure $fail, blur $blur, rejected second $rejectSecond)',
-    async ({ queued, fail, latest, blur, rejectSecond }) => {
+    'preserves newer video input "$latest" (queued $queued, failure $fail, blur $blur, rejected second $rejectSecond, tail $tail, reject last $rejectLast)',
+    async ({ queued, fail, latest, blur, rejectSecond, tail, rejectLast }) => {
       vi.useFakeTimers();
       const deps = createDependencies({ commentEditorAutoPause: true });
       deps.viewFactory = createVideoPanelViewFactory();
@@ -713,8 +717,16 @@ describe('VideoSession drafts', () => {
           type('Second');
           await enter();
         }
+        for (const next of tail ?? []) {
+          type(next);
+          await enter();
+        }
         type(latest);
         if (blur) field.blur();
+        if (rejectLast) {
+          messages.deferNext('save').resolve();
+          messages.rejectNext('save', new Error('Last queued edit rejected'));
+        }
         if (rejectSecond) messages.rejectNext('save', new Error('Second save rejected'));
         if (fail) delayed.reject(new Error('Save failed'));
         else delayed.resolve();
@@ -723,7 +735,10 @@ describe('VideoSession drafts', () => {
         const saved = readVideoDraftPayload(await loadLatestVideoDraft(deps));
         expect(field.isConnected).toBe(true);
         expect(field.value).toBe(latest);
-        if (rejectSecond) {
+        if (rejectLast) {
+          expect(api.state.captures[0].comment).toBe('Second');
+          expect(saved?.captures[0]?.comment).toBe('Second');
+        } else if (rejectSecond) {
           expect(api.state.captures[0].comment).toBe('First');
           expect(saved?.captures[0]?.comment).toBe('First');
         } else {
@@ -731,7 +746,7 @@ describe('VideoSession drafts', () => {
           expect.soft(saved?.commentDrafts?.[id]).toBe(latest);
           expect
             .soft(saved?.captures[0]?.comment)
-            .toBe(queued ? 'Second' : fail ? 'Original' : 'First');
+            .toBe(tail?.at(-1) ?? (queued ? 'Second' : fail ? 'Original' : 'First'));
         }
         if (blur) expect(play).toHaveBeenCalledOnce();
         else expect.soft(play).not.toHaveBeenCalled();
