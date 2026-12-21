@@ -858,12 +858,12 @@ it('interrupts unfinished page compression and sends the current body before tea
 });
 
 describe('ambiguous write sequences with the real message store', () => {
-  for (const stage of ['first', 'active', 'renew'] as const) {
-    for (const loss of ['offline', 'refused', 'committed', 'lost'] as const) {
+  for (const stage of ['first', 'active', 'renew']) {
+    for (const loss of ['offline', 'refused', 'committed', 'lost']) {
       it(stage + ' ' + loss + ' survives another failure, a reversal or an exit', async () => {
         const { createSessionDraftPersister } =
           await import('@content/sessionDrafts/sessionDraftPersister');
-        for (const path of ['exit', 'retry-exit', 'stay', 'return'] as const) {
+        for (const path of ['exit', 'retry-exit', 'stay', 'return']) {
           const draft = mixedReaderDraft('original');
           draft.status = 'active';
           const store = draftStoreFor(draft);

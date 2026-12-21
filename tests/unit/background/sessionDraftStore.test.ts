@@ -1881,7 +1881,8 @@ it.each(['discarded', 'exported'] as const)(
   async (status) => {
     const { sha256Hex } = await import('@shared/sessionDrafts/pageIdentity');
     const { SESSION_DRAFT_RECEIPT_TTL_MS } = await import('@shared/sessionDrafts/types');
-    const { store, storage, setNow } = createStoreHarness();
+    const harness = createStoreHarness();
+    const { store, storage } = harness;
     const token = crypto.randomUUID();
     const first = { ...saveRequest('first', 'create-' + sha256Hex(token)), emptyClaim: 'empty' };
     const { draftId, pageTitle, mode, pageUrl } = first.draft;
@@ -1951,7 +1952,7 @@ it.each(['discarded', 'exported'] as const)(
       ).outcome
     ).toBe('removed');
     for (const advance of [1, SESSION_DRAFT_RECEIPT_TTL_MS + 1]) {
-      setNow(BASE_TIME + advance);
+      harness.setNow(BASE_TIME + advance);
       expect(
         (await store.releaseLease({ ...handoff, requestId: 'late-' + advance }, OWNER, 'initial'))
           .outcome
