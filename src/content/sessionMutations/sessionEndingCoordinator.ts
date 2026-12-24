@@ -12,6 +12,8 @@ interface SessionEndingOptions {
     exportRecoveryAction: SessionExportRecoveryAction | undefined;
     flushNotebook: (() => Promise<boolean>) | undefined;
   };
+  /** May defer one finish for confirmation. Cancel never waits for a prompt. */
+  aroundFinish?(resume: () => Promise<void>): Promise<void>;
   waitForIdle(): Promise<void>;
   comments(): Record<string, string>;
   submit(id: string, comment: string): Promise<boolean>;
@@ -25,7 +27,7 @@ interface SessionEndingOptions {
 export function createSessionEndingCoordinator(options: SessionEndingOptions) {
   let pending: Promise<void> | null = null;
   const { state } = options;
-  return (
+  const commit = (
     action: () => Promise<void>,
     finish?: { recovery: SessionExportRecoveryAction | undefined }
   ): Promise<void> => {
@@ -65,5 +67,29 @@ export function createSessionEndingCoordinator(options: SessionEndingOptions) {
         options.present(unfinished ? 'retry' : 'ready');
       });
     return pending;
+  };
+
+  if (!options.aroundFinish) return commit;
+  const confirm = options.aroundFinish;
+  let current: (() => Promise<void>) | undefined;
+  return (
+    action: () => Promise<void>,
+    finish?: { recovery: SessionExportRecoveryAction | undefined }
+  ) => {
+    if (pending) return pending;
+    current = undefined;
+    if (!finish || state.disconnected) return commit(action, finish);
+    // The UI can retain the callback beyond the lifetime of this prompt.
+    const attempt = state.exportAttempt?.operationId;
+    async function resume() {
+      if (current !== resume) return;
+      current = undefined;
+      if (state.exportAttempt?.operationId === attempt) await commit(action, finish);
+    }
+    current = resume;
+    return confirm(resume).catch((error) => {
+      if (current === resume) current = undefined;
+      options.onError(error instanceof Error ? error : new Error(String(error)));
+    });
   };
 }
