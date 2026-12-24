@@ -4,17 +4,17 @@ import type { SessionExportRecoveryAction } from '@shared/sessionDrafts/exportAt
 
 function delayedFinish() {
   const resumes: Array<() => Promise<void>> = [];
-  const state = {
+  const state: Parameters<typeof createSessionEndingCoordinator>[0]['state'] = {
     ending: false,
     disconnected: false,
     exportDispatched: false,
     exportAttempt: {
       operationId: 'op_first1',
       snapshotId: 'a'.repeat(64),
-      outcome: 'unknown' as const,
+      outcome: 'unknown',
       startedAt: 10
     },
-    exportRecoveryAction: undefined as SessionExportRecoveryAction | undefined,
+    exportRecoveryAction: undefined,
     flushNotebook: vi.fn(async () => true)
   };
   const submit = vi.fn(async () => true);
@@ -44,26 +44,25 @@ function delayedFinish() {
 }
 
 describe('deferred export confirmation', () => {
-  it.each(['save-again', 'confirm-saved', 'continue'] as const)(
-    'keeps %s bound to one accepted action',
-    async (recovery) => {
-      const { finish, writes, resumes, state, submit } = delayedFinish();
-      await finish(recovery);
-      expect(state.flushNotebook).not.toHaveBeenCalled();
-      expect(writes).toEqual([]);
-      const [resume] = resumes;
-      if (!resume) throw new Error('Missing confirmation');
-      await Promise.all([resume(), resume()]);
-      await resume();
-      expect(writes).toEqual([recovery]);
-      expect(submit).toHaveBeenCalledTimes(recovery === 'save-again' ? 1 : 0);
-      expect(state.flushNotebook).toHaveBeenCalledTimes(1);
-    }
-  );
+  const actions: SessionExportRecoveryAction[] = ['save-again', 'confirm-saved', 'continue'];
+  it.each(actions)('keeps %s bound to one accepted action', async (recovery) => {
+    const { finish, writes, resumes, state, submit } = delayedFinish();
+    await finish(recovery);
+    expect(state.flushNotebook).not.toHaveBeenCalled();
+    expect(writes).toEqual([]);
+    const [resume] = resumes;
+    if (!resume) throw new Error('Missing confirmation');
+    await Promise.all([resume(), resume()]);
+    await resume();
+    expect(writes).toEqual([recovery]);
+    expect(submit).toHaveBeenCalledTimes(recovery === 'save-again' ? 1 : 0);
+    expect(state.flushNotebook).toHaveBeenCalledTimes(1);
+  });
 
   it('invalidates an old prompt when the attempt changes or the user cancels', async () => {
     const { finish, writes, resumes, state, run } = delayedFinish();
     await finish('save-again');
+    if (!state.exportAttempt) throw new Error('Missing export attempt');
     state.exportAttempt = { ...state.exportAttempt, operationId: 'op_second2' };
     expect(resumes).toHaveLength(1);
     await resumes[0]?.();
