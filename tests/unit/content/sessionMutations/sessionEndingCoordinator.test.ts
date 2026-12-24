@@ -27,7 +27,7 @@ function delayedFinish() {
     },
     waitForIdle: () => Promise.resolve(),
     comments: () => ({ first: 'latest text' }),
-    hasPendingFinalization: () => false,
+    hasPendingFinalization: () => state.exportDispatched,
     present: vi.fn(),
     onError: (error) => {
       throw error;
@@ -90,5 +90,35 @@ describe('deferred export confirmation', () => {
     state.disconnected = true;
     await resumes[2]?.();
     expect(writes).toEqual(['save-again']);
+  });
+
+  it('joins simultaneous clicks during the same confirmation and releases the prompt after review', async () => {
+    const { finish, resumes, writes } = delayedFinish();
+    await Promise.all([finish('continue'), finish('continue')]);
+    expect(resumes).toHaveLength(1);
+    await resumes[0]?.();
+    expect(writes).toEqual(['continue']);
+    await finish('continue');
+    expect(resumes).toHaveLength(2);
+  });
+
+  it('does not ask again while retrying a dispatched export', async () => {
+    const { finish, resumes, writes, state } = delayedFinish();
+    state.exportDispatched = true;
+    state.ending = true;
+    await finish('confirm-saved');
+    expect(resumes).toHaveLength(0);
+    expect(writes).toEqual(['confirm-saved']);
+  });
+
+  it('ignores a changed operation even when it changes during the notebook flush', async () => {
+    const { finish, resumes, writes, state } = delayedFinish();
+    await finish('confirm-saved');
+    state.flushNotebook = () => {
+      if (state.exportAttempt) state.exportAttempt.operationId = 'op_second2';
+      return Promise.resolve(true);
+    };
+    await resumes[0]?.();
+    expect(writes).toEqual([]);
   });
 });
