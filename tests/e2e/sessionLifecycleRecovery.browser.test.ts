@@ -1522,11 +1522,14 @@ for (const destination of ['downloads', 'local', 'rest'] as const) {
 // A successful download may present the support dialog after the simulated
 // lost reply. Dismiss it through the real backdrop only when it appears,
 // including between typing and clicking a recovery choice.
-async function handleLateSupportPrompt(page: Page): Promise<void> {
+async function handleLateSupportPrompt(page: Page) {
   const backdrop = page.locator('#aiob-support-prompt .resource-modal-overlay');
   await page.addLocatorHandler(backdrop, async () => {
     await backdrop.click({ position: { x: 3, y: 3 } });
   });
+  // A second export owns a new progress dialog. Do not intercept it while
+  // checking that the editor closed and the output really reached disk.
+  return () => page.removeLocatorHandler(backdrop);
 }
 
 async function openDraftForDownload(
@@ -1884,7 +1887,7 @@ for (const mode of ['reader', 'video'] as const) {
         await expect(again).toBeVisible();
         const first = await readOutput();
         expect(first.markdown).toContain('Initial list edit');
-        await handleLateSupportPrompt(page);
+        const stopHandling = await handleLateSupportPrompt(page);
         const latest = 'Changed after missing reply';
         if (recovery === 'clear-again') await row.fill('');
         else await typeDraft(latest);
@@ -1895,6 +1898,7 @@ for (const mode of ['reader', 'video'] as const) {
           expect((await readOutput()).id).toBe(first.id);
           await finish.click();
         } else await again.click();
+        await stopHandling();
         const second = await verifyFinished(
           recovery === 'clear-again' ? retained : latest,
           first.id
@@ -2072,6 +2076,7 @@ for (const mode of ['reader', 'video'] as const) {
         const records = () => recoveryDrafts(extensionPage, page.url());
         const [initial] = await records();
         let previousId: number | undefined;
+        let stopHandling: (() => Promise<void>) | undefined;
         if (scenario === 'unknown-export') {
           const operation = mode === 'reader' ? 'CLIP_RESULT' : 'videoClip';
           await interceptRecoveryReply(extensionPage, tabId, operation, 'lose');
@@ -2081,7 +2086,7 @@ for (const mode of ['reader', 'video'] as const) {
           const first = await readOutput();
           expect(first.markdown).toContain('Initial list edit');
           previousId = first.id;
-          await handleLateSupportPrompt(page);
+          stopHandling = await handleLateSupportPrompt(page);
         }
         const operation = scenario === 'renewal' ? 'renewLease' : 'save';
         await interceptRecoveryReply(
@@ -2173,6 +2178,7 @@ for (const mode of ['reader', 'video'] as const) {
           // Cross the 150 ms save debounce while the real renewal receipt is held.
           await page.evaluate(() => new Promise<void>((resolve) => setTimeout(resolve, 610)));
         }
+        await stopHandling?.();
         const restored = await reopen(close);
         await expect.poll(async () => (await restored.row.inputValue()) === expected).toBe(true);
         const drafts = await recoveryDrafts(extensionPage, page.url());
