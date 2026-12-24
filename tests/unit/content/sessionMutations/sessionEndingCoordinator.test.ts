@@ -1,0 +1,93 @@
+import { describe, expect, it, vi } from 'vitest';
+import { createSessionEndingCoordinator } from '@content/sessionMutations/sessionEndingCoordinator';
+import type { SessionExportRecoveryAction } from '@shared/sessionDrafts/exportAttempt';
+
+function delayedFinish() {
+  const resumes: Array<() => Promise<void>> = [];
+  const state = {
+    ending: false,
+    disconnected: false,
+    exportDispatched: false,
+    exportAttempt: {
+      operationId: 'op_first1',
+      snapshotId: 'a'.repeat(64),
+      outcome: 'unknown' as const,
+      startedAt: 10
+    },
+    exportRecoveryAction: undefined as SessionExportRecoveryAction | undefined,
+    flushNotebook: vi.fn(async () => true)
+  };
+  const submit = vi.fn(async () => true);
+  const run = createSessionEndingCoordinator({
+    state,
+    submit,
+    aroundFinish: async (resume) => {
+      resumes.push(resume);
+    },
+    waitForIdle: async () => {},
+    comments: () => ({ first: 'latest text' }),
+    hasPendingFinalization: () => false,
+    present: vi.fn(),
+    onError: (error) => {
+      throw error;
+    }
+  });
+  const writes: Array<SessionExportRecoveryAction | undefined> = [];
+  const finish = (recovery: SessionExportRecoveryAction) =>
+    run(
+      async () => {
+        writes.push(state.exportRecoveryAction);
+      },
+      { recovery }
+    );
+  return { resumes, state, submit, run, finish, writes };
+}
+
+describe('deferred export confirmation', () => {
+  it.each(['save-again', 'confirm-saved', 'continue'] as const)(
+    'keeps %s bound to one accepted action',
+    async (recovery) => {
+      const { finish, writes, resumes, state, submit } = delayedFinish();
+      await finish(recovery);
+      expect(state.flushNotebook).not.toHaveBeenCalled();
+      expect(writes).toEqual([]);
+      const [resume] = resumes;
+      if (!resume) throw new Error('Missing confirmation');
+      await Promise.all([resume(), resume()]);
+      await resume();
+      expect(writes).toEqual([recovery]);
+      expect(submit).toHaveBeenCalledTimes(recovery === 'save-again' ? 1 : 0);
+      expect(state.flushNotebook).toHaveBeenCalledTimes(1);
+    }
+  );
+
+  it('invalidates an old prompt when the attempt changes or the user cancels', async () => {
+    const { finish, writes, resumes, state, run } = delayedFinish();
+    await finish('save-again');
+    state.exportAttempt = { ...state.exportAttempt, operationId: 'op_second2' };
+    expect(resumes).toHaveLength(1);
+    await resumes[0]?.();
+    await finish('continue');
+    const cancel = vi.fn(async () => {});
+    await run(cancel);
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(resumes).toHaveLength(2);
+    await resumes[1]?.();
+    expect(writes).toEqual([]);
+  });
+
+  it('allows only the newest prompt and ignores confirmation after disconnect', async () => {
+    const { finish, writes, resumes, state } = delayedFinish();
+    await finish('confirm-saved');
+    await finish('save-again');
+    expect(resumes).toHaveLength(2);
+    await resumes[0]?.();
+    expect(writes).toEqual([]);
+    await resumes[1]?.();
+    expect(writes).toEqual(['save-again']);
+    await finish('continue');
+    state.disconnected = true;
+    await resumes[2]?.();
+    expect(writes).toEqual(['save-again']);
+  });
+});

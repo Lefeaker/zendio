@@ -51,6 +51,8 @@ node scripts/run-bounded-command.mjs --profile npm-script-browser-v1 -- test:e2e
 
 Reader / Video 共用 `sessionEndingCoordinator` 关闭新编辑入口、等待已接收的编辑落盘，并串行执行完成或取消。终止过程由 `sessionDraftTerminalState` 保留原始 finalize/remove 请求身份；响应丢失后重试延续同一操作。导出成功与草稿清理是两个阶段，同一挂载会话的收尾重试不会再次导出。不能把这种保证扩展为浏览器崩溃跨进程的导出 exactly-once 保证。
 
+需要在导出前核对目标时，通过 `aroundFinish(resume)` 延后本次完成操作。确认界面只保留 `resume`，无需自行传递恢复动作。继续时由原协调器冲刷笔记、读取最新输入并提交。每个回调最多生效一次，新的完成请求、取消、断开或导出操作身份变化后旧回调无法提交。未注册时直接使用原有关闭流程。
+
 “完成”、Reader 的 Ctrl / ⌘ + Enter 和“重新保存”在第一次异步等待前共用一个收尾请求。笔记本先完成粘贴，仍在组合输入或 Video 新笔记尚有未转移的文字时保留面板。面板进入只读后，协调器等待在途编辑结束，读取并逐条提交当前列表草稿，全部成功才为新导出生成快照和正文。提交失败时恢复输入框，允许重试。“确认已保存”和“继续写附件”仍核对原操作，不会提交新批注来重建旧文件。
 
 Reader 的 `CLIP_RESULT` 与 Video repository 出口共同使用保存结果契约：保留兼容字段 `success`，并区分 `outcome=saved|failed|unknown`。只有写入前已确定失败才返回 `failed`；附件或正文写入过程中出现 HTTP 500、消息断开、无法确认的异常均为 `unknown`，不能据此认定文件不存在。失败字段只有受限的 category、code、stage 与本地化 descriptor；不传原始异常、响应正文、堆栈或错误上下文。旧成功 ACK 仍可识别，旧的单独 `success:false` 和无效/缺失回复按未知处理。内容端等待消息回复最多 150 秒，这个等待超时本身不能跨失联消息通道取消写入，也不自动重试；迟到结果不能修改当前会话。REST 请求自身的取消边界见下文。
