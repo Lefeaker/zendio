@@ -15,16 +15,17 @@ function delayedFinish() {
       startedAt: 10
     },
     exportRecoveryAction: undefined,
-    flushNotebook: vi.fn(async () => true)
+    flushNotebook: vi.fn(() => Promise.resolve(true))
   };
-  const submit = vi.fn(async () => true);
+  const submit = vi.fn(() => Promise.resolve(true));
   const run = createSessionEndingCoordinator({
     state,
     submit,
-    aroundFinish: async (resume) => {
+    aroundFinish: (resume) => {
       resumes.push(resume);
+      return Promise.resolve();
     },
-    waitForIdle: async () => {},
+    waitForIdle: () => Promise.resolve(),
     comments: () => ({ first: 'latest text' }),
     hasPendingFinalization: () => false,
     present: vi.fn(),
@@ -35,8 +36,9 @@ function delayedFinish() {
   const writes: Array<SessionExportRecoveryAction | undefined> = [];
   const finish = (recovery: SessionExportRecoveryAction) =>
     run(
-      async () => {
+      () => {
         writes.push(state.exportRecoveryAction);
+        return Promise.resolve();
       },
       { recovery }
     );
@@ -67,7 +69,7 @@ describe('deferred export confirmation', () => {
     expect(resumes).toHaveLength(1);
     await resumes[0]?.();
     await finish('continue');
-    const cancel = vi.fn(async () => {});
+    const cancel = vi.fn(() => Promise.resolve());
     await run(cancel);
     expect(cancel).toHaveBeenCalledOnce();
     expect(resumes).toHaveLength(2);

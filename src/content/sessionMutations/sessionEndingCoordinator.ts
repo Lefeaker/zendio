@@ -13,7 +13,7 @@ interface SessionEndingOptions {
     flushNotebook: (() => Promise<boolean>) | undefined;
   };
   /** May defer one finish for confirmation. Cancel never waits for a prompt. */
-  aroundFinish?(resume: () => Promise<void>): Promise<void>;
+  aroundFinish?(this: void, resume: () => Promise<void>): Promise<void>;
   waitForIdle(): Promise<void>;
   comments(): Record<string, string>;
   submit(id: string, comment: string): Promise<boolean>;

@@ -80,7 +80,7 @@ describe('bounded CI workflow contract', () => {
   it('runs the extended draft histories on a separate read-only schedule with CI setup and a blocking runner', async () => {
     const workflow = read('.github/workflows/resilience.yml');
     expect(parse(workflow)).toMatchObject({
-      on: { schedule: [{ cron: expect.any(String) }], workflow_dispatch: null },
+      on: { schedule: [{ cron: '19 20 * * *' }], workflow_dispatch: null },
       permissions: { contents: 'read' },
       jobs: {
         'draft-model': {
