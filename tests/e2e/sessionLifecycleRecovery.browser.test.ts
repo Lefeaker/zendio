@@ -1519,6 +1519,16 @@ for (const destination of ['downloads', 'local', 'rest'] as const) {
   );
 }
 
+// A successful download may present the support dialog after the simulated
+// lost reply. Dismiss it through the real backdrop only when it appears,
+// including between typing and clicking a recovery choice.
+async function handleLateSupportPrompt(page: Page): Promise<void> {
+  const backdrop = page.locator('#aiob-support-prompt .resource-modal-overlay');
+  await page.addLocatorHandler(backdrop, async () => {
+    await backdrop.click({ position: { x: 3, y: 3 } });
+  });
+}
+
 async function openDraftForDownload(
   mode: 'reader' | 'video',
   context: BrowserContext,
@@ -1874,8 +1884,7 @@ for (const mode of ['reader', 'video'] as const) {
         await expect(again).toBeVisible();
         const first = await readOutput();
         expect(first.markdown).toContain('Initial list edit');
-        const overlay = page.locator('#aiob-support-prompt');
-        if (await overlay.isVisible()) await overlay.click({ position: { x: 3, y: 3 } });
+        await handleLateSupportPrompt(page);
         const latest = 'Changed after missing reply';
         if (recovery === 'clear-again') await row.fill('');
         else await typeDraft(latest);
@@ -2072,8 +2081,7 @@ for (const mode of ['reader', 'video'] as const) {
           const first = await readOutput();
           expect(first.markdown).toContain('Initial list edit');
           previousId = first.id;
-          const prompt = page.locator('#aiob-support-prompt');
-          if (await prompt.isVisible()) await prompt.click({ position: { x: 3, y: 3 } });
+          await handleLateSupportPrompt(page);
         }
         const operation = scenario === 'renewal' ? 'renewLease' : 'save';
         await interceptRecoveryReply(
