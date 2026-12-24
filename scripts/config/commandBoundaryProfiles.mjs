@@ -2935,6 +2935,32 @@ export function resolveCommandProfile(
       };
     }
   }
+  // A replay must not change coverage, full suites, builds, or release jobs.
+  if (
+    profileId === 'vitest-v1' &&
+    args.length === 4 &&
+    args[1] === '--config' &&
+    args[2] === 'vitest.unit.config.ts' &&
+    args[3] === 'tests/unit/background/sessionDraftSequence.test.ts'
+  ) {
+    const env = { ...(command.env ?? buildClosedCommandEnvironment(environment)) };
+    for (const [name, minimum, maximum] of [
+      ['ZENDIO_MODEL_SEED', -2147483648, 2147483647],
+      ['ZENDIO_MODEL_RUNS', 12, 1024]
+    ]) {
+      const value = environment[name];
+      if (value === undefined) continue;
+      if (
+        typeof value !== 'string' ||
+        !/^-?(?:0|[1-9]\d{0,9})$/u.test(value) ||
+        Number(value) < minimum ||
+        Number(value) > maximum
+      )
+        invalid('MODEL_ARGUMENT_INVALID');
+      env[name] = value;
+    }
+    command = { ...command, env };
+  }
   const environmentAdditions =
     profileId === 'lint-staged-hook-v1' || profileId === 'lint-staged-prepare-v1'
       ? { PATH: lintStagedPath() }

@@ -97,6 +97,14 @@ CI 的 Browser smoke flow 先跑迁移冒烟，再用 `build:fast` 重建 Chrome
 node scripts/run-bounded-command.mjs --profile playwright-v1 -- test --config=tests/e2e/performance/installedRecovery.config.ts
 ```
 
+### 草稿状态模型与故障复现
+
+在仓库要求的 Node 环境里运行 `node scripts/test-resilience.mjs`。命令沿用 `vitest-v1` 边界，和其他受控命令一样需要移除代理环境变量。常规单元测试和覆盖率也会执行相同的 12 条确定性历史。
+
+[状态模型](../tests/unit/background/sessionDraftSequence.test.ts)让两个页面使用同一草稿 ID。从真实后台仓储的读回结果检查各自最新已提交的文字和版本。重启后台、续租、请求重放、异页写入、提交前拒写或提交后丢失回执交错时，不能覆盖另一个页面，也不能重复写入。在重试前另外核对落盘内容。测试只替换底层存储、时间和租约 ID，安装包重启和最终文件仍由下方浏览器回归负责。
+
+[夜间任务](../.github/workflows/resilience.yml)每晚单独跑 1,024 条历史，支持手动启动。失败先保留日志中的种子、缩减后的 `Counterexample` 和对应版本。在**同一版本**下复现某一批，例如 `ZENDIO_MODEL_SEED=512041 node scripts/test-resilience.mjs`。复现整个任务则用日志开头的种子并加 `ZENDIO_MODEL_RUNS=1024`。种子必须是有符号 32 位整数，历史数量为 12 到 1,024。只有模型专用命令接收这两个参数。确定新故障后将最短有效序列并入已有回归，在原版本确认失败，再核对修复和相邻操作。重跑成功仍需保留首败。
+
 ### 保存、退出和恢复回归
 
 [生产恢复配置](../tests/e2e/performance/installedRecovery.config.ts)按稳定标签收集。加 `--list` 可检查清单。正式运行还会核对每条结果，缺失、重复、意外增加或跳过都会使任务失败。若看到 `Installed recovery contract failed`，按诊断中的文件和标签检查相应注册与[场景清单](../tests/e2e/performance/installedRecoveryReporter.ts)，不要覆盖配置中的报告器。
@@ -153,6 +161,7 @@ rg '"firstFailed":true|"status":"failed"|"aboveReference":true' tmp/quality/test
 | `notebook-download`、`video-draft`                | 笔记手工引用与围栏示例的原生下载、截图写入与草稿保存顺序                                                                                                                                                                          |
 | `release-uuid`、`workflow-mutations`、`copy-scan` | Firefox 发布证据、CI 工作流变体、生产文案扫描                                                                                                                                                                                     |
 | `uncatalogued-scan`、`video-status`               | 在独立 Node 进程扫描生产图中的英文文案、连续 100 次视频状态刷新并保持已挂载列表                                                                                                                                                   |
+| `draft-sequence`                                  | 草稿状态模型按种子批次运行的多页面读写与故障恢复                                                                                                                                                                                  |
 | `yaml-url`                                        | 预览库的无效地址及无端口地址回退                                                                                                                                                                                                  |
 | `lint-warnings`                                   | `lint:warnings-guard` 在本地 Quality 或 CI 中记录总量、规则超预算数和不安全赋值数。133 条为 2026-12-15 的实测参考值，`aboveReference` 只提示增长。是否阻断仍由[原有预算](../tools/baselines/lint-warnings.json)和 ESLint 错误决定 |
 

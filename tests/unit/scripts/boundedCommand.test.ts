@@ -54,6 +54,34 @@ function writeRequest(
 }
 
 describe('bounded command ownership', () => {
+  it('limits signed replay seeds and history counts to the draft model invocation', () => {
+    const args = [
+      'run',
+      '--config',
+      'vitest.unit.config.ts',
+      'tests/unit/background/sessionDraftSequence.test.ts'
+    ];
+    const replay = { ZENDIO_MODEL_SEED: '-2147483648', ZENDIO_MODEL_RUNS: '1024' };
+    const environment = cleanEnvironment(replay);
+    expect(resolveCommandProfile('vitest-v1', args, { environment }).env).toMatchObject(replay);
+    const full = resolveCommandProfile('vitest-v1', args.slice(0, 3), { environment });
+    expect(full.env).not.toHaveProperty('ZENDIO_MODEL_RUNS');
+    expect(full.env).not.toHaveProperty('ZENDIO_MODEL_SEED');
+    for (const invalid of [
+      { ZENDIO_MODEL_RUNS: '11' },
+      { ZENDIO_MODEL_RUNS: '1025' },
+      { ZENDIO_MODEL_RUNS: '12.5' },
+      { ZENDIO_MODEL_SEED: '2147483648' },
+      { ZENDIO_MODEL_SEED: '0\n' }
+    ]) {
+      expect(() =>
+        resolveCommandProfile('vitest-v1', args, {
+          environment: { ...environment, ...invalid }
+        })
+      ).toThrow('MODEL_ARGUMENT_INVALID');
+    }
+  });
+
   it('accepts only canonical private request bytes with the closed two-field schema', () => {
     const root = temporaryRoot();
     writeRequest(root, { arguments: ['success', 'request-ok'], profileId: 'fixture-v1' });

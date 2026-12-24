@@ -5,7 +5,10 @@ import { GITHUB_ACTION_PINS } from '../scripts/config/githubActionPins.mjs';
 import { RELEASE_REQUIRED_CI_JOBS } from '../scripts/config/releaseRequiredCiJobs.mjs';
 import { createPreflightTaskGraph } from '../scripts/verify-preflight.mjs';
 import { checkFirefoxAmoReleaseWorkflowContract } from './report-firefox-amo-release-workflow.mjs';
-import { scanGitHubActionsSupplyChain } from './report-github-actions-supply-chain.mjs';
+import {
+  EXPECTED_ACTION_INVENTORY,
+  scanGitHubActionsSupplyChain
+} from './report-github-actions-supply-chain.mjs';
 import { assertEqual } from './ciWorkflowContract/model.mjs';
 import { parseCiWorkflowJobs, parseCompositeSteps } from './ciWorkflowContract/yamlSubset.mjs';
 
@@ -570,18 +573,7 @@ export function checkCiWorkflowContract({
 
   check('github-actions-supply-chain', () => {
     const report = scanGitHubActionsSupplyChain();
-    if (
-      !report.ok ||
-      !same(report.summary, {
-        yamlFiles: 6,
-        workflowFiles: 4,
-        actionFiles: 2,
-        externalUses: 43,
-        localUses: 23,
-        compositeActions: 2,
-        findings: 0
-      })
-    ) {
+    if (!report.ok || !same(report.summary, EXPECTED_ACTION_INVENTORY)) {
       throw new Error('shared GitHub Actions supply-chain inventory is not green');
     }
   });

@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { parse } from 'yaml';
 import packageJson from '../../../package.json';
 import {
   createPreflightTaskGraph,
@@ -76,6 +77,50 @@ async function loadContract(): Promise<CiContractModule> {
 }
 
 describe('bounded CI workflow contract', () => {
+  it('runs the extended draft histories on a separate read-only schedule with CI setup and a blocking runner', async () => {
+    const workflow = read('.github/workflows/resilience.yml');
+    expect(parse(workflow)).toMatchObject({
+      on: { schedule: [{ cron: expect.any(String) }], workflow_dispatch: null },
+      permissions: { contents: 'read' },
+      jobs: {
+        'draft-model': {
+          steps: [
+            expect.anything(),
+            { with: { 'persist-credentials': false } },
+            expect.anything(),
+            {
+              env: {
+                ZENDIO_MODEL_RUNS: '1024',
+                NPM_CONFIG_USERCONFIG: '${{ steps.node.outputs.npm-userconfig }}',
+                NPM_CONFIG_GLOBALCONFIG: '${{ steps.node.outputs.npm-globalconfig }}'
+              }
+            }
+          ]
+        }
+      }
+    });
+    const contract = await loadContract();
+    const coverage = contract
+      .parseCiWorkflowJobs(read('.github/workflows/ci.yml'))
+      .jobs.get('coverage');
+    const job = contract.parseCiWorkflowJobs(workflow).jobs.get('draft-model');
+    if (!job || !coverage) throw new Error('Missing bounded CI jobs');
+    expect(job.env).toEqual(coverage.env);
+    expect(job.timeoutMinutes).toEqual(coverage.timeoutMinutes);
+    expect(job.if).toBeUndefined();
+    expect(job.continueOnError).toBeUndefined();
+    const [bootstrap, checkout, setup, exercise] = job.steps;
+    expect(job.steps).toHaveLength(4);
+    expect(bootstrap).toEqual(coverage.steps[0]);
+    expect(checkout.uses).toBe(coverage.steps[1].uses);
+    expect(setup).toEqual(coverage.steps[2]);
+    expect(exercise.if).toBeUndefined();
+    expect(exercise.continueOnError).toBeUndefined();
+    expect(exercise.run?.trim().split('\n').at(-1)?.trim()).toBe(
+      'node scripts/run-bounded-command.mjs --profile vitest-v1 -- run --config vitest.unit.config.ts tests/unit/background/sessionDraftSequence.test.ts'
+    );
+  });
+
   it('accepts the committed topology and check CLI', async () => {
     const contract = await loadContract();
     expect(contract.checkCiWorkflowContract()).toEqual({ ok: true, failures: [] });

@@ -13,6 +13,7 @@ const knownWatches = new Set([
   'copy-scan',
   'uncatalogued-scan',
   'video-status',
+  'draft-sequence',
   'yaml-url'
 ]);
 
@@ -22,6 +23,7 @@ type CaseStatus = 'passed' | 'failed' | 'skipped' | 'interrupted' | 'notStarted'
 
 const jobs = new Set([
   'coverage',
+  'draft-model',
   'e2e-vitest',
   'visual',
   'browser-yaml',

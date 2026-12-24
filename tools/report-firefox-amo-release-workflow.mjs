@@ -4,7 +4,10 @@ import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
 import { R03_CI_JOB_SEQUENCE_RESERVATIONS } from '../scripts/config/commandBoundaryProfiles.mjs';
 import { GITHUB_ACTION_PINS } from '../scripts/config/githubActionPins.mjs';
-import { scanGitHubActionsSupplyChain } from './report-github-actions-supply-chain.mjs';
+import {
+  EXPECTED_ACTION_INVENTORY,
+  scanGitHubActionsSupplyChain
+} from './report-github-actions-supply-chain.mjs';
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const WORKFLOW_PATH = resolve(ROOT, '.github/workflows/release-firefox-amo.yml');
@@ -82,16 +85,7 @@ export function checkFirefoxAmoReleaseWorkflowContract({
     const report = scanGitHubActionsSupplyChain();
     if (
       !report.ok ||
-      JSON.stringify(report.summary) !==
-        JSON.stringify({
-          yamlFiles: 6,
-          workflowFiles: 4,
-          actionFiles: 2,
-          externalUses: 43,
-          localUses: 23,
-          compositeActions: 2,
-          findings: 0
-        })
+      JSON.stringify(report.summary) !== JSON.stringify(EXPECTED_ACTION_INVENTORY)
     ) {
       fail('shared GitHub Actions supply-chain inventory is not green');
     }

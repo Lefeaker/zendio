@@ -555,11 +555,11 @@ describe('repository lifecycle boundary', () => {
     const currentReport = supplyChainModule.scanGitHubActionsSupplyChain();
     expect(currentReport.ok).toBe(true);
     expect(currentReport.summary).toEqual({
-      yamlFiles: 6,
-      workflowFiles: 4,
+      yamlFiles: 7,
+      workflowFiles: 5,
       actionFiles: 2,
-      externalUses: 43,
-      localUses: 23,
+      externalUses: 44,
+      localUses: 24,
       compositeActions: 2,
       findings: 0
     });
