@@ -1625,28 +1625,39 @@ describe('VideoDialogPanel', () => {
     panel.destroy();
   });
 
-  it('keeps the video shell, input and keyed items stable across 100 status updates', () => {
-    const panel = new VideoDialogPanel({ callbacks, texts });
-    const captures = createCaptures(20);
-    panel.setCaptures(captures);
-    const shadow = panel.element.shadowRoot;
-    const shell = shadow?.querySelector('.video-surface-window');
-    const list = shadow?.querySelector('.session-item-list');
-    const first = shadow?.querySelector('[data-capture-id="capture-1"]');
-    const input = shadow?.querySelector('[data-capture-input="capture-20"]');
-    const status = shadow?.querySelector('[data-session-status]');
+  it(
+    'keeps the video shell, input and keyed items stable across 100 status updates',
+    { meta: { watch: 'video-status' } },
+    () => {
+      const panel = new VideoDialogPanel({ callbacks, texts });
+      const captures = createCaptures(20);
+      panel.setCaptures(captures);
+      const shadow = panel.element.shadowRoot;
+      const shell = shadow?.querySelector('.video-surface-window');
+      const list = shadow?.querySelector('.session-item-list');
+      const first = shadow?.querySelector('[data-capture-id="capture-1"]');
+      const input = shadow?.querySelector('[data-capture-input="capture-20"]');
+      const status = shadow?.querySelector('[data-session-status]');
 
-    for (let index = 0; index < 100; index += 1) panel.updateHint(`Status ${index}`);
-    panel.setCaptures(
-      captures.map((item) => (item.id === 'capture-1' ? { ...item, screenshotState: 'on' } : item))
-    );
+      const fullUpdate = vi.spyOn(SessionPanelController.prototype, 'update');
+      for (let index = 0; index < 100; index += 1) {
+        panel.updateHint(`Status ${index}`);
+        expect(status?.textContent).toBe(`Status ${index}`);
+      }
+      expect(fullUpdate).not.toHaveBeenCalled();
+      panel.setCaptures(
+        captures.map((item) =>
+          item.id === 'capture-1' ? { ...item, screenshotState: 'on' } : item
+        )
+      );
 
-    expect(shadow?.querySelector('.video-surface-window')).toBe(shell);
-    expect(shadow?.querySelector('.session-item-list')).toBe(list);
-    expect(shadow?.querySelector('[data-capture-id="capture-1"]')).toBe(first);
-    expect(shadow?.querySelector('[data-capture-input="capture-20"]')).toBe(input);
-    expect(shadow?.querySelector('[data-session-status]')).toBe(status);
-    expect(status?.getAttribute('aria-live')).toBe('polite');
-    panel.destroy();
-  });
+      expect(shadow?.querySelector('.video-surface-window')).toBe(shell);
+      expect(shadow?.querySelector('.session-item-list')).toBe(list);
+      expect(shadow?.querySelector('[data-capture-id="capture-1"]')).toBe(first);
+      expect(shadow?.querySelector('[data-capture-input="capture-20"]')).toBe(input);
+      expect(shadow?.querySelector('[data-session-status]')).toBe(status);
+      expect(status?.getAttribute('aria-live')).toBe('polite');
+      panel.destroy();
+    }
+  );
 });
