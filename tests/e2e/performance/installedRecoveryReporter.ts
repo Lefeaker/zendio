@@ -1,3 +1,4 @@
+import { recoveryShard } from './recoveryShards';
 import { basename } from 'node:path';
 import type { FullConfig, FullResult, Reporter, Suite, TestCase } from '@playwright/test/reporter';
 
@@ -108,9 +109,16 @@ export interface RecoveryCase {
 }
 
 export function recoveryErrors(tests: RecoveryCase[], listing: boolean): string[] {
-  const missing = new Set(
-    Object.entries(required).flatMap(([file, ids]) => ids.map((id) => `${file} @recovery/${id}`))
-  );
+  const shard = recoveryShard();
+  const missing = new Set<string>();
+  for (const [file, ids] of Object.entries(required)) {
+    for (const id of ids) {
+      // Assign the independent manifest by ID, never from collected tests.
+      const mode = id.split('/')[1];
+      const owner = mode === 'reader' || mode === 'video' ? mode : 'other';
+      if (!shard || shard === owner) missing.add(`${file} @recovery/${id}`);
+    }
+  }
   const errors: string[] = [];
   for (const test of tests) {
     const tags = test.tags.filter((tag) => tag.startsWith('@recovery/'));

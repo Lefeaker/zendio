@@ -2935,6 +2935,28 @@ export function resolveCommandProfile(
       };
     }
   }
+  // Keep partitioning local to the two browser routes. Do not leak the
+  // matrix selection into migration, installation, build or release commands.
+  if (
+    (profileId === 'npm-script-browser-v1' && args[0] === 'test:e2e:browser:state') ||
+    (profileId === 'playwright-v1' &&
+      args.includes('--config=tests/e2e/performance/installedRecovery.config.ts'))
+  ) {
+    const shard = environment.ZENDIO_RECOVERY_SHARD;
+    const inMatrix =
+      environment.GITHUB_ACTIONS === 'true' &&
+      ['browser-smoke', 'browser-state'].includes(environment.GITHUB_JOB);
+    if (shard !== undefined || inMatrix) {
+      if (!['reader', 'video', 'other'].includes(shard)) invalid('RECOVERY_SHARD_INVALID');
+      command = {
+        ...command,
+        env: {
+          ...(command.env ?? buildClosedCommandEnvironment(environment)),
+          ZENDIO_RECOVERY_SHARD: shard
+        }
+      };
+    }
+  }
   // A replay must not change coverage, full suites, builds, or release jobs.
   if (
     profileId === 'vitest-v1' &&

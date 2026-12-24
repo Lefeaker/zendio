@@ -61,9 +61,11 @@ HTML-report directories:
 node scripts/run-browser-test-shards.mjs e2e
 ```
 
-The required Browser smoke flow follows the migration harness with a fresh
-Chrome production build and the installed recovery suite. For local verification
-run these in order, with no intervening development build.
+The required Browser smoke matrix runs the migration harness once in `other`.
+Every shard builds its own Chrome production bundle before installed recovery.
+All six Smoke and State jobs must pass. For a [single shard](./engineering-entrypoints.md#state-资源与恢复耗时)
+set `ZENDIO_RECOVERY_SHARD` to `reader`, `video` or `other` on the test command.
+Leave it unset for the complete suite. Run these in order without an intervening development build.
 
 ```bash
 node scripts/run-bounded-command.mjs --profile npm-script-build-v1 -- build:fast

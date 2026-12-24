@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { recoverySelection } from '../../e2e/performance/recoveryShards';
 import InstalledRecoveryReporter, {
   recoveryErrors,
   type RecoveryCase
@@ -191,6 +192,47 @@ describe('Chrome installed recovery', () => {
     expect(recoveryErrors(collected, true)).toEqual([]);
     expect(recoveryErrors(collected, false)).toHaveLength(cases.length);
     expect(recoveryErrors(cases, false)).toEqual([]);
+  });
+
+  it('partitions every installed case exactly once and includes all untagged State tests', () => {
+    const untagged = 'development-only case';
+    const state = [...cases.map((row) => row.tags[0]), untagged];
+    const assigned = [];
+    const covered = [];
+    try {
+      for (const shard of ['reader', 'video', 'other']) {
+        vi.stubEnv('ZENDIO_RECOVERY_SHARD', shard);
+        const matches = (title: string, installed: boolean) => {
+          const { grep, grepInvert } = recoverySelection(installed);
+          const include = Array.isArray(grep) ? grep : [grep ?? /.*/];
+          return (
+            include.some((rule) => rule.test(title)) &&
+            !grepInvert?.some((rule) => rule.test(title))
+          );
+        };
+        assigned.push(...state.filter((title) => matches(title, false)));
+        expect(matches(untagged, true)).toBe(false);
+        const selected = cases.filter((row) => matches(row.tags[0], true));
+        covered.push(...selected);
+        expect(recoveryErrors(selected, false)).toEqual([]);
+        const [first, ...rest] = selected;
+        expect(recoveryErrors(rest, true)).toEqual([expect.stringContaining('Missing:')]);
+        expect(recoveryErrors([first, ...selected], true)).toEqual([
+          expect.stringContaining('duplicate:')
+        ]);
+        expect(
+          recoveryErrors([{ ...first, results: [{ status: 'skipped' }] }, ...rest], false)
+        ).toEqual([expect.stringContaining('Did not pass exactly once')]);
+      }
+      expect(assigned.sort()).toEqual(state.sort());
+      expect(covered.map((row) => row.tags[0]).sort()).toEqual(
+        cases.map((row) => row.tags[0]).sort()
+      );
+      vi.stubEnv('ZENDIO_RECOVERY_SHARD', 'all');
+      expect(() => recoverySelection(true)).toThrow('Unknown recovery shard');
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it('rejects an empty collection and an equal-count destination substitution', () => {

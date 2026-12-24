@@ -952,12 +952,17 @@ jobs:
           if-no-files-found: ignore
 
   browser-smoke:
-    name: Browser smoke flow
+    name: Browser smoke flow (${{ matrix.shard }})
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [reader, video, other]
     env:
       ZENDIO_JOB_CLASS: browser-v1
       ZENDIO_JOB_TIMEOUT_MINUTES: '60'
+      ZENDIO_RECOVERY_SHARD: ${{ matrix.shard }}
 
     steps:
       - name: Bootstrap command boundary
@@ -1016,6 +1021,7 @@ jobs:
         id: playwright
         uses: ./.github/actions/setup-playwright
       - name: Run browser smoke tests
+        if: matrix.shard == 'other'
         env:
           NPM_CONFIG_USERCONFIG: ${{ steps.playwright.outputs.npm-userconfig }}
           NPM_CONFIG_GLOBALCONFIG: ${{ steps.playwright.outputs.npm-globalconfig }}
@@ -1039,7 +1045,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
-          name: browser-smoke-reports
+          name: browser-smoke-reports-${{ matrix.shard }}
           path: |
             test-results/installed-recovery/
             build/reports/
@@ -1269,12 +1275,17 @@ jobs:
           if-no-files-found: ignore
 
   browser-state:
-    name: Browser state flow
+    name: Browser state flow (${{ matrix.shard }})
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [reader, video, other]
     env:
       ZENDIO_JOB_CLASS: browser-v1
       ZENDIO_JOB_TIMEOUT_MINUTES: '60'
+      ZENDIO_RECOVERY_SHARD: ${{ matrix.shard }}
 
     steps:
       - name: Bootstrap command boundary
@@ -1344,7 +1355,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
-          name: browser-state-reports
+          name: browser-state-reports-${{ matrix.shard }}
           path: |
             test-results/
           if-no-files-found: ignore

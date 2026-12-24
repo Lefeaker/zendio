@@ -91,7 +91,7 @@ CI 的 Static preflight 在预检内部通过 `i18n:catalog:check` 核对生成�
 
 本地开发构建用 `node scripts/run-bounded-command.mjs --profile npm-script-build-v1 -- build:dev`。watch 只监听构建。按目标用自动化或已加载该产物的实际页面观察交互。先完成质量检查，再用同一构建 profile 的 `build:fast` 生成 Chrome 生产输出，`package:ci` 打包已有输出。不同任务避免同时覆盖同一 dist。
 
-CI 的 Browser smoke flow 先跑迁移冒烟，再用 `build:fast` 重建 Chrome 生产包并执行以下恢复测试，任一步失败都会阻断该任务。单独执行本地 `test:e2e:browser:smoke` 只验证迁移。恢复测试要求已有 Chrome 生产包，发现开发用的 content orchestrator 页面会拒绝执行。测试读取实际下载、浏览器本地目录和测试 REST 服务接收的字节，暂停首个附件的确认并终止后台，重启后检查草稿和文件。该配置不启动开发构建服务。架构报告的命令结果单列于 CI 的 Static reporting audits 摘要，报告仍为非阻塞检查。
+CI 的 Browser smoke flow 在 `other` 分片先跑迁移冒烟，所有分片各自用 `build:fast` 重建 Chrome 生产包并执行恢复测试。任一步失败都会阻断该分片及发布。单独执行本地 `test:e2e:browser:smoke` 只验证迁移。恢复测试要求已有 Chrome 生产包，发现开发用的 content orchestrator 页面会拒绝执行。测试读取实际下载、浏览器本地目录和测试 REST 服务接收的字节，暂停首个附件的确认并终止后台，重启后检查草稿和文件。该配置不启动开发构建服务。架构报告的命令结果单列于 CI 的 Static reporting audits 摘要，报告仍为非阻塞检查。
 
 ```bash
 node scripts/run-bounded-command.mjs --profile playwright-v1 -- test --config=tests/e2e/performance/installedRecovery.config.ts
@@ -170,6 +170,16 @@ rg '"firstFailed":true|"status":"failed"|"aboveReference":true' tmp/quality/test
 `time` 是写出记录的 UTC 时间。`observedAt` 是报告器第一次接到该用例失败信号的时间，Playwright 按尝试采样，Vitest 在收到用例结果时采样。非 Windows 系统同时记录当时的一分钟平均负载 `load1m`。机器负载不能单独证明超时原因。用例记录在测试组结束时写出，强杀可能只留下 `start`。覆盖默认 reporter、Playwright 列举模式及独立性能测量不保证产生记录。不同工作树、临时副本与 CI 的记录各自保存，清理本地临时目录会移除历史。
 
 ### State 资源与恢复耗时
+
+State 和生产恢复分别在独立 runner 上运行 `reader`、`video` 和 `other` 三个分片。保留单命令 23 分钟上限。按[稳定标签](../tests/e2e/performance/recoveryShards.ts)分配 Reader 和 Video，剩余内容全部归入 `other`，包括开发版无恢复标签的用例。State 额外把 `@recovery/options/` 放入 `reader`，让这两个文件可并行。生产恢复只有一个 worker，Options 在 `other`。生产报告器按独立清单逐项核对文件、标签及唯一成功结果。六个任务均须通过，[发布检查](../scripts/config/releaseRequiredCiJobs.mjs)不接受缺片、跳过或失败。
+
+不设 `ZENDIO_RECOVERY_SHARD` 时，本地原命令仍选择全集。在本地重放单个分片时，把下面的 `reader` 换成对应名称。不同构建按顺序执行，避免覆盖正在使用的产物。
+
+```bash
+ZENDIO_RECOVERY_SHARD=reader node scripts/run-bounded-command.mjs --profile npm-script-browser-v1 -- test:e2e:browser:state
+node scripts/run-bounded-command.mjs --profile npm-script-build-v1 -- build:fast
+ZENDIO_RECOVERY_SHARD=reader node scripts/run-bounded-command.mjs --profile playwright-v1 -- test --config=tests/e2e/performance/installedRecovery.config.ts
+```
 
 State 保持两个 worker，按文件分配。[会话生命周期](../tests/e2e/sessionLifecycleRecovery.browser.test.ts)覆盖草稿、附件续传和三种中断目的地。[笔记本](../tests/e2e/sessionNotebookRecovery.browser.test.ts)独立验证编辑、撤销、重载与导出。两者共享[逐例准备](../tests/e2e/utils/sessionRecoveryHarness.ts)。生产安装恢复使用单个 worker。各组用例以[正式清单](../tests/e2e/performance/installedRecoveryReporter.ts)为准。报告器逐项核对测试文件和标签，要求每项只运行一次且通过。移动测试后原始 Playwright 用例 ID 可能改变，跨版本比较要按迁移前后的标题及生产标签对齐。
 

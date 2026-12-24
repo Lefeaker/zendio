@@ -71,9 +71,11 @@ const JOB_POLICY = Object.freeze({
   package: ['package-extension-v1', '35']
 });
 
+const usesRecoveryShards = (id) => id === 'browser-smoke' || id === 'browser-state';
+
 const G00_BROWSER_JOB_CONTRACTS = Object.freeze({
   'browser-state': {
-    displayName: 'Browser state flow',
+    displayName: 'Browser state flow (${{ matrix.shard }})',
     command:
       'node scripts/run-bounded-command.mjs --profile npm-script-browser-v1 -- test:e2e:browser:state'
   },
@@ -212,7 +214,9 @@ function same(left, right) {
 }
 
 function g00BrowserJobContract(job, block, contract) {
-  if (!same(job.fields, ['name', 'runs-on', 'timeout-minutes', 'env', 'steps'])) {
+  const fields = ['name', 'runs-on', 'timeout-minutes'];
+  if (usesRecoveryShards(job.id)) fields.push('strategy');
+  if (!same(job.fields, [...fields, 'env', 'steps'])) {
     throw new Error('top-level job fields changed');
   }
   if (job.name !== contract.displayName) throw new Error('display name changed');
@@ -229,7 +233,10 @@ function g00BrowserJobContract(job, block, contract) {
       throw new Error(`missing or duplicate setup output binding: ${binding}`);
     }
   }
-  if (/\b(?:needs|matrix|continue-on-error):|GITHUB_ENV|\bnpx\b|\bnpm exec\b/imu.test(block)) {
+  if (
+    /\b(?:needs|continue-on-error):|GITHUB_ENV|\bnpx\b|\bnpm exec\b/imu.test(block) ||
+    count(block, /\bmatrix:/gimu) !== (usesRecoveryShards(job.id) ? 1 : 0)
+  ) {
     throw new Error('browser job exposes masking, aggregation, or raw executable routes');
   }
 }
@@ -270,6 +277,12 @@ function requiredExecutionContract(job) {
       },
       'visual device matrix'
     );
+  } else if (usesRecoveryShards(job.id)) {
+    assertEqual(
+      job.strategy,
+      { 'fail-fast': false, matrix: { shard: ['reader', 'video', 'other'] } },
+      'recovery matrix'
+    );
   } else if (job.fields.includes('strategy')) {
     throw new Error('dedicated jobs must run once');
   }
@@ -300,6 +313,10 @@ function requiredExecutionContract(job) {
       const reportId = ['boundaries', 'platform', 'tokens'][index];
       assertEqual(step.id, reportId, 'architecture report ID');
       stepExecutionContract(step, { condition: reportId ? undefined : 'always()', advisory: true });
+    } else if (job.id === 'browser-smoke' && step.run === EXPECTED_RUNS['browser-smoke'][0]) {
+      // The migration tests own a single required lane. Every lane still
+      // builds a fresh production bundle and runs its installed checks.
+      stepExecutionContract(step, { condition: "matrix.shard == 'other'" });
     } else {
       stepExecutionContract(step);
     }
@@ -319,7 +336,8 @@ function uploadContract(jobId, upload, browser) {
     visual: 'visual-reports-${{ matrix.project }}',
     package: 'release-summary'
   };
-  assertEqual(upload.with?.name, names[jobId] ?? jobId + '-reports', 'artifact name');
+  const suffix = usesRecoveryShards(jobId) ? '-${{ matrix.shard }}' : '';
+  assertEqual(upload.with?.name, names[jobId] ?? jobId + '-reports' + suffix, 'artifact name');
   const visualPaths = ['tests/visual/__output__/', 'build/reports/'];
   const firefoxRoot = '${{ steps.node.outputs.attempt-root }}';
   const requiredPaths = {
@@ -600,8 +618,10 @@ export function checkCiWorkflowContract({
           : './.github/actions/setup-playwright';
       if (setup?.uses !== setupAction) throw new Error('setup action changed');
       const { block } = job;
+      const expectedEnv = { ZENDIO_JOB_CLASS: jobClass, ZENDIO_JOB_TIMEOUT_MINUTES: timeout };
+      if (usesRecoveryShards(jobId)) expectedEnv.ZENDIO_RECOVERY_SHARD = '${{ matrix.shard }}';
       if (
-        !same(job.env, { ZENDIO_JOB_CLASS: jobClass, ZENDIO_JOB_TIMEOUT_MINUTES: timeout }) ||
+        !same(job.env, expectedEnv) ||
         count(block, /^\s+ZENDIO_JOB_CLASS:/gmu) !== 1 ||
         count(block, /^\s+ZENDIO_JOB_TIMEOUT_MINUTES:/gmu) !== 1
       ) {
@@ -641,11 +661,19 @@ export function checkCiWorkflowContract({
 
   check('release-required-jobs', () => {
     if (parsed) {
-      const names = [...parsed.jobs.values()].flatMap((job) =>
-        job.id === 'visual'
-          ? job.strategy.matrix.project.map((project) => job.name.replace('${{ matrix.project }}', project))
-          : [job.name]
-      );
+      const names = [...parsed.jobs.values()].flatMap((job) => {
+        if (job.id === 'visual') {
+          return job.strategy.matrix.project.map((project) =>
+            job.name.replace('${{ matrix.project }}', project)
+          );
+        }
+        if (usesRecoveryShards(job.id)) {
+          return job.strategy.matrix.shard.map((shard) =>
+            job.name.replace('${{ matrix.shard }}', shard)
+          );
+        }
+        return [job.name];
+      });
       assertEqual(names.sort(), [...RELEASE_REQUIRED_CI_JOBS].sort(), 'release job names');
     }
   });

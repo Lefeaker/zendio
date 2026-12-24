@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { defineConfig } from '@playwright/test';
+import { recoverySelection } from './recoveryShards';
 import { requireInstalledDist } from '../utils/extensionContext';
 
 // This suite must exercise the Chrome bundle used by the installed extension fixtures.
@@ -22,7 +23,7 @@ export default defineConfig({
     '**/sessionNotebookRecovery.browser.test.ts',
     '**/attachmentOutputIntegrity.browser.test.ts'
   ],
-  grep: /(?:^|\s)@recovery\//,
+  ...recoverySelection(true),
   outputDir: '../../../test-results/installed-recovery',
   timeout: 60000,
   retries: 0,

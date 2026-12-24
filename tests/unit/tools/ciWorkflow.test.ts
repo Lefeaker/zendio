@@ -172,7 +172,12 @@ describe('bounded CI workflow contract', () => {
       let mutated = workflow;
       for (const id of ids) {
         const block = jobBlock(workflow, id);
-        mutated = mutated.replace(block, () => edit(block));
+        const changed = edit(block);
+        mutated = mutated.replace(block, () =>
+          changed.includes('        if: false\n        run: node')
+            ? changed.replace("        if: matrix.shard == 'other'\n", '')
+            : changed
+        );
       }
       const { failures } = contract.checkCiWorkflowContract({ workflow: mutated });
       for (const id of ids) expect(failures).toContainEqual(expect.stringContaining(`job:${id}:`));
@@ -224,6 +229,9 @@ describe('bounded CI workflow contract', () => {
         let marker = '        run: node';
         if (id === 'static-reporting-audits') marker = '        id: node';
         if (id === 'static-preflight') marker = '        run: node scripts/verify-preflight.mjs';
+        if (id === 'browser-smoke')
+          marker =
+            '        run: node scripts/run-bounded-command.mjs --profile npm-script-build-v1';
         const replacement =
           scope === 'job'
             ? job.replace('    runs-on:', '    ' + field + '\n    runs-on:')
@@ -351,6 +359,9 @@ describe('bounded CI workflow contract', () => {
     expect(block.indexOf(recovery)).toBeGreaterThan(block.indexOf(build));
     expect(block).toContain('test-results/installed-recovery/');
     for (const mutation of [
+      block.replace("if: matrix.shard == 'other'", 'if: false'),
+      block.replace("if: matrix.shard == 'other'", "if: matrix.shard == 'reader'"),
+      block.replace("if: matrix.shard == 'other'", 'continue-on-error: true'),
       block.replace('build:fast', 'build:dev'),
       block.replace('installedRecovery.config.ts', 'playwright.config.ts'),
       block.replace('shell: bash', 'shell: true {0}'),
@@ -484,10 +495,10 @@ describe('bounded CI workflow contract', () => {
     const jobs = [
       {
         id: 'browser-state',
-        name: 'Browser state flow',
+        name: 'Browser state flow (${{ matrix.shard }})',
         command:
           'node scripts/run-bounded-command.mjs --profile npm-script-browser-v1 -- test:e2e:browser:state',
-        artifact: 'browser-state-reports'
+        artifact: 'browser-state-reports-${{ matrix.shard }}'
       },
       {
         id: 'browser-architecture',
@@ -533,9 +544,39 @@ describe('bounded CI workflow contract', () => {
         ).toHaveLength(1);
       }
       expect(block).not.toMatch(
-        /\b(?:needs|matrix|continue-on-error):|GITHUB_ENV|\bnpx\b|\bnpm exec\b/imu
+        /\b(?:needs|continue-on-error):|GITHUB_ENV|\bnpx\b|\bnpm exec\b/imu
+      );
+      expect(block.match(/\bmatrix:/gu) ?? []).toHaveLength(
+        expected.id === 'browser-state' ? 1 : 0
       );
     }
+  });
+
+  it('requires every state and smoke shard with dedicated output and no step override', async () => {
+    const contract = await loadContract();
+    const workflow = read('.github/workflows/ci.yml');
+    const jobs = ['browser-smoke', 'browser-state'];
+    const binding = 'ZENDIO_RECOVERY_SHARD: ${{ matrix.shard }}';
+    for (const edit of [
+      (block: string) => block.replace('reader, video, other', 'reader, reader, other'),
+      (block: string) => block.replace('reader, video, other', 'reader, video'),
+      (block: string) => block.replace('fail-fast: false', 'fail-fast: true'),
+      (block: string) => block.replace(binding, 'ZENDIO_RECOVERY_SHARD: reader'),
+      (block: string) => block.replace('-reports-${{ matrix.shard }}', '-reports')
+    ]) {
+      let broken = workflow;
+      for (const id of jobs) {
+        const block = jobBlock(workflow, id);
+        broken = broken.replace(block, () => edit(block));
+      }
+      const { failures } = contract.checkCiWorkflowContract({ workflow: broken });
+      for (const id of jobs) expect(failures).toContainEqual(expect.stringContaining('job:' + id));
+    }
+    const override = workflow.replace(
+      '      - name: Run browser state tests\n        env:',
+      '      - name: Run browser state tests\n        env:\n          ZENDIO_RECOVERY_SHARD: reader'
+    );
+    expect(contract.checkCiWorkflowContract({ workflow: override }).ok).toBe(false);
   });
 
   it('wires one unmasked ownership check into Static preflight without browser execution', async () => {
@@ -777,8 +818,8 @@ describe('bounded CI workflow contract', () => {
       {
         name: 'an optional browser state job',
         workflow: workflow.replace(
-          '  browser-state:\n    name: Browser state flow',
-          '  browser-state:\n    name: Browser state flow\n    continue-on-error: true'
+          '  browser-state:\n    name: Browser state flow (${{ matrix.shard }})',
+          '  browser-state:\n    name: Browser state flow (${{ matrix.shard }})\n    continue-on-error: true'
         )
       },
       {

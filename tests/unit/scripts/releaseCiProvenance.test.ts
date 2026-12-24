@@ -25,10 +25,14 @@ const requiredJobs: string[] = [
   'E2E Vitest',
   'Browser YAML flow',
   'Browser reader panel flow',
-  'Browser smoke flow',
+  'Browser smoke flow (reader)',
+  'Browser smoke flow (video)',
+  'Browser smoke flow (other)',
   'Browser video flow',
   'Browser Firefox flow',
-  'Browser state flow',
+  'Browser state flow (reader)',
+  'Browser state flow (video)',
+  'Browser state flow (other)',
   'Browser architecture flow',
   'Package extension'
 ];
@@ -133,7 +137,7 @@ describe('release CI provenance', () => {
     ).toThrow(/RELEASE_CI_JOB/u);
   });
 
-  it.each(['Browser state flow', 'Browser architecture flow'])(
+  it.each(requiredJobs.filter((name) => /^Browser (state|smoke|architecture) flow/.test(name)))(
     'fails closed when required job %s is failed, cancelled, skipped, neutral, or incomplete',
     (requiredName) => {
       const unsuccessfulStates: Array<{ status: string; conclusion: string | null }> = [

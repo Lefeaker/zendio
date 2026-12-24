@@ -54,6 +54,31 @@ function writeRequest(
 }
 
 describe('bounded command ownership', () => {
+  it('passes only named recovery shards to State and installed checks, never migration', () => {
+    const installed = ['test', '--config=tests/e2e/performance/installedRecovery.config.ts'];
+    const state = ['test:e2e:browser:state'];
+    const migration = ['test:e2e:browser:smoke'];
+    const environment = cleanEnvironment({ ZENDIO_RECOVERY_SHARD: 'reader' });
+    const selected = resolveCommandProfile('npm-script-browser-v1', state, { environment });
+    expect(selected.env.ZENDIO_RECOVERY_SHARD).toBe('reader');
+    expect(
+      resolveCommandProfile('playwright-v1', installed, { environment }).env.ZENDIO_RECOVERY_SHARD
+    ).toBe('reader');
+    expect(
+      resolveCommandProfile('npm-script-browser-v1', migration, { environment }).env
+    ).not.toHaveProperty('ZENDIO_RECOVERY_SHARD');
+    expect(() =>
+      resolveCommandProfile('playwright-v1', installed, {
+        environment: cleanEnvironment({ ZENDIO_RECOVERY_SHARD: 'not-a-shard' })
+      })
+    ).toThrow('RECOVERY_SHARD_INVALID');
+    expect(() =>
+      resolveCommandProfile('playwright-v1', installed, {
+        environment: cleanEnvironment({ GITHUB_ACTIONS: 'true', GITHUB_JOB: 'browser-smoke' })
+      })
+    ).toThrow('RECOVERY_SHARD_INVALID');
+  });
+
   it('limits signed replay seeds and history counts to the draft model invocation', () => {
     const args = [
       'run',

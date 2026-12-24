@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { recoverySelection } from './tests/e2e/performance/recoveryShards';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, devices } from '@playwright/test';
 
@@ -25,6 +26,7 @@ export default defineConfig({
   retries: process.env.CI ? 1 : 0,
   workers: parallelGroup ? 2 : 1,
   fullyParallel: false,
+  ...(script === 'test:e2e:browser:state' ? recoverySelection(false) : {}),
   reporter: process.env.CI
     ? [['list'], ['github'], ['./tests/utils/playwrightMetrics.ts', { suite: 'interaction' }]]
     : [['list'], ['./tests/utils/playwrightMetrics.ts', { suite: 'interaction' }]],
