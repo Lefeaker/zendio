@@ -17,6 +17,11 @@ describe('local command parallelization contract', () => {
   for (const platform of ['linux', 'darwin']) {
     it.each<LocaleCommandCase>([
       { name: 'Playwright', profile: 'playwright-v1', args: ['test'] },
+      {
+        name: 'installed recovery',
+        profile: 'playwright-v1',
+        args: ['test', '--config=tests/e2e/performance/installedRecovery.config.ts']
+      },
       ...BROWSER_NPM_SCRIPTS.map<LocaleCommandCase>((script) => ({
         name: script,
         profile: 'npm-script-browser-v1',
@@ -36,6 +41,17 @@ describe('local command parallelization contract', () => {
         const locale = profile !== 'vitest-v1' && platform === 'linux' ? 'C.UTF-8' : 'C';
         const command = resolveCommandProfile(profile, args, { environment });
         expect(command.env).toMatchObject({ LANG: locale, LC_ALL: locale, TZ: 'UTC' });
+        for (const shard of ['reader', 'video', 'other']) {
+          const partition = resolveCommandProfile(profile, args, {
+            environment: { ...environment, ZENDIO_RECOVERY_SHARD: shard }
+          });
+          const selected =
+            args[0] === 'test:e2e:browser:state' ||
+            args.includes('--config=tests/e2e/performance/installedRecovery.config.ts');
+          expect(partition.env).toEqual(
+            selected ? { ...command.env, ZENDIO_RECOVERY_SHARD: shard } : command.env
+          );
+        }
         if (profile === 'npm-script-browser-v1')
           expect(command.argv.slice(-2)).toEqual(['run', args[0]]);
         expect(environment.LANG).toBe('caller-locale');

@@ -2935,6 +2935,13 @@ export function resolveCommandProfile(
       };
     }
   }
+  const environmentAdditions =
+    profileId === 'lint-staged-hook-v1' || profileId === 'lint-staged-prepare-v1'
+      ? { PATH: lintStagedPath() }
+      : process.platform === 'linux' &&
+          (profileId === 'playwright-v1' || profileId === 'npm-script-browser-v1')
+        ? { LANG: 'C.UTF-8', LC_ALL: 'C.UTF-8' }
+        : {};
   // Keep partitioning local to the two browser routes. Do not leak the
   // matrix selection into migration, installation, build or release commands.
   if (
@@ -2948,13 +2955,8 @@ export function resolveCommandProfile(
       ['browser-smoke', 'browser-state'].includes(environment.GITHUB_JOB);
     if (shard !== undefined || inMatrix) {
       if (!['reader', 'video', 'other'].includes(shard)) invalid('RECOVERY_SHARD_INVALID');
-      command = {
-        ...command,
-        env: {
-          ...(command.env ?? buildClosedCommandEnvironment(environment)),
-          ZENDIO_RECOVERY_SHARD: shard
-        }
-      };
+      // Keep Linux native downloads on the same UTF-8 locale as the full suite.
+      environmentAdditions.ZENDIO_RECOVERY_SHARD = shard;
     }
   }
   // A replay must not change coverage, full suites, builds, or release jobs.
@@ -2983,13 +2985,6 @@ export function resolveCommandProfile(
     }
     command = { ...command, env };
   }
-  const environmentAdditions =
-    profileId === 'lint-staged-hook-v1' || profileId === 'lint-staged-prepare-v1'
-      ? { PATH: lintStagedPath() }
-      : process.platform === 'linux' &&
-          (profileId === 'playwright-v1' || profileId === 'npm-script-browser-v1')
-        ? { LANG: 'C.UTF-8', LC_ALL: 'C.UTF-8' }
-        : {};
   return deepFreeze({
     profileId,
     version: COMMAND_BOUNDARY_VERSION,
