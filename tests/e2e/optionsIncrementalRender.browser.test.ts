@@ -3,6 +3,7 @@ import { readdirSync, statSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import type { VaultRouterConfig } from '../../src/shared/types/vault';
 import type { MessagePayload } from '../../src/platform/interfaces/messaging';
 import { SECTION_INVALIDATION_SCOPES } from '../../src/ui/stitch-runtime/render/sectionInvalidation';
 import {
@@ -1069,6 +1070,11 @@ test('Options serializes a durable reversal behind the held first transport', as
         values: [true, false]
       });
     await expect.poll(() => readDurableCaptureContext(optionsPage)).toBe(false);
+    // Editing a single flag must not materialize an unconfigured router.
+    const stored = await background.evaluate(() =>
+      chrome.storage.sync.get<StoredCaptureContextResult>('options')
+    );
+    expect(stored.options).not.toHaveProperty('vaultRouter');
     await expect(captureContextInput).not.toBeChecked();
   } finally {
     await context.close();
@@ -1285,7 +1291,37 @@ test('settles final navigation, usage reset, and canonical autosave Retry', asyn
         }
       })
     );
-    await background.evaluate(() => chrome.storage.sync.set({ language: 'en' }));
+    // The router is optional. Supply an existing nested rule so the retry
+    // must preserve it without synthesizing the deprecated root rules.
+    const vaultRouter: VaultRouterConfig = {
+      defaultVaultId: 'notes',
+      vaults: [
+        {
+          id: 'notes',
+          name: 'Notes',
+          vault: 'Notes',
+          httpsUrl: 'https://127.0.0.1:27124/',
+          httpUrl: 'http://127.0.0.1:27123/',
+          apiKey: '',
+          isDefault: true,
+          enabled: true,
+          rules: [
+            {
+              id: 'articles',
+              vaultId: 'notes',
+              type: 'domain',
+              pattern: 'example.com',
+              enabled: true,
+              priority: 1
+            }
+          ]
+        }
+      ]
+    };
+    await background.evaluate(
+      (router) => chrome.storage.sync.set({ language: 'en', options: { vaultRouter: router } }),
+      vaultRouter
+    );
     await installFinalUiMessageTrace(context);
 
     let optionsPage = await context.newPage();
@@ -1481,35 +1517,10 @@ test('settles final navigation, usage reset, and canonical autosave Retry', asyn
       .toBe(true);
     await expect(autosaveAlert).toBeHidden();
     await expect(autosaveAlert).toHaveText('');
-    const retry = await optionsPage.evaluate(async () => {
-      const traces = globalThis.__zendioOptionsMutationTrace ?? [];
-      const successful = traces[1]?.response;
-      let successSnapshotHasRootRules: boolean | null = null;
-      if (
-        typeof successful === 'object' &&
-        successful !== null &&
-        !Array.isArray(successful) &&
-        typeof successful.result === 'object' &&
-        successful.result !== null &&
-        !Array.isArray(successful.result) &&
-        typeof successful.result.snapshot === 'object' &&
-        successful.result.snapshot !== null &&
-        !Array.isArray(successful.result.snapshot) &&
-        typeof successful.result.snapshot.vaultRouter === 'object' &&
-        successful.result.snapshot.vaultRouter !== null &&
-        !Array.isArray(successful.result.snapshot.vaultRouter)
-      ) {
-        successSnapshotHasRootRules = Object.prototype.hasOwnProperty.call(
-          successful.result.snapshot.vaultRouter,
-          'rules'
-        );
-      }
-      return {
-        durable: (await chrome.storage.sync.get<StoredCaptureContextResult>('options')).options,
-        successSnapshotHasRootRules,
-        traces
-      };
-    });
+    const retry = await optionsPage.evaluate(async () => ({
+      durable: (await chrome.storage.sync.get<StoredCaptureContextResult>('options')).options,
+      traces: globalThis.__zendioOptionsMutationTrace ?? []
+    }));
     const retryNative = await background.evaluate(() => ({
       calls: globalThis.__zendioRetryNativeProbe?.calls ?? -1,
       failures: globalThis.__zendioRetryNativeProbe?.failures ?? -1,
@@ -1525,11 +1536,14 @@ test('settles final navigation, usage reset, and canonical autosave Retry', asyn
       type: 'ZENDIO_OPTIONS_MUTATION_RESPONSE',
       requestId: retry.traces[1]?.request.requestId,
       success: true,
-      result: { didWrite: true }
+      result: {
+        didWrite: true,
+        snapshot: { vaultRouter, fragmentClipper: { captureContext: true } }
+      }
     });
-    expect(retry.successSnapshotHasRootRules).toBe(false);
+    expect(retry.traces[1]?.response).not.toHaveProperty('result.snapshot.vaultRouter.rules');
     expect(retry.durable?.fragmentClipper?.captureContext).toBe(true);
-    expect(retry.durable?.vaultRouter).not.toHaveProperty('rules');
+    expect(retry.durable?.vaultRouter).toStrictEqual(vaultRouter);
     expect(retryNative.failures).toBe(1);
     expect(retryNative.releases).toBe(1);
     expect(retryNative.calls).toBeGreaterThanOrEqual(2);
