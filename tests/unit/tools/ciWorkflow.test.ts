@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { runInNewContext } from 'node:vm';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 import packageJson from '../../../package.json';
@@ -119,6 +120,57 @@ describe('bounded CI workflow contract', () => {
     expect(exercise.run?.trim().split('\n').at(-1)?.trim()).toBe(
       'node scripts/run-bounded-command.mjs --profile vitest-v1 -- run --config vitest.unit.config.ts tests/unit/background/sessionDraftSequence.test.ts'
     );
+  });
+
+  it('keeps the coverage summary when GitHub refuses PR writes and surfaces other errors', async () => {
+    const { jobs } = parse(read('.github/workflows/ci.yml')) as {
+      jobs: { coverage: { steps: ParsedStep[] } };
+    };
+    const script = jobs.coverage.steps.at(-1)?.with?.script;
+    if (!script) throw new Error('Missing coverage reporter');
+    const totals = Object.fromEntries(
+      ['lines', 'statements', 'functions', 'branches'].map((name, i) => [name, { pct: 80 + i }])
+    );
+    const output: string[] = [];
+    const messages: string[] = [];
+    const report = async (status: number, existing = false) => {
+      const submit =
+        (kind: string) =>
+        ({ body }: { body: string }) => {
+          if (status) throw Object.assign(new Error('API error'), { status });
+          messages.push(kind + body);
+        };
+      await runInNewContext(`(async () => {\n${script}\n})()`, {
+        require: () => ({ readFileSync: () => JSON.stringify({ total: totals }) }),
+        context: { repo: { owner: 'owner', repo: 'repo' }, issue: { number: 1 } },
+        core: {
+          summary: { addRaw: (text: string) => ({ write: () => output.push(text) }) },
+          info: () => undefined
+        },
+        github: {
+          paginate: () =>
+            existing
+              ? [
+                  {
+                    id: 7,
+                    body: '<!-- zendio-coverage-summary -->',
+                    user: { login: 'github-actions[bot]' }
+                  }
+                ]
+              : [],
+          rest: { issues: { createComment: submit('create'), updateComment: submit('update') } }
+        }
+      });
+    };
+    await report(403);
+    expect(output[0]).toContain('Branches: 83%');
+    expect(messages).toHaveLength(0);
+    await report(0);
+    await report(0, true);
+    expect(messages).toEqual(
+      ['create', 'update'].map((op) => op + '<!-- zendio-coverage-summary -->\n' + output[0])
+    );
+    await expect(report(500)).rejects.toThrow('API error');
   });
 
   it('accepts the committed topology and check CLI', async () => {
