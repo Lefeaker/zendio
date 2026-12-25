@@ -1,6 +1,6 @@
 {
   "name": "zendio",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "private": true,
   "type": "module",
   "engines": {
@@ -11,6 +11,7 @@
     "clean": "rimraf build/dist build/releases",
     "typecheck": "npm run typecheck:app && npm run typecheck:tests",
     "typecheck:app": "tsc --noEmit --project tsconfig.json",
+    "typecheck:app:local": "tsc --noEmit --project tsconfig.json --incremental --tsBuildInfoFile tmp/quality/typecheck-app.tsbuildinfo",
     "typecheck:tests": "tsc --noEmit --project tsconfig.tests.json",
     "typecheck:strict": "tsc --noEmit --project tsconfig.strict.json",
     "lint": "eslint src tests --ext .ts,.tsx,.js",
@@ -195,6 +196,7 @@
     "eslint": "^8.57.1",
     "eslint-config-prettier": "^10.1.8",
     "eslint-plugin-prettier": "^5.5.5",
+    "fast-check": "5.0.1",
     "husky": "^9.1.7",
     "image-size": "file:tools/addons-linter-image-metadata-adapter",
     "jsdom": "^27.4.0",

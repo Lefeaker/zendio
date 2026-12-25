@@ -2,7 +2,7 @@ import { getContentI18nResource } from '../../i18n/context';
 import { RUNTIME_FALLBACK_MESSAGES } from '@i18n/catalog/runtimeFallbackMessages';
 import { bindLearningUpdateNotice } from './learningUpdateNotice';
 import { bindSessionPanelFirstUseGuide } from './sessionPanelFirstUseGuide';
-import { refreshSessionPanelRecovery } from './sessionPanelRecovery';
+import { bindSessionPanelFlush, refreshSessionPanelRecovery } from './sessionPanelRecovery';
 import {
   renderStitchRuntimeSessionSurface,
   renderStitchRuntimeSessionTemplate,
@@ -39,6 +39,7 @@ interface SessionPanelControllerOptions {
   popupOwner: Parameters<PopupCoordinator['register']>[0];
   collapse: SessionPanelCollapsePersistence;
   content(): RuntimeSurfaceContent;
+  runAfterFlush(action: () => void | Promise<void>): Promise<void>;
   callbacks: { notebook?: NotebookModel; onFinish(): void | Promise<void> };
   bindEvents(
     handle: RuntimeSurfaceHandle,
@@ -52,6 +53,7 @@ export class SessionPanelController {
   private readonly notebook?: ReturnType<typeof bindSessionNotebook>;
   private readonly popupCoordinator = resolveContentPopupCoordinator();
   private readonly items: KeyedSessionList<SessionItemTemplate>;
+  private readonly unbindFlush?: () => void;
   private readonly disposeEvents: () => void;
   private readonly disposeLearningUpdate: () => void;
   private readonly disposeFirstUseGuide: () => void;
@@ -66,28 +68,27 @@ export class SessionPanelController {
     const shadow = host.attachShadow({ mode: 'open' });
     prepareStyleHost(host);
     const appData = options.content();
-    this.handle = renderStitchRuntimeSessionSurface({
-      surfaceId: mode,
-      appData
-    });
+    this.handle = renderStitchRuntimeSessionSurface({ surfaceId: mode, appData });
+    const { sessionWindow, itemList } = this.handle;
     this.updateStatus(appData);
     shadow.replaceChildren(this.handle.root);
-    const initial = collectItems(this.handle.itemList, mode);
+    const initial = collectItems(itemList, mode);
     this.items = createKeyedSessionList({
-      container: this.handle.itemList,
+      container: itemList,
       keyOf: (item) => item.id,
       create: (item) => item.element.cloneNode(true) as HTMLElement,
       update: (element, item) => patchSessionElement(element, item.element),
-      before:
-        mode === 'video' ? this.handle.itemList.querySelector('.session-add-capture-card') : null,
+      before: mode === 'video' ? itemList.querySelector('.session-add-capture-card') : null,
       initial: initial.map((item) => ({ key: item.id, element: item.element }))
     });
+    const bindFlush = callbacks.notebook?.bindFlush?.bind(callbacks.notebook);
     this.disposeEvents = options.bindEvents(
       this.handle,
       async () => {
-        if (!callbacks.notebook?.bindFlush && this.notebook && !(await this.notebook.flush()))
-          return;
-        await callbacks.onFinish();
+        // A bound session owns preparation for buttons, shortcuts and recovery.
+        if (bindFlush) return callbacks.onFinish();
+        if (this.notebook && !(await this.notebook.flush())) return;
+        void options.runAfterFlush(() => callbacks.onFinish());
       },
       shadow
     );
@@ -105,6 +106,8 @@ export class SessionPanelController {
     });
     if (callbacks.notebook)
       this.notebook = bindSessionNotebook(this.handle, callbacks.notebook, mode);
+    if (bindFlush && this.notebook)
+      this.unbindFlush = bindSessionPanelFlush(sessionWindow, bindFlush, this.notebook.flush);
     void options.collapse.restore();
   }
 
@@ -155,6 +158,7 @@ export class SessionPanelController {
     if (this.disposed) return;
     this.disposed = true;
     this.options.collapse.destroy();
+    this.unbindFlush?.();
     this.notebook?.dispose();
     this.unregisterPopup?.();
     this.unregisterPopup = null;
@@ -169,12 +173,23 @@ export class SessionPanelController {
     this.options.host.remove();
   }
 
+  updateHint(hint: string, count: number, fallback: string): void {
+    if (this.disposed) return;
+    this.writeStatus(hint, count, fallback);
+    refreshSessionPanelRecovery(this.options.host.ownerDocument, this.options.mode);
+    this.notebook?.refresh();
+  }
+
   private updateStatus(data: RuntimeSurfaceContent) {
+    const { mode } = this.options;
+    const count = mode === 'reader' ? data.reader.highlights.length : data.video.captures.length;
+    this.writeStatus(data[mode].hint, count, data[mode].labels.subtitle ?? '');
+  }
+
+  private writeStatus(hint: string, count: number, fallback: string): void {
     const { mode } = this.options;
     const { status } = this.handle;
     const messages = getContentI18nResource()?.messages ?? RUNTIME_FALLBACK_MESSAGES;
-    const hint = data[mode].hint;
-    const count = mode === 'reader' ? data.reader.highlights.length : data.video.captures.length;
     const normal =
       mode === 'reader'
         ? hint === messages.readerPanelHint
@@ -190,7 +205,7 @@ export class SessionPanelController {
       delete status.dataset.sessionCount;
       delete status.dataset.sessionHint;
       status.removeAttribute('title');
-      if (hint) status.textContent = hint;
+      status.textContent = hint || fallback;
     }
   }
 

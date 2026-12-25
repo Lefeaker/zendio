@@ -13,6 +13,7 @@ import { userInfo } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { deepFreeze, sha256Buffer } from '../../tools/npm-audit-regression/canonical-json.mjs';
 import { detectNpmCommand } from '../../tools/npm-audit-regression/runtime-discovery.mjs';
+import { LOCKED_DEPENDENCY_CRUISER } from '../utils/releasePublicBuildConfig.mjs';
 import { RUNTIME_POLICY } from './runtimePolicy.mjs';
 
 export const COMMAND_BOUNDARY_VERSION = 'command-boundary-v1';
@@ -323,6 +324,7 @@ export const STANDARD_NPM_SCRIPTS = deepFreeze([
   'lint:warnings-guard',
   'manifest:generate',
   'typecheck:app',
+  'typecheck:app:local',
   'typecheck:strict',
   'typecheck:tests'
 ]);
@@ -2912,14 +2914,8 @@ export function resolveCommandProfile(
     command = {
       executable: process.execPath,
       argv: [
-        regularFile('node_modules/dependency-cruiser/bin/dependency-cruise.mjs'),
-        '--config',
-        '.dependency-cruiser.cjs',
-        '--output-type',
-        'json',
-        'src/**/*.ts',
-        'src/**/*.tsx',
-        'src/**/*.js'
+        regularFile(LOCKED_DEPENDENCY_CRUISER.packageRelativeCli),
+        ...LOCKED_DEPENDENCY_CRUISER.argv
       ],
       limits: COMMAND_LIMITS.build
     };
@@ -2946,6 +2942,49 @@ export function resolveCommandProfile(
           (profileId === 'playwright-v1' || profileId === 'npm-script-browser-v1')
         ? { LANG: 'C.UTF-8', LC_ALL: 'C.UTF-8' }
         : {};
+  // Keep partitioning local to the two browser routes. Do not leak the
+  // matrix selection into migration, installation, build or release commands.
+  if (
+    (profileId === 'npm-script-browser-v1' && args[0] === 'test:e2e:browser:state') ||
+    (profileId === 'playwright-v1' &&
+      args.includes('--config=tests/e2e/performance/installedRecovery.config.ts'))
+  ) {
+    const shard = environment.ZENDIO_RECOVERY_SHARD;
+    const inMatrix =
+      environment.GITHUB_ACTIONS === 'true' &&
+      ['browser-smoke', 'browser-state'].includes(environment.GITHUB_JOB);
+    if (shard !== undefined || inMatrix) {
+      if (!['reader', 'video', 'other'].includes(shard)) invalid('RECOVERY_SHARD_INVALID');
+      // Keep Linux native downloads on the same UTF-8 locale as the full suite.
+      environmentAdditions.ZENDIO_RECOVERY_SHARD = shard;
+    }
+  }
+  // A replay must not change coverage, full suites, builds, or release jobs.
+  if (
+    profileId === 'vitest-v1' &&
+    args.length === 4 &&
+    args[1] === '--config' &&
+    args[2] === 'vitest.unit.config.ts' &&
+    args[3] === 'tests/unit/background/sessionDraftSequence.test.ts'
+  ) {
+    const env = { ...(command.env ?? buildClosedCommandEnvironment(environment)) };
+    for (const [name, minimum, maximum] of [
+      ['ZENDIO_MODEL_SEED', -2147483648, 2147483647],
+      ['ZENDIO_MODEL_RUNS', 12, 1024]
+    ]) {
+      const value = environment[name];
+      if (value === undefined) continue;
+      if (
+        typeof value !== 'string' ||
+        !/^-?(?:0|[1-9]\d{0,9})$/u.test(value) ||
+        Number(value) < minimum ||
+        Number(value) > maximum
+      )
+        invalid('MODEL_ARGUMENT_INVALID');
+      env[name] = value;
+    }
+    command = { ...command, env };
+  }
   return deepFreeze({
     profileId,
     version: COMMAND_BOUNDARY_VERSION,

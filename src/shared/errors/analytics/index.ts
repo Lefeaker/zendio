@@ -26,7 +26,7 @@ import {
 } from './analyticsConfig';
 import { createAnalyticsTransportConfig } from '../../analytics/analyticsRuntimeConfig';
 import { ErrorSeverity } from '../types';
-import { getErrorHandlerInstance } from '../index';
+import { getErrorHandlerInstance, handleError } from '../index';
 import type { ErrorHandler } from '../errorHandler';
 
 type ReporterKey = 'ga' | 'sentry';
@@ -195,8 +195,6 @@ export async function reportTestError(): Promise<void> {
     console.warn('[Error Analytics] Test error reporting only available in development mode');
     return;
   }
-
-  const { handleError } = await import('../index');
 
   await handleError({
     code: 'TEST_ERROR',

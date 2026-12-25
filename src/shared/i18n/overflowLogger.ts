@@ -3,9 +3,9 @@ import { DI_TOKENS } from '../di/tokens';
 import type { IMessagingRepository } from '../repositories';
 import {
   createAnalyticsEventMessage,
-  parseUsageEventParams,
   type AnalyticsRuntimeEventPayload
-} from '../types/analytics';
+} from '../analytics/analyticsEventMessage';
+import { parseUsageEventParams } from '../analytics/analyticsSanitizers';
 import type { AdaptiveTextResult } from './textAdaptationTypes';
 
 const loggedOverflowTokens = new WeakMap<HTMLElement, Set<string>>();

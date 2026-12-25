@@ -468,5 +468,9 @@
   "schemaResourceChangelogV040Bullet1": "Liitä kuvia ja muokkaa kommentteja ennen vientiä.",
   "schemaResourceChangelogV040Panels": "Vaihda luettelon ja muistikirjan välillä luku- ja videopaneeleissa. Itse antamasi alaviitteiden numerot säilyvät.",
   "schemaResourceChangelogV040Recovery": "Luonnosten huomautukset ja kuvakaappaukset palautuvat luotettavammin. Videon saman sekunnin muistiinpanot tallentuvat erikseen.",
-  "schemaResourceChangelogV040Browsers": "Työpöydällä tuetaan nyt selaimia Brave, Opera, Vivaldi ja Comet."
+  "schemaResourceChangelogV040Browsers": "Työpöydällä tuetaan nyt selaimia Brave, Opera, Vivaldi ja Comet.",
+  "schemaResourceChangelogV041Summary": "Korjattu virhe, jonka vuoksi viimeinen kommentti saattoi puuttua pikanäppäimellä viedystä tiedostosta.",
+  "schemaResourceChangelogV041Export": "Voit viedä muokatun kommentin luku- tai videopaneelista painamatta ensin Enteriä.",
+  "schemaResourceChangelogV041Drafts": "Viimeisimmät muutokset palautuvat luotettavammin, kun avaat luonnoksen uudelleen välilehden päivittämisen tai sulkemisen jälkeen.",
+  "schemaResourceChangelogV041Settings": "Asetusten tallennuksen tai tuonnin viivästyneet vastaukset eivät enää korvaa uudempia muutoksia."
 }

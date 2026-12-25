@@ -1,4 +1,4 @@
-import { isExactSessionDraftStorageKey } from '../../shared/sessionDrafts';
+import { isExactSessionDraftStorageKey } from '../../shared/sessionDrafts/keys';
 
 export interface SessionDraftLeaseOwnership {
   key: string;

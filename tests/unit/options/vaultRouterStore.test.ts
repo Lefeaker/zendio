@@ -79,6 +79,7 @@ describe('vaultRouterStore', () => {
       enabled: true
     });
 
+    expect(rule.id).toMatch(/^\d+-[a-z0-9]{0,7}$/);
     // Update rule to ensure mutations are persisted
     updateRoutingRule(rule.id, { description: 'Example domain', enabled: false });
 

@@ -35,19 +35,26 @@ import {
   findButton,
   findCheckboxInText,
   findInputByValue,
+  findYamlRowByField,
+  requireElement,
   flushPromises,
   queryRequired,
   setupProductionStitchShellTest
 } from './productionStitchShell.helpers';
+import { createOptionsController } from '@options/app/optionsController';
+import { bindProductionStitchAuthoritativeRebase } from '@options/app/productionStitchAuthoritativeRebase';
 import { mountProductionStitchShell } from '@options/app/productionStitchShell';
 import * as storageControllerModule from '@options/app/productionStitchStorageController';
 import { DEFAULT_RUNTIME_MESSAGES, type Language, type Messages } from '@i18n';
 import { mergeOptions } from '@shared/config/optionsMerger';
 import {
+  OptionsMutationError,
   createOptionsMutationSuccessResponse,
   createOptionsMutationFailureResponse,
   OPTIONS_MUTATION_MESSAGE_TYPE
 } from '@shared/types/optionsMutationMessages';
+import type { OptionsPatch } from '@shared/types/optionsMutationMessages';
+import type { StoredOptions } from '@shared/types/options';
 import type { CompleteOptions } from './productionStitchShell.helpers';
 import type { ConnectionTestResult } from '@shared/types/connection';
 import type { UsageStats } from '@shared/types/usage';
@@ -1804,6 +1811,74 @@ describe('mountProductionStitchShell actions', () => {
     });
   });
 
+  it.each(['unknown', 'confirmed', 'transfer failed'])(
+    'reports actual analytics transfer after a lost replacement reply: %s',
+    async (outcome) => {
+      const completion = observeMaintenanceCompletion();
+      const initial = mergeOptions({});
+      const imported = mergeOptions({ aiChat: { userName: 'Imported' } });
+      const check = vi.fn(() => Promise.resolve(outcome !== 'unknown'));
+      const replace = vi.fn(() =>
+        Promise.reject(new OptionsMutationError('INVALID_OPTIONS_MUTATION', check))
+      );
+      const controller = createOptionsController({
+        persistence: {
+          load: () => Promise.resolve(replace.mock.calls.length ? imported : initial),
+          getCached: () => initial,
+          replace,
+          save: () => Promise.resolve(initial)
+        },
+        formAdapter: { read: () => initial, apply: () => Promise.resolve() }
+      });
+      await controller.loadInitialState();
+      const messagingRepository = createMessaging();
+      const original = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+      const analytics = { consent: { analytics: true, errorReporting: false } };
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: {
+          readText: () =>
+            Promise.resolve(
+              JSON.stringify({ options: { aiChat: { userName: 'Imported' } }, analytics })
+            )
+        }
+      });
+      if (outcome === 'transfer failed')
+        applyAnalyticsTransferPayloadMock.mockRejectedValueOnce(new Error('transfer failed'));
+      const mounted = mountProductionStitchShell({
+        controller,
+        initialOptions: initial,
+        messages: null,
+        language: 'en',
+        messagingRepository: messagingRepository as never
+      });
+      onTestFinished(async () => {
+        if (original) Object.defineProperty(navigator, 'clipboard', original);
+        else Reflect.deleteProperty(navigator, 'clipboard');
+        mounted.cleanup();
+        await controller.dispose();
+      });
+      await completion.ready;
+      findButton('Import and Save').click();
+      await completion.waitForIdle();
+      expect(check).toHaveBeenCalledOnce();
+      expect(replace).toHaveBeenCalledOnce();
+      expect(applyAnalyticsTransferPayloadMock).toHaveBeenCalledTimes(
+        outcome === 'unknown' ? 0 : 1
+      );
+      const event = (result: string) => ({
+        type: 'ANALYTICS_EVENT',
+        event: 'config_import_completed',
+        params: { outcome: result, analytics_payload_present: true }
+      });
+      expect(messagingRepository.send).toHaveBeenCalledWith(
+        event(outcome === 'confirmed' ? 'completed' : 'failed')
+      );
+      if (outcome !== 'confirmed')
+        expect(messagingRepository.send).not.toHaveBeenCalledWith(event('completed'));
+    }
+  );
+
   it('does not apply analytics when imported options fail to save', async () => {
     const controller = {
       ...createController(),
@@ -1853,8 +1928,103 @@ describe('mountProductionStitchShell actions', () => {
     });
   });
 
+  it.each(['prior', 'invalid', 'valid'] as const)(
+    'reconciles %s YAML input around clipboard import',
+    async (edit) => {
+      const completion = observeMaintenanceCompletion();
+      const config = (value: number) =>
+        mergeOptions({
+          yamlConfig: {
+            contentTypes: {
+              article: {
+                customFields: [
+                  { name: 'score', type: 'number', enabled: true, defaultValue: value }
+                ]
+              }
+            }
+          }
+        });
+      const initial = config(42);
+      const imported = config(80);
+      const read = deferred<string>();
+      const copy = vi.fn((_text: string) => Promise.resolve());
+      const original = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: { readText: () => read.promise, writeText: copy }
+      });
+      const save = vi.fn((_patches: readonly OptionsPatch[]) => Promise.resolve(config(43)));
+      const controller = createOptionsController({
+        persistence: {
+          load: () => Promise.resolve(initial),
+          getCached: () => initial,
+          replace: (draft) => Promise.resolve(draft),
+          save
+        },
+        formAdapter: { read: () => initial, apply: () => Promise.resolve() }
+      });
+      await controller.loadInitialState();
+      const mounted = mountProductionStitchShell({
+        controller,
+        initialOptions: initial,
+        messages: null,
+        language: 'en'
+      });
+      const unbind = bindProductionStitchAuthoritativeRebase(controller, mounted);
+      onTestFinished(async () => {
+        if (original) Object.defineProperty(navigator, 'clipboard', original);
+        else Reflect.deleteProperty(navigator, 'clipboard');
+        unbind();
+        mounted.cleanup();
+        await controller.dispose();
+      });
+      await completion.ready;
+      const score = () =>
+        queryRequired<HTMLInputElement>(
+          'input[data-yaml-field="defaultValue"]',
+          requireElement(findYamlRowByField('score'), 'score YAML row')
+        );
+      const input = score();
+      const type = (value: string) => {
+        input.value = value;
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      };
+      type('invalid-before');
+      findButton('Import and Save').click();
+      if (edit !== 'prior') type(edit === 'invalid' ? 'invalid-after' : '43');
+      read.resolve(JSON.stringify(imported));
+      await completion.waitForIdle();
+      expect(score().value).toBe(
+        edit === 'prior' ? '80' : edit === 'invalid' ? 'invalid-after' : '43'
+      );
+      if (edit === 'invalid') expect(score()).toBe(input);
+      findButton('Copy Configuration').click();
+      await completion.waitForIdle();
+      const backup = JSON.parse(String(copy.mock.calls[0]?.[0])) as StoredOptions;
+      expect(backup.yamlConfig?.contentTypes?.article?.customFields?.[0]?.defaultValue).toBe(
+        edit === 'valid' ? 43 : 80
+      );
+      await controller.flushPendingAutoSave();
+      if (edit === 'valid') {
+        expect(save).toHaveBeenCalledTimes(1);
+        expect(save.mock.calls[0]?.[0].map((patch) => patch.path)).toContainEqual(['yamlConfig']);
+      } else expect(save).not.toHaveBeenCalled();
+    }
+  );
+
   it('surfaces analytics import failure without emitting a success event', async () => {
-    const controller = createController();
+    const initial = mergeOptions({ aiChat: { userName: 'Before' } });
+    const controller = createOptionsController({
+      persistence: {
+        load: () => Promise.resolve(initial),
+        getCached: () => initial,
+        save: () => Promise.resolve(initial),
+        replace: (draft) => Promise.resolve(draft)
+      },
+      formAdapter: { read: () => initial, apply: () => Promise.resolve() }
+    });
+    await controller.loadInitialState();
+    const applyImport = vi.spyOn(controller, 'applyImportedConfig');
     const messagingRepository = createMessaging();
     applyAnalyticsTransferPayloadMock.mockRejectedValueOnce(new Error('analytics failed'));
     Object.defineProperty(navigator, 'clipboard', {
@@ -1879,20 +2049,26 @@ describe('mountProductionStitchShell actions', () => {
     });
 
     const mounted = mountProductionStitchShell({
-      controller: asOptionsController(controller),
-      initialOptions: { aiChat: { userName: 'Before' } },
+      controller,
+      initialOptions: initial,
       messages: {
         importSuccess: 'Imported config'
       } as never,
       language: 'en',
       messagingRepository: messagingRepository as never
     });
+    const unbind = bindProductionStitchAuthoritativeRebase(controller, mounted);
+    onTestFinished(async () => {
+      unbind();
+      mounted.cleanup();
+      await controller.dispose();
+    });
     const panelRoots = Array.from(document.querySelectorAll<HTMLElement>('[data-panel-id]'));
 
     findButton('Import and Save').click();
     await flushPromises();
 
-    expect(vi.mocked(controller.applyImportedConfig)).toHaveBeenCalledTimes(1);
+    expect(applyImport).toHaveBeenCalledTimes(1);
     expect(mounted.collectDraft().aiChat.userName).toBe('Imported');
     expect(mounted.collectDraft().interfaceTheme).toBe('light');
     expect(document.documentElement.dataset.theme).toBe('light');

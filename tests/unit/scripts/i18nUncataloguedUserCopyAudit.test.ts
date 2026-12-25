@@ -1,3 +1,6 @@
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { z } from 'zod';
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -469,28 +472,40 @@ describe('audit-i18n-uncatalogued-user-copy', () => {
     expect(after.staleAllowlistEntries).toHaveLength(1);
   });
 
-  describe('production graph', () => {
+  describe('production graph', { meta: { watch: 'uncatalogued-scan' } }, () => {
     const graphPath = useProductionGraph(repoRoot);
     it('produces explainable current-tree output', async () => {
-      const { scanI18nUncataloguedUserCopy } = await loadAuditModule();
-      const result = await scanI18nUncataloguedUserCopy({
-        root: repoRoot,
-        productionGraphPath: graphPath()
-      });
-
-      expect(result.usedProductionBuildGraph).toBe(true);
-      expect(result.staleAllowlistEntries).toEqual([]);
-      expect(
-        result.findings.every(
-          (finding) =>
-            finding.file.length > 0 &&
-            finding.line > 0 &&
-            finding.kind.length > 0 &&
-            finding.category.length > 0 &&
-            finding.message.length > 0 &&
-            finding.literal.length > 0
+      // Run the real scanner in Node, as preflight does. V8 coverage instruments
+      // TypeScript parsing for the entire tree but only reports src/**/*.ts.
+      const { stdout } = await promisify(execFile)(
+        process.execPath,
+        [
+          '--input-type=module',
+          '--eval',
+          `import {scanI18nUncataloguedUserCopy} from './scripts/audit-i18n-uncatalogued-user-copy.mjs';
+           const result = await scanI18nUncataloguedUserCopy({productionGraphPath: process.argv[1]});
+           process.stdout.write(JSON.stringify(result));`,
+          graphPath()
+        ],
+        { cwd: repoRoot }
+      );
+      const field = z.string().min(1);
+      const report = z.object({
+        usedProductionBuildGraph: z.literal(true),
+        scannedFiles: z.number().positive(),
+        staleAllowlistEntries: z.array(z.never()),
+        findings: z.array(
+          z.object({
+            file: field,
+            line: z.number().positive(),
+            kind: field,
+            category: field,
+            message: field,
+            literal: field
+          })
         )
-      ).toBe(true);
+      });
+      expect(report.parse(JSON.parse(stdout)).usedProductionBuildGraph).toBe(true);
     });
   });
 });

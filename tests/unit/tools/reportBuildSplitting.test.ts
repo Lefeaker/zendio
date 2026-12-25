@@ -79,6 +79,34 @@ function runReport(root: string) {
 }
 
 describe('report-build-splitting', () => {
+  it('counts each static dependency once per entry and ignores dynamic imports and literals', () => {
+    const root = createFixtureRoot({ chunkFiles: [] });
+    try {
+      const write = (file: string, source: string) => {
+        writeFileSync(join(root, 'build/dist', file), source);
+        return Buffer.byteLength(source);
+      };
+      const runtime = write(
+        'content/runtime.js',
+        `import "../chunks/chunk-a.js"; import "../chunks/chunk-b.js"; import("../chunks/lazy.js")`
+      );
+      const a = write('chunks/chunk-a.js', 'export * from "./chunk-c.js"');
+      const b = write('chunks/chunk-b.js', 'import "./chunk-c.js"');
+      const c = write('chunks/chunk-c.js', `import "./chunk-a.js"; const text = 'import "中文"'`);
+      write('onboarding/index.js', 'import "../chunks/absent.js"');
+      const options = write('options/index.js', 'import "../chunks/chunk-a.js"');
+      const result = runReport(root);
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain(
+        'onboarding/index.js: unavailable (unresolved static import)'
+      );
+      expect(result.stdout).toContain(`content/runtime.js: ${runtime + a + b + c} B (4 files)`);
+      expect(result.stdout).toContain(`options/index.js: ${options + a + c} B (3 files)`);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it('fails the build report when the required lazy parser output is missing', () => {
     const root = createFixtureRoot({ chunkFiles: [] });
     try {

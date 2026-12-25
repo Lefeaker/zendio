@@ -1,5 +1,5 @@
 import { bucketCount } from '../../shared/analytics';
-import type { VideoTimestampCapture } from './types';
+import type { VideoCapture, VideoTimestampCapture } from './types';
 import type { VideoCaptureMutationTransaction } from './videoCaptureMutationTypes';
 import type { VideoSessionOperationContext } from './videoSessionOperationContext';
 import {
@@ -36,9 +36,7 @@ function cleanupRemovedCaptureScreenshotRefs(
   refs: readonly VideoScreenshotCacheRef[]
 ): void {
   const screenshotCache = context.dependencies.screenshotCacheRepository;
-  if (refs.length === 0 || !screenshotCache) {
-    return;
-  }
+  if (refs.length === 0 || !screenshotCache) return;
 
   void removeVideoDraftCachedScreenshotRefs(refs, screenshotCache).catch((error) => {
     console.warn(
@@ -48,59 +46,68 @@ function cleanupRemovedCaptureScreenshotRefs(
   });
 }
 
+// A user can queue another submit and then type the first value again.
+const latestSubmit = new WeakMap<VideoCapture, symbol>();
+
 export async function submitVideoSessionCaptureEdit(
   context: VideoSessionOperationContext,
   id: string,
   comment: string
 ): Promise<void> {
-  if (!context.state.captures.some((capture) => capture.id === id)) {
-    return;
-  }
-  const nextComment = comment.trim();
+  if (context.state.ending || context.state.disconnected) return;
+  await commitVideoSessionCaptureEdit(context, id, comment);
+}
+
+export async function commitVideoSessionCaptureEdit(
+  context: VideoSessionOperationContext,
+  id: string,
+  comment: string
+): Promise<boolean> {
+  const target = context.state.captures.find((capture) => capture.id === id);
+  if (!target) return false;
+  const submission = Symbol();
+  latestSubmit.set(target, submission);
   let applied = false;
 
-  await runVideoSessionCaptureMutation(context, {
+  return context.runCaptureMutation({
     apply: () => {
-      const target = context.state.captures.find((capture) => capture.id === id);
-      if (!target) {
-        return null;
-      }
+      if (!context.state.captures.includes(target)) return null;
       const previousDraft = context.state.commentDrafts[id];
-      context.drafts.syncCommentDrafts();
-      const syncedDraft = context.state.commentDrafts[id];
+      const syncedDraft = context.drafts.syncCommentDrafts()[id];
       const draftToRestore = syncedDraft ?? previousDraft;
-      delete context.state.commentDrafts[id];
+      if (syncedDraft === comment) delete context.state.commentDrafts[id];
       const previousComment = target.comment;
-      target.comment = nextComment;
+      target.comment = comment.trim();
       applied = true;
-      return { target, previousComment, previousDraft: draftToRestore };
+      return { previousComment, previousDraft: draftToRestore };
     },
     afterApply: (result) => {
-      if (!result) {
-        return;
-      }
+      if (!result) return;
       context.syncPanel();
       context.applyHint('saving');
     },
     save: () => (applied ? saveVideoSessionCaptures(context) : Promise.resolve(null)),
     commit: (result) => {
-      if (!result) {
-        return;
+      if (!result || !context.state.captures.includes(target)) return;
+      // The textarea stays editable while this mutation waits for storage.
+      const draft = context.drafts.syncCommentDrafts()[id];
+      if (latestSubmit.get(target) === submission && (draft === undefined || draft === comment)) {
+        context.playbackEditLease.release(id, true);
+        context.dom.stopEditing(id);
       }
-      context.playbackEditLease.release(id, true);
-      context.dom.stopEditing(id);
       context.syncPanel();
     },
     rollback: (result) => {
-      if (!result) {
-        return;
-      }
-      const { target, previousComment, previousDraft: draftSnapshot } = result;
+      if (!result || !context.state.captures.includes(target)) return;
+      const { previousComment, previousDraft: draftSnapshot } = result;
+      const latest = context.drafts.syncCommentDrafts()[id];
       target.comment = previousComment;
-      if (draftSnapshot !== undefined) {
-        context.state.commentDrafts[id] = draftSnapshot;
-      }
       context.syncPanel();
+      if (latest === undefined && draftSnapshot !== undefined) {
+        // Reconcile against the rolled-back comment before restoring its editor.
+        context.state.commentDrafts[id] = draftSnapshot;
+        context.dom.setCommentDrafts(context.state.commentDrafts);
+      }
       context.applyHint('failure');
     },
     onSaveError: (error) => {
@@ -110,25 +117,19 @@ export async function submitVideoSessionCaptureEdit(
 }
 
 export function removeVideoSessionCapture(context: VideoSessionOperationContext, id: string): void {
-  if (!context.state.captures.some((capture) => capture.id === id)) {
-    return;
-  }
+  if (!context.state.captures.some((capture) => capture.id === id)) return;
   let applied = false;
   const saveTask = runVideoSessionCaptureMutation(context, {
     apply: () => {
       const index = context.state.captures.findIndex((capture) => capture.id === id);
-      if (index === -1) {
-        return null;
-      }
+      if (index === -1) return null;
       const previousDraft = context.state.commentDrafts[id];
       context.drafts.syncCommentDrafts();
       const syncedDraft = context.state.commentDrafts[id];
       const draftToRestore = syncedDraft ?? previousDraft;
       delete context.state.commentDrafts[id];
       const [removed] = context.state.captures.splice(index, 1);
-      if (!removed) {
-        return null;
-      }
+      if (!removed) return null;
       const removedScreenshotRefs =
         removed.kind === 'timestamp' ? collectVideoDraftScreenshotRefs([removed]) : [];
       context.playbackEditLease.release(id, false);

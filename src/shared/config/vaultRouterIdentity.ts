@@ -86,6 +86,11 @@ const secureEntropy = (): string => {
   return globalThis.crypto.randomUUID();
 };
 
+// Routing rules retain their historical timestamp/suffix format, unlike vault IDs.
+export function generateRoutingRuleId(): string {
+  return `${Date.now()}-${Math.random().toString(36).substring(2, 9)}`;
+}
+
 export function allocateVaultId(
   existingIds: Iterable<string>,
   createEntropy: () => string = secureEntropy

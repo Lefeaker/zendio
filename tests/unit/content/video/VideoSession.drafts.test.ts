@@ -1,4 +1,5 @@
 /* @vitest-environment jsdom */
+import { observePageTransitions } from '../../../utils/pageTransition';
 
 import {
   __resetContentSessionRegistryForTests,
@@ -10,6 +11,7 @@ import { configureSessionDraftRuntimeMessenger } from '@content/sessionDrafts/se
 import type { SessionDraftOwnerContext } from '@shared/sessionDrafts';
 import type { VideoPanelCallbacks } from '@content/video/application/videoPanelModel';
 import type { VideoSessionView } from '@content/video/application/videoSessionView';
+import { createVideoPanelViewFactory } from '@content/video/presentation/videoPanelView';
 import { VideoSession } from '@content/video/session';
 import {
   buildVideoSessionDraftPayload,
@@ -29,6 +31,8 @@ import {
   createDependencies,
   createView,
   flushMutationWork,
+  getSessionDraftMessageFixture,
+  readVideoDraftPayload,
   isTabContextProbeMessage,
   listVideoDraftCandidates,
   loadLatestVideoDraft,
@@ -280,6 +284,7 @@ describe('VideoSession drafts', () => {
   );
 
   it('syncs live sixth draft before pagehide flush persists a restorable draft', async () => {
+    const native = observePageTransitions();
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-03-14T10:00:00Z'));
     const sixthDraft = 'sixth draft that must survive pagehide flush';
@@ -302,7 +307,7 @@ describe('VideoSession drafts', () => {
     };
 
     vi.mocked(deps.storage.local.setMany).mockClear();
-    window.dispatchEvent(new Event('pagehide'));
+    native('pagehide', false);
     await vi.advanceTimersByTimeAsync(200);
     await waitForMockCalls(vi.mocked(deps.storage.local.setMany), 2);
     await flushMutationWork();
@@ -653,6 +658,116 @@ describe('VideoSession drafts', () => {
     sessionApi.cleanup();
     vi.useRealTimers();
   });
+
+  it.each([
+    { queued: false, fail: false, latest: 'Still typing' },
+    { queued: false, fail: true, latest: 'Still typing' },
+    { queued: true, fail: true, latest: 'Still typing' },
+    { queued: true, fail: false, latest: 'First' },
+    { queued: true, fail: false, latest: '' },
+    { queued: true, fail: false, latest: 'First', blur: true },
+    { queued: true, fail: false, latest: 'Still typing', blur: true },
+    { queued: true, fail: false, latest: 'First', blur: true, rejectSecond: true },
+    { queued: true, fail: false, latest: 'Still typing', blur: true, rejectSecond: true },
+    { queued: true, fail: false, latest: 'Second', tail: ['First'], blur: true },
+    { queued: true, fail: false, latest: '', tail: ['', 'Third', 'First'], blur: true },
+    { queued: true, fail: false, latest: 'Second', tail: ['First'], blur: false },
+    { queued: true, fail: false, latest: 'Third', tail: ['Third'], blur: true, rejectLast: true }
+  ])(
+    'preserves newer video input "$latest" (queued $queued, failure $fail, blur $blur, rejected second $rejectSecond, tail $tail, reject last $rejectLast)',
+    async ({ queued, fail, latest, blur, rejectSecond, tail, rejectLast }) => {
+      vi.useFakeTimers();
+      const deps = createDependencies({ commentEditorAutoPause: true });
+      deps.viewFactory = createVideoPanelViewFactory();
+      const session = new VideoSession(document, deps);
+      const api = toSessionTestApi(session);
+      const video = requireVideoElement();
+      let paused = false;
+      Object.defineProperty(video, 'paused', { configurable: true, get: () => paused });
+      const pause = vi.spyOn(video, 'pause').mockImplementation(() => {
+        paused = true;
+      });
+      const play = vi.spyOn(video, 'play').mockImplementation(() => {
+        paused = false;
+        return Promise.resolve();
+      });
+      const messages = getSessionDraftMessageFixture(deps);
+      let delayed: ReturnType<typeof messages.deferNext> | undefined;
+      try {
+        await session.start();
+        await api.addCurrentTimestamp('button', { beginEditing: false, comment: 'Original' });
+        const field = document
+          .getElementById('aiob-video-panel')
+          ?.shadowRoot?.querySelector<HTMLTextAreaElement>('[data-capture-input]');
+        const id = field?.dataset.captureInput;
+        if (!field || !id) throw new Error('Missing timestamp input');
+        field.focus();
+        expect(paused).toBe(true);
+        const type = (text: string) => {
+          field.value = text;
+          field.dispatchEvent(new Event('input', { bubbles: true }));
+        };
+        const enter = async () => {
+          field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+          await flushMutationWork();
+        };
+        delayed = messages.deferNext('save');
+        type('First');
+        await enter();
+        expect(api.state.saving).toBe(true);
+        if (queued) {
+          type('Second');
+          await enter();
+        }
+        for (const next of tail ?? []) {
+          type(next);
+          await enter();
+        }
+        type(latest);
+        if (blur) field.blur();
+        if (rejectLast) {
+          messages.deferNext('save').resolve();
+          messages.rejectNext('save', new Error('Last queued edit rejected'));
+        }
+        if (rejectSecond) messages.rejectNext('save', new Error('Second save rejected'));
+        if (fail) delayed.reject(new Error('Save failed'));
+        else delayed.resolve();
+        await api.mutationCoordinator.waitForIdle();
+        await vi.advanceTimersByTimeAsync(250);
+        const saved = readVideoDraftPayload(await loadLatestVideoDraft(deps));
+        expect(field.isConnected).toBe(true);
+        expect(field.value).toBe(latest);
+        if (rejectLast) {
+          expect(api.state.captures[0].comment).toBe('Second');
+          expect(saved?.captures[0]?.comment).toBe('Second');
+        } else if (rejectSecond) {
+          expect(api.state.captures[0].comment).toBe('First');
+          expect(saved?.captures[0]?.comment).toBe('First');
+        } else {
+          expect.soft(api.state.commentDrafts?.[id]).toBe(latest);
+          expect.soft(saved?.commentDrafts?.[id]).toBe(latest);
+          expect
+            .soft(saved?.captures[0]?.comment)
+            .toBe(tail?.at(-1) ?? (queued ? 'Second' : fail ? 'Original' : 'First'));
+        }
+        if (blur) expect(play).toHaveBeenCalledOnce();
+        else expect.soft(play).not.toHaveBeenCalled();
+        if (blur) field.focus();
+        await enter();
+        await api.mutationCoordinator.waitForIdle();
+        const committed = readVideoDraftPayload(await loadLatestVideoDraft(deps));
+        expect.soft(committed?.captures[0]?.comment).toBe(latest);
+        expect.soft(committed?.commentDrafts?.[id]).toBeUndefined();
+        expect(play).toHaveBeenCalledTimes(blur ? 2 : 1);
+      } finally {
+        delayed?.resolve();
+        api.cleanup();
+        pause.mockRestore();
+        play.mockRestore();
+        vi.useRealTimers();
+      }
+    }
+  );
 
   it('queues add timestamp mutations while a draft-mode user save is in flight', async () => {
     vi.useFakeTimers();

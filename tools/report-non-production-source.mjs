@@ -800,29 +800,38 @@ function formatOwnerList(owners) {
   return owners?.length ? owners.join('<br>') : 'none';
 }
 
-function formatImportOwners(row) {
-  const owners = row.retainedSourceImportOwners ?? row.productionImportOwners ?? [];
-  const targets = row.retainedSourceImportTargets ?? [];
-  if (!owners.length && !targets.length) {
-    return 'none';
-  }
-  return [
-    owners.length ? `imported by: ${owners.join('<br>')}` : null,
-    targets.length ? `imports/re-exports: ${targets.join('<br>')}` : null
-  ]
-    .filter(Boolean)
-    .join('<br>');
+function importEvidence(row) {
+  const productionImportOwners = row.productionImportOwners ?? [];
+  const retainedSourceImportOwners = retainedImportOwners(row);
+  return {
+    generated: row.file.split('/').includes('generated'),
+    productionImportOwners,
+    retainedSourceImportOwners,
+    nonProductionImportOwners: retainedSourceImportOwners.filter(
+      (file) => !productionImportOwners.includes(file)
+    ),
+    retainedSourceImportTargets: row.retainedSourceImportTargets ?? []
+  };
+}
+
+function migrationCounts(entries) {
+  const generated = entries.filter((entry) => entry.generated).length;
+  const outgoingOnly = entries.filter(
+    (entry) => !entry.retainedSourceImportOwners.length && entry.retainedSourceImportTargets.length
+  ).length;
+  return { generated, other: entries.length - generated, outgoingOnly };
 }
 
 function formatNonProductionSourceReport(rows) {
   const lines = [
     '# Non-Production Source Ownership Report',
     '',
-    '| File | Decision | Owner | Deletion condition | Production build owners | Import owners | Test owners | Script owners | Public/manifest owners | Required verification owners | Required action |',
-    '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |'
+    '| File | Decision | Owner | Deletion condition | Production build owners | Generated directory | Production imports from callers | Other source callers | Imports/re-exports | Test owners | Script owners | Public/manifest owners | Required verification owners | Required action |',
+    '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |'
   ];
 
   for (const row of rows) {
+    const evidence = importEvidence(row);
     lines.push(
       [
         `| \`${row.file}\``,
@@ -830,7 +839,10 @@ function formatNonProductionSourceReport(rows) {
         row.owner ?? 'n/a',
         row.deletionCondition ?? 'n/a',
         formatOwnerList(row.productionBuildGraphOwners),
-        formatImportOwners(row),
+        evidence.generated ? 'yes' : 'no',
+        formatOwnerList(evidence.productionImportOwners),
+        formatOwnerList(evidence.nonProductionImportOwners),
+        formatOwnerList(evidence.retainedSourceImportTargets),
         formatOwnerList(row.testOwners),
         formatOwnerList(row.scriptOwners),
         formatOwnerList(row.publicAssetOwners),
@@ -840,10 +852,12 @@ function formatNonProductionSourceReport(rows) {
     );
   }
 
-  const counts = rows.reduce((acc, row) => {
-    acc[row.decision] = (acc[row.decision] ?? 0) + 1;
-    return acc;
-  }, {});
+  const { decisionCounts: counts, migrationImportCounts: summary } = createNonProductionSourceSummary(rows);
+  lines.push('', '## Import migration inventory', '',
+    `- Generated directory: ${summary.generated}`,
+    `- Outside generated directories: ${summary.other}`,
+    `- Outgoing only in the source graph (both groups): ${summary.outgoingOnly}`
+  );
   lines.push('', '## Decision Counts', '');
   for (const [decision, count] of Object.entries(counts).sort(([a], [b]) => a.localeCompare(b))) {
     lines.push(`- ${decision}: ${count}`);
@@ -871,12 +885,18 @@ function createNonProductionSourceSummary(rows) {
       file: row.file,
       productionBuildOwners: row.productionBuildGraphOwners ?? [],
       importOwners: retainedImportGraphReferences(row),
+      ...importEvidence(row),
+      testOwners: row.testOwners ?? [],
+      scriptOwners: row.scriptOwners ?? [],
+      publicAssetOwners: row.publicAssetOwners ?? [],
+      requiredVerificationOwners: row.requiredVerificationOwners ?? [],
       requiredAction: row.requiredAction
     }));
 
   return {
     decisionCounts,
     unsafeDeleteNow,
+    migrationImportCounts: migrationCounts(migrateImportOwner),
     migrateImportOwner
   };
 }

@@ -14,6 +14,18 @@ import {
 export const GITHUB_ACTION_SUPPLY_CHAIN_REPORT_VERSION = 'github-actions-supply-chain-report-v1';
 export const REPOSITORY_ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 
+// Expected committed inventory shared by CI and the release checks. Keep
+// this independent of the discovered files so omissions still fail.
+export const EXPECTED_ACTION_INVENTORY = Object.freeze({
+  yamlFiles: 7,
+  workflowFiles: 5,
+  actionFiles: 2,
+  externalUses: 44,
+  localUses: 24,
+  compositeActions: 2,
+  findings: 0
+});
+
 const GITHUB_ROOT = '.github';
 const ACTION_ROOT = '.github/actions';
 const WORKFLOW_ROOT = '.github/workflows';

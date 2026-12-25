@@ -26,10 +26,14 @@ export function createOptionsAutoSaveNotificationCallbacks(
       if (!identity) return;
       latestFailureGeneration = Math.max(latestFailureGeneration, identity.admissionGeneration);
       const generation = identity.admissionGeneration;
+      const review = error instanceof OptionsMutationError && !!error.checkCommit;
       void showFailure(
+        review,
         error instanceof OptionsMutationError && error.code === 'OPTIONS_QUOTA_EXCEEDED',
         () => latestFailureGeneration === generation,
-        () => getController()?.flushPendingAutoSave() ?? Promise.resolve()
+        () =>
+          getController()?.flushPendingAutoSave(review ? 'reviewed' : undefined) ??
+          Promise.resolve()
       );
     },
     onSaveSuccess(reason) {
@@ -57,6 +61,7 @@ export async function showAutoSaveNotice(source: string): Promise<void> {
 }
 
 async function showFailure(
+  review: boolean,
   quotaExceeded: boolean,
   isCurrent: () => boolean,
   retry: () => Promise<void>
@@ -64,7 +69,12 @@ async function showFailure(
   const msgs = await getOptionsMessages();
   if (!isCurrent()) return;
   showAutoSaveFailure({
-    message: { key: 'saveFailed', text: msgs.saveFailed ?? DEFAULT_RUNTIME_MESSAGES.saveFailed },
+    message: review
+      ? {
+          key: 'aiConfigSaveFailed',
+          text: msgs.aiConfigSaveFailed ?? DEFAULT_RUNTIME_MESSAGES.aiConfigSaveFailed
+        }
+      : { key: 'saveFailed', text: msgs.saveFailed ?? DEFAULT_RUNTIME_MESSAGES.saveFailed },
     ...(quotaExceeded
       ? {
           guidance: {

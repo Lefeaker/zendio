@@ -1,3 +1,9 @@
+// Script-created PageTransitionEvents default to persisted=false. Only a
+// native event can end the session, even on older hosts without a cache flag.
+export function isPageExit(event: { isTrusted: boolean; persisted?: boolean }): boolean {
+  return event.isTrusted && event.persisted !== true;
+}
+
 type ContentSessionRegistryState = {
   runtimeInitialized: boolean;
   readerSession: object | null;

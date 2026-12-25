@@ -260,6 +260,44 @@ describe('readerSessionDrafts', () => {
     ).toBeNull();
   });
 
+  it.each([
+    { times: [4, 4, 4, 4], policy: { maxItemsPerPage: 2 }, kept: [2, 3] },
+    { times: [4, 3, 3, 1], policy: 2, kept: [0, 2] },
+    { times: [1, 4, 2, 3], policy: 3, kept: [1, 2, 3] },
+    { times: [4, 3, 2, 1], policy: { maxItemsPerPage: null }, kept: [0, 1, 2, 3] },
+    { times: [4, 3, 2, 1], policy: 0, kept: [0, 1, 2, 3] }
+  ])(
+    'keeps highlight order, edits and notebook limits for $times with $policy',
+    ({ times, policy, kept }) => {
+      const highlights = times.map((createdAt, i) =>
+        createHighlightRecord({ id: 'h' + i, createdAt, comment: 'saved-' + i })
+      );
+      const envelope = buildReaderSessionDraftEnvelope({
+        draftId: 'reader-retention',
+        createdAt: 1,
+        now: 5,
+        pageUrl: 'https://example.com/article',
+        pageTitle: 'Reader',
+        highlights,
+        commentDrafts: Object.fromEntries(highlights.map(({ id }) => [id, 'pending-' + id])),
+        retentionPolicy: policy,
+        notebook: 'edited',
+        status: 'active'
+      });
+      const payload = envelope?.payload;
+      expect(payload?.highlights?.map(({ id, comment }) => [id, comment])).toEqual(
+        kept.map((i) => ['h' + i, 'saved-' + i])
+      );
+      expect(payload?.commentDrafts).toEqual(
+        Object.fromEntries(kept.map((i) => ['h' + i, 'pending-h' + i]))
+      );
+      expect(payload?.notebookMeta?.limited).toEqual(
+        kept.length < times.length ? [kept.length, times.length] : undefined
+      );
+      expect(highlights.map(({ createdAt }) => createdAt)).toEqual(times);
+    }
+  );
+
   it('persists only the newest Free highlight window and filters comment drafts', () => {
     const highlights = Array.from({ length: 25 }, (_, index) =>
       createHighlightRecord({
@@ -1065,3 +1103,83 @@ it.each([
     expect(resolve(row('East', 'Q'), row('Rest', 'N'))).toBeNull();
   }
 );
+
+// Frozen from c3ddd773, including the r1/r2 keys used by its legacy index.
+it('preserves serialized anchors inside and outside a table and reads all record versions', async () => {
+  const { selectionAnchor, createExactTextRangeResolver } =
+    await import('@content/reader/sessionDraftTextResolver');
+  const row = (name: string) => '<tr><th>' + name + '</th><td>Q</td></tr>';
+  const draw = (first: string, second: string) => {
+    document.body.innerHTML =
+      '<h2>Report</h2><p>Outside</p><table>' + row(first) + row(second) + '</table>';
+  };
+  draw('East', 'West');
+  const section = 'b6ce788d9786917c9d19adaa0d904213365607c7f683d7277f508dcf142b4cc2';
+  const snapshot = {
+    section,
+    offset: 13,
+    digest: '2b44e4a102ddbb66ded33827e3fc45bde4c0b5703290f599b7ff5b207d7d653b',
+    block: 's1:2fcdb5de5464d0d0cfdef6173006e032dde0cc1f900fe42c60c03ca728d83'
+  };
+  const quote = {
+    section,
+    offset: 17,
+    digest: 'e4ad3004f91b9cc39d5bf1bcc59bde11d99254bcaa4481deafb48543f12bb6c2',
+    block: 'r3:e1208c231807fc0af1d4b3bb782b19-000000000000000000000000000000'
+  };
+  expect(selectionAnchor(document.querySelectorAll('p').item(0), 'Outside')).toEqual({
+    section,
+    offset: 6,
+    digest: '7d96e6fe4dfe538e8919b20c8dde528d0956fb9db43e857dee49fd2f76c7f021',
+    block: '706ed04b0de33dc5db6f207456ccb4ff64cac99129734d6e1e12f84c171e1cd1'
+  });
+  expect(selectionAnchor(document.querySelectorAll('th').item(0), 'East')).toEqual(snapshot);
+  expect(selectionAnchor(document.querySelectorAll('td').item(0), 'Q')).toEqual(quote);
+  expect(createExactTextRangeResolver(document)('East', snapshot)?.toString()).toBe('East');
+  draw('West', 'East');
+  const moved = createExactTextRangeResolver(document);
+  expect(moved('East', snapshot)).toBeNull();
+  const blocks = [
+    'r1:8bf93055737673b90340345c47ee3d9ad605291394ea77cdb507d253dd8d2',
+    'r2:c498bf93055737673b90340345c47e-000000000000000000000000000000',
+    quote.block
+  ];
+  for (const block of blocks) {
+    expect(moved('Q', { ...quote, block })?.startContainer.parentElement).toBe(
+      document.querySelectorAll('td').item(1)
+    );
+  }
+  draw('West', 'North');
+  const removed = createExactTextRangeResolver(document);
+  for (const block of blocks) expect(removed('Q', { ...quote, block })).toBeNull();
+});
+
+it('rejects a surviving quote after its twin under the same heading text is deleted', async () => {
+  const { selectionAnchor, createExactTextRangeResolver } =
+    await import('@content/reader/sessionDraftTextResolver');
+  const entry = '<h2>Report</h2><p>Q</p>';
+  document.body.innerHTML = entry + entry;
+  const anchor = selectionAnchor(document.querySelectorAll('p').item(1), 'Q');
+  expect(anchor).toBeDefined();
+  expect(anchor?.section).toBeUndefined();
+  document.body.innerHTML = entry;
+  expect(createExactTextRangeResolver(document)('Q', anchor)).toBeNull();
+});
+
+it('rejects a nested table quote when its outer record changes', async () => {
+  const { selectionAnchor, createExactTextRangeResolver } =
+    await import('@content/reader/sessionDraftTextResolver');
+  const draw = (owner: string) => {
+    document.body.innerHTML =
+      '<section><p>' + owner + '</p><table><tr><th>Inner</th><td>Q</td></tr></table></section>';
+  };
+  draw('East');
+  const anchor = selectionAnchor(document.querySelectorAll('td').item(0), 'Q');
+  expect(anchor).toEqual({
+    offset: 9,
+    digest: '841bfbfa17d7fb30b87841ac5bfbfc4a420575aa1763f2ec29f48c65876d9c65',
+    block: 'r3:93d3be6229b8bd580d31b4d6a7ec49-000000000000000000000000000000'
+  });
+  draw('West');
+  expect(createExactTextRangeResolver(document)('Q', anchor)).toBeNull();
+});

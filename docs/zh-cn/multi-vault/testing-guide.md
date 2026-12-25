@@ -99,5 +99,5 @@ PLAYWRIGHT_BROWSERS_PATH=/Users/mac/Library/Caches/ms-playwright \
 ### 写入路径异常
 
 1. 先运行 REST 候选与路径单元测试。
-2. 确认当前路径契约由 `src/shared/paths/vaultWritePath.ts`、`src/background/utils/restCandidates.ts` 和 `src/infrastructure/restClient.ts` 覆盖。
+2. 确认当前路径契约由 `src/shared/paths/vaultWritePath.ts`、`src/shared/restCandidates.ts` 和 `src/infrastructure/restClient.ts` 覆盖。
 3. 如需排查生产写入流程，优先检查 `src/background/services/obsidianWriter.ts` 相关测试。

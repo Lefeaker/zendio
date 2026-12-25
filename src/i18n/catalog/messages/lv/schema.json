@@ -468,5 +468,9 @@
   "schemaResourceChangelogV040Bullet1": "Pirms eksportēšanas ielīmējiet attēlus un labojiet komentārus.",
   "schemaResourceChangelogV040Panels": "Lasīšanas un video paneļos varat pārslēgties starp sarakstu un piezīmju grāmatiņu, saglabājot manuāli ievadītos zemsvītras piezīmju numurus.",
   "schemaResourceChangelogV040Recovery": "Melnrakstos drošāk atjaunojas komentāri un ekrānuzņēmumi. Vienā video sekundē veiktās piezīmes tiek saglabātas atsevišķi.",
-  "schemaResourceChangelogV040Browsers": "Tagad tiek atbalstītas Brave, Opera, Vivaldi un Comet datoru versijas."
+  "schemaResourceChangelogV040Browsers": "Tagad tiek atbalstītas Brave, Opera, Vivaldi un Comet datoru versijas.",
+  "schemaResourceChangelogV041Summary": "Novērsta kļūda, kuras dēļ, eksportējot ar īsinājumtaustiņiem, varēja pazust pēdējais komentārs.",
+  "schemaResourceChangelogV041Export": "Pēc komentāra rediģēšanas lasīšanas vai video panelī varat eksportēt, vispirms nenospiežot Enter.",
+  "schemaResourceChangelogV041Drafts": "Atkārtoti atverot melnrakstu pēc cilnes atsvaidzināšanas vai aizvēršanas, pēdējās izmaiņas tiek atjaunotas uzticamāk.",
+  "schemaResourceChangelogV041Settings": "Saglabājot vai importējot iestatījumus, novēlotas atbildes vairs nepārraksta jaunākās izmaiņas."
 }

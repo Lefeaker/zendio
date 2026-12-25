@@ -1,6 +1,7 @@
 /* @vitest-environment jsdom */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { SessionPanelController } from '../../../../src/content/shared/panels/sessionPanelController';
 import { ReaderDialogPanel } from '../../../../src/content/reader/ui/ReaderDialogPanel';
 import type {
   ReaderPanelCallbacks,
@@ -118,7 +119,7 @@ describe('ReaderDialogPanel', () => {
     });
     first.mount();
     await flushPanelPersistence();
-    first.updateHint('Updated');
+    first.update({ hint: 'Updated' });
     first.destroy();
     first.destroy();
     const second = new ReaderDialogPanel({
@@ -159,7 +160,7 @@ describe('ReaderDialogPanel', () => {
     });
 
     panel.show();
-    panel.updateHint('Updated before styles resolve');
+    panel.update({ hint: 'Updated before styles resolve' });
 
     expect(handle.refresh).not.toHaveBeenCalled();
     expect(panel.element.isConnected).toBe(true);
@@ -170,7 +171,7 @@ describe('ReaderDialogPanel', () => {
     await vi.waitFor(() => expect(panel.element.hidden).toBe(false));
     expect(panel.element.hasAttribute('aria-busy')).toBe(false);
 
-    panel.updateHint('Updated after styles resolve');
+    panel.update({ hint: 'Updated after styles resolve' });
     expect(handle.refresh).not.toHaveBeenCalled();
     panel.destroy();
   });
@@ -201,7 +202,7 @@ describe('ReaderDialogPanel', () => {
       'style[data-aiob-style-bridge="panel-reader-style-pack"]'
     );
 
-    panel.updateHint('Rerendered');
+    panel.update({ hint: 'Rerendered' });
     await vi.waitFor(() =>
       expect(shadow?.querySelector('style[data-aiob-style-bridge="panel-reader-style-pack"]')).toBe(
         initialStyle
@@ -349,7 +350,7 @@ describe('ReaderDialogPanel', () => {
       expect(shadow?.activeElement).toBe(destinationSummary);
     };
 
-    panel.updateHint('Force a normal Reader rerender');
+    panel.update({ hint: 'Force a normal Reader rerender' });
     expectDestinationIdentity();
     expect(shadow?.querySelector('.export-destination-label')?.textContent).toBe(
       'Live Renamed Vault'
@@ -536,6 +537,42 @@ describe('ReaderDialogPanel', () => {
 
     panel.destroy();
   });
+
+  it.each(['setHighlights', 'update'])(
+    '%s refreshes confirmed comments and keeps only a newer pending edit on rollback',
+    (mode) => {
+      const panel = new ReaderDialogPanel({
+        texts: createReaderPanelTexts(),
+        callbacks: createReaderPanelCallbacks()
+      });
+      panel.mount();
+      try {
+        const first = createHighlight({ comment: 'previous' });
+        const second = createHighlight({ id: 'h-2', index: 2, comment: 'working' });
+        const field = (id: string) =>
+          panel.element.shadowRoot?.querySelector<HTMLTextAreaElement>(
+            `[data-highlight-input="${id}"]`
+          );
+        panel.setHighlights([first, second]);
+        const editing = field(second.id);
+        if (!editing) throw new Error('Missing highlight note input');
+        editing.value = 'still typing';
+        editing.dispatchEvent(new Event('input', { bubbles: true }));
+        for (const comment of ['accepted', 'previous']) {
+          const highlights = [
+            { ...first, comment },
+            { ...second, comment: 'earlier edit' }
+          ];
+          if (mode === 'setHighlights') panel.setHighlights(highlights);
+          else panel.update({ highlights });
+          expect(field(first.id)?.value).toBe(comment);
+          expect(panel.snapshotCommentDrafts()).toEqual({ 'h-2': 'still typing' });
+        }
+      } finally {
+        panel.destroy();
+      }
+    }
+  );
 
   it('hydrates saved highlight note drafts without submitting them', () => {
     const callbacks = createReaderPanelCallbacks();
@@ -772,6 +809,76 @@ describe('ReaderDialogPanel', () => {
       panel.element.shadowRoot?.querySelector('[data-highlight-input="h-1"]')
     );
 
+    panel.destroy();
+  });
+
+  it('skips only duplicate hint updates and still renders the count', () => {
+    const texts = createReaderPanelTexts();
+    const panel = new ReaderDialogPanel({ texts, callbacks: createReaderPanelCallbacks() });
+    const update = vi.spyOn(SessionPanelController.prototype, 'updateHint');
+    const fullUpdate = vi.spyOn(SessionPanelController.prototype, 'update');
+    panel.updateHint(texts.hint);
+    expect(update).not.toHaveBeenCalled();
+    panel.updateHint('Updated hint');
+    panel.updateHint('Updated hint');
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(panel.element.shadowRoot?.textContent).toContain('Updated hint');
+    panel.updateHint('');
+    expect(panel.element.shadowRoot?.querySelector('[data-session-status]')?.textContent).toBe(
+      texts.status
+    );
+    expect(fullUpdate).not.toHaveBeenCalled();
+    panel.updateCount(2);
+    expect(panel.element.shadowRoot?.textContent).toContain('2 highlights');
+    panel.destroy();
+  });
+
+  it('updates just the counter during typing and keeps the note with its ID across list changes', async () => {
+    const callbacks = createReaderPanelCallbacks();
+    const panel = new ReaderDialogPanel({
+      texts: createReaderPanelTexts(),
+      callbacks
+    });
+    panel.mount();
+    const first = createHighlight();
+    const second = createHighlight({ id: 'h-2', index: 2 });
+    panel.setHighlights([first, second]);
+    const root = panel.element.shadowRoot;
+    const field = root?.querySelector<HTMLTextAreaElement>('[data-highlight-input="h-1"]');
+    if (!field) throw new Error('Missing highlight note input');
+    field.focus();
+    field.value = 'Pending note';
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+    field.setSelectionRange(2, 5);
+    const update = vi.spyOn(SessionPanelController.prototype, 'update');
+    panel.updateCount(0);
+    expect(root?.querySelector('.session-counter')?.textContent).toBe('No highlights');
+    panel.updateCount(2);
+    expect(root?.querySelector('.session-counter')?.textContent).toBe('2 highlights');
+    expect(update).not.toHaveBeenCalled();
+    expect(root?.activeElement).toBe(field);
+    expect([field.selectionStart, field.selectionEnd]).toEqual([2, 5]);
+
+    field.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+    panel.setHighlights([{ ...first, comment: 'earlier edit' }, second]);
+    expect(root?.activeElement).toBe(field);
+    expect([field.selectionStart, field.selectionEnd]).toEqual([2, 5]);
+    field.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, isComposing: true })
+    );
+    field.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }));
+    await Promise.resolve();
+    expect(callbacks.onSubmitHighlightEdit).not.toHaveBeenCalled();
+
+    panel.setHighlights([
+      { ...second, index: 1 },
+      { ...first, index: 2 }
+    ]);
+    panel.updateCount(1);
+    panel.setHighlights([first]);
+    expect(root?.querySelector('[data-highlight-input="h-1"]')).toBe(field);
+    expect(field.value).toBe('Pending note');
+    expect(panel.snapshotCommentDrafts()).toEqual({ 'h-1': 'Pending note' });
     panel.destroy();
   });
 

@@ -60,7 +60,8 @@ function parseStep(step, usesComment) {
     if (key === 'env' && value) {
       if (
         Object.hasOwn(value, 'ZENDIO_JOB_CLASS') ||
-        Object.hasOwn(value, 'ZENDIO_JOB_TIMEOUT_MINUTES')
+        Object.hasOwn(value, 'ZENDIO_JOB_TIMEOUT_MINUTES') ||
+        Object.hasOwn(value, 'ZENDIO_RECOVERY_SHARD')
       ) {
         throw new Error(`Step "${step.name}" shadows the job command context.`);
       }

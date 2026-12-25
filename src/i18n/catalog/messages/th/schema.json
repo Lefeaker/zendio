@@ -468,5 +468,9 @@
   "schemaResourceChangelogV040Bullet1": "วางรูปภาพและแก้ไขคำอธิบายประกอบก่อนส่งออก",
   "schemaResourceChangelogV040Panels": "สลับระหว่างรายการกับสมุดบันทึกในแผงการอ่านและวิดีโอได้โดยยังคงเลขเชิงอรรถที่กรอกเองไว้",
   "schemaResourceChangelogV040Recovery": "กู้คืนคำอธิบายประกอบและภาพหน้าจอในฉบับร่างได้ดีขึ้น บันทึกในวินาทีเดียวกันของวิดีโอจะแยกเก็บไว้",
-  "schemaResourceChangelogV040Browsers": "รองรับ Brave, Opera, Vivaldi และ Comet บนเดสก์ท็อปแล้ว"
+  "schemaResourceChangelogV040Browsers": "รองรับ Brave, Opera, Vivaldi และ Comet บนเดสก์ท็อปแล้ว",
+  "schemaResourceChangelogV041Summary": "แก้ไขปัญหาที่บางครั้งความคิดเห็นล่าสุดหายไปเมื่อส่งออกด้วยแป้นพิมพ์ลัด",
+  "schemaResourceChangelogV041Export": "หลังจากแก้ไขความคิดเห็นในแผงการอ่านหรือวิดีโอ คุณส่งออกได้ทันทีโดยไม่ต้องกด Enter ก่อน",
+  "schemaResourceChangelogV041Drafts": "เมื่อเปิดฉบับร่างอีกครั้งหลังจากโหลดแท็บซ้ำหรือปิดแท็บ ระบบจะกู้คืนการแก้ไขล่าสุดได้ดีขึ้น",
+  "schemaResourceChangelogV041Settings": "การตอบกลับที่ล่าช้าเมื่อบันทึกหรือนำเข้าการตั้งค่าจะไม่เขียนทับการเปลี่ยนแปลงที่ใหม่กว่าอีกต่อไป"
 }

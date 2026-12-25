@@ -9,6 +9,7 @@ import { wireDomEvents } from '@content/runtime/domEvents';
 import {
   __resetContentSessionRegistryForTests,
   clearVideoSession,
+  isPageExit,
   registerVideoSession
 } from '@content/runtime/contentSessionRegistry';
 import { SelectionModifierTrigger } from '@content/clipper/services/selectionModifierTrigger';
@@ -63,6 +64,16 @@ function createTracker(options: { insideUi?: boolean } = {}) {
     handleSelectStart: vi.fn()
   };
 }
+
+it('releases the editor only on native non-cached pagehide, including a missing cache flag', () => {
+  expect(isPageExit(new Event('pagehide'))).toBe(false);
+  expect(isPageExit(new PageTransitionEvent('pagehide'))).toBe(false);
+  expect(isPageExit({ isTrusted: true })).toBe(true);
+  for (const isTrusted of [true, false]) {
+    expect(isPageExit({ isTrusted, persisted: true })).toBe(false);
+    expect(isPageExit({ isTrusted, persisted: false })).toBe(isTrusted);
+  }
+});
 
 describe('production auto selection trigger', () => {
   beforeEach(() => {

@@ -38,7 +38,7 @@ export function createReaderDialogPanelEventHandlers(options: {
     isCollapsed: () => options.collapse.value,
     expandCollapsedPanel: () => options.collapse.set(false, { persist: true }),
     finish: () => {
-      void options.drafts.runAfterFlush(() => options.callbacks.onFinish());
+      void options.callbacks.onFinish();
     },
     cancel: (source) => options.callbacks.onCancel(source),
     toggleCollapse: () => options.collapse.toggle({ persist: true }),
@@ -59,7 +59,9 @@ export function createReaderDialogPanelEventHandlers(options: {
     focusHighlight: (id) => options.callbacks.onFocusHighlight(id),
     focusInput: (id) => options.setEditing(id),
     input: (id, input) => options.drafts.handleInput(input, id),
-    keydown: (id, input, event) => options.drafts.handleKeydown(event, input, id)
+    keydown: (id, input, event) => {
+      if (!event.ctrlKey && !event.metaKey) options.drafts.handleKeydown(event, input, id);
+    }
   };
 }
 

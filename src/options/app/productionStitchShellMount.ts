@@ -122,7 +122,6 @@ export function mountProductionStitchShellFromDependencies({
       getDraft,
       getState,
       isActive: () => shellActive,
-      resetOptions,
       setAppData: shellState.setAppData,
       setConnectionNotice: shellState.setConnectionNotice,
       setDomainMappingRows,
@@ -196,7 +195,7 @@ export function mountProductionStitchShellFromDependencies({
   function scheduleDraftSave(): void {
     shellState.refreshAppData();
     persistence.restoreUsageStatsView();
-    controller.scheduleAutoSave(() => mounted.collectDraft());
+    controller.scheduleAutoSave(() => widgetHost.collectDraftWithWidgets('autosave'));
   }
   const rebaseOptions = createProductionStitchAuthoritativeRebase({
     resetOptions,

@@ -84,6 +84,26 @@ const VERIFIED_NPM_LIFECYCLE_CONFIG_KEYS = [
 ];
 
 describe('bounded command ownership', () => {
+  it('isolates optional incremental application checks from required checks and caller paths', () => {
+    const environment = cleanEnvironment();
+    const alias = 'typecheck:app:local';
+    const required = 'tsc --noEmit --project tsconfig.json';
+    expect(packageJson.scripts['typecheck:app']).toBe(required);
+    expect(packageJson.scripts[alias]).toBe(
+      required + ' --incremental --tsBuildInfoFile tmp/quality/typecheck-app.tsbuildinfo'
+    );
+    expect(
+      resolveCommandProfile('npm-script-standard-v1', [alias], { environment }).argv
+    ).toContain(alias);
+    expect(() =>
+      resolveCommandProfile(
+        'npm-script-standard-v1',
+        [alias, '--', '--tsBuildInfoFile', '/tmp/override'],
+        { environment }
+      )
+    ).toThrow('NPM_SCRIPT_ARGUMENTS_INVALID');
+  });
+
   it('admits fixed noncredentialed Firefox builds without release context and rejects caller overrides', () => {
     const environment = cleanEnvironment();
     for (const alias of [

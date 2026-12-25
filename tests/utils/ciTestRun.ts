@@ -11,6 +11,9 @@ const knownWatches = new Set([
   'release-uuid',
   'workflow-mutations',
   'copy-scan',
+  'uncatalogued-scan',
+  'video-status',
+  'draft-sequence',
   'yaml-url'
 ]);
 
@@ -20,6 +23,7 @@ type CaseStatus = 'passed' | 'failed' | 'skipped' | 'interrupted' | 'notStarted'
 
 const jobs = new Set([
   'coverage',
+  'draft-model',
   'e2e-vitest',
   'visual',
   'browser-yaml',

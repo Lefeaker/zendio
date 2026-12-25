@@ -72,6 +72,7 @@ export class ReaderDialogPanel implements UiMountable<
       collapse: this.collapsePersistence,
       content: () => this.surfaceContent(),
       callbacks: options.callbacks,
+      runAfterFlush: (action) => this.commentDrafts.runAfterFlush(action),
       bindEvents: (handle, onFinish) => {
         const handlers = createReaderDialogPanelEventHandlers({
           callbacks: { ...options.callbacks, onFinish },
@@ -103,11 +104,8 @@ export class ReaderDialogPanel implements UiMountable<
     if (payload.texts) this.texts = payload.texts;
     if (typeof payload.count === 'number') this.highlightCount = payload.count;
     if (typeof payload.hint === 'string') this.texts = { ...this.texts, hint: payload.hint };
-    if (payload.highlights) {
-      const focus = this.applyHighlights(payload.highlights);
-      this.rerender({ captureDrafts: false });
-      this.focusHighlightNoteInput(focus?.id);
-    } else this.rerender();
+    if (payload.highlights) this.setHighlights(payload.highlights);
+    else this.rerender();
     return this.renderRoot;
   }
 
@@ -123,16 +121,33 @@ export class ReaderDialogPanel implements UiMountable<
   }
   updateCount(count: number): void {
     this.highlightCount = count;
-    this.rerender();
+    // Only the footer uses the explicit count. The status follows the rendered list.
+    const counter = this.renderRoot.shadowRoot?.querySelector('.session-counter');
+    if (!counter) return this.rerender();
+    const label = this.formatCounter(count);
+    if (counter.textContent !== label) counter.textContent = label;
   }
   updateHint(text: string): void {
+    if (this.texts.hint === text) return;
     this.texts = { ...this.texts, hint: text };
-    this.rerender();
+    this.controller.updateHint(text, this.highlights.length, this.texts.status);
   }
   setHighlights(highlights: ReaderPanelHighlight[], options: ReaderPanelRenderOptions = {}): void {
-    const focus = this.applyHighlights(highlights, options);
-    this.rerender();
-    this.focusHighlightNoteInput(focus?.id);
+    // The mounted inputs still belong to the previous list until this render completes.
+    this.commentDrafts.captureRenderedInputs();
+    const focus = options.focusHighlightId
+      ? highlights.find((item) => item.id === options.focusHighlightId)
+      : undefined;
+    if (this.collapsePersistence.value && this.highlights.length > 0 && focus)
+      this.collapsePersistence.set(false, { persist: true, rerender: false });
+    this.highlights = [...highlights];
+    this.highlightCount = highlights.length;
+    this.commentDrafts.reconcile(this.highlights);
+    if (focus) {
+      this.editingHighlightId = focus.id;
+      this.pendingNoteFocusHighlightId = focus.id;
+    }
+    this.rerender({ captureDrafts: false });
   }
   stopEditing(): void {
     this.commentDrafts.clear(this.editingHighlightId);
@@ -146,8 +161,7 @@ export class ReaderDialogPanel implements UiMountable<
     this.rerender({ captureDrafts: false });
   }
   clearCommentDraft(id: string): void {
-    this.commentDrafts.clear(id, { notify: false });
-    this.rerender({ captureDrafts: false });
+    this.restoreCommentDraft(id, undefined);
   }
   restoreCommentDraft(id: string, draft: string | undefined): void {
     this.commentDrafts.restore(id, draft, { notify: false });
@@ -197,25 +211,6 @@ export class ReaderDialogPanel implements UiMountable<
         { id: 'reader:cancel', label: this.texts.cancel, variant: 'ghost' as const }
       ]
     });
-  }
-  private applyHighlights(
-    highlights: ReaderPanelHighlight[],
-    options: ReaderPanelRenderOptions = {}
-  ): ReaderPanelHighlight | undefined {
-    this.commentDrafts.captureRenderedInputs();
-    const focus = options.focusHighlightId
-      ? highlights.find((item) => item.id === options.focusHighlightId)
-      : undefined;
-    if (this.collapsePersistence.value && this.highlights.length > 0 && focus)
-      this.collapsePersistence.set(false, { persist: true, rerender: false });
-    this.highlights = [...highlights];
-    this.highlightCount = highlights.length;
-    this.commentDrafts.reconcile(this.highlights);
-    if (focus) {
-      this.editingHighlightId = focus.id;
-      this.pendingNoteFocusHighlightId = focus.id;
-    }
-    return focus;
   }
   private focusHighlightNoteInput(id: string | null | undefined): void {
     if (id && focusContentDialogElementByDataset(this.renderRoot.shadowRoot, 'highlightInput', id))

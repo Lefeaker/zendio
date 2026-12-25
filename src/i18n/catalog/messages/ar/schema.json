@@ -468,5 +468,9 @@
   "schemaResourceChangelogV040Bullet1": "ألصق الصور وعدّل التعليقات قبل التصدير.",
   "schemaResourceChangelogV040Panels": "تنقّل بين القائمة والدفتر في لوحتي القراءة والفيديو مع الاحتفاظ بأرقام الحواشي التي أدخلتها يدويًا.",
   "schemaResourceChangelogV040Recovery": "تحسّن استرجاع التعليقات ولقطات الشاشة في المسودات. تُحفظ ملاحظات الفيديو المسجّلة في الثانية نفسها كلٌّ على حدة.",
-  "schemaResourceChangelogV040Browsers": "أصبح Brave وOpera وVivaldi وComet مدعومًا على أجهزة الكمبيوتر."
+  "schemaResourceChangelogV040Browsers": "أصبح Brave وOpera وVivaldi وComet مدعومًا على أجهزة الكمبيوتر.",
+  "schemaResourceChangelogV041Summary": "أُصلح خلل كان يتسبب أحيانًا في غياب التعليق الأخير عند التصدير باختصار لوحة المفاتيح.",
+  "schemaResourceChangelogV041Export": "بعد تعديل تعليق في لوحة القراءة أو الفيديو، يمكنك التصدير مباشرةً دون الضغط على Enter أولًا.",
+  "schemaResourceChangelogV041Drafts": "تحسّن استرجاع آخر التعديلات عند إعادة فتح المسودة بعد تحديث علامة التبويب أو إغلاقها.",
+  "schemaResourceChangelogV041Settings": "لم تعد الاستجابات المتأخرة عند حفظ الإعدادات أو استيرادها تستبدل التعديلات الأحدث."
 }

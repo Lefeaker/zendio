@@ -76,6 +76,14 @@ describe('Firefox platform service compatibility ledger', () => {
     const services = getPlatformServices();
     await services.storage.sync.set('key', 'value');
 
+    const { getCurrentSessionDraftOwnerContext } =
+      await import('../../../../src/content/sessionDrafts/sessionDraftTabContext');
+    defaultFirefoxServices.runtime.sendMessage.mockResolvedValueOnce({ success: true, tabId: 7 });
+    await expect(getCurrentSessionDraftOwnerContext()).resolves.toEqual({ tabId: 7 });
+    resetPlatformServices();
+    expect(getCurrentSessionDraftOwnerContext()).toBeNull();
+    expect(defaultFirefoxServices.runtime.sendMessage).toHaveBeenCalledTimes(1);
+
     expect(services).toBe(defaultFirefoxServices);
     expect(defaultFirefoxServices.storage.sync.set).toHaveBeenCalledWith('key', 'value');
   });

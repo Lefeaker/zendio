@@ -7,6 +7,7 @@ import type { IOptionsRepository } from '../../shared/repositories/IOptionsRepos
 import type { CompleteOptions, StoredOptions } from '../../shared/types/options';
 import {
   OptionsMutationError,
+  confirmsOptionsMutation,
   createOptionsMutationRequest,
   isOptionsMutationResponse,
   type OptionsMutationCommand,
@@ -16,7 +17,7 @@ import {
 export interface OptionsMutationReader {
   get(): Promise<CompleteOptions>;
   readDecoded(): Promise<DecodedStoredOptions>;
-  onChange(callback: (options: CompleteOptions) => void): () => void;
+  onChange: IOptionsRepository['onChange'];
 }
 
 let requestSequence = 0;
@@ -67,22 +68,40 @@ export class OptionsMutationClient implements IOptionsRepository {
     return clone((await this.send({ kind: 'replace', replacement: encoded.value })).snapshot);
   }
 
-  onChange(callback: (options: CompleteOptions) => void): () => void {
-    return this.reader.onChange(callback);
+  onChange(...args: Parameters<IOptionsRepository['onChange']>): () => void {
+    return this.reader.onChange(...args);
   }
 
   private async send(command: OptionsMutationCommand) {
     const currentRequestId = requestId();
+    const { kind } = command;
+    const uncertain = (
+      code: 'OPTIONS_MUTATION_AUTHORITY_UNAVAILABLE' | 'INVALID_OPTIONS_MUTATION'
+    ) =>
+      kind === 'patch' || kind === 'replace'
+        ? new OptionsMutationError(code, async () => {
+            try {
+              const receipt = await this.messaging.send<MutationResponseValue>(
+                createOptionsMutationRequest(currentRequestId, {
+                  kind: kind === 'patch' ? 'patchReceipt' : 'replaceReceipt'
+                })
+              );
+              return confirmsOptionsMutation(receipt, currentRequestId, kind);
+            } catch {
+              return false;
+            }
+          })
+        : new OptionsMutationError(code);
     let response: MutationResponseValue;
     try {
       response = await this.messaging.send<MutationResponseValue>(
         createOptionsMutationRequest(currentRequestId, command)
       );
     } catch {
-      throw new OptionsMutationError('OPTIONS_MUTATION_AUTHORITY_UNAVAILABLE');
+      throw uncertain('OPTIONS_MUTATION_AUTHORITY_UNAVAILABLE');
     }
     if (!isOptionsMutationResponse(response) || response.requestId !== currentRequestId) {
-      throw new OptionsMutationError('INVALID_OPTIONS_MUTATION');
+      throw uncertain('INVALID_OPTIONS_MUTATION');
     }
     if (response.success === true) return response.result;
     throw new OptionsMutationError(response.errorCode);

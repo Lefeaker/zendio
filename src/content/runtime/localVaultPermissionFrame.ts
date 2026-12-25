@@ -2,12 +2,12 @@ import { applyElementLanguage } from '@i18n/elementLanguage';
 import {
   DEFAULT_LANGUAGE,
   DEFAULT_RUNTIME_MESSAGES,
-  formatMessage,
-  getMessagesForLanguage,
-  resolveLanguage,
+  loadMessagesWithFallback,
   type Language,
   type Messages
-} from '@i18n';
+} from '@i18n/locales';
+import { formatMessage } from '@i18n/messageFormatter';
+import { resolveLanguage } from '@i18n/config';
 import type { LocalVaultPermissionPromptResponse } from '../../shared/types';
 import {
   resolveLocalVaultPermissionService,
@@ -83,11 +83,11 @@ async function resolveLocalization(
 
   try {
     const language = resolveLanguage(requestedLanguage || readRuntimeLanguage());
-    const messages = selectPermissionMessages(await getMessagesForLanguage(language));
+    const messages = selectPermissionMessages(await loadMessagesWithFallback(language));
     return { language, messages };
   } catch {
     try {
-      const messages = selectPermissionMessages(await getMessagesForLanguage(DEFAULT_LANGUAGE));
+      const messages = selectPermissionMessages(await loadMessagesWithFallback(DEFAULT_LANGUAGE));
       return { language: DEFAULT_LANGUAGE, messages };
     } catch {
       return {

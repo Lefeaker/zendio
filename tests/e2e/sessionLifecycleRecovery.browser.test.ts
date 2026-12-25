@@ -34,6 +34,7 @@ import {
   durableNote,
   interceptRecoveryReply,
   openRecoveryReader,
+  openRecoveryArticle,
   recoveryDrafts,
   releaseRecoveryReply,
   prepareRecoverySession
@@ -1516,4 +1517,691 @@ for (const destination of ['downloads', 'local', 'rest'] as const) {
       }
     }
   );
+}
+
+// A successful download may present the support dialog after the simulated
+// lost reply. Dismiss it through the real backdrop only when it appears,
+// including between typing and clicking a recovery choice.
+async function handleLateSupportPrompt(page: Page) {
+  const backdrop = page.locator('#aiob-support-prompt .resource-modal-overlay');
+  await page.addLocatorHandler(backdrop, async () => {
+    await backdrop.click({ position: { x: 3, y: 3 } });
+  });
+  // A second export owns a new progress dialog. Do not intercept it while
+  // checking that the editor closed and the output really reached disk.
+  return () => page.removeLocatorHandler(backdrop);
+}
+
+async function openDraftForDownload(
+  mode: 'reader' | 'video',
+  context: BrowserContext,
+  extensionPage: Page,
+  holdInitialSave: boolean | 'pending' = false
+) {
+  const url =
+    mode === 'reader'
+      ? 'https://session-recovery.test/last-input'
+      : YOUTUBE_URL + '&recovery=last-input';
+  let page: Page;
+  let tabId: number;
+  if (mode === 'reader') {
+    page = await context.newPage();
+    tabId = await openRecoveryReader(page, extensionPage, url, holdInitialSave);
+  } else {
+    ({ page, tabId } = await openFixtureWithRuntime(
+      context,
+      extensionPage,
+      url,
+      youtubeFixtureHtml()
+    ));
+    if (holdInitialSave)
+      await interceptRecoveryReply(
+        extensionPage,
+        tabId,
+        'save',
+        holdInitialSave === 'pending' ? 'pending' : 'delay'
+      );
+    await openVideoPanelFromControlBar(page, 'Initial video note', {
+      captureScreenshotEnabled: false
+    });
+    await expandVideoPanel(page);
+  }
+  const panel = page.locator('#aiob-' + mode + '-panel');
+  const destination = panel.locator('.export-destination-row');
+  await destination.locator('summary').click();
+  await destination.locator('[data-destination-id="downloads"]').click();
+  const row = panel
+    .locator(mode === 'reader' ? '[data-highlight-input]' : '[data-capture-input]')
+    .first();
+  async function typeDraft(text: string) {
+    await row.fill(text);
+    await expect(row).toHaveValue(text);
+    await expect
+      .poll(async () => JSON.stringify(await recoveryDrafts(extensionPage, url)))
+      .toContain(text);
+  }
+  const downloads = () => extensionPage.evaluate(() => chrome.downloads.search({}));
+  async function readOutput(previousId?: number) {
+    const files = await downloads();
+    expect(files).toHaveLength(previousId === undefined ? 1 : 2);
+    const output = files.find((item) => item.id !== previousId);
+    if (!output?.filename) throw new Error('Missing Markdown output');
+    expect(output.state).toBe('complete');
+    return { id: output.id, markdown: await readFile(output.filename, 'utf8') };
+  }
+  async function verifyFinished(text: string, previousId?: number) {
+    await expect(page.locator('#aiob-' + mode + '-panel')).toHaveCount(0);
+    await expect.poll(async () => (await recoveryDrafts(extensionPage, url)).length).toBe(0);
+    const { markdown } = await readOutput(previousId);
+    expect(markdown).toContain(text);
+    return markdown;
+  }
+  async function reopen(close: boolean) {
+    if (close) {
+      await page.close();
+      page = await context.newPage();
+      if (mode === 'reader') await openRecoveryArticle(page, url);
+      else await page.goto(url);
+    } else await page.reload();
+    await injectContentRuntime(extensionPage, await findCurrentTabId(extensionPage, url));
+    if (mode === 'video') await expandVideoPanel(page);
+    const restored = page
+      .locator(mode === 'reader' ? '[data-highlight-input]' : '[data-capture-input]')
+      .first();
+    await expect(restored).toBeVisible();
+    return { row: restored, finish: page.locator('[data-action-id="' + mode + ':finish"]') };
+  }
+  if (!holdInitialSave) await typeDraft('Initial list edit');
+
+  return {
+    page,
+    tabId,
+    row,
+    finish: panel.locator('[data-action-id="' + mode + ':finish"]'),
+    typeDraft,
+    reopen,
+    readOutput,
+    verifyFinished
+  };
+}
+
+for (const shortcut of ['Control+Enter', 'Meta+Enter']) {
+  installedTest(
+    'Reader exports an unsubmitted list edit via ' + shortcut,
+    { tag: '@recovery/export/reader/' + (shortcut === 'Meta+Enter' ? 'meta' : 'control') },
+    async ({ context, extensionPage }) => {
+      const { row, page, verifyFinished } = await openDraftForDownload(
+        'reader',
+        context,
+        extensionPage
+      );
+      if (shortcut === 'Meta+Enter') await row.press('Tab');
+      await page.keyboard.press(shortcut);
+      await verifyFinished('Initial list edit');
+    }
+  );
+}
+
+interface WriteScenario {
+  reason: string;
+  fault: Parameters<typeof interceptRecoveryReply>[3];
+  operation?: 'save' | 'renewLease';
+  renewals?: number;
+  next?: 'only' | 'exit' | 'wait' | 'live';
+}
+
+for (const mode of ['reader', 'video'] as const) {
+  const writes: WriteScenario[] = [
+    { reason: 'io', fault: 'storage' },
+    { reason: 'io-live', fault: 'storage', next: 'live' },
+    { reason: 'offline', fault: 'offline' },
+    { reason: 'first-pending', fault: 'pending' },
+    { reason: 'renew-lost', fault: 'lose', operation: 'renewLease', next: 'live' },
+    { reason: 'renew-lost-exit', fault: 'lose', operation: 'renewLease' },
+    { reason: 'renew-io', fault: 'storage', operation: 'renewLease' },
+    { reason: 'io-held-only', fault: 'storage-held', next: 'only' },
+    { reason: 'io-replied-only', fault: 'storage', next: 'only' },
+    { reason: 'pending-only', fault: 'pending', next: 'only' },
+    { reason: 'saved-held-only', fault: 'delay', next: 'only' },
+    { reason: 'io-renew-exit', fault: 'storage', renewals: mode === 'reader' ? 2 : 1 },
+    { reason: 'io-renew-live', fault: 'storage', renewals: 1, next: 'live' },
+    {
+      reason: 'offline-renew-wait',
+      fault: 'offline',
+      renewals: mode === 'video' ? 2 : 1,
+      next: 'wait'
+    }
+  ];
+  for (const { reason, fault, operation = 'save', renewals = 0, next = 'exit' } of writes) {
+    installedTest(
+      mode + ' preserves the last input across ' + reason,
+      { tag: '@recovery/write/' + mode + '/' + reason },
+      async ({ context, extensionPage }) => {
+        const first = reason === 'first-pending';
+        const { page, tabId, row, reopen, verifyFinished } = await openDraftForDownload(
+          mode,
+          context,
+          extensionPage,
+          first ? 'pending' : false
+        );
+        const url = page.url();
+        const records = () => recoveryDrafts(extensionPage, url);
+        const initialDrafts = await records();
+        const [initial] = initialDrafts;
+        const html = page.locator('html');
+        const id = await row.getAttribute(
+          mode === 'reader' ? 'data-highlight-input' : 'data-capture-input'
+        );
+        if (!id) throw Error('Missing draft row');
+        const comment = (text: string) => ({ commentDrafts: { [id]: text } });
+        const owner = { tabId, frameId: 0 };
+        const original = 'Initial list edit';
+        const submitted = 'Failed draft A';
+        const successor = 'Next draft B';
+        const continued = 'Next draft C';
+        const marker = {
+          delay: operation,
+          lose: operation,
+          pending: 'pending',
+          offline: 'offline',
+          storage: 'STORAGE_FAILURE',
+          'storage-held': 'STORAGE_FAILURE_HELD'
+        }[fault];
+        if (!first) {
+          expect(initialDrafts).toHaveLength(1);
+          expect(initial.record.lease?.leaseId).toBeTruthy();
+          expect(initial.record.lease?.owner).toMatchObject(owner);
+          expect(initial.record.payload).toMatchObject(comment(original));
+          await interceptRecoveryReply(
+            extensionPage,
+            tabId,
+            operation,
+            fault,
+            renewals ? initial.key : undefined
+          );
+          if (operation === 'save') await row.fill(submitted);
+        }
+        // Only the real 10 s renewal timer needs extra time.
+        await expect(html).toHaveAttribute(
+          'data-recovery-fault',
+          marker,
+          operation === 'renewLease' ? { timeout: 15000 } : {}
+        );
+        const afterFault = await records();
+        const sameLease = {
+          key: initial?.key,
+          record: { status: 'active', lease: { leaseId: initial?.record.lease?.leaseId, owner } }
+        };
+        if (first) expect(afterFault).toHaveLength(0);
+        else {
+          expect(afterFault).toMatchObject([sameLease]);
+          const committed = fault === 'lose' || fault === 'delay';
+          expect(afterFault[0].record.revision).toBe(initial.record.revision + Number(committed));
+          if (fault === 'delay')
+            expect(afterFault[0].record.payload).toMatchObject(comment(submitted));
+          else {
+            expect(afterFault[0].record.payload).toMatchObject(comment(original));
+            expect(JSON.stringify(afterFault[0].record.payload)).not.toContain(submitted);
+          }
+          if (operation === 'save') await expect(row).toHaveValue(submitted);
+        }
+        let revision = afterFault[0]?.record.revision ?? 0;
+        for (let count = 1; count <= renewals; count++) {
+          await expect(html).toHaveAttribute('data-recovery-renewals', String(count), {
+            timeout: 15000
+          });
+          const acknowledged = Number(await html.getAttribute('data-recovery-renewed-revision'));
+          expect(acknowledged).toBeGreaterThan(revision);
+          const renewed = await records();
+          expect(renewed).toMatchObject([sameLease]);
+          revision = renewed[0].record.revision;
+          expect(revision).toBeGreaterThanOrEqual(acknowledged);
+          // A live retry may already have committed A. Do not require a fixed revision.
+          console.log('Draft renewal', { mode, reason, count, acknowledged, revision });
+          await expect(row).toHaveValue(submitted);
+        }
+        let latest = submitted;
+        if (next !== 'only') {
+          latest = successor;
+          await row.fill(successor);
+          await expect(row).toHaveValue(successor);
+        }
+        // Read back B independently. A later edit C can mask a failed retry.
+        if (next === 'live' || next === 'wait') {
+          for (const value of next === 'live' ? [successor, continued] : [successor]) {
+            if (value === continued) {
+              await row.fill(continued);
+              await expect(row).toHaveValue(continued);
+            }
+            await expect
+              .poll(async () => (await records())[0]?.record.payload)
+              .toMatchObject(comment(value));
+            const active = await records();
+            expect(active).toMatchObject([sameLease]);
+            expect(active[0].record.revision).toBeGreaterThan(revision);
+            revision = active[0].record.revision;
+            expect(active[0].record.payload).toMatchObject(comment(value));
+            latest = value;
+          }
+        }
+        const restored = await reopen(false);
+        await expect(restored.row).toHaveValue(latest);
+        const after = await records();
+        expect(after).toHaveLength(1);
+        if (!first) expect(after[0].key).toBe(initial.key);
+        expect(after[0].record.status).toBe('active');
+        expect(after[0].record.revision).toBeGreaterThan(revision);
+        expect(after[0].record.lease?.owner).toMatchObject(owner);
+        expect(after[0].record.lease?.leaseId).toBeTruthy();
+        expect(after[0].record.lease?.leaseId).not.toBe(initial?.record.lease?.leaseId);
+        expect(after[0].record.payload).toMatchObject(comment(latest));
+        await restored.finish.click();
+        const markdown = await verifyFinished(latest);
+        for (const stale of [original, 'Initial video note', submitted, successor, continued])
+          if (stale !== latest) expect(markdown).not.toContain(stale);
+      }
+    );
+  }
+}
+
+for (const mode of ['reader', 'video'] as const) {
+  installedTest(
+    mode + ' protects the list while Finish awaits the last comment save',
+    { tag: '@recovery/export/' + mode + '/busy' },
+    async ({ context, extensionPage }) => {
+      const { row, page, finish, tabId, verifyFinished } = await openDraftForDownload(
+        mode,
+        context,
+        extensionPage
+      );
+      await interceptRecoveryReply(extensionPage, tabId, 'save', 'delay');
+      await finish.click();
+      try {
+        await expect(page.locator('html')).toHaveAttribute('data-recovery-fault', 'save');
+        await expect(row).toBeVisible();
+        await expect(row).not.toBeEditable();
+        await expect(finish).toBeDisabled();
+        await page.keyboard.press('Control+Enter');
+        await page.keyboard.press('Escape');
+        await expect(finish).toBeDisabled();
+      } finally {
+        await releaseRecoveryReply(extensionPage, tabId);
+      }
+      await verifyFinished('Initial list edit');
+    }
+  );
+
+  const retained = mode === 'video' ? 'browserListenerScope' : 'A durable highlight';
+  for (const route of ['instant', 'clear', 'lines', 'notebook', 'switch-back'] as const) {
+    installedTest(
+      mode + ' exports only the last list input through ' + route,
+      { tag: '@recovery/export/' + mode + '/' + route },
+      async ({ context, extensionPage }) => {
+        const { page, row, finish, verifyFinished } = await openDraftForDownload(
+          mode,
+          context,
+          extensionPage
+        );
+        const value =
+          route === 'clear'
+            ? ''
+            : route === 'lines'
+              ? 'First line\nFinal line'
+              : 'Unsubmitted annotation';
+        await row.fill(value);
+        await expect(row).toHaveValue(value);
+        if (route === 'notebook' || route === 'switch-back') {
+          const toggle = page.locator('.session-notebook-toggle');
+          await toggle.click();
+          await expect(page.locator('.session-notebook-editor')).toContainText(value);
+          if (route === 'switch-back') {
+            await toggle.click();
+            await expect(row).toHaveValue(value);
+          }
+        }
+        await finish.click();
+        const md = await verifyFinished(value.split('\n')[0] || retained);
+        if (route === 'lines') expect(md).toContain('Final line');
+        expect(md).not.toContain('Initial list edit');
+        expect(md).not.toContain('Initial video note');
+      }
+    );
+  }
+
+  for (const recovery of ['save-again', 'clear-again', 'confirm-edited'] as const) {
+    installedTest(
+      recovery === 'save-again'
+        ? mode + ' saves the latest unsubmitted edit on explicit save-again'
+        : mode +
+            ' preserves later edits when the export reply is lost and the user selects ' +
+            recovery,
+      { tag: '@recovery/export/' + mode + '/' + recovery },
+      async ({ context, extensionPage }) => {
+        const { page, finish, tabId, row, typeDraft, readOutput, verifyFinished } =
+          await openDraftForDownload(mode, context, extensionPage);
+        const operation = mode === 'reader' ? 'CLIP_RESULT' : 'videoClip';
+        await interceptRecoveryReply(extensionPage, tabId, operation, 'lose');
+        await finish.click();
+        await expect(page.locator('html')).toHaveAttribute('data-recovery-fault', operation);
+        const again = page.locator('[data-export-recovery="save-again"]');
+        await expect(again).toBeVisible();
+        const first = await readOutput();
+        expect(first.markdown).toContain('Initial list edit');
+        const stopHandling = await handleLateSupportPrompt(page);
+        const latest = 'Changed after missing reply';
+        if (recovery === 'clear-again') await row.fill('');
+        else await typeDraft(latest);
+        if (recovery === 'confirm-edited') {
+          await page.locator('[data-export-recovery="confirm-saved"]').click();
+          await expect(row).toHaveValue(latest);
+          await expect(page.locator('[data-session-export-notice]')).toContainText('changed');
+          expect((await readOutput()).id).toBe(first.id);
+          await finish.click();
+        } else await again.click();
+        await stopHandling();
+        const second = await verifyFinished(
+          recovery === 'clear-again' ? retained : latest,
+          first.id
+        );
+        expect(second).not.toContain('Initial list edit');
+        expect(second).not.toContain('Initial video note');
+      }
+    );
+  }
+}
+
+for (const mode of ['reader', 'video'] as const) {
+  for (const edit of ['revert', 'replace', 'queue']) {
+    const nested = edit === 'queue';
+    for (const action of nested ? ['blur', 'finish'] : ['focus', 'blur', 'finish', 'failure']) {
+      installedTest(
+        mode + ' keeps the latest input through ' + edit + ' followed by ' + action,
+        { tag: '@recovery/edit/' + mode + '/' + edit + '/' + action },
+        async ({ context, extensionPage }) => {
+          const { page, row, tabId, finish, verifyFinished, reopen } = await openDraftForDownload(
+            mode,
+            context,
+            extensionPage
+          );
+          const original = 'Initial list edit';
+          const middle = 'Queued second edit';
+          const latest = nested ? middle : edit === 'revert' ? original : 'Replacement after queue';
+          let revision = 0;
+          const html = page.locator('html');
+          await interceptRecoveryReply(extensionPage, tabId, 'save', 'delay');
+          await row.press('Enter');
+          try {
+            await expect(html).toHaveAttribute('data-recovery-fault', 'save');
+            if (nested)
+              revision = (await recoveryDrafts(extensionPage, page.url()))[0].record.revision;
+            await row.fill(middle);
+            await row.press('Enter');
+            if (nested) {
+              await row.fill(original);
+              await row.press('Enter');
+            }
+            await row.fill(latest);
+            await expect(row).toHaveValue(latest);
+            if (action === 'finish') {
+              await finish.click();
+              await expect(finish).toBeDisabled();
+            } else if (action !== 'focus') {
+              await row.press('Tab');
+              await expect(row).not.toBeFocused();
+            }
+            if (action === 'failure') {
+              await html.evaluate((el) => el.removeAttribute('data-recovery-fault'));
+              await interceptRecoveryReply(extensionPage, tabId, 'save', 'lose');
+            }
+          } finally {
+            await releaseRecoveryReply(extensionPage, tabId);
+          }
+          if (action !== 'finish') {
+            if (action === 'failure')
+              await expect(html).toHaveAttribute('data-recovery-fault', 'save');
+            const id = await row.getAttribute(
+              mode === 'reader' ? 'data-highlight-input' : 'data-capture-input'
+            );
+            if (!id) throw new Error('Missing edited row');
+            await expect
+              .poll(async () => {
+                const record = (await recoveryDrafts(extensionPage, page.url()))[0]?.record;
+                // An earlier autosave can also contain the first value. Observe both queued commits.
+                if (nested && record?.revision < revision + 2) return;
+                return record?.payload;
+              })
+              .toMatchObject({
+                [mode === 'reader' ? 'highlights' : 'captures']: [
+                  { comment: nested ? original : middle }
+                ],
+                commentDrafts: { [id]: latest }
+              });
+            await expect(row).toHaveValue(latest);
+            if (action === 'blur') {
+              const restored = await reopen(false);
+              await expect(restored.row).toHaveValue(latest);
+              await restored.row.focus();
+            }
+            if (action === 'failure') await row.press('Enter');
+            await finish.click();
+          }
+          const markdown = await verifyFinished(latest);
+          if (!nested) expect(markdown).not.toContain(middle);
+          if (latest !== original) expect(markdown).not.toContain(original);
+          expect(markdown).not.toContain('Initial video note');
+        }
+      );
+    }
+  }
+  for (const first of ['enter', 'autosave', 'ordinary', 'initial']) {
+    for (const action of first === 'initial' ? ['close'] : ['reload', 'close']) {
+      for (const size of first === 'initial' ? ['short'] : ['short', 'long']) {
+        installedTest(
+          mode + ' restores the ' + size + ' edit on ' + action + ' during ' + first,
+          { tag: '@recovery/exit/' + mode + '/' + first + '/' + action + '/' + size },
+          async ({ context, extensionPage }) => {
+            const { page, tabId, row, reopen, verifyFinished } = await openDraftForDownload(
+              mode,
+              context,
+              extensionPage,
+              first === 'initial'
+            );
+            const url = page.url();
+            if (first === 'enter' || first === 'autosave') {
+              await interceptRecoveryReply(extensionPage, tabId, 'save', 'delay');
+              if (first === 'enter') await row.press('Enter');
+              else await row.fill('Autosaved first');
+            }
+            if (first !== 'ordinary')
+              await expect(page.locator('html')).toHaveAttribute('data-recovery-fault', 'save');
+            const [before] = await recoveryDrafts(extensionPage, url);
+            expect(before.record.lease).toBeDefined();
+            if (first === 'initial') expect(before.record.revision).toBe(1);
+            const latest =
+              'Next-edit-' + (size === 'short' ? 'short' : '测'.repeat(180000)) + '-end';
+            await row.selectText();
+            const cdp = await context.newCDPSession(page);
+            try {
+              await cdp.send('Input.insertText', { text: latest });
+            } finally {
+              await cdp.detach();
+            }
+            expect((await row.inputValue()) === latest).toBe(true);
+            // Do not release held replies. Only the next document can finish.
+            const restored = await reopen(action === 'close');
+            const recovered = await restored.row.inputValue();
+            expect(
+              recovered === latest,
+              'Restored ' + recovered.length + ' chars starting with ' + recovered.slice(0, 24)
+            ).toBe(true);
+            const drafts = await recoveryDrafts(extensionPage, url);
+            expect(drafts).toHaveLength(1);
+            expect(drafts[0].key).toBe(before.key);
+            expect(drafts[0].record.revision).toBeGreaterThan(before.record.revision);
+            expect(drafts[0].record.lease).toBeDefined();
+            expect(drafts[0].record.lease?.leaseId).not.toBe(before.record.lease?.leaseId);
+            if (size === 'long')
+              expect(drafts[0].record.payload).toHaveProperty('compressedComments');
+            else expect(JSON.stringify(drafts[0].record.payload)).toContain(latest);
+            await restored.finish.click();
+            const markdown = await verifyFinished(latest);
+            expect(markdown).not.toContain('Initial list edit');
+            expect(markdown).not.toContain('Autosaved first');
+            expect(markdown).not.toContain('Initial video note');
+          }
+        );
+      }
+    }
+  }
+}
+
+for (const mode of ['reader', 'video'] as const) {
+  for (const scenario of [
+    'unknown-export',
+    'lost-save',
+    'lost-close',
+    'renewal',
+    'cancel',
+    'script',
+    'default-event',
+    'cached'
+  ]) {
+    installedTest(
+      `${mode} keeps the latest edit across ${scenario} and reopen`,
+      { tag: `@recovery/handoff/${mode}/${scenario}` },
+      async ({ context, extensionPage }) => {
+        const { page, tabId, row, finish, reopen, verifyFinished, readOutput } =
+          await openDraftForDownload(mode, context, extensionPage);
+        const html = page.locator('html');
+        const records = () => recoveryDrafts(extensionPage, page.url());
+        const [initial] = await records();
+        let previousId: number | undefined;
+        let stopHandling: (() => Promise<void>) | undefined;
+        if (scenario === 'unknown-export') {
+          const operation = mode === 'reader' ? 'CLIP_RESULT' : 'videoClip';
+          await interceptRecoveryReply(extensionPage, tabId, operation, 'lose');
+          await finish.click();
+          await expect(html).toHaveAttribute('data-recovery-fault', operation);
+          await expect(page.locator('[data-export-recovery="save-again"]')).toBeVisible();
+          const first = await readOutput();
+          expect(first.markdown).toContain('Initial list edit');
+          previousId = first.id;
+          stopHandling = await handleLateSupportPrompt(page);
+        }
+        const operation = scenario === 'renewal' ? 'renewLease' : 'save';
+        await interceptRecoveryReply(
+          extensionPage,
+          tabId,
+          operation,
+          scenario.startsWith('lost-') ? 'lose' : 'delay'
+        );
+        if (operation === 'save') await row.fill('Intermediate value');
+        // One actual renewal is scheduled after 10s. Other operations retain
+        // the default assertion deadline.
+        await expect(html).toHaveAttribute(
+          'data-recovery-fault',
+          operation,
+          operation === 'renewLease' ? { timeout: 15000 } : {}
+        );
+        const [before] = await records();
+        expect(before.record.revision).toBeGreaterThan(initial.record.revision);
+        if (operation === 'save')
+          expect(JSON.stringify(before.record.payload)).toContain('Intermediate value');
+        const close = scenario === 'lost-close';
+        const draft = close ? 'Last edit ' + '长'.repeat(180000) : 'Most recent edit';
+        if (close) {
+          await row.selectText();
+          const cdp = await context.newCDPSession(page);
+          try {
+            await cdp.send('Input.insertText', { text: draft });
+          } finally {
+            await cdp.detach();
+          }
+        } else await row.fill(draft);
+        expect((await row.inputValue()) === draft).toBe(true);
+        let expected = draft;
+        if (['cancel', 'cached', 'script', 'default-event'].includes(scenario)) {
+          if (scenario === 'cancel') {
+            await page.evaluate(() =>
+              window.addEventListener(
+                'beforeunload',
+                (e) => {
+                  e.preventDefault();
+                  e.returnValue = 'stop';
+                },
+                { once: true }
+              )
+            );
+            const dialogEvent = page.waitForEvent('dialog');
+            const reload = page
+              .reload({ waitUntil: 'commit', timeout: 3000 })
+              .catch((err: Error) => err);
+            const dialog = await dialogEvent;
+            expect(dialog.type()).toBe('beforeunload');
+            await dialog.dismiss();
+            expect(await reload).toBeInstanceOf(Error);
+          } else if (scenario === 'script') {
+            await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+          } else if (scenario === 'default-event') {
+            const flags = await page.evaluate(() => {
+              const hidden = new PageTransitionEvent('pagehide');
+              window.dispatchEvent(hidden);
+              window.dispatchEvent(new PageTransitionEvent('pageshow'));
+              return { persisted: hidden.persisted, trusted: hidden.isTrusted };
+            });
+            expect(flags).toEqual({ persisted: false, trusted: false });
+          } else {
+            await page.evaluate(() => {
+              window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
+              window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+            });
+          }
+          await releaseRecoveryReply(extensionPage, tabId);
+          await expect(row).toBeVisible();
+          await expect(row).toBeEditable();
+          expect(before.record.lease?.leaseId).toBeTruthy();
+          let revision = before.record.revision;
+          for (const value of ['Resumed first', 'Resumed second']) {
+            await row.fill(value);
+            await expect.poll(async () => JSON.stringify(await records())).toContain(value);
+            const active = await records();
+            expect(active).toHaveLength(1);
+            expect(active[0].key).toBe(initial.key);
+            expect(active[0].record.status).toBe('active');
+            expect(active[0].record.revision).toBeGreaterThan(revision);
+            revision = active[0].record.revision;
+            expect(active[0].record.lease?.leaseId).toBe(before.record.lease?.leaseId);
+            expected = value;
+          }
+        }
+        if (scenario === 'renewal') {
+          // Cross the 150 ms save debounce while the real renewal receipt is held.
+          await page.evaluate(() => new Promise<void>((resolve) => setTimeout(resolve, 610)));
+        }
+        await stopHandling?.();
+        const restored = await reopen(close);
+        await expect.poll(async () => (await restored.row.inputValue()) === expected).toBe(true);
+        const drafts = await recoveryDrafts(extensionPage, page.url());
+        if (close) expect(drafts[0].record.payload).toHaveProperty('compressedComments');
+        expect(drafts).toHaveLength(1);
+        expect(drafts[0].key).toEqual(initial.key);
+        expect(drafts[0].record.lease?.leaseId).toBeTruthy();
+        expect(drafts[0].record.lease?.leaseId).not.toEqual(before.record.lease?.leaseId);
+        if (scenario === 'unknown-export') {
+          const previous = before.record.payload;
+          if (!('exportAttempt' in previous)) throw Error('No pending export');
+          expect(previous.exportAttempt).toMatchObject({ outcome: 'unknown' });
+          expect(drafts[0].record.payload).toHaveProperty('exportAttempt', previous.exportAttempt);
+          await page.locator('[data-export-recovery="confirm-saved"]').click();
+          await expect(page.locator('[data-session-export-notice]')).toContainText('changed');
+          await expect(restored.row).toHaveValue(expected);
+          expect((await readOutput()).id).toBe(previousId);
+        }
+        await restored.finish.click();
+        const markdown = await verifyFinished(expected, previousId);
+        expect(markdown).not.toContain('Intermediate value');
+        expect(markdown).not.toContain('Initial list edit');
+      }
+    );
+  }
 }

@@ -457,8 +457,9 @@ describe('local command parallelization contract', () => {
       dependsOn: ['verify-runtime']
     });
     expect(taskById.get('audit-deps-report')).toMatchObject({
-      profile: 'dependency-cruiser-v1',
-      args: []
+      profile: 'node-script-standard-v1',
+      args: ['tools/report-dependency-cruiser-coverage.mjs'],
+      dependsOn: ['verify-runtime']
     });
     expect(taskById.get('audit-test-suite-ownership-check')).toEqual({
       id: 'audit-test-suite-ownership-check',

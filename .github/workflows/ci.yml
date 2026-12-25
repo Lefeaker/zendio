@@ -228,6 +228,12 @@ jobs:
           NPM_CONFIG_GLOBALCONFIG: ${{ steps.node.outputs.npm-globalconfig }}
         run: node scripts/run-bounded-command.mjs --profile npm-script-standard-v1 -- audit:non-production-source:check
 
+      - name: Verify dependency graph coverage and rules
+        env:
+          NPM_CONFIG_USERCONFIG: ${{ steps.node.outputs.npm-userconfig }}
+          NPM_CONFIG_GLOBALCONFIG: ${{ steps.node.outputs.npm-globalconfig }}
+        run: node scripts/run-bounded-command.mjs --profile node-script-standard-v1 -- tools/report-dependency-cruiser-coverage.mjs
+
   static-generated-artifacts:
     name: Static generated artifacts
     runs-on: ubuntu-24.04
@@ -599,28 +605,24 @@ jobs:
               `- Branches: ${summary.branches.pct}%`
             ].join('\n');
             const marker = '<!-- zendio-coverage-summary -->';
-            const issue_number = context.issue.number;
-            const comments = await github.paginate(github.rest.issues.listComments, {
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              issue_number
-            });
-            const existing = comments.find((comment) => comment.body && comment.body.includes(marker));
+            await core.summary.addRaw(body).write();
+            const target = { ...context.repo, issue_number: context.issue.number };
             const fullBody = `${marker}\n${body}`;
-            if (existing) {
-              await github.rest.issues.updateComment({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                comment_id: existing.id,
-                body: fullBody
-              });
-            } else {
-              await github.rest.issues.createComment({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                issue_number,
-                body: fullBody
-              });
+            try {
+              const comments = await github.paginate(github.rest.issues.listComments, target);
+              const existing = comments.find((comment) =>
+                comment.user?.login === 'github-actions[bot]' && comment.body?.includes(marker)
+              );
+              if (existing) {
+                await github.rest.issues.updateComment({
+                  ...context.repo, comment_id: existing.id, body: fullBody
+                });
+              } else {
+                await github.rest.issues.createComment({ ...target, body: fullBody });
+              }
+            } catch (error) {
+              if (error.status !== 403) throw error;
+              core.info('PR comment access denied (403). Coverage is available in the job summary.');
             }
 
   visual:
@@ -946,12 +948,17 @@ jobs:
           if-no-files-found: ignore
 
   browser-smoke:
-    name: Browser smoke flow
+    name: Browser smoke flow (${{ matrix.shard }})
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [reader, video, other]
     env:
       ZENDIO_JOB_CLASS: browser-v1
       ZENDIO_JOB_TIMEOUT_MINUTES: '60'
+      ZENDIO_RECOVERY_SHARD: ${{ matrix.shard }}
 
     steps:
       - name: Bootstrap command boundary
@@ -1010,6 +1017,7 @@ jobs:
         id: playwright
         uses: ./.github/actions/setup-playwright
       - name: Run browser smoke tests
+        if: matrix.shard == 'other'
         env:
           NPM_CONFIG_USERCONFIG: ${{ steps.playwright.outputs.npm-userconfig }}
           NPM_CONFIG_GLOBALCONFIG: ${{ steps.playwright.outputs.npm-globalconfig }}
@@ -1033,7 +1041,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
-          name: browser-smoke-reports
+          name: browser-smoke-reports-${{ matrix.shard }}
           path: |
             test-results/installed-recovery/
             build/reports/
@@ -1263,12 +1271,17 @@ jobs:
           if-no-files-found: ignore
 
   browser-state:
-    name: Browser state flow
+    name: Browser state flow (${{ matrix.shard }})
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [reader, video, other]
     env:
       ZENDIO_JOB_CLASS: browser-v1
       ZENDIO_JOB_TIMEOUT_MINUTES: '60'
+      ZENDIO_RECOVERY_SHARD: ${{ matrix.shard }}
 
     steps:
       - name: Bootstrap command boundary
@@ -1338,7 +1351,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
-          name: browser-state-reports
+          name: browser-state-reports-${{ matrix.shard }}
           path: |
             test-results/
           if-no-files-found: ignore

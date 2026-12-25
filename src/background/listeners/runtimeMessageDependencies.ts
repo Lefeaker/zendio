@@ -47,7 +47,10 @@ export interface RuntimeMessageListenerDependencies extends SessionDraftRuntimeD
     sender: RuntimeMessageSender
   ): Promise<CaptureVisibleTabScreenshotResponse>;
   handleVideoScreenshotCacheMessage: BackgroundVideoScreenshotCacheHandler;
-  handleOptionsMutationMessage(message: RuntimeMessageValue): Promise<MessagePayload | undefined>;
+  handleOptionsMutationMessage(
+    message: RuntimeMessageValue,
+    sender: MessageSenderInfo
+  ): Promise<MessagePayload | undefined>;
   handleUsageStatsMessage(message: RuntimeMessageValue): Promise<MessagePayload | undefined>;
   fetchAIChatImage?(
     request: AIChatImageFetchRequest,
@@ -133,8 +136,8 @@ export function createRuntimeMessageListenerDependencies(
         ? { withScreenshotReferences: sessionDrafts.sessionDraftStore.withScreenshotReferences }
         : {})
     }),
-    handleOptionsMutationMessage: (message) =>
-      handleOptionsMutationMessage(cacheOptions.optionsMutationCoordinator, message),
+    handleOptionsMutationMessage: (message, sender) =>
+      handleOptionsMutationMessage(cacheOptions.optionsMutationCoordinator, message, sender),
     handleUsageStatsMessage: createUsageStatsRequestHandler(),
     async openOptionsPage(section) {
       const optionsUrl = runtime.getURL('options/index.html');

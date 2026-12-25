@@ -4,13 +4,13 @@ import { resolveRepository } from '../../shared/di/serviceRegistry';
 import { DI_TOKENS } from '../../shared/di/tokens';
 import { isAppError } from '../../shared/errors';
 import type { IMessagingRepository } from '../../shared/repositories';
-import {
-  createAnalyticsEventMessage,
-  type ExportDestination,
-  type FailureCategory,
-  type UsageEventName,
-  type UsageEventParamMap
-} from '../../shared/types/analytics';
+import { createAnalyticsEventMessage } from '../../shared/analytics/analyticsEventMessage';
+import type {
+  ExportDestination,
+  FailureCategory,
+  UsageEventName,
+  UsageEventParamMap
+} from '../../shared/analytics/eventCatalog';
 import type { ExportDestinationMetadata } from '../../shared/exportDestination';
 import { runSessionMutationTransaction } from '@content/sessionDrafts';
 import type { VideoHintState } from './videoHintManager';

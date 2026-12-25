@@ -25,7 +25,7 @@ export type RecoveryDraft = {
   record: {
     revision: number;
     status: string;
-    lease?: { leaseId: string; leaseExpiresAt: number };
+    lease?: { leaseId: string; leaseExpiresAt: number; owner?: object };
     payload: object;
   };
 };
@@ -60,7 +60,13 @@ export async function recoveryDrafts(
         typeof lease.leaseId === 'string' &&
         'leaseExpiresAt' in lease &&
         typeof lease.leaseExpiresAt === 'number'
-          ? { leaseId: lease.leaseId, leaseExpiresAt: lease.leaseExpiresAt }
+          ? {
+              leaseId: lease.leaseId,
+              leaseExpiresAt: lease.leaseExpiresAt,
+              ...('owner' in lease && lease.owner && typeof lease.owner === 'object'
+                ? { owner: lease.owner }
+                : {})
+            }
           : undefined;
       return [
         {
@@ -77,11 +83,7 @@ export async function recoveryDrafts(
   }, pageUrl);
 }
 
-export async function openRecoveryReader(
-  page: Page,
-  extensionPage: Page,
-  url: string
-): Promise<number> {
+export async function openRecoveryArticle(page: Page, url: string) {
   await page.route(url, (route) =>
     route.fulfill({
       contentType: 'text/html',
@@ -89,6 +91,15 @@ export async function openRecoveryReader(
     })
   );
   await page.goto(url);
+}
+
+export async function openRecoveryReader(
+  page: Page,
+  extensionPage: Page,
+  url: string,
+  holdInitialSave: boolean | 'pending' = false
+): Promise<number> {
+  await openRecoveryArticle(page, url);
   const tabId = await findCurrentTabId(extensionPage, url);
   await injectContentRuntime(extensionPage, tabId);
   await page.evaluate(() => {
@@ -111,9 +122,17 @@ export async function openRecoveryReader(
       }, tabId)
     )
     .toBe(true);
+  if (holdInitialSave)
+    await interceptRecoveryReply(
+      extensionPage,
+      tabId,
+      'save',
+      holdInitialSave === 'pending' ? 'pending' : 'delay'
+    );
   await page.locator('[data-action-id="reader"]').click();
   await expect(page.locator('#aiob-reader-panel')).toHaveCount(1);
-  await expect.poll(async () => (await recoveryDrafts(extensionPage, url)).length).toBe(1);
+  if (holdInitialSave !== 'pending')
+    await expect.poll(async () => (await recoveryDrafts(extensionPage, url)).length).toBe(1);
   return tabId;
 }
 
@@ -124,29 +143,84 @@ export async function durableNote(page: Page, extensionPage: Page, value: string
     .toContain(value);
 }
 
-/** Injected into the extension's isolated world, wrapping the real native transport after commit. */
+/** Interrupt one write before dispatch, in storage or after commit, and expose the stage to the test. */
 export async function interceptRecoveryReply(
   extensionPage: Page,
   tabId: number,
   operation: string,
-  mode: 'lose' | 'delay'
+  mode: 'lose' | 'delay' | 'offline' | 'pending' | 'storage' | 'storage-held',
+  observeRenewalsFor?: string
 ): Promise<void> {
+  if (mode === 'storage' || mode === 'storage-held') {
+    const worker = extensionPage
+      .context()
+      .serviceWorkers()
+      .find((item) => item.url().endsWith('/background/index.js'));
+    if (!worker) throw new Error('No draft service worker');
+    await worker.evaluate(() => {
+      const area = chrome.storage.local;
+      const original = area.set.bind(area);
+      let armed = true;
+      Object.defineProperty(area, 'set', {
+        configurable: true,
+        value: (items: Record<string, object>, callback?: () => void) => {
+          if (armed && Object.keys(items).some((key) => key.startsWith('aiob.sessionDraft.v1.'))) {
+            armed = false;
+            throw Error('Injected single draft storage failure');
+          }
+          return callback ? original(items, callback) : original(items);
+        }
+      });
+    });
+  }
   await extensionPage.evaluate(
-    async ({ id, operation: target, mode: faultMode }) => {
+    async ({ id, operation: target, mode: faultMode, watchKey }) => {
       await chrome.scripting.executeScript({
         target: { tabId: id },
-        args: [target, faultMode],
-        func: (targetOperation, kind) => {
+        args: [target, faultMode, watchKey],
+        func: (targetOperation, kind, key) => {
+          let renewals = 0;
           const original = chrome.runtime.sendMessage.bind(chrome.runtime);
           const state: { armed: boolean; release?: () => void } = { armed: true };
           const nativeSend = (message: object, callback: (reply: MessageListenerResult) => void) =>
             original(message, callback);
           const wrapped = (
-            message: { type?: string; operation?: string; request?: { operation?: string } },
+            message: {
+              type?: string;
+              operation?: string;
+              request?: { operation?: string; key?: string };
+            },
             callback: (reply: MessageListenerResult) => void
           ) => {
+            if (
+              state.armed &&
+              message.request?.operation === targetOperation &&
+              (kind === 'offline' || kind === 'pending')
+            ) {
+              state.armed = false;
+              document.documentElement.dataset.recoveryFault = kind;
+              if (kind === 'offline') queueMicrotask(() => callback(undefined));
+              return;
+            }
             nativeSend(message, (reply) => {
               const error = chrome.runtime.lastError;
+              // Only count successful native replies for this draft after the fault.
+              if (
+                !error &&
+                key &&
+                !state.armed &&
+                message.request?.operation === 'renewLease' &&
+                message.request.key === key &&
+                reply &&
+                typeof reply === 'object' &&
+                'outcome' in reply &&
+                reply.outcome === 'renewed' &&
+                'revision' in reply &&
+                typeof reply.revision === 'number'
+              ) {
+                document.documentElement.dataset.recoveryRenewedRevision = String(reply.revision);
+                document.documentElement.dataset.recoveryRenewals = String(++renewals);
+              }
               if (
                 error ||
                 !state.armed ||
@@ -157,8 +231,20 @@ export async function interceptRecoveryReply(
                 return;
               }
               state.armed = false;
-              document.documentElement.dataset.recoveryFault = targetOperation;
-              if (kind === 'lose') callback(undefined);
+              if (kind === 'storage' || kind === 'storage-held') {
+                if (
+                  reply &&
+                  typeof reply === 'object' &&
+                  'code' in reply &&
+                  reply.code === 'STORAGE_FAILURE'
+                )
+                  document.documentElement.dataset.recoveryFault =
+                    kind === 'storage-held' ? 'STORAGE_FAILURE_HELD' : 'STORAGE_FAILURE';
+              } else {
+                document.documentElement.dataset.recoveryFault = targetOperation;
+              }
+              if (kind === 'storage') callback(reply);
+              else if (kind === 'lose') callback(undefined);
               else
                 state.release = () => {
                   callback(reply);
@@ -175,7 +261,7 @@ export async function interceptRecoveryReply(
         }
       });
     },
-    { id: tabId, operation, mode }
+    { id: tabId, operation, mode, watchKey: observeRenewalsFor ?? '' }
   );
 }
 

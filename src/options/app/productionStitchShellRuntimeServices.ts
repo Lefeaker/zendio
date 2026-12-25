@@ -15,7 +15,7 @@ import type { ProductionMaintenanceActionNotice } from './productionStitchMainte
 import type { createAiConfiguration } from '../ai-configuration/feature';
 import { AiConfigInputError } from '../ai-configuration/types';
 import { mergeOptions } from '@shared/config/optionsMerger';
-const { createProductionStitchPersistence } = await import('./productionStitchPersistence');
+const { createProductionStitchPersistence } = await import('./productionStitchAssets');
 
 interface ProductionStitchShellRuntimeServicesOptions {
   controller: OptionsController;
@@ -29,7 +29,6 @@ interface ProductionStitchShellRuntimeServicesOptions {
   getDraft: () => CompleteOptions;
   getState: () => PreviewStoreState;
   isActive: () => boolean;
-  resetOptions: (options: CompleteOptions) => void;
   setAppData: (appData: PreviewContent) => void;
   setConnectionNotice: (notice: PreviewContent['storage']['connectionNotice']) => void;
   setDomainMappingRows: (entries: Array<[string, string]>) => void;
@@ -129,10 +128,8 @@ export function createProductionStitchShellRuntimeServices(
     getDraft: options.getDraft,
     getState: options.getState,
     isActive: options.isActive,
-    installImportedOptions: (imported) => {
-      options.resetOptions(imported);
-      widgetHost.resetDirty();
-    },
+    captureWidgetReset: () => widgetHost.captureDirtyReset(),
+    hasProtectedWidgets: () => widgetHost.getRenderProtectionKeys().length > 0,
     setAppData: options.setAppData,
     setMaintenanceActionNotice: options.setMaintenanceActionNotice,
     collectDraftWithWidgets: () => widgetHost.collectDraftWithWidgets(),

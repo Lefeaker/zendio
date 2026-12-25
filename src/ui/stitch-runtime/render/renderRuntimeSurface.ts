@@ -180,14 +180,18 @@ function patchNamedElement(currentRoot: ParentNode, nextRoot: ParentNode, select
 }
 
 function patchActionElements(currentRoot: ParentNode, nextRoot: ParentNode): void {
+  // Rebuild for this patch only. Rows and the destination picker have their own reconcilers.
+  const firstById = new Map<string, HTMLElement>();
+  currentRoot.querySelectorAll<HTMLElement>('[data-action-id]').forEach((element) => {
+    const id = element.dataset.actionId;
+    if (id && !firstById.has(id) && !element.closest('.export-destination-row'))
+      firstById.set(id, element);
+  });
   nextRoot.querySelectorAll<HTMLElement>('[data-action-id]').forEach((next) => {
     if (next.closest('.export-destination-row')) return;
     const actionId = next.dataset.actionId;
     if (!actionId) return;
-    const current = Array.from(currentRoot.querySelectorAll<HTMLElement>('[data-action-id]')).find(
-      (candidate) =>
-        candidate.dataset.actionId === actionId && !candidate.closest('.export-destination-row')
-    );
+    const current = firstById.get(actionId);
     if (!current || current.closest('[data-highlight-id],[data-capture-id]')) return;
     syncAttributes(current, next);
     if (current.textContent !== next.textContent) current.textContent = next.textContent;

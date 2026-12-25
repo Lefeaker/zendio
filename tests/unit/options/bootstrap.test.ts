@@ -322,14 +322,21 @@ describe('options bootstrap', () => {
     expect(mountProductionStitchShellMock).toHaveBeenCalledTimes(mountCallsBeforeSecondBootstrap);
   });
 
-  it.each(['pagehide', 'beforeunload'])('hands off pending durability on %s', async (eventName) => {
+  it.each([
+    { event: new Event('beforeunload'), terminal: false },
+    { event: new PageTransitionEvent('pagehide', { persisted: true }), terminal: false },
+    { event: new PageTransitionEvent('pagehide'), terminal: true }
+  ])('hands off on $event.type with terminal=$terminal', async ({ event, terminal }) => {
     await bootstrapOptionsApp();
     const callsBeforeExit = controllerFlushPendingAutoSaveMock.mock.calls.length;
 
-    window.dispatchEvent(new Event(eventName));
+    window.dispatchEvent(event);
     await Promise.resolve();
 
     expect(controllerFlushPendingAutoSaveMock).toHaveBeenCalledTimes(callsBeforeExit + 1);
+    expect(controllerFlushPendingAutoSaveMock).toHaveBeenLastCalledWith(
+      terminal ? 'pagehide' : undefined
+    );
   });
 
   it('shows yaml migration notice after initial options refresh', async () => {

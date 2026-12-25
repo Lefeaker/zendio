@@ -67,6 +67,43 @@ describe('localVaultPermissionFrame', () => {
     expect(document.querySelector('[data-action="rest-always"]')).toBeNull();
   });
 
+  it('uses the default permission adapter and reports a missing folder without a writer', async () => {
+    const core = await import('../../../src/platform/chrome/localVaultCore');
+    const ensure = vi.spyOn(core, 'ensureLocalVaultPermission').mockResolvedValue('missing');
+    const post = vi.spyOn(window.parent, 'postMessage').mockImplementation(() => undefined);
+    await loadPermissionFrameModule();
+    (await waitForActionButton('authorize')).click();
+    await flushMicrotasks();
+    expect(ensure).toHaveBeenCalledExactlyOnceWith('folder-main');
+    expect(post).toHaveBeenCalledWith(
+      {
+        type: 'AIIOB_LOCAL_VAULT_PERMISSION_RESULT',
+        response: { action: 'failed', permissionState: 'missing' }
+      },
+      '*'
+    );
+  });
+
+  it('renders the runtime catalog offline without asking for the options schema', async () => {
+    const assets = await import('../../../src/i18n/runtime/assets');
+    const schema = vi.spyOn(assets, 'loadSchemaMessagesAsset');
+    const locale = vi
+      .spyOn(assets, 'loadRuntimeLocaleAsset')
+      .mockRejectedValue(new Error('offline'));
+    try {
+      window.history.replaceState(null, '', '/permission.html?folderId=folder-main&language=ar');
+      await loadPermissionFrameModule();
+      await waitForActionButton('authorize');
+      expect(locale).toHaveBeenCalled();
+      expect(schema).not.toHaveBeenCalled();
+      expect(document.documentElement.dir).toBe('rtl');
+      expect(document.title).toBe('Zendio Local Vault Permission');
+    } finally {
+      locale.mockRestore();
+      schema.mockRestore();
+    }
+  });
+
   it('renders zh-CN catalog copy, updates metadata, and posts granted results', async () => {
     const messages = await loadPermissionMessages('zh-CN');
     const postMessage = vi.spyOn(window.parent, 'postMessage').mockImplementation(() => undefined);

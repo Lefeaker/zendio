@@ -24,6 +24,20 @@ export interface BuildMarkdownOptions extends ReaderMarkdownParams {
   documentClone?: Document;
 }
 
+const highlightSelector = 'mark.aiob-reader-highlight';
+
+function groupHighlights(clone: Document, selector: string) {
+  const groups = new Map<string, HTMLElement[]>();
+  clone.querySelectorAll<HTMLElement>(selector).forEach((node) => {
+    const id = node.getAttribute('data-reader-highlight-id');
+    if (!id) return;
+    const group = groups.get(id);
+    if (group) group.push(node);
+    else groups.set(id, [node]);
+  });
+  return groups;
+}
+
 export class ReaderSessionExporter {
   private markdownBuildersPromise: Promise<ReaderMarkdownBuilders> | null = null;
 
@@ -65,26 +79,19 @@ export class ReaderSessionExporter {
   applyTokens(clone: Document, highlights: ReaderHighlightInput[]): void {
     // Frameworks can rebuild an article without its injected marks. Recover on
     // the detached clone only, resolving every range before inserting tokens.
-    const present = new Set(
-      Array.from(clone.querySelectorAll('mark.aiob-reader-highlight'), (el) =>
-        el.getAttribute('data-reader-highlight-id')
-      )
-    );
-    const missing = highlights.filter((h) => h.id && h.anchor && !present.has(h.id));
+    let marks = groupHighlights(clone, highlightSelector);
+    const missing = highlights.filter((h) => h.id && h.anchor && !marks.has(h.id));
     if (missing.length) {
       const manager = new ReaderHighlightManager(clone);
       const ranges = resolveHighlightRanges(clone, missing);
       missing.forEach((h, i) => {
         const range = ranges[i];
-        if (
-          range &&
-          h.id &&
-          !range.startContainer.parentElement?.closest('mark.aiob-reader-highlight')
-        )
+        if (range && h.id && !range.startContainer.parentElement?.closest(highlightSelector))
           manager.createHighlight({ ...h, id: h.id, range });
       });
+      marks = groupHighlights(clone, highlightSelector);
     }
-    this.normalizeCloneHighlightSegments(clone, highlights);
+    this.normalizeCloneHighlightSegments(clone, highlights, marks);
     this.applyFootnotesToClone(clone, highlights);
   }
 
@@ -125,7 +132,8 @@ export class ReaderSessionExporter {
 
   private normalizeCloneHighlightSegments(
     clone: Document,
-    highlights: ReaderHighlightInput[]
+    highlights: ReaderHighlightInput[],
+    marks: Map<string, HTMLElement[]>
   ): void {
     const processed = new Set<string>();
     for (const highlight of highlights) {
@@ -135,28 +143,9 @@ export class ReaderSessionExporter {
       }
       processed.add(id);
 
-      const segments = Array.from(
-        clone.querySelectorAll<HTMLElement>(
-          `mark.aiob-reader-highlight[data-reader-highlight-id="${id}"]`
-        )
-      );
-      if (!segments.length) {
-        continue;
-      }
-
-      segments.sort((a, b) => {
-        if (a === b) {
-          return 0;
-        }
-        const position = a.compareDocumentPosition(b);
-        if (position & Node.DOCUMENT_POSITION_FOLLOWING) {
-          return -1;
-        }
-        if (position & Node.DOCUMENT_POSITION_PRECEDING) {
-          return 1;
-        }
-        return 0;
-      });
+      // The scan is in document order. An earlier inline cleanup may have unwrapped a mark.
+      const segments = marks.get(id)?.filter((mark) => mark.isConnected);
+      if (!segments?.length) continue;
 
       const firstSegment = segments[0];
       const lastSegment = segments[segments.length - 1];
@@ -203,14 +192,10 @@ export class ReaderSessionExporter {
   }
 
   private applyFootnotesToClone(clone: Document, highlights: ReaderHighlightInput[]): void {
+    const remaining = groupHighlights(clone, '[data-reader-highlight-id]');
     for (const highlight of highlights) {
-      if (!highlight.id) {
-        continue;
-      }
-      const nodes = clone.querySelectorAll<HTMLElement>(
-        `[data-reader-highlight-id="${highlight.id}"]`
-      );
-      nodes.forEach((node) => {
+      if (!highlight.id) continue;
+      remaining.get(highlight.id)?.forEach((node) => {
         const role = node.dataset.readerSegmentRole ?? 'single';
         if (highlight.footnoteIndex && (role === 'end' || role === 'single')) {
           node.setAttribute('data-reader-footnote', String(highlight.footnoteIndex));

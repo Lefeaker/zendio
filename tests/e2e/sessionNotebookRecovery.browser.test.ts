@@ -859,12 +859,17 @@ async function readNotebookDownload(file: string | undefined) {
   return content.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/u, '').trim();
 }
 
-async function openEditedArticle(context: BrowserContext, extensionPage: Page, comment = '') {
+async function openEditedArticle(
+  context: BrowserContext,
+  extensionPage: Page,
+  comment = '',
+  selection = 'First highlight'
+) {
   const { page, tabId } = await openFixtureWithRuntime(
     context,
     extensionPage,
     'https://session-notebook.test/recheck',
-    '<title>Book</title><article><p id="selectable">First highlight</p><p>Other paragraphs which are long enough for article parsing and still remain in the article after edits.</p></article>',
+    `<title>Book</title><article><p id="selectable">${selection}</p><p>Other paragraphs which are long enough for article parsing and still remain in the article after edits.</p></article>`,
     createOptionsFixture({ selectionTriggerMode: 'disabled' }, { exportMode: 'full' })
   );
   await page.bringToFront();
@@ -1627,23 +1632,27 @@ installedTest(
   }
 );
 
-test('compressible notebook text above 512 KiB survives a reader reload and export', async ({
-  context,
-  extensionPage
-}) => {
-  const { page, tabId, editor, current, toggle, finish } = await openEditedArticle(
-    context,
-    extensionPage
-  );
-  const text = '超'.repeat(180000) + ' END';
-  await fillLargeNotebook(editor, text);
-  await expect.poll(current).toMatchObject({ compressedComments: expect.any(String) });
-  await page.reload();
-  await injectContentRuntime(extensionPage, tabId);
-  await toggle.click();
-  await expect.poll(async () => (await editor.innerText()).trim() === text).toBe(true);
-  expect((await finish()).includes(text)).toBe(true);
-});
+for (const sample of [
+  { name: 'compressible notebook text above 512 KiB', size: 180000, selection: 'First highlight' },
+  { name: 'a smaller notebook with a large clipping', size: 170000, selection: '摘'.repeat(3000) }
+]) {
+  test(sample.name + ' survives a reader reload and export', async ({ context, extensionPage }) => {
+    const { page, tabId, editor, current, toggle, finish } = await openEditedArticle(
+      context,
+      extensionPage,
+      '',
+      sample.selection
+    );
+    const text = '超'.repeat(sample.size) + ' END';
+    await fillLargeNotebook(editor, text);
+    await expect.poll(current).toMatchObject({ compressedComments: expect.any(String) });
+    await page.reload();
+    await injectContentRuntime(extensionPage, tabId);
+    await toggle.click();
+    await expect.poll(async () => (await editor.innerText()).trim() === text).toBe(true);
+    expect((await finish()).includes(text)).toBe(true);
+  });
+}
 
 test('hands a redo to the same draft on reload before the committed undo save callback', async ({
   context,
@@ -1713,3 +1722,82 @@ test('hands a redo to the same draft on reload before the committed undo save ca
     await extensionPage.evaluate(() => chrome.downloads.search({ state: 'complete' }))
   ).toHaveLength(1);
 });
+
+async function verifySingleNotebookDownload(page: Page, extensionPage: Page) {
+  await expect.poll(() => recoveryDrafts(extensionPage, page.url())).toHaveLength(0);
+  expect(await extensionPage.evaluate(() => chrome.downloads.search({}))).toHaveLength(1);
+}
+
+for (const size of [164000, 168000, 170000, 176000]) {
+  installedTest(
+    `Reader replaces a ${size}-character annotation in the notebook and reopens both versions`,
+    { tag: `@recovery/notebook/replacement/${size}` },
+    async ({ context, extensionPage }) => {
+      const { editor, panel, input, toggle, page, tabId, current, finish } =
+        await openEditedArticle(context, extensionPage, '', '摘'.repeat(3000));
+      const original = '评'.repeat(size);
+      await toggle.click();
+      await input.focus();
+      await fillLargeNotebook(input, original);
+      expect((await input.inputValue()) === original).toBe(true);
+      await input.press('Enter');
+      await toggle.click();
+      await expect.poll(async () => (await editor.innerText()).includes(original)).toBe(true);
+      const replacement = 'Keep just this line';
+      await editor.fill(replacement);
+      const backup = panel.locator('.session-notebook-sheet textarea');
+      await expect
+        .poll(async () => {
+          if (await backup.isVisible()) return 'over budget';
+          const draft = await current();
+          return draft && 'notebook' in draft && draft.notebook === replacement
+            ? 'durable'
+            : 'waiting';
+        })
+        .toBe('durable');
+      await expect(backup).toBeHidden();
+      await page.reload();
+      await injectContentRuntime(extensionPage, tabId);
+      await expect.poll(async () => (await input.inputValue()) === original).toBe(true);
+      await toggle.click();
+      await expect(editor).toHaveText(replacement);
+      if (size === 170000) {
+        await toggle.click();
+        await addSecondAnnotation(page, extensionPage, tabId, panel, 'New annotation');
+        await toggle.click();
+        await expect(editor).toContainText('New annotation');
+        const md = await finish();
+        expect(md).toContain(replacement);
+        expect(md).toContain('==Other paragraphs== [^2]');
+        expect(md.match(/\[\^2\]: New annotation/gu)).toHaveLength(1);
+        expect(md).not.toContain('评');
+        expect(md).not.toContain('摘');
+      } else {
+        expect(await finish()).toBe(replacement);
+      }
+      await verifySingleNotebookDownload(page, extensionPage);
+    }
+  );
+}
+
+installedTest(
+  'Reader stores a large note mentioning the attachment protocol as plain text',
+  { tag: '@recovery/notebook/literal' },
+  async ({ context, extensionPage }) => {
+    const { editor, toggle, page, tabId, current, finish } = await openEditedArticle(
+      context,
+      extensionPage,
+      '',
+      '摘'.repeat(3000)
+    );
+    const note = 'Protocol aiob-attachment: in plain text. ' + '文'.repeat(170000);
+    await fillLargeNotebook(editor, note);
+    await expect.poll(current).toMatchObject({ compressedComments: expect.any(String) });
+    await page.reload();
+    await injectContentRuntime(extensionPage, tabId);
+    await toggle.click();
+    await expect.poll(async () => (await editor.innerText()).trim() === note).toBe(true);
+    expect((await finish()) === note).toBe(true);
+    await verifySingleNotebookDownload(page, extensionPage);
+  }
+);

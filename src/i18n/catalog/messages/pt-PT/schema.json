@@ -468,5 +468,9 @@
   "schemaResourceChangelogV040Bullet1": "Cole imagens e reveja as anotações antes de exportar.",
   "schemaResourceChangelogV040Panels": "Alterne entre a lista e o caderno nos painéis de leitura e vídeo sem alterar a numeração manual das notas de rodapé.",
   "schemaResourceChangelogV040Recovery": "Os rascunhos recuperam melhor as anotações e as capturas de ecrã. As notas de vídeo do mesmo segundo ficam separadas.",
-  "schemaResourceChangelogV040Browsers": "Suporte para Brave, Opera, Vivaldi e Comet no computador."
+  "schemaResourceChangelogV040Browsers": "Suporte para Brave, Opera, Vivaldi e Comet no computador.",
+  "schemaResourceChangelogV041Summary": "Corrigimos um erro que podia omitir o último comentário ao exportar com um atalho de teclado.",
+  "schemaResourceChangelogV041Export": "Após editar um comentário no painel de leitura ou de vídeo, pode exportar sem premir Enter primeiro.",
+  "schemaResourceChangelogV041Drafts": "Ao reabrir um rascunho depois de recarregar ou fechar o separador, as últimas alterações são recuperadas com maior fiabilidade.",
+  "schemaResourceChangelogV041Settings": "As respostas tardias ao guardar ou importar definições já não substituem alterações mais recentes."
 }

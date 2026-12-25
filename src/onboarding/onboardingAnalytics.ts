@@ -2,7 +2,7 @@ import { bucketDurationMs } from '../shared/analytics/featureTimer';
 import {
   createAnalyticsEventMessage,
   type AnalyticsRuntimeEventPayload
-} from '../shared/types/analytics';
+} from '../shared/analytics/analyticsEventMessage';
 import type { IMessagingRepository } from '../shared/repositories/IMessagingRepository';
 
 const ONBOARDING_STEP_NAMES = {

@@ -4,7 +4,7 @@ import type {
   RestWriteFileOptions
 } from '../shared/interfaces/restClient';
 import type { AppError } from '../shared/errors/types';
-import { createRestCandidates, maskApiKey } from '../background/utils/restCandidates';
+import { createRestCandidates, maskApiKey } from '../shared/restCandidates';
 import { errorHandler, restErrors } from '../shared/errors';
 import { encodeVaultWritePath, normalizeRestWritePath } from '../shared/paths/vaultWritePath';
 import { REST_WRITE_TIMEOUT_MS } from '../shared/interfaces/restClient';

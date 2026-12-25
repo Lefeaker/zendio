@@ -68,3 +68,4 @@ export async function prepareSelectionClip(
 }
 
 export { createClipperDialogPromptGateway } from '../clipper/presentation/clipperDialogPrompt';
+export { extractSelectionClip } from '../extractors/selectionExtractor';

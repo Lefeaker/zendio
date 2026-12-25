@@ -468,5 +468,9 @@
   "schemaResourceChangelogV040Bullet1": "Przed eksportem wklej obrazy i popraw adnotacje.",
   "schemaResourceChangelogV040Panels": "Przełączaj się między listą a notatnikiem w panelach czytania i wideo. Ręcznie nadane numery przypisów pozostają bez zmian.",
   "schemaResourceChangelogV040Recovery": "Szkice lepiej odtwarzają adnotacje i zrzuty ekranu. Notatki wideo z tej samej sekundy są zapisywane oddzielnie.",
-  "schemaResourceChangelogV040Browsers": "Dodano obsługę komputerowych wersji Brave, Opera, Vivaldi i Comet."
+  "schemaResourceChangelogV040Browsers": "Dodano obsługę komputerowych wersji Brave, Opera, Vivaldi i Comet.",
+  "schemaResourceChangelogV041Summary": "Naprawiono błąd, który mógł pomijać ostatni komentarz podczas eksportu skrótem klawiszowym.",
+  "schemaResourceChangelogV041Export": "Po edycji komentarza w panelu czytania lub wideo można od razu eksportować bez naciskania klawisza Enter.",
+  "schemaResourceChangelogV041Drafts": "Po odświeżeniu lub zamknięciu karty ponowne otwarcie szkicu skuteczniej przywraca ostatnie zmiany.",
+  "schemaResourceChangelogV041Settings": "Spóźnione odpowiedzi podczas zapisywania lub importowania ustawień nie nadpisują już nowszych zmian."
 }

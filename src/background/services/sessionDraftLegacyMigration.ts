@@ -7,15 +7,13 @@ import {
 import { validateSessionDraftEnvelope } from './sessionDraftStoreSelection';
 import {
   retrySessionDraftLegacyCleanup,
-  type SessionDraftTransactionContext
+  type SessionDraftStoreTransactionContext
 } from './sessionDraftOwnerLivenessProbe';
 import {
   commitSessionDraftMutation,
-  type SessionDraftStorageSnapshot,
-  type SessionDraftStoreStorage
+  type SessionDraftStorageSnapshot
 } from './sessionDraftStoreStorage';
 import { saveSessionDraftTransition } from './sessionDraftStoreMutations';
-type SessionDraftStoreTransactionContext = SessionDraftTransactionContext<SessionDraftStoreStorage>;
 
 function migrationConflict(
   code: Draft.SessionDraftConflictCode

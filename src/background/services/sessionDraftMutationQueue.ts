@@ -17,12 +17,11 @@ import {
   type SessionDraftStorageSnapshot,
   type SessionDraftStoreStorage
 } from './sessionDraftStoreStorage';
-import type { SessionDraftTransactionContext } from './sessionDraftOwnerLivenessProbe';
+import type { SessionDraftStoreTransactionContext } from './sessionDraftOwnerLivenessProbe';
 export interface SessionDraftMutationQueue {
   run<Result>(operation: () => Promise<Result>): Promise<Result>;
 }
-export type SessionDraftStoreTransactionContext =
-  SessionDraftTransactionContext<SessionDraftStoreStorage>;
+export type { SessionDraftStoreTransactionContext };
 export interface SessionDraftMutationReadyState {
   snapshot: SessionDraftStorageSnapshot;
   digest: string;
@@ -76,7 +75,13 @@ export async function runReadySessionDraftEnvelopeMutation(
     state.snapshot.records,
     request
   );
-  const transitioned = transitionDraftEnvelope(current, request, owner, context, state.receipts);
+  const transitioned = await transitionDraftEnvelope(
+    current,
+    request,
+    owner,
+    context,
+    state.receipts
+  );
   if (transitioned.outcome === 'conflict') return transitioned;
   const accepted = validateSessionDraftEnvelope(transitioned.envelope, context.maxBytes);
   if (accepted.outcome === 'conflict') return accepted;

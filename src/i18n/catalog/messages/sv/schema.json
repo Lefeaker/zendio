@@ -468,5 +468,9 @@
   "schemaResourceChangelogV040Bullet1": "Klistra in bilder och ändra kommentarer före export.",
   "schemaResourceChangelogV040Panels": "Växla mellan listan och anteckningsboken i läs- och videopanelerna utan att ändra dina egna fotnotsnummer.",
   "schemaResourceChangelogV040Recovery": "Kommentarer och skärmbilder i utkast återställs säkrare. Videoanteckningar från samma sekund sparas separat.",
-  "schemaResourceChangelogV040Browsers": "Nu stöds Brave, Opera, Vivaldi och Comet på datorer."
+  "schemaResourceChangelogV040Browsers": "Nu stöds Brave, Opera, Vivaldi och Comet på datorer.",
+  "schemaResourceChangelogV041Summary": "Ett fel som kunde utelämna den sista kommentaren vid export med kortkommando har åtgärdats.",
+  "schemaResourceChangelogV041Export": "När du har redigerat en kommentar i läs- eller videopanelen kan du exportera utan att först trycka på Retur.",
+  "schemaResourceChangelogV041Drafts": "De senaste ändringarna återställs säkrare när du öppnar ett utkast igen efter att ha laddat om eller stängt fliken.",
+  "schemaResourceChangelogV041Settings": "Sena svar när inställningar sparas eller importeras skriver inte längre över nyare ändringar."
 }

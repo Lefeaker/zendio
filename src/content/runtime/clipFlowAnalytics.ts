@@ -1,12 +1,15 @@
 import { bucketCount, createFeatureTimer } from '../../shared/analytics/featureTimer';
-import type { ContentType, CountBucket } from '../../shared/analytics/eventCatalog';
+import type {
+  ContentType,
+  CountBucket,
+  FailureCategory,
+  UsageEventParamMap
+} from '../../shared/analytics/eventCatalog';
 import { isAppError } from '../../shared/errors';
 import {
   createAnalyticsEventMessage,
-  type AnalyticsRuntimeEventPayload,
-  type FailureCategory,
-  type UsageEventParamMap
-} from '../../shared/types/analytics';
+  type AnalyticsRuntimeEventPayload
+} from '../../shared/analytics/analyticsEventMessage';
 import { isAIChat } from '../detect';
 import type {
   ClipAnalyticsSource,
@@ -47,22 +50,17 @@ export function createClipAnalyticsSession(
 
   return {
     createSelectionPromptLifecycle() {
+      const emit = (
+        event: 'clip_prompt_opened' | 'clip_prompt_submitted' | 'clip_prompt_cancelled'
+      ) =>
+        emitClipAnalyticsEvent(messaging, event, {
+          operation_id: timer.operationId,
+          content_type: 'selection'
+        });
       return {
-        onPromptOpened: () =>
-          emitClipAnalyticsEvent(messaging, 'clip_prompt_opened', {
-            operation_id: timer.operationId,
-            content_type: 'selection'
-          }),
-        onPromptSubmitted: () =>
-          emitClipAnalyticsEvent(messaging, 'clip_prompt_submitted', {
-            operation_id: timer.operationId,
-            content_type: 'selection'
-          }),
-        onPromptCancelled: () =>
-          emitClipAnalyticsEvent(messaging, 'clip_prompt_cancelled', {
-            operation_id: timer.operationId,
-            content_type: 'selection'
-          })
+        onPromptOpened: () => emit('clip_prompt_opened'),
+        onPromptSubmitted: () => emit('clip_prompt_submitted'),
+        onPromptCancelled: () => emit('clip_prompt_cancelled')
       };
     },
     emitExtractionCompleted(result) {

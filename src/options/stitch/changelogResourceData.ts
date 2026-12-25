@@ -15,9 +15,19 @@ type ChangelogEntryDefinition = {
 
 const CHANGELOG_TITLE_KEY: SchemaMessageKey = 'schemaResourceChangelogTitle';
 const CHANGELOG_DESCRIPTION_KEY: SchemaMessageKey = 'schemaResourceChangelogDescription';
-const CHANGELOG_HERO_PILLS = ['v0.4.0'] as const;
+const CHANGELOG_HERO_PILLS = ['v0.4.1'] as const;
 
 const CHANGELOG_ENTRY_DEFINITIONS: readonly ChangelogEntryDefinition[] = [
+  {
+    version: 'v0.4.1',
+    date: '2026-12-25',
+    summaryKey: 'schemaResourceChangelogV041Summary',
+    bulletKeys: [
+      'schemaResourceChangelogV041Export',
+      'schemaResourceChangelogV041Drafts',
+      'schemaResourceChangelogV041Settings'
+    ]
+  },
   {
     version: 'v0.4.0',
     date: '2026-12-14',

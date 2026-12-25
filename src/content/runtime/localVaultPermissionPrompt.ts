@@ -1,6 +1,6 @@
 import { DEFAULT_LANGUAGE, getMessagesForLanguage } from '@i18n';
 import type { RuntimeService } from '../../platform/interfaces/runtime';
-import { REST_WRITE_TIMEOUT_MS } from '../../shared/interfaces/restClient';
+import { VAULT_WRITE_TIMEOUT_MS } from '../../shared/utils/requestDeadline';
 import { isLocalVaultPermissionPromptResponse } from '../../shared/types/localVaultPermission';
 import type {
   LocalVaultPermissionPromptMessage,
@@ -93,7 +93,7 @@ export function createLocalVaultPermissionPrompt(params: {
       cancelActive?.();
       const deadlineAt = Math.min(
         message.deadlineAt ?? Infinity,
-        Date.now() + REST_WRITE_TIMEOUT_MS
+        Date.now() + VAULT_WRITE_TIMEOUT_MS
       );
       if (deadlineAt <= Date.now()) return Promise.resolve({ action: 'cancelled' });
 

@@ -1,7 +1,7 @@
 import type { ActiveRequest } from '../../shared/utils/requestDeadline';
 import type { ConnectionChannelResult, ConnectionTestResult } from '../../shared/types/connection';
 import type { UserVisibleMessageDescriptor } from '../../shared/i18n/userVisibleMessageDescriptor';
-import { isLocalAddress } from '../utils/restCandidates';
+import { isLocalAddress } from '../../shared/restCandidates';
 import type { ConnectionTestConfig } from './vaultConnectionTypes';
 import {
   deriveExternalCategory,

@@ -3,10 +3,12 @@ import { mergeOptions } from '../../shared/config/optionsMerger';
 import { deepClone } from '../utils/clone';
 import type { OptionsPersistenceService } from '../services/persistence';
 import type { OptionsFormAdapter } from '../components/optionsFormAdapter';
+import { OptionsMutationError } from '../../shared/types/optionsMutationMessages';
 import { OptionsAutoSaveFailureTracker } from './optionsAutoSaveFailureTracker';
 import { createSaveSuccessArguments } from './optionsAutoSaveFailureTracker';
 import {
   createOptionsControllerDurability,
+  recoverCommittedIntent,
   type OptionsControllerDurability
 } from './optionsControllerDurability';
 import { createOptionsDraftSession, type OptionsDraftSession } from './optionsDraftSession';
@@ -36,37 +38,40 @@ export class OptionsController {
   private unsubscribePersistence: (() => void) | null = null;
   private readonly autoSaveFailureTracker = new OptionsAutoSaveFailureTracker();
 
-  constructor({
-    persistence,
-    formAdapter,
-    autoSaveDebounceMs = 400,
-    ...callbacks
-  }: OptionsControllerDeps) {
+  constructor(deps: OptionsControllerDeps) {
+    const { persistence, formAdapter, autoSaveDebounceMs = 400, ...callbacks } = deps;
     this.persistence = persistence;
     this.formAdapter = formAdapter;
     this.autoSaveDebounceMs = autoSaveDebounceMs;
     this.callbacks = callbacks;
     this.autoSaveDurability = createOptionsControllerDurability({
-      persist: async ({ intent, reason }) => {
-        const identity = {
-          intentId: intent.intentId,
-          admissionGeneration: intent.admissionGeneration
-        };
-        this.requireDraftSession().admit(intent);
+      persist: async ({ intent: queued, reason }) => {
+        const intent = this.requireDraftSession().admit(queued);
+        if (!intent) return;
+        const session = this.requireDraftSession();
+        const { intentId, admissionGeneration } = intent;
+        const identity = { intentId, admissionGeneration };
         try {
           const acknowledged = mergeOptions(await this.persistence.save(intent.patches));
           const transition = this.requireDraftSession().acknowledge(intent, acknowledged);
-          this.snapshot = this.requireDraftSession().getAuthoritativeSnapshot();
+          this.snapshot = session.getAuthoritativeSnapshot();
           this.applyMountedTransition(transition);
-          if (this.requireDraftSession().getDirtyPathKeys().length === 0)
-            this.autoSaveDurability.discardRetryable();
-          const savedDraft = this.requireDraftSession().getWorkingDraft();
-          const successArgs = createSaveSuccessArguments(reason, savedDraft, identity);
-          this.callbacks.onSaveSuccess?.(...successArgs);
+          if (!session.getDirtyPathKeys().length) this.autoSaveDurability.discardRetryable();
+          const args = createSaveSuccessArguments(reason, session.getWorkingDraft(), identity);
+          this.callbacks.onSaveSuccess?.(...args);
           if (reason === 'auto') this.recoverAutoSaveFailure(identity);
         } catch (error) {
-          this.draftSession?.fail(intent);
+          const check = error instanceof OptionsMutationError && error.checkCommit;
+          const recovered =
+            check && (await recoverCommittedIntent(check, session, intent, () => this.loadRaw()));
+          if (recovered) {
+            this.applyMountedTransition(recovered);
+            if (!session.getDirtyPathKeys().length) this.reconcileCleanAutoSave();
+            return;
+          }
+          session.fail(intent, !!check);
           if (reason === 'auto') {
+            if (check && !session.getDirtyPathKeys().length) return;
             this.autoSaveFailureTracker.record(identity);
             this.callbacks.onSaveError?.(reason, error, identity);
           } else {
@@ -89,9 +94,7 @@ export class OptionsController {
     const transition = this.draftSession.observeAuthoritative(mergeOptions(options));
     this.snapshot = this.draftSession.getAuthoritativeSnapshot();
     this.applyMountedTransition(transition);
-    if (!this.draftSession.getDirtyPathKeys().length) {
-      this.reconcileCleanAutoSave();
-    }
+    if (!this.draftSession.getDirtyPathKeys().length) this.reconcileCleanAutoSave();
   }
   bindMountedDraftRebase(listener: MountedDraftRebaseListener): () => void {
     this.mountedDraftRebase = listener;
@@ -100,10 +103,8 @@ export class OptionsController {
     };
   }
   cancelAutoSave(): void {
-    if (this.autoSaveTimer) {
-      clearTimeout(this.autoSaveTimer);
-      this.autoSaveTimer = null;
-    }
+    if (this.autoSaveTimer) clearTimeout(this.autoSaveTimer);
+    this.autoSaveTimer = null;
     this.hasPendingAutoSave = false;
   }
   scheduleAutoSave(collect?: AutoSaveCollector): void {
@@ -125,84 +126,94 @@ export class OptionsController {
       void this.handoffPendingAutoSave().catch(() => undefined);
     }, this.autoSaveDebounceMs);
   }
-  async flushPendingAutoSave(): Promise<void> {
-    while (this.hasPendingAutoSave) {
-      await this.handoffPendingAutoSave();
+  async flushPendingAutoSave(mode?: 'pagehide' | 'reviewed'): Promise<void> {
+    const session = this.draftSession;
+    if (mode === 'reviewed' && session) this.scheduleAutoSave(() => session.confirmRetry());
+    if (mode === 'pagehide' && session) {
+      this.cancelAutoSave();
+      return this.autoSaveDurability.handoffOnPageHide(session);
     }
-    await this.autoSaveDurability.flush();
-    while (this.hasPendingAutoSave) {
-      await this.handoffPendingAutoSave();
+    do {
+      while (this.hasPendingAutoSave) await this.handoffPendingAutoSave();
       await this.autoSaveDurability.flush();
-    }
+    } while (this.hasPendingAutoSave);
   }
   private async handoffPendingAutoSave(): Promise<void> {
+    while (this.autoSaveDurability.pendingImport) await this.autoSaveDurability.pendingImport;
     if (!this.hasPendingAutoSave) return;
-    if (this.autoSaveTimer) {
-      clearTimeout(this.autoSaveTimer);
-      this.autoSaveTimer = null;
-    }
-    this.hasPendingAutoSave = false;
+    this.cancelAutoSave();
     const intent = this.requireDraftSession().createIntent();
     if (intent) this.autoSaveDurability.enqueue({ intent, reason: 'auto' });
     else this.reconcileCleanAutoSave();
   }
   async loadInitialState(): Promise<StoredOptions> {
-    const stored = await this.persistence.load();
-    this.snapshot = deepClone(stored);
-    this.draftSession = createOptionsDraftSession(mergeOptions(stored));
-    return stored;
+    const stored = await this.loadRaw();
+    this.requireDraftSession();
+    return this.getSnapshot() ?? stored;
   }
   async loadRaw(): Promise<StoredOptions> {
+    const before = this.snapshot;
     const stored = await this.persistence.load();
+    // The subscription may have installed a newer snapshot while the response was in transit.
+    if (this.snapshot && this.snapshot !== before) return deepClone(this.snapshot);
     this.setSnapshot(stored);
     return stored;
   }
   async applyToForm(options?: StoredOptions): Promise<void> {
-    const target = options ?? this.snapshot ?? {};
-    await this.formAdapter.apply(target);
+    await this.formAdapter.apply(options ?? this.snapshot ?? {});
   }
-  async saveSnapshot({
-    reason,
-    draft
-  }: SaveSnapshotOptions): Promise<CompleteOptions | StoredOptions> {
-    const payload = draft ?? this.formAdapter.read(this.snapshot);
-    const cloned = deepClone(payload);
+  beginImport(): () => void {
+    return this.autoSaveDurability.beginImport(this.requireDraftSession(), () =>
+      this.applyMountedTransition({ changed: false, changedPaths: [], ownershipChanged: true })
+    );
+  }
+  async saveSnapshot(options: SaveSnapshotOptions): Promise<CompleteOptions | StoredOptions> {
+    const { reason, draft } = options;
+    const cloned = deepClone(draft ?? this.formAdapter.read(this.snapshot));
+    const session = this.requireDraftSession();
     if (reason === 'import') {
-      if (!this.persistence.replace) throw new Error('OPTIONS_STRICT_REPLACE_UNAVAILABLE');
-      const shouldResumeAutoSave =
-        this.hasPendingAutoSave || this.requireDraftSession().getDirtyPathKeys().length > 0;
-      this.cancelAutoSave();
-      await this.autoSaveDurability.flush();
+      const finish = this.beginImport();
       try {
-        const acknowledged = mergeOptions(await this.persistence.replace(cloned));
-        const transition = this.requireDraftSession().resetAuthoritative(acknowledged);
-        this.snapshot = acknowledged;
-        this.applyMountedTransition(transition);
-        this.callbacks.onSaveSuccess?.(reason, acknowledged);
-        return acknowledged;
+        const current = await this.autoSaveDurability.replace(
+          session,
+          this.persistence,
+          cloned,
+          () => this.loadRaw(),
+          (error, identity) => {
+            this.autoSaveFailureTracker.record(identity);
+            this.callbacks.onSaveError?.('auto', error, identity);
+          }
+        );
+        const transition = session.resetAuthoritative(current);
+        this.snapshot = current;
+        this.applyMountedTransition(transition, true);
+        this.callbacks.onSaveSuccess?.(reason, current);
+        return session.getWorkingDraft();
       } catch (error) {
-        if (shouldResumeAutoSave) this.armCapturedAutoSave();
         this.callbacks.onSaveError?.(reason, error);
         throw error;
+      } finally {
+        finish();
       }
     }
-    this.requireDraftSession().captureLocalDraft(mergeOptions(cloned));
-    const intent = this.requireDraftSession().createIntent();
+    session.captureLocalDraft(mergeOptions(cloned));
+    while (this.autoSaveDurability.pendingImport) await this.autoSaveDurability.pendingImport;
+    const intent = session.createIntent();
     if (intent) {
       this.autoSaveDurability.enqueue({ intent, reason });
       await this.autoSaveDurability.flush();
     } else {
       this.reconcileCleanAutoSave();
-      this.callbacks.onSaveSuccess?.(reason, this.requireDraftSession().getWorkingDraft());
+      this.callbacks.onSaveSuccess?.(reason, session.getWorkingDraft());
     }
-    return this.requireDraftSession().getWorkingDraft();
+    return session.getWorkingDraft();
   }
   async saveRaw(options: StoredOptions | CompleteOptions): Promise<void> {
     await this.saveSnapshot({ reason: 'manual', draft: options });
   }
   async applyImportedConfig(options: CompleteOptions): Promise<void> {
     await this.saveSnapshot({ reason: 'import', draft: options });
-    await this.applyToForm(this.snapshot ?? undefined);
+    await this.applyToForm(this.requireDraftSession().getWorkingDraft());
   }
   async dispose(): Promise<void> {
     await this.flushPendingAutoSave();
@@ -210,10 +221,7 @@ export class OptionsController {
     this.unsubscribePersistence = null;
   }
   private requireDraftSession(): OptionsDraftSession {
-    if (!this.draftSession) {
-      this.draftSession = createOptionsDraftSession(mergeOptions(this.snapshot ?? {}));
-    }
-    return this.draftSession;
+    return (this.draftSession ??= createOptionsDraftSession(mergeOptions(this.snapshot ?? {})));
   }
   private applyMountedTransition(
     transition: OptionsDraftSessionTransition,
@@ -224,13 +232,6 @@ export class OptionsController {
       changedPaths: transition.changedPaths,
       dirtyPathKeys: this.requireDraftSession().getDirtyPathKeys()
     });
-  }
-  private armCapturedAutoSave(): void {
-    this.hasPendingAutoSave = true;
-    this.autoSaveTimer = setTimeout(() => {
-      this.autoSaveTimer = null;
-      void this.handoffPendingAutoSave().catch(() => undefined);
-    }, this.autoSaveDebounceMs);
   }
   private recoverAutoSaveFailure(identity?: AutoSaveAttemptIdentity): void {
     const recovered = this.autoSaveFailureTracker.recover(

@@ -156,7 +156,9 @@ export function createQualityTaskGraph() {
       standard('audit-ga-release-surface', 'GA release surface 守卫', 'audit:ga:release-surface', [
         'build-fast'
       ]),
-      task('audit-deps-report', 'Dependency graph 覆盖守卫', 'dependency-cruiser-v1', []),
+      task('audit-deps-report', 'Dependency graph 覆盖守卫', 'node-script-standard-v1', [
+        'tools/report-dependency-cruiser-coverage.mjs'
+      ]),
       standard('lint-warnings-guard', 'Lint Warning 基线守卫', 'lint:warnings-guard'),
       standard('i18n-catalog-check', 'i18n catalog 生成一致性守卫', 'i18n:catalog:check'),
       standard('i18n-lint', 'i18n 消息一致性校验', 'i18n:lint'),

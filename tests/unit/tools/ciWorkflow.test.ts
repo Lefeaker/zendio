@@ -1,7 +1,9 @@
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { runInNewContext } from 'node:vm';
 import { describe, expect, it } from 'vitest';
+import { parse } from 'yaml';
 import packageJson from '../../../package.json';
 import {
   createPreflightTaskGraph,
@@ -76,6 +78,101 @@ async function loadContract(): Promise<CiContractModule> {
 }
 
 describe('bounded CI workflow contract', () => {
+  it('runs the extended draft histories on a separate read-only schedule with CI setup and a blocking runner', async () => {
+    const workflow = read('.github/workflows/resilience.yml');
+    expect(parse(workflow)).toMatchObject({
+      on: { schedule: [{ cron: '19 20 * * *' }], workflow_dispatch: null },
+      permissions: { contents: 'read' },
+      jobs: {
+        'draft-model': {
+          steps: [
+            expect.anything(),
+            { with: { 'persist-credentials': false } },
+            expect.anything(),
+            {
+              env: {
+                ZENDIO_MODEL_RUNS: '1024',
+                NPM_CONFIG_USERCONFIG: '${{ steps.node.outputs.npm-userconfig }}',
+                NPM_CONFIG_GLOBALCONFIG: '${{ steps.node.outputs.npm-globalconfig }}'
+              }
+            }
+          ]
+        }
+      }
+    });
+    const contract = await loadContract();
+    const coverage = contract
+      .parseCiWorkflowJobs(read('.github/workflows/ci.yml'))
+      .jobs.get('coverage');
+    const job = contract.parseCiWorkflowJobs(workflow).jobs.get('draft-model');
+    if (!job || !coverage) throw new Error('Missing bounded CI jobs');
+    expect(job.env).toEqual(coverage.env);
+    expect(job.timeoutMinutes).toEqual(coverage.timeoutMinutes);
+    expect(job.if).toBeUndefined();
+    expect(job.continueOnError).toBeUndefined();
+    const [bootstrap, checkout, setup, exercise] = job.steps;
+    expect(job.steps).toHaveLength(4);
+    expect(bootstrap).toEqual(coverage.steps[0]);
+    expect(checkout.uses).toBe(coverage.steps[1].uses);
+    expect(setup).toEqual(coverage.steps[2]);
+    expect(exercise.if).toBeUndefined();
+    expect(exercise.continueOnError).toBeUndefined();
+    expect(exercise.run?.trim().split('\n').at(-1)?.trim()).toBe(
+      'node scripts/run-bounded-command.mjs --profile vitest-v1 -- run --config vitest.unit.config.ts tests/unit/background/sessionDraftSequence.test.ts'
+    );
+  });
+
+  it('keeps the coverage summary when GitHub refuses PR writes and surfaces other errors', async () => {
+    const { jobs } = parse(read('.github/workflows/ci.yml')) as {
+      jobs: { coverage: { steps: ParsedStep[] } };
+    };
+    const script = jobs.coverage.steps.at(-1)?.with?.script;
+    if (!script) throw new Error('Missing coverage reporter');
+    const totals = Object.fromEntries(
+      ['lines', 'statements', 'functions', 'branches'].map((name, i) => [name, { pct: 80 + i }])
+    );
+    const output: string[] = [];
+    const messages: string[] = [];
+    const report = async (status: number, existing = false) => {
+      const submit =
+        (kind: string) =>
+        ({ body }: { body: string }) => {
+          if (status) throw Object.assign(new Error('API error'), { status });
+          messages.push(kind + body);
+        };
+      await runInNewContext(`(async () => {\n${script}\n})()`, {
+        require: () => ({ readFileSync: () => JSON.stringify({ total: totals }) }),
+        context: { repo: { owner: 'owner', repo: 'repo' }, issue: { number: 1 } },
+        core: {
+          summary: { addRaw: (text: string) => ({ write: () => output.push(text) }) },
+          info: () => undefined
+        },
+        github: {
+          paginate: () =>
+            existing
+              ? [
+                  {
+                    id: 7,
+                    body: '<!-- zendio-coverage-summary -->',
+                    user: { login: 'github-actions[bot]' }
+                  }
+                ]
+              : [],
+          rest: { issues: { createComment: submit('create'), updateComment: submit('update') } }
+        }
+      });
+    };
+    await report(403);
+    expect(output[0]).toContain('Branches: 83%');
+    expect(messages).toHaveLength(0);
+    await report(0);
+    await report(0, true);
+    expect(messages).toEqual(
+      ['create', 'update'].map((op) => op + '<!-- zendio-coverage-summary -->\n' + output[0])
+    );
+    await expect(report(500)).rejects.toThrow('API error');
+  });
+
   it('accepts the committed topology and check CLI', async () => {
     const contract = await loadContract();
     expect(contract.checkCiWorkflowContract()).toEqual({ ok: true, failures: [] });
@@ -127,7 +224,12 @@ describe('bounded CI workflow contract', () => {
       let mutated = workflow;
       for (const id of ids) {
         const block = jobBlock(workflow, id);
-        mutated = mutated.replace(block, () => edit(block));
+        const changed = edit(block);
+        mutated = mutated.replace(block, () =>
+          changed.includes('        if: false\n        run: node')
+            ? changed.replace("        if: matrix.shard == 'other'\n", '')
+            : changed
+        );
       }
       const { failures } = contract.checkCiWorkflowContract({ workflow: mutated });
       for (const id of ids) expect(failures).toContainEqual(expect.stringContaining(`job:${id}:`));
@@ -179,6 +281,9 @@ describe('bounded CI workflow contract', () => {
         let marker = '        run: node';
         if (id === 'static-reporting-audits') marker = '        id: node';
         if (id === 'static-preflight') marker = '        run: node scripts/verify-preflight.mjs';
+        if (id === 'browser-smoke')
+          marker =
+            '        run: node scripts/run-bounded-command.mjs --profile npm-script-build-v1';
         const replacement =
           scope === 'job'
             ? job.replace('    runs-on:', '    ' + field + '\n    runs-on:')
@@ -306,6 +411,9 @@ describe('bounded CI workflow contract', () => {
     expect(block.indexOf(recovery)).toBeGreaterThan(block.indexOf(build));
     expect(block).toContain('test-results/installed-recovery/');
     for (const mutation of [
+      block.replace("if: matrix.shard == 'other'", 'if: false'),
+      block.replace("if: matrix.shard == 'other'", "if: matrix.shard == 'reader'"),
+      block.replace("if: matrix.shard == 'other'", 'continue-on-error: true'),
       block.replace('build:fast', 'build:dev'),
       block.replace('installedRecovery.config.ts', 'playwright.config.ts'),
       block.replace('shell: bash', 'shell: true {0}'),
@@ -439,10 +547,10 @@ describe('bounded CI workflow contract', () => {
     const jobs = [
       {
         id: 'browser-state',
-        name: 'Browser state flow',
+        name: 'Browser state flow (${{ matrix.shard }})',
         command:
           'node scripts/run-bounded-command.mjs --profile npm-script-browser-v1 -- test:e2e:browser:state',
-        artifact: 'browser-state-reports'
+        artifact: 'browser-state-reports-${{ matrix.shard }}'
       },
       {
         id: 'browser-architecture',
@@ -488,9 +596,39 @@ describe('bounded CI workflow contract', () => {
         ).toHaveLength(1);
       }
       expect(block).not.toMatch(
-        /\b(?:needs|matrix|continue-on-error):|GITHUB_ENV|\bnpx\b|\bnpm exec\b/imu
+        /\b(?:needs|continue-on-error):|GITHUB_ENV|\bnpx\b|\bnpm exec\b/imu
+      );
+      expect(block.match(/\bmatrix:/gu) ?? []).toHaveLength(
+        expected.id === 'browser-state' ? 1 : 0
       );
     }
+  });
+
+  it('requires every state and smoke shard with dedicated output and no step override', async () => {
+    const contract = await loadContract();
+    const workflow = read('.github/workflows/ci.yml');
+    const jobs = ['browser-smoke', 'browser-state'];
+    const binding = 'ZENDIO_RECOVERY_SHARD: ${{ matrix.shard }}';
+    for (const edit of [
+      (block: string) => block.replace('reader, video, other', 'reader, reader, other'),
+      (block: string) => block.replace('reader, video, other', 'reader, video'),
+      (block: string) => block.replace('fail-fast: false', 'fail-fast: true'),
+      (block: string) => block.replace(binding, 'ZENDIO_RECOVERY_SHARD: reader'),
+      (block: string) => block.replace('-reports-${{ matrix.shard }}', '-reports')
+    ]) {
+      let broken = workflow;
+      for (const id of jobs) {
+        const block = jobBlock(workflow, id);
+        broken = broken.replace(block, () => edit(block));
+      }
+      const { failures } = contract.checkCiWorkflowContract({ workflow: broken });
+      for (const id of jobs) expect(failures).toContainEqual(expect.stringContaining('job:' + id));
+    }
+    const override = workflow.replace(
+      '      - name: Run browser state tests\n        env:',
+      '      - name: Run browser state tests\n        env:\n          ZENDIO_RECOVERY_SHARD: reader'
+    );
+    expect(contract.checkCiWorkflowContract({ workflow: override }).ok).toBe(false);
   });
 
   it('wires one unmasked ownership check into Static preflight without browser execution', async () => {
@@ -530,11 +668,13 @@ describe('bounded CI workflow contract', () => {
     const graph = 'audit:build-graph:report';
     const source = 'audit:non-production-source:check';
     const budget = 'lint:type-any:ratchet';
+    const dependencies = 'tools/report-dependency-cruiser-coverage.mjs';
     const release = jobBlock(workflow, 'static-release-surface');
     expect(release.indexOf(graph)).toBeGreaterThan(-1);
     expect(release.indexOf(source)).toBeGreaterThan(release.indexOf(graph));
     expect(jobBlock(workflow, 'static-style-and-locale')).toContain(budget);
-    for (const command of [graph, source, budget]) {
+    expect(release).toContain('--profile node-script-standard-v1 -- ' + dependencies);
+    for (const command of [graph, source, budget, dependencies]) {
       const mutated = workflow.replace(/^( +)run: node .*$/gmu, (line, indent: string) =>
         line.endsWith(' -- ' + command) ? indent + 'continue-on-error: true\n' + line : line
       );
@@ -542,6 +682,10 @@ describe('bounded CI workflow contract', () => {
         expect.stringContaining('continue-on-error')
       );
     }
+    const replay = workflow.replace(dependencies, dependencies + ' --input-json saved.json');
+    expect(contract.checkCiWorkflowContract({ workflow: replay }).failures).toContainEqual(
+      expect.stringContaining('job:static-release-surface: managed command sequence changed')
+    );
     const reordered = workflow.replace(
       /audit:(?:build-graph:report|non-production-source:check)/gu,
       (match) => (match === graph ? source : graph)
@@ -726,8 +870,8 @@ describe('bounded CI workflow contract', () => {
       {
         name: 'an optional browser state job',
         workflow: workflow.replace(
-          '  browser-state:\n    name: Browser state flow',
-          '  browser-state:\n    name: Browser state flow\n    continue-on-error: true'
+          '  browser-state:\n    name: Browser state flow (${{ matrix.shard }})',
+          '  browser-state:\n    name: Browser state flow (${{ matrix.shard }})\n    continue-on-error: true'
         )
       },
       {

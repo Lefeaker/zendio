@@ -468,5 +468,9 @@
   "schemaResourceChangelogV040Bullet1": "Exportálás előtt illesszen be képeket és javítsa a megjegyzéseket.",
   "schemaResourceChangelogV040Panels": "Az olvasási és videópaneleken a lista és a jegyzetfüzet közötti váltáskor megmarad a kézzel megadott lábjegyzetszámozás.",
   "schemaResourceChangelogV040Recovery": "A piszkozatokban megbízhatóbban állnak helyre a megjegyzések és a képernyőképek. A videó azonos másodpercéhez írt jegyzetek külön maradnak.",
-  "schemaResourceChangelogV040Browsers": "A Brave, Opera, Vivaldi és Comet asztali verziója is támogatott."
+  "schemaResourceChangelogV040Browsers": "A Brave, Opera, Vivaldi és Comet asztali verziója is támogatott.",
+  "schemaResourceChangelogV041Summary": "Javítottuk azt a hibát, amely miatt gyorsbillentyűs exportáláskor kimaradhatott az utolsó megjegyzés.",
+  "schemaResourceChangelogV041Export": "Az olvasási vagy videópanelen szerkesztett megjegyzést az Enter lenyomása nélkül is azonnal exportálhatja.",
+  "schemaResourceChangelogV041Drafts": "A lap újratöltése vagy bezárása után a piszkozat újbóli megnyitásakor megbízhatóbban állnak helyre a legutóbbi módosítások.",
+  "schemaResourceChangelogV041Settings": "A beállítások mentésekor vagy importálásakor késve érkező válaszok már nem írják felül az újabb módosításokat."
 }

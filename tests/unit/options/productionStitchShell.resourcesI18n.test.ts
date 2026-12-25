@@ -131,6 +131,10 @@ const ENGLISH_SENTINEL_MESSAGES: Messages = {
   schemaResourceChangelogV021Bullet4: 'Changelog v0.2.1 Bullet 4 Sentinel',
   schemaResourceChangelogV021Bullet5: 'Changelog v0.2.1 Bullet 5 Sentinel',
   schemaResourceChangelogV021Summary: 'Changelog v0.2.1 Summary Sentinel',
+  schemaResourceChangelogV041Summary: 'Changelog v0.4.1 Summary Sentinel',
+  schemaResourceChangelogV041Export: 'Changelog v0.4.1 Export Sentinel',
+  schemaResourceChangelogV041Drafts: 'Changelog v0.4.1 Drafts Sentinel',
+  schemaResourceChangelogV041Settings: 'Changelog v0.4.1 Settings Sentinel',
   schemaResourceChangelogV040Summary: 'Changelog v0.4.0 Summary Sentinel',
   schemaResourceChangelogV040Bullet1: 'Changelog v0.4.0 Bullet 1 Sentinel',
   schemaResourceChangelogV040Panels: 'Changelog v0.4.0 Panels Sentinel',
@@ -666,23 +670,32 @@ describe('mountProductionStitchShell resource i18n', () => {
 
     const changelog = await openResource('Changelog Title Sentinel');
     const releaseCards = Array.from(changelog.querySelectorAll<HTMLElement>('.release-card'));
-    expect(releaseCards).toHaveLength(10);
-    expect(createChangelogResource(ENGLISH_SENTINEL_MESSAGES).hero.pills).toEqual(['v0.4.0']);
-    expectText(releaseCards[0], 'v0.4.0', '2026-12-14');
+    expect(releaseCards).toHaveLength(11);
+    expect(createChangelogResource(ENGLISH_SENTINEL_MESSAGES).hero.pills).toEqual(['v0.4.1']);
+    expectText(releaseCards[0], 'v0.4.1', '2026-12-25');
     expect(
       Array.from(releaseCards[0].querySelectorAll('li')).map((item) => item.textContent)
+    ).toEqual([
+      'Changelog v0.4.1 Export Sentinel',
+      'Changelog v0.4.1 Drafts Sentinel',
+      'Changelog v0.4.1 Settings Sentinel'
+    ]);
+    expectText(releaseCards[1], 'v0.4.0', '2026-12-14');
+    expect(
+      Array.from(releaseCards[1].querySelectorAll('li')).map((item) => item.textContent)
     ).toEqual([
       'Changelog v0.4.0 Bullet 1 Sentinel',
       'Changelog v0.4.0 Panels Sentinel',
       'Changelog v0.4.0 Recovery Sentinel',
       'Changelog v0.4.0 Browsers Sentinel'
     ]);
-    expectText(releaseCards[1], 'v0.3.5', '2026-11-01');
-    expect(releaseCards[1].querySelectorAll('li')).toHaveLength(5);
-    expectText(releaseCards[2], 'v0.3.4', '2026-10-20');
+    expectText(releaseCards[2], 'v0.3.5', '2026-11-01');
+    expect(releaseCards[2].querySelectorAll('li')).toHaveLength(5);
+    expectText(releaseCards[3], 'v0.3.4', '2026-10-20');
     expect(
       releaseCards.map((card) => card.querySelector<HTMLElement>('.release-summary')?.textContent)
     ).toEqual([
+      'Changelog v0.4.1 Summary Sentinel',
       'Changelog v0.4.0 Summary Sentinel',
       'Changelog v0.3.5 Summary Sentinel',
       'Changelog v0.3.4 Summary Sentinel',
@@ -695,21 +708,22 @@ describe('mountProductionStitchShell resource i18n', () => {
       'Changelog v0.1.0 Summary Sentinel'
     ]);
     expect(
-      Array.from(releaseCards[1].querySelectorAll('li')).map((item) => item.textContent)
+      Array.from(releaseCards[2].querySelectorAll('li')).map((item) => item.textContent)
     ).not.toContain('Changelog v0.3.5 Summary Sentinel');
     expect(
-      Array.from(releaseCards[2].querySelectorAll('li')).map((item) => item.textContent)
+      Array.from(releaseCards[3].querySelectorAll('li')).map((item) => item.textContent)
     ).not.toContain('Changelog v0.3.4 Summary Sentinel');
     expect(
-      Array.from(releaseCards[3].querySelectorAll('li')).map((item) => item.textContent)
+      Array.from(releaseCards[4].querySelectorAll('li')).map((item) => item.textContent)
     ).not.toContain('Changelog v0.3.3 Summary Sentinel');
     expect(
-      Array.from(releaseCards[4].querySelectorAll('li')).map((item) => item.textContent)
+      Array.from(releaseCards[5].querySelectorAll('li')).map((item) => item.textContent)
     ).not.toContain('Changelog v0.3.2 Summary Sentinel');
     expectText(
       changelog,
       'Changelog Title Sentinel',
       'Changelog Description Sentinel',
+      'Changelog v0.4.1 Summary Sentinel',
       'Changelog v0.4.0 Summary Sentinel',
       'Changelog v0.3.5 Summary Sentinel',
       'Changelog v0.3.5 Bullet 1 Sentinel',
@@ -938,6 +952,10 @@ describe('mountProductionStitchShell resource i18n', () => {
       changelog,
       zhMessages.schemaResourceChangelogTitle,
       zhMessages.schemaResourceChangelogDescription,
+      zhMessages.schemaResourceChangelogV041Summary,
+      zhMessages.schemaResourceChangelogV041Export,
+      zhMessages.schemaResourceChangelogV041Drafts,
+      zhMessages.schemaResourceChangelogV041Settings,
       zhMessages.schemaResourceChangelogV040Summary,
       zhMessages.schemaResourceChangelogV040Bullet1,
       zhMessages.schemaResourceChangelogV040Panels,

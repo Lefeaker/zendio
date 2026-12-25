@@ -1,4 +1,5 @@
 /* @vitest-environment jsdom */
+import { observePageTransitions } from '../../utils/pageTransition';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ErrorHandler } from '../../../src/shared/errors/errorHandler';
@@ -245,7 +246,8 @@ describe('content/bootstrap', () => {
     logSpy.mockRestore();
   });
 
-  it('exposes services, transient-closes popups during page visibility changes, and disposes on beforeunload', async () => {
+  it('exposes services, transient-closes popups during page visibility changes, and disposes only after an irreversible pagehide', async () => {
+    const native = observePageTransitions();
     const dialogRegistry = { closeAll: vi.fn(), closeTransient: vi.fn() };
     const customToken = Symbol('custom');
     scopedRegistryMock.has.mockImplementation((token?: symbol) => token === TOKENS.dialogRegistry);
@@ -277,16 +279,22 @@ describe('content/bootstrap', () => {
     Object.defineProperty(document, 'hidden', { configurable: true, value: true });
     document.dispatchEvent(new Event('visibilitychange'));
 
+    window.dispatchEvent(new Event('beforeunload'));
+    window.dispatchEvent(new Event('pagehide'));
+    window.dispatchEvent(new PageTransitionEvent('pagehide'));
     window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: false }));
+    expect(context.disposed).toBe(false);
     expect(dialogRegistry.closeTransient).toHaveBeenCalledTimes(1);
     expect(dialogRegistry.closeAll).not.toHaveBeenCalled();
 
-    window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
+    native('pagehide', true);
     expect(dialogRegistry.closeTransient).toHaveBeenCalledTimes(2);
     expect(dialogRegistry.closeAll).not.toHaveBeenCalled();
     expect(context.disposed).toBe(false);
 
-    window.dispatchEvent(new Event('beforeunload'));
+    native('pageshow', true);
+    expect(context.getService(customToken)).toEqual({ ok: true });
+    native('pagehide', false);
     expect(context.disposed).toBe(true);
     expect(scopedRegistryMock.disposeScope).toHaveBeenCalledTimes(1);
     expect(() => context.getService(customToken)).toThrow(/disposed/);

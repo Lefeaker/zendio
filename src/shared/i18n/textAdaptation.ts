@@ -1,4 +1,5 @@
-import type { I18nResource, Messages } from '@i18n';
+import type { I18nResource } from '@i18n/types';
+import type { Messages } from '@i18n/messages';
 import { getTextBudget, type TextBudget } from './budgets';
 import { logTextOverflowEvent } from './overflowLogger';
 import type { AdaptiveTextResult } from './textAdaptationTypes';

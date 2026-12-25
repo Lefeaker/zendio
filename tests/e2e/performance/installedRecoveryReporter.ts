@@ -1,3 +1,4 @@
+import { recoveryShard } from './recoveryShards';
 import { basename } from 'node:path';
 import type { FullConfig, FullResult, Reporter, Suite, TestCase } from '@playwright/test/reporter';
 
@@ -10,7 +11,77 @@ const required = {
     )
   ],
   'sessionLifecycleRecovery.browser.test.ts': [
-    ...['downloads', 'local', 'rest'].map((destination) => `interruption/${destination}`)
+    ...['downloads', 'local', 'rest'].map((destination) => `interruption/${destination}`),
+    ...['reader', 'video'].flatMap((mode) => [
+      ...['revert', 'replace'].flatMap((edit) =>
+        ['focus', 'blur', 'finish', 'failure'].map((action) => `edit/${mode}/${edit}/${action}`)
+      ),
+      ...['enter', 'autosave', 'ordinary'].flatMap((first) =>
+        ['reload', 'close'].flatMap((exit) =>
+          ['short', 'long'].map((size) => `exit/${mode}/${first}/${exit}/${size}`)
+        )
+      ),
+      ...[
+        'io',
+        'io-live',
+        'offline',
+        'first-pending',
+        'renew-lost',
+        'renew-lost-exit',
+        'renew-io',
+        'io-held-only',
+        'io-replied-only',
+        'pending-only',
+        'saved-held-only',
+        'io-renew-exit',
+        'io-renew-live',
+        'offline-renew-wait'
+      ].map((reason) => 'write/' + mode + '/' + reason),
+      `edit/${mode}/queue/blur`,
+      `edit/${mode}/queue/finish`,
+      `exit/${mode}/initial/close/short`,
+      ...[
+        'unknown-export',
+        'lost-save',
+        'lost-close',
+        'renewal',
+        'cancel',
+        'script',
+        'default-event',
+        'cached'
+      ].map((reason) => `handoff/${mode}/${reason}`)
+    ]),
+    'export/reader/control',
+    'export/reader/meta',
+    ...['reader', 'video'].flatMap((mode) =>
+      [
+        'busy',
+        'instant',
+        'clear',
+        'lines',
+        'notebook',
+        'switch-back',
+        'save-again',
+        'clear-again',
+        'confirm-edited'
+      ].map((route) => `export/${mode}/${route}`)
+    )
+  ],
+  'optionsCrossContextMutation.browser.test.ts': [
+    ...['ack', 'lost', 'delayed', 'lost-exit', 'rejected', 'unknown'].map(
+      (result) => 'options/import/' + result
+    ),
+    ...['restart', 'exit', 'remote-aba'].map((result) => 'options/reversal/' + result),
+    'options/late-replacement',
+    'options/queued/ack',
+    'options/queued/lost',
+    'options/queued/unknown',
+    'options/rejected-patch/close',
+    'options/rejected-replace/reload',
+    ...['reverse', 'disjoint', 'clipboard', 'replace'].flatMap((flow) => [
+      `options/${flow}/reload`,
+      `options/${flow}/close`
+    ])
   ],
   'sessionNotebookRecovery.browser.test.ts': [
     'notebook/undo-reopen',
@@ -21,7 +92,12 @@ const required = {
     'notebook/pending-list',
     'notebook/pending-save',
     'notebook/timestamp-focus',
-    'notebook/pending-deletion'
+    'notebook/pending-deletion',
+    'notebook/replacement/164000',
+    'notebook/replacement/168000',
+    'notebook/replacement/170000',
+    'notebook/replacement/176000',
+    'notebook/literal'
   ]
 };
 
@@ -33,9 +109,16 @@ export interface RecoveryCase {
 }
 
 export function recoveryErrors(tests: RecoveryCase[], listing: boolean): string[] {
-  const missing = new Set(
-    Object.entries(required).flatMap(([file, ids]) => ids.map((id) => `${file} @recovery/${id}`))
-  );
+  const shard = recoveryShard();
+  const missing = new Set<string>();
+  for (const [file, ids] of Object.entries(required)) {
+    for (const id of ids) {
+      // Assign the independent manifest by ID, never from collected tests.
+      const mode = id.split('/')[1];
+      const owner = mode === 'reader' || mode === 'video' ? mode : 'other';
+      if (!shard || shard === owner) missing.add(`${file} @recovery/${id}`);
+    }
+  }
   const errors: string[] = [];
   for (const test of tests) {
     const tags = test.tags.filter((tag) => tag.startsWith('@recovery/'));

@@ -2,7 +2,7 @@ import { expect, it, vi } from 'vitest';
 import { mergeOptions } from '../../../src/shared/config/optionsMerger';
 import { FetchRestClient } from '../../../src/infrastructure/restClient';
 import { resolveClipRoute } from '../../../src/background/application/clipRouteResolver';
-import { createRestCandidates } from '../../../src/background/utils/restCandidates';
+import { createRestCandidates } from '../../../src/shared/restCandidates';
 import { hasRestWriteTarget } from '../../../src/shared/vaultConnection';
 
 const platform = vi.hoisted(() => ({ restClient: undefined as FetchRestClient | undefined }));

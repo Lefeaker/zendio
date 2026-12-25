@@ -609,11 +609,19 @@ describe('mountProductionStitchShell renderLifecycle', () => {
     captureSwitch.dispatchEvent(new Event('change', { bubbles: true }));
     const firstCollector = scheduleAutoSave.mock.calls[0]?.[0];
     expect(firstCollector?.()?.fragmentClipper?.captureContext).toBe(true);
+    expect(firstCollector?.()?.vaultRouter).toBeUndefined();
+    // Export still contains the default projection without mutating the next edit.
+    expect(mounted.collectDraft().vaultRouter?.vaults[0]).toMatchObject({
+      id: 'default',
+      isDefault: true,
+      enabled: true
+    });
 
     captureSwitch.checked = false;
     captureSwitch.dispatchEvent(new Event('change', { bubbles: true }));
     const secondCollector = scheduleAutoSave.mock.calls[1]?.[0];
     expect(secondCollector?.()?.fragmentClipper?.captureContext).toBe(false);
+    expect(secondCollector?.()?.vaultRouter).toBeUndefined();
     expect(scheduleAutoSave).toHaveBeenCalledTimes(2);
     expect(mounted.collectDraft().fragmentClipper.captureContext).toBe(false);
   });

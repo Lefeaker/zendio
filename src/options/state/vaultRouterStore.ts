@@ -1,8 +1,8 @@
 import type { VaultRouterConfig, VaultConfig, RoutingRule } from '../../shared/types';
-import { generateId } from '../../background/vault-router';
 import {
   allocateVaultId,
-  assertVaultRouterIdentity
+  assertVaultRouterIdentity,
+  generateRoutingRuleId
 } from '../../shared/config/vaultRouterIdentity';
 import { STATE_KEYS, getStateStore } from '../../shared/state';
 import { configProvider } from '../../shared/config/provider';
@@ -207,7 +207,7 @@ export function addRoutingRule(initial?: Partial<RoutingRule>): RoutingRule {
     }
 
     const newRuleBase: RoutingRule = {
-      id: initial?.id ?? generateId(),
+      id: initial?.id ?? generateRoutingRuleId(),
       vaultId: targetVault.id,
       type: initial?.type ?? 'domain',
       pattern: initial?.pattern ?? '',

@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../../setup/globalSetup';
 import {
   createDeferred,
+  createPersistedHighlightRecord,
   createSelectionPayload,
   createSessionContext,
   expectCanonicalReaderTelemetry,
@@ -606,6 +607,53 @@ describe('ReaderSession mutations', () => {
     expect(context.view.updateHint).toHaveBeenLastCalledWith(DEFAULT_SESSION_MESSAGES.hintFailure);
     warnSpy.mockRestore();
   });
+
+  it.each([
+    { queued: true, lost: false, latest: 'Still typing' },
+    { queued: true, lost: false, latest: 'First' },
+    { queued: false, lost: true, latest: 'Still typing' },
+    { queued: true, lost: true, latest: '' }
+  ])(
+    'keeps "$latest" in the panel and durable draft (queued submit $queued, lost ack $lost)',
+    async ({ queued, lost, latest }) => {
+      vi.useFakeTimers();
+      const context = createSessionContext();
+      await context.session.initialize();
+      const callbacks = context.getCallbacks();
+      if (!callbacks) throw new Error('Missing panel callbacks');
+      getSessionHarness(context.session).__setTestHighlights([
+        createPersistedHighlightRecord({ id: 'note', comment: 'Original' })
+      ]);
+      const delayed = context.draftMessages.deferNextResponse('save');
+      context.emitCommentDraftChange({ note: 'First' });
+      const first = Promise.resolve(callbacks.onSubmitHighlightEdit('note', 'First'));
+      await flushDraftPersistence();
+      expect((await loadLatestReaderDraft(context))?.payload.highlights?.[0]?.comment).toBe(
+        'First'
+      );
+
+      let second: void | Promise<void> = undefined;
+      if (queued) {
+        context.emitCommentDraftChange({ note: 'Second' });
+        second = callbacks.onSubmitHighlightEdit('note', 'Second');
+      }
+      // Returning to the current canonical text removes the entry from the draft map.
+      context.emitCommentDraftChange(latest === 'First' ? {} : { note: latest });
+      if (lost) {
+        delayed.reject(new Error('Response lost'));
+        await expect(first).rejects.toThrow('Failed to save reader highlight edit');
+      } else {
+        delayed.resolve();
+        await first;
+      }
+      await flushDraftPersistence();
+      await second;
+      const saved = await loadLatestReaderDraft(context);
+      expect(context.view.currentDrafts).toEqual({ note: latest });
+      expect(saved?.payload.commentDrafts).toEqual({ note: latest });
+      expect(saved?.payload.highlights?.[0]?.comment).toBe(queued ? 'Second' : 'Original');
+    }
+  );
 
   it('removes committed highlight input drafts from the durable reader draft before edit save', async () => {
     vi.useFakeTimers();

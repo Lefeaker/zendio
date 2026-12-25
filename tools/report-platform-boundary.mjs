@@ -36,6 +36,7 @@ const REQUIRED_ACTIONS = {
   'type-only': 'Keep type-only reference; do not treat as runtime platform dependency.',
   'shared-runtime-helper':
     'Review shared helper; add a platform-neutral dependency or an explicit allowlist reason.',
+  'type-contract-review': 'Review the platform type dependency outside the declared type boundaries.',
   'migration-needed':
     'Migrate direct runtime usage through an explicit platform port or dependency.'
 };
@@ -85,8 +86,8 @@ function classifyUsage(file, typeOnly) {
     return 'offscreen-local-vault-permission-root';
   }
 
-  if (typeOnly && isAllowedTypeOnlyFile(file)) {
-    return 'type-only';
+  if (typeOnly) {
+    return isAllowedTypeOnlyFile(file) ? 'type-only' : 'type-contract-review';
   }
 
   if (SHARED_RUNTIME_HELPER_FILES.has(file)) {
@@ -150,6 +151,7 @@ function tokenFromQualifiedName(node) {
 
 function tokenFromPropertyAccess(node) {
   if (ts.isIdentifier(node.expression) && ['chrome', 'browser'].includes(node.expression.text)) {
+    if (isParameterReference(node.expression)) return null;
     return `${node.expression.text}.${node.name.text}`;
   }
 
@@ -171,6 +173,20 @@ function tokenFromPropertyAccess(node) {
   }
 
   return null;
+}
+
+// A browser name passed to a function is not the WebExtension namespace.
+// Check enclosing functions as well, since a callback can capture the name.
+function isParameterReference(identifier) {
+  for (let child = identifier; child.parent; child = child.parent) {
+    const scope = child.parent;
+    // Computed method names are evaluated in the enclosing scope.
+    if (!ts.isFunctionLike(scope) || (child !== scope.body && !ts.isParameter(child))) continue;
+    if (scope.parameters.some(({ name }) => ts.isIdentifier(name) && name.text === identifier.text)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 function shouldSkipIdentifier(node) {
@@ -268,6 +284,7 @@ export function collectPlatformBoundaryFindingsFromSource(file, source) {
       ts.isIdentifier(node) &&
       ['chrome', 'browser'].includes(node.text) &&
       !shouldSkipIdentifier(node) &&
+      !isParameterReference(node) &&
       (!ts.isTypeQueryNode(node.parent) || isAllowedTypeOnlyFile(file))
     ) {
       add(node, node.text);
@@ -329,7 +346,7 @@ export function formatPlatformBoundaryReport(rows) {
 
 export function evaluatePlatformBoundaryCheck(rows) {
   const violations = FINALIZED_ALLOWLIST
-    ? rows.filter((row) => row.classification === 'migration-needed')
+    ? rows.filter((row) => row.classification === 'migration-needed' || row.classification === 'type-contract-review')
     : [];
 
   return {

@@ -5,8 +5,8 @@ import {
   type SessionDraftStorageSnapshot,
   type SessionDraftStoreStorage
 } from './sessionDraftStoreStorage';
-export interface SessionDraftTransactionContext<Storage> {
-  storage: Storage;
+export interface SessionDraftStoreTransactionContext {
+  storage: SessionDraftStoreStorage;
   documentId?: string | undefined;
   now: () => number;
   leaseId: () => string;
@@ -15,7 +15,6 @@ export interface SessionDraftTransactionContext<Storage> {
   maxEntries: number;
   maxBytes: number;
 }
-type SessionDraftStoreTransactionContext = SessionDraftTransactionContext<SessionDraftStoreStorage>;
 export interface SessionDraftSelectionCandidate {
   key: string;
   record: Draft.SessionDraftRecord;

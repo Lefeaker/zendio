@@ -468,5 +468,9 @@
   "schemaResourceChangelogV040Bullet1": "Dán hình ảnh và sửa chú thích trước khi xuất.",
   "schemaResourceChangelogV040Panels": "Chuyển giữa danh sách và sổ tay trong bảng đọc và video mà vẫn giữ nguyên số chú thích bạn nhập thủ công.",
   "schemaResourceChangelogV040Recovery": "Bản nháp khôi phục chú thích và ảnh chụp màn hình ổn định hơn. Các ghi chú trong cùng một giây của video được lưu riêng.",
-  "schemaResourceChangelogV040Browsers": "Đã hỗ trợ Brave, Opera, Vivaldi và Comet trên máy tính."
+  "schemaResourceChangelogV040Browsers": "Đã hỗ trợ Brave, Opera, Vivaldi và Comet trên máy tính.",
+  "schemaResourceChangelogV041Summary": "Đã sửa lỗi có thể khiến bình luận cuối cùng bị bỏ sót khi xuất bằng phím tắt.",
+  "schemaResourceChangelogV041Export": "Sau khi sửa bình luận trong bảng đọc hoặc video, bạn có thể xuất ngay mà không cần nhấn Enter trước.",
+  "schemaResourceChangelogV041Drafts": "Các chỉnh sửa gần đây được khôi phục ổn định hơn khi mở lại bản nháp sau khi tải lại hoặc đóng thẻ.",
+  "schemaResourceChangelogV041Settings": "Phản hồi chậm khi lưu hoặc nhập cài đặt không còn ghi đè các thay đổi mới hơn."
 }

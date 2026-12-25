@@ -214,7 +214,7 @@ test('saves and reconnects a local-folder-only vault after clearing its REST fie
   await expect(notice).not.toContainText('❌');
 });
 
-test('persists segmented selection and export choices and presents the v0.4.0 changelog', async ({
+test('persists segmented selection and export choices and presents the v0.4.1 changelog', async ({
   extensionPage,
   context
 }, testInfo) => {
@@ -266,21 +266,32 @@ test('persists segmented selection and export choices and presents the v0.4.0 ch
     'aria-pressed',
     'true'
   );
-  expect(await extensionPage.evaluate(() => chrome.runtime.getManifest().version)).toBe('0.4.0');
+  expect(await extensionPage.evaluate(() => chrome.runtime.getManifest().version)).toBe('0.4.1');
   await page.locator('[data-footer-panel="changelog"]').click();
   const latest = page.locator('.release-card').first();
-  await expect(latest).toContainText('v0.4.0');
-  await expect(latest).toContainText('2026-12-14');
+  await expect(latest).toContainText('v0.4.1');
+  await expect(latest).toContainText('2026-12-25');
   await expect(latest.locator('.release-summary')).toHaveText(
-    '在 Markdown 笔记本里编辑阅读和视频笔记。'
+    '修复了用快捷键导出时可能遗漏最后一条批注的问题。'
   );
   await expect(latest.locator('li')).toHaveText([
+    '在阅读或视频面板中修改批注后，可以直接导出，无需先按回车确认。',
+    '连续编辑后刷新或关闭页面，重新打开草稿时能更可靠地恢复最近的修改。',
+    '修复了导入或保存设置时，迟到的回复可能覆盖新修改的问题。'
+  ]);
+  const v040 = page.locator('.release-card').nth(1);
+  await expect(v040).toContainText('v0.4.0');
+  await expect(v040).toContainText('2026-12-14');
+  await expect(v040.locator('.release-summary')).toHaveText(
+    '在 Markdown 笔记本里编辑阅读和视频笔记。'
+  );
+  await expect(v040.locator('li')).toHaveText([
     '导出前可以直接编辑正文、修改批注和粘贴图片。',
     '在阅读和视频面板中切换摘录列表与笔记本，手写脚注保留原编号。',
     '重新打开草稿时，批注和截图恢复更可靠。同一秒的多条视频笔记也能分别保存。',
     '新增对 Brave、Opera、Vivaldi 和 Comet 桌面版的支持。'
   ]);
-  const current = page.locator('.release-card').nth(1);
+  const current = page.locator('.release-card').nth(2);
   await expect(current).toContainText('v0.3.5');
   await expect(current).toContainText('2026-11-01');
   await expect(current.locator('.release-summary')).toHaveText(
@@ -294,8 +305,8 @@ test('persists segmented selection and export choices and presents the v0.4.0 ch
   await expect(current).toContainText(
     '符合条件的视频保存可在重开后沿用原截图、时间和已确认附件续存'
   );
-  await page.screenshot({ path: testInfo.outputPath('v040-changelog-zh-CN.png') });
-  const v034 = page.locator('.release-card').nth(2);
+  await page.screenshot({ path: testInfo.outputPath('v041-changelog-zh-CN.png') });
+  const v034 = page.locator('.release-card').nth(3);
   await expect(v034).toContainText('v0.3.4');
   await expect(v034).toContainText('2026-10-20');
   await expect(v034.locator('.release-summary')).toHaveText('新来的朋友你们好啊。');
@@ -304,7 +315,7 @@ test('persists segmented selection and export choices and presents the v0.4.0 ch
   await expect(v034).toContainText('保留已完成的附件');
   await expect(v034).toContainText('附件示例保持原文');
   await expect(v034).toContainText('完整备份仍保留全部设置');
-  const v033 = page.locator('.release-card').nth(3);
+  const v033 = page.locator('.release-card').nth(4);
   await expect(v033).toContainText('v0.3.3');
   await expect(v033).toContainText('2026-10-09');
   await expect(v033.locator('.release-summary')).toHaveText('好的产品不只是产品好');
@@ -312,7 +323,7 @@ test('persists segmented selection and export choices and presents the v0.4.0 ch
   await expect(v033).toContainText('全新实操教程');
   await expect(v033).toContainText('20 个可选专题');
   await expect(v033).toContainText('AI 辅助快速配置');
-  const v032 = page.locator('.release-card').nth(4);
+  const v032 = page.locator('.release-card').nth(5);
   await expect(v032).toContainText('v0.3.2');
   await expect(v032).toContainText('2026-09-14');
   await expect(v032.locator('.release-summary')).toHaveText('怎么还有漏？？？');
@@ -323,20 +334,20 @@ test('persists segmented selection and export choices and presents the v0.4.0 ch
   await expect(v032).toContainText('调整面板宽高');
   await expect(v032).toContainText('悬停可查看完整内容');
   await expect(v032).toContainText('保留原有隐私选择');
-  const v031 = page.locator('.release-card').nth(5);
+  const v031 = page.locator('.release-card').nth(6);
   await expect(v031).toContainText('v0.3.1');
   await expect(v031.locator('.release-summary')).toHaveText('忘忘忘忘忘…忘记补了');
   await expect(v031.locator('li')).toHaveCount(4);
   await expect(v031).toContainText('笔记标题和文件名会同步更新');
   await expect(v031).toContainText('Microsoft Edge');
   await expect(v031).toContainText('按钮文字保持单行');
-  const v030 = page.locator('.release-card').nth(6);
+  const v030 = page.locator('.release-card').nth(7);
   await expect(v030).toContainText('v0.3.0');
   await expect(v030).toContainText('生活是创作的一部分，创作也是生活的一部分');
   await expect(v030.locator('li')).toHaveCount(8);
   await expect(v030).toContainText('避免结束清理重试重复导出');
   await expect(v030).toContainText('仅绑定本地目录');
-  await expect(page.locator('.release-card')).toHaveCount(10);
+  await expect(page.locator('.release-card')).toHaveCount(11);
 });
 
 test('persists an RTL interface language and restores LTR when switching back', async ({
@@ -600,6 +611,6 @@ test('animates stable compact trigger, modifier and highlight capsules', async (
   await highlight.screenshot({ path: testInfo.outputPath('compact-highlight-colors.png') });
   await page.locator('[data-footer-panel="changelog"]').click();
   await expect(page.locator('.release-card').first().locator('.release-summary')).toHaveText(
-    '在 Markdown 笔记本里编辑阅读和视频笔记。'
+    '修复了用快捷键导出时可能遗漏最后一条批注的问题。'
   );
 });

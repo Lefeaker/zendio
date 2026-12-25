@@ -7,6 +7,7 @@ import {
 import { createSessionDraftStorageKey } from '@shared/sessionDrafts';
 import { createSessionDraftRepository } from '@content/sessionDrafts/sessionDraftRepository';
 import type { VideoPanelCallbacks } from '@content/video/application/videoPanelModel';
+import { createVideoPanelViewFactory } from '@content/video/presentation/videoPanelView';
 import { VideoSession } from '@content/video/session';
 import {
   setYamlConfigOverrides,
@@ -22,6 +23,7 @@ import { createClipSaveFailure } from '@shared/types/clipResult';
 import {
   createDependencies,
   createView,
+  getSessionDraftMessageFixture,
   getVideoSessionHarnessMocks,
   listVideoDraftCandidates,
   loadLatestVideoDraft,
@@ -319,11 +321,54 @@ describe('VideoSession export', () => {
     }
   });
 
+  it('blocks Finish while composing and retains the edited video row on failed submission', async () => {
+    vi.useFakeTimers();
+    const deps = createDependencies();
+    deps.viewFactory = createVideoPanelViewFactory();
+    const session = new VideoSession(document, deps);
+    const api = toSessionTestApi(session);
+    try {
+      await session.start();
+      await api.addCurrentTimestamp('button', { beginEditing: false, comment: 'Old note' });
+      const root = document.getElementById('aiob-video-panel')?.shadowRoot;
+      const field = root?.querySelector<HTMLTextAreaElement>('[data-capture-input]');
+      const finish = root?.querySelector<HTMLButtonElement>('[data-action-id="video:finish"]');
+      if (!field || !finish) throw new Error('Missing Video controls');
+      field.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+      field.value = 'zhong';
+      field.dispatchEvent(new InputEvent('input', { bubbles: true, isComposing: true }));
+      finish.click();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(exportMock).not.toHaveBeenCalled();
+      expect(api.state.captures[0]?.comment).toBe('Old note');
+      field.value = '中文';
+      field.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }));
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+      getSessionDraftMessageFixture(deps).rejectNext('save', new Error('Save failed'));
+      finish.click();
+      finish.click();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(exportMock).not.toHaveBeenCalled();
+      expect(api.state.captures[0]?.comment).toBe('Old note');
+      expect(field.value).toBe('中文');
+      expect(field.isConnected).toBe(true);
+      expect(field.readOnly).toBe(false);
+      expect(finish.disabled).toBe(false);
+      await api.finish();
+      expect(exportMock).toHaveBeenCalledTimes(1);
+      expect(exportMock.mock.calls[0]?.[0].captures[0]?.comment).toBe('中文');
+    } finally {
+      api.cleanup();
+      vi.useRealTimers();
+    }
+  });
+
   it('creates a new operation and path time only for an explicit save-again', async () => {
     vi.useFakeTimers();
     const startedAt = new Date(2026, 9, 15, 23, 59, 59).getTime();
     vi.setSystemTime(startedAt);
     const deps = createDependencies();
+    deps.viewFactory = createVideoPanelViewFactory();
     const session = new VideoSession(document, deps);
     const api = toSessionTestApi(session);
     await session.start();
@@ -333,9 +378,27 @@ describe('VideoSession export', () => {
     const original = exportMock.mock.calls[0]?.[0];
     expect(original?.exportStartedAt).toBe(startedAt);
     vi.setSystemTime(startedAt + 2000);
-    api.state.exportRecoveryAction = 'save-again';
-    await api.finish();
+    const root = document.getElementById('aiob-video-panel')?.shadowRoot;
+    const field = root?.querySelector<HTMLTextAreaElement>('[data-capture-input]');
+    const again = root?.querySelector<HTMLButtonElement>('[data-export-recovery="save-again"]');
+    if (!field || !again) throw new Error('Missing Video recovery controls');
+    field.value = 'Revised for second export';
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+    const held = getSessionDraftMessageFixture(deps).deferNext('save');
+    again.click();
+    const duplicate = api.finish();
+    try {
+      await vi.advanceTimersByTimeAsync(0);
+      expect(api.state.saving).toBe(true);
+      expect(field.readOnly).toBe(true);
+      expect(again.disabled).toBe(true);
+      expect(exportMock).toHaveBeenCalledTimes(1);
+    } finally {
+      held.resolve();
+      await duplicate;
+    }
     expect(exportMock).toHaveBeenCalledTimes(2);
+    expect(exportMock.mock.calls[1]?.[0].captures[0]?.comment).toBe('Revised for second export');
     expect(exportMock.mock.calls[1]?.[0].operationId).not.toBe(original?.operationId);
     expect(exportMock.mock.calls[1]?.[0].exportStartedAt).toBe(startedAt + 2000);
     expect(isVideoSessionActive(document)).toBe(false);
@@ -402,6 +465,10 @@ describe('VideoSession export', () => {
     vi.spyOn(controller, 'flushNow').mockImplementation(async (status) => {
       const result = await original(status);
       if (api.state.exportAttempt?.outcome === 'saved' && !hit) {
+        const [saved] = await listVideoDraftCandidates(deps);
+        const operationId = exportMock.mock.calls[0]?.[0].operationId;
+        expect(operationId).toBeTruthy();
+        expect(saved.payload.exportAttempt).toMatchObject({ operationId, outcome: 'saved' });
         hit = true;
         api.state.captures[0].comment = 'Edit after target accepted';
       }

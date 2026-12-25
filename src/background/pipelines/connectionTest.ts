@@ -9,7 +9,7 @@ import type { ConnectionChannelResult, ConnectionTestResult } from '../../shared
 import type { UserVisibleMessageDescriptor } from '../../shared/i18n/userVisibleMessageDescriptor';
 import type { TestVaultConnectionMessage, VaultConfig } from '../../shared/types';
 import type { RestOptions } from '../../shared/types/options';
-import { createRestCandidates, type RestConfig } from '../utils/restCandidates';
+import { createRestCandidates, type RestConfig } from '../../shared/restCandidates';
 import { resolveVaultRestOptions } from '../../shared/vaultConnection';
 import { trackUsageEvent } from '../services/analyticsEvents';
 import type {

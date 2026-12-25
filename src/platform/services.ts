@@ -14,7 +14,7 @@ import { createFirefoxServices } from './firefox';
 import type { PartialPlatformServices, PlatformServices } from './types';
 import { registry, TOKENS } from '../shared/di';
 import { createFetchRestClient } from '../infrastructure/restClient';
-import { configureSessionDraftRuntimeMessenger } from '../content/sessionDrafts/sessionDraftTabContext';
+import { configureSessionDraftRuntimeMessenger } from './shared/sessionDraftMessenger';
 import {
   configureI18nRuntimeAssetUrlResolver,
   configureI18nRuntimeLanguageProvider

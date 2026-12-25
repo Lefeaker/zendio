@@ -468,5 +468,9 @@
   "schemaResourceChangelogV040Bullet1": "Prieš eksportuodami įklijuokite vaizdus ir pataisykite komentarus.",
   "schemaResourceChangelogV040Panels": "Skaitymo ir vaizdo įrašo skydeliuose perjungiant sąrašą ir užrašinę išlieka ranka įvesti išnašų numeriai.",
   "schemaResourceChangelogV040Recovery": "Juodraščiuose patikimiau atkuriami komentarai ir ekrano kopijos. Tos pačios vaizdo įrašo sekundės pastabos saugomos atskirai.",
-  "schemaResourceChangelogV040Browsers": "Dabar palaikomos kompiuteriams skirtos „Brave“, „Opera“, „Vivaldi“ ir „Comet“ versijos."
+  "schemaResourceChangelogV040Browsers": "Dabar palaikomos kompiuteriams skirtos „Brave“, „Opera“, „Vivaldi“ ir „Comet“ versijos.",
+  "schemaResourceChangelogV041Summary": "Ištaisyta klaida, dėl kurios eksportuojant sparčiaisiais klavišais galėjo dingti paskutinis komentaras.",
+  "schemaResourceChangelogV041Export": "Pakeitę komentarą skaitymo arba vaizdo įrašo skydelyje galite iškart eksportuoti nespausdami „Enter“.",
+  "schemaResourceChangelogV041Drafts": "Atnaujinus ar uždarius kortelę ir vėl atvėrus juodraštį, naujausi pakeitimai atkuriami patikimiau.",
+  "schemaResourceChangelogV041Settings": "Įrašant arba importuojant nuostatas pavėluoti atsakymai nebepakeičia naujesnių pataisų."
 }

@@ -468,5 +468,9 @@
   "schemaResourceChangelogV040Bullet1": "Fügen Sie vor dem Export Bilder ein und überarbeiten Sie Anmerkungen.",
   "schemaResourceChangelogV040Panels": "Wechseln Sie im Lese- und Videobereich zwischen Liste und Notizbuch. Manuell vergebene Fußnotennummern bleiben erhalten.",
   "schemaResourceChangelogV040Recovery": "Anmerkungen und Screenshots werden in Entwürfen zuverlässiger wiederhergestellt. Videonotizen aus derselben Sekunde bleiben getrennt.",
-  "schemaResourceChangelogV040Browsers": "Brave, Opera, Vivaldi und Comet werden jetzt auf dem Desktop unterstützt."
+  "schemaResourceChangelogV040Browsers": "Brave, Opera, Vivaldi und Comet werden jetzt auf dem Desktop unterstützt.",
+  "schemaResourceChangelogV041Summary": "Beim Export per Tastenkürzel konnte der letzte Kommentar fehlen. Das wurde behoben.",
+  "schemaResourceChangelogV041Export": "Nach dem Bearbeiten eines Kommentars im Lese- oder Videobereich können Sie direkt exportieren, ohne zuerst die Eingabetaste zu drücken.",
+  "schemaResourceChangelogV041Drafts": "Nach dem Neuladen oder Schließen eines Tabs werden letzte Änderungen beim Öffnen des Entwurfs zuverlässiger wiederhergestellt.",
+  "schemaResourceChangelogV041Settings": "Verspätete Antworten beim Speichern oder Importieren von Einstellungen überschreiben keine neueren Änderungen mehr."
 }

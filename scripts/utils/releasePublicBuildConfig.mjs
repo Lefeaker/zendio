@@ -67,14 +67,19 @@ export const STANDALONE_SYNTHETIC_CONFIG = Object.freeze({
   proxyEndpoint: 'https://zendio-ga-fixture.invalid/collect'
 });
 
+const CRUISER_CONFIG = '.dependency-cruiser.cjs';
+const CRUISER_TSCONFIG = 'tsconfig.app.json';
+
 export const LOCKED_DEPENDENCY_CRUISER = Object.freeze({
   packageName: 'dependency-cruiser',
   version: '16.10.4',
   packageRelativeCli: 'node_modules/dependency-cruiser/bin/dependency-cruise.mjs',
-  configRelativePath: '.dependency-cruiser.cjs',
+  configRelativePath: CRUISER_CONFIG,
   argv: Object.freeze([
     '--config',
-    '.dependency-cruiser.cjs',
+    CRUISER_CONFIG,
+    '--ts-config',
+    CRUISER_TSCONFIG,
     '--output-type',
     'json',
     'src/**/*.ts',
@@ -334,18 +339,13 @@ function validateLockedCruiserRepository(repoRoot, dependencies) {
   const root = realpathSync(repoRoot);
   const packagePath = join(root, 'package.json');
   const lockPath = join(root, 'package-lock.json');
-  const configPath = join(root, LOCKED_DEPENDENCY_CRUISER.configRelativePath);
   const packageBytes = readFileSync(packagePath);
   const lockBytes = readFileSync(lockPath);
-  const configBytes = readFileSync(configPath);
   const packageJson = JSON.parse(packageBytes);
   const lockJson = JSON.parse(lockBytes);
   const readHeadFile = dependencies.readHeadFile ?? defaultReadHeadFile;
   const headPackageBytes = Buffer.from(readHeadFile(root, 'package.json'));
   const headLockBytes = Buffer.from(readHeadFile(root, 'package-lock.json'));
-  const headConfigBytes = Buffer.from(
-    readHeadFile(root, LOCKED_DEPENDENCY_CRUISER.configRelativePath)
-  );
   if (
     canonicalJson(dependencyProjection(packageJson)) !==
     canonicalJson(dependencyProjection(JSON.parse(headPackageBytes)))
@@ -353,7 +353,17 @@ function validateLockedCruiserRepository(repoRoot, dependencies) {
     fail('DEPENDENCY_CRUISER_PACKAGE_PROJECTION_DIRTY');
   }
   if (!lockBytes.equals(headLockBytes)) fail('DEPENDENCY_CRUISER_LOCK_DIRTY');
-  if (!configBytes.equals(headConfigBytes)) fail('DEPENDENCY_CRUISER_CONFIG_DIRTY');
+  const configDigests = [CRUISER_CONFIG, CRUISER_TSCONFIG, 'tsconfig.base.json'].map((path) => {
+    const file = assertContainedRegular(
+      root,
+      join(root, path),
+      'DEPENDENCY_CRUISER_CONFIG_INVALID'
+    );
+    const bytes = readFileSync(file.canonical);
+    if (!bytes.equals(Buffer.from(readHeadFile(root, path))))
+      fail('DEPENDENCY_CRUISER_CONFIG_DIRTY', path);
+    return sha256(bytes);
+  });
   if (packageJson.devDependencies?.['dependency-cruiser'] !== LOCKED_DEPENDENCY_CRUISER.version) {
     fail('DEPENDENCY_CRUISER_ROOT_EDGE_INVALID');
   }
@@ -387,7 +397,7 @@ function validateLockedCruiserRepository(repoRoot, dependencies) {
       Buffer.from(canonicalJson(dependencyProjection(packageJson)))
     ),
     lockDigest: sha256(lockBytes),
-    configDigest: sha256(configBytes),
+    configDigest: sha256(configDigests.join(':')),
     cliDigest: sha256(readFileSync(cli.canonical))
   });
 }

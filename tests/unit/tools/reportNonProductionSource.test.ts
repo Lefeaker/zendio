@@ -937,6 +937,56 @@ describe('report-non-production-source', () => {
     });
   });
 
+  it('separates source direction and generated entries without granting deletion', () => {
+    const rows = [
+      classifySourceFile(
+        input({
+          file: 'src/i18n/generated/locale.ts',
+          retainedSourceImportOwners: ['src/dev/index.ts'],
+          retainedSourceImportTargets: ['src/shared/types.ts']
+        })
+      ),
+      classifySourceFile(
+        input({
+          retainedSourceImportTargets: ['src/options/app/state.ts'],
+          testOwners: ['tests/unit/example.ts'],
+          publicAssetOwners: ['public/index.html']
+        })
+      )
+    ];
+    const summary: object = JSON.parse(formatNonProductionSourceJson(rows));
+    expect(summary).toMatchObject({
+      decisionCounts: { 'migrate-import-owner': 2 },
+      migrationImportCounts: { generated: 1, other: 1, outgoingOnly: 1 },
+      migrateImportOwner: [
+        {
+          generated: true,
+          productionImportOwners: [],
+          nonProductionImportOwners: ['src/dev/index.ts'],
+          importOwners: ['src/dev/index.ts', 'src/shared/types.ts']
+        },
+        {
+          generated: false,
+          retainedSourceImportOwners: [],
+          retainedSourceImportTargets: ['src/options/app/state.ts'],
+          testOwners: ['tests/unit/example.ts'],
+          publicAssetOwners: ['public/index.html']
+        }
+      ]
+    });
+    const markdown = formatNonProductionSourceReport([
+      ...rows,
+      classifySourceFile(
+        input({
+          productionImportOwners: ['src/content/index.ts'],
+          retainedSourceImportOwners: ['src/content/index.ts', 'src/dev/index.ts']
+        })
+      )
+    ]);
+    expect(markdown).toContain('no | src/content/index.ts | src/dev/index.ts | none');
+    expect(markdown).toContain('Outgoing only in the source graph (both groups): 1');
+  });
+
   it('validates migrate-import-owner thresholds at exact count and fails when exceeded', () => {
     const rows = [
       classifySourceFile(input({ retainedSourceImportOwners: ['src/options/utils/index.ts'] }))

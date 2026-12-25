@@ -7,11 +7,11 @@ import {
   prepareSessionExportDispatch,
   sessionExportSnapshotId
 } from '../../shared/sessionDrafts/exportAttempt';
+import { ClipSaveError } from '../../shared/types/clipResult';
 import {
-  ClipSaveError,
-  createClipSaveFailure,
-  preserveClipAttachmentProgress
-} from '../../shared/types/clipResult';
+  decideSessionExportRecovery,
+  resolveSessionExportFailure
+} from '../sessionDrafts/sessionExportRecovery';
 import {
   clearSessionExportNotice,
   showSessionExportNotice
@@ -334,38 +334,37 @@ export async function finishReaderSession(
   const recoveryAction = context.state.exportRecoveryAction;
   context.state.exportRecoveryAction = undefined;
   if (previousAttempt && !context.state.exportDispatched) {
-    if (recoveryAction === 'continue') {
-      if (
-        !context.state.frozenExportPayload ||
-        !previousAttempt.attachmentProgress ||
-        previousAttempt.attachmentProgress.blocked ||
-        readerExportSnapshotId(context) !== previousAttempt.snapshotId
-      ) {
-        showSessionExportNotice(
-          context.doc,
-          'reader',
-          'saveContinuationUnavailable',
-          context.resumeExport,
-          previousAttempt
-        );
-        return;
-      }
-    } else if (recoveryAction === 'save-again') {
+    const decision = decideSessionExportRecovery(
+      previousAttempt,
+      recoveryAction,
+      () => readerExportSnapshotId(context),
+      () => Boolean(context.state.frozenExportPayload)
+    );
+    if (decision === 'prompt') {
+      showReaderExportRecovery(context);
+      return;
+    }
+    if (decision === 'unavailable') {
+      showSessionExportNotice(
+        context.doc,
+        'reader',
+        'saveContinuationUnavailable',
+        context.resumeExport,
+        previousAttempt
+      );
+      return;
+    }
+    if (decision === 'save-again' || decision === 'changed') {
       context.state.exportAttempt = undefined;
       context.state.frozenExportPayload = undefined;
-    } else if (recoveryAction === 'confirm-saved' || previousAttempt.outcome === 'saved') {
-      if (readerExportSnapshotId(context) !== previousAttempt.snapshotId) {
-        context.state.exportAttempt = undefined;
-        context.state.frozenExportPayload = undefined;
+      if (decision === 'changed') {
         await context.persistExportAttempt?.();
         showSessionExportNotice(context.doc, 'reader', 'saveRecoveryChanged');
         return;
       }
+    } else if (decision === 'confirmed') {
       context.state.exportDispatched = true;
       context.state.frozenExportPayload = undefined;
-    } else {
-      showReaderExportRecovery(context);
-      return;
     }
   }
   clearSessionExportNotice(context.doc, 'reader');
@@ -524,32 +523,17 @@ export async function finishReaderSession(
     await context.disposeDraftPersistence?.();
   } catch (error) {
     console.error('[ReaderSession] Export failed:', error);
-    const failure = preserveClipAttachmentProgress(
-      error instanceof ClipSaveError
-        ? error.result
-        : createClipSaveFailure(
-            writeRequested ? 'unknown' : 'failed',
-            resolveReaderFailureCategory(error)
-          ),
-      recoveryAction === 'continue'
-        ? (writeRequested ? context.state.exportAttempt : previousAttempt)?.attachmentProgress
-        : undefined
-    );
-    if (failure.attachmentProgress && context.state.exportAttempt) {
-      context.state.exportAttempt = {
-        ...context.state.exportAttempt,
-        attachmentProgress: failure.attachmentProgress
-      };
-      if (failure.attachmentProgress.blocked) context.state.frozenExportPayload = undefined;
-      await context.persistExportAttempt?.().catch(() => undefined);
-    }
-    if (
-      !context.state.exportDispatched &&
-      failure.outcome === 'failed' &&
-      !failure.attachmentProgress
-    ) {
-      context.state.exportAttempt = undefined;
-      context.state.frozenExportPayload = undefined;
+    const category = resolveReaderFailureCategory(error);
+    const { failure, update } = resolveSessionExportFailure({
+      result: error instanceof ClipSaveError ? error.result : undefined,
+      category,
+      writeRequested,
+      continuation: recoveryAction === 'continue' ? previousAttempt : undefined,
+      state: context.state
+    });
+    if (update) {
+      context.state.exportAttempt = update.attempt;
+      if (update.discardPayload) context.state.frozenExportPayload = undefined;
       await context.persistExportAttempt?.().catch(() => undefined);
     }
     if (writeRequested && !context.state.exportDispatched)
@@ -567,7 +551,7 @@ export async function finishReaderSession(
       );
     void trackReaderUsageEvent(context, 'reader_export_failed', {
       destination: resolveReaderExportDestination(context.getExportDestinationMetadata?.()),
-      failure_category: resolveReaderFailureCategory(error)
+      failure_category: category
     });
     context.dependencies.showSupportProgress?.({
       value: 100,
@@ -718,10 +702,22 @@ export async function removeReaderHighlight(
   });
 }
 
+export async function submitReaderExportComment(
+  context: ReaderSessionOperationContext,
+  id: string,
+  comment: string
+): Promise<boolean> {
+  // Do not pay the autosave debounce for every row during Finish.
+  const saved = await submitReaderHighlightEdit(context, id, comment, context.persistExportAttempt);
+  if (!saved) context.dependencies.showSupportProgress?.({ value: 100, variant: 'failure' });
+  return saved;
+}
+
 export async function submitReaderHighlightEdit(
   context: ReaderSessionOperationContext,
   id: string,
-  nextComment: string
+  nextComment: string,
+  persist = context.persistDraftMutation
 ): Promise<boolean> {
   if (context.state.exporting || context.state.exportDispatched) {
     return true;
@@ -733,47 +729,50 @@ export async function submitReaderHighlightEdit(
     return true;
   }
 
-  const draftSnapshot = context.panelCoordinator.snapshotCommentDrafts()[id];
-  const editingSnapshot = context.panelCoordinator.snapshotEditingState();
-  const previousComment = highlight.comment;
-  const previousFootnoteIndex = highlight.footnoteIndex;
-
-  if (!context.runDraftMutation || !context.persistDraftMutation) {
+  const panel = context.panelCoordinator;
+  const applyComment = () => {
     context.highlightManager.updateComment(highlight, nextComment);
     syncReaderHighlightsUi(context);
-    context.panelCoordinator.clearCommentDraft(id);
-    context.panelCoordinator.applyHint('panel', context.state.highlights.length);
-    context.panelCoordinator.finishEditing();
+  };
+  if (!context.runDraftMutation || !persist) {
+    applyComment();
+    panel.clearCommentDraft(id);
+    panel.applyHint('panel', context.state.highlights.length);
+    panel.finishEditing();
     queueReaderDraftPersistence(context);
     return true;
   }
 
+  const submittedDraft = panel.snapshotCommentDrafts()[id];
+  const ownsEditor = () => {
+    const active = panel.snapshotEditingState().editingHighlightId;
+    return !active || active === id;
+  };
   return context.runDraftMutation({
     apply: () => {
-      context.highlightManager.updateComment(highlight, nextComment);
-      syncReaderHighlightsUi(context);
-      context.panelCoordinator.clearCommentDraft(id);
-      context.panelCoordinator.applyHint('panel', context.state.highlights.length);
-      return {
-        draftSnapshot,
-        editingSnapshot,
-        previousComment,
-        previousFootnoteIndex
-      };
+      // While this edit waited in the queue, the user could have kept typing.
+      const draft = panel.snapshotCommentDrafts()[id];
+      const previousComment = highlight.comment;
+      const previousFootnoteIndex = highlight.footnoteIndex;
+      const editing = panel.snapshotEditingState();
+      applyComment();
+      if (draft === submittedDraft) panel.clearCommentDraft(id);
+      // Typing the previous canonical value removes the draft, but keeps that text.
+      else if (draft === undefined) panel.restoreCommentDraft(id, previousComment);
+      panel.applyHint('panel', context.state.highlights.length);
+      return { draft, editing, previousComment, previousFootnoteIndex };
     },
-    save: () => context.persistDraftMutation?.() ?? Promise.resolve(),
+    save: persist,
     commit: () => {
-      context.panelCoordinator.finishEditing();
+      if (ownsEditor() && panel.snapshotCommentDrafts()[id] === undefined) panel.finishEditing();
     },
-    rollback: (
-      { draftSnapshot: nextDraftSnapshot, editingSnapshot, previousComment, previousFootnoteIndex },
-      failure
-    ) => {
+    rollback: ({ draft, editing, previousComment, previousFootnoteIndex }, failure) => {
+      const latest = panel.snapshotCommentDrafts()[id];
       context.highlightManager.assignFootnote(highlight, previousComment, previousFootnoteIndex);
       syncReaderHighlightsUi(context);
-      restoreCommentDraft(context, id, nextDraftSnapshot);
-      context.panelCoordinator.restoreEditingState(editingSnapshot);
-      context.panelCoordinator.applyHint(
+      panel.restoreCommentDraft(id, latest ?? draft);
+      if (ownsEditor()) panel.restoreEditingState(editing);
+      panel.applyHint(
         failure?.reason === 'error' && isDraftTooLarge(failure.error) ? 'draftTooLarge' : 'failure',
         context.state.highlights.length
       );

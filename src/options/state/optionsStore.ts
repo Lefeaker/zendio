@@ -16,7 +16,6 @@ import { STORED_OPTIONS_DELETE } from '../../shared/config/storedOptionsCodec';
 import { isObjectRecord } from '../../shared/guards/object';
 
 type MigrationMessageKey = 'yamlConfigMigrated';
-type CanonicalYamlConfig = NonNullable<StoredOptions['yamlConfig']>;
 
 // Options UI 主链固定走 IOptionsRepository，但延迟到实际调用时再解析，
 // 避免模块加载阶段通过隐式 fallback 偷偷注册依赖。
@@ -30,6 +29,8 @@ function getOptionsRepository(): IOptionsRepository {
 }
 
 let pendingYamlMigrationNotice: MigrationMessageKey | null = null;
+let publicationGeneration = 0;
+let pendingLoad: Promise<void> | null = null;
 let cachedSnapshot: StoredOptions | null = null;
 let unsubscribeRepo: (() => void) | null = null;
 let migrationWritebackTail: Promise<void> = Promise.resolve();
@@ -82,24 +83,20 @@ function normalizeMutationPatches(patches: readonly OptionsStoreInputPatch[]): {
   return { changed, patches: normalized };
 }
 
-function createSanitizationPatches(
-  normalized: StoredOptions,
-  sanitizedYaml: CanonicalYamlConfig | null
-): OptionsPatch[] {
-  const patches: OptionsPatch[] = [];
-  if (normalized.vaultRouter !== undefined) {
-    patches.push({ path: ['vaultRouter'], value: normalized.vaultRouter });
-  }
-  patches.push({ path: ['yamlConfig'], value: sanitizedYaml });
-  return patches;
+// The coordinator checks expected values against the decoded runtime, which already
+// normalizes these fields. Never rewrite a different value that arrived on another page.
+function writeBack(patches: readonly OptionsPatch[]): Promise<CompleteOptions> {
+  return getOptionsRepository().patch(patches, patches);
 }
 
 function scheduleMigrationWriteback(patches: readonly OptionsPatch[], reason: string): void {
   if (patches.length === 0) return;
+  const revision = publicationGeneration;
   migrationWritebackTail = migrationWritebackTail
     .then(async () => {
-      await getOptionsRepository().patch(patches);
-      registerYamlMigration(reason);
+      if (revision !== publicationGeneration) return;
+      await writeBack(patches);
+      if (revision === publicationGeneration) registerYamlMigration(reason);
     })
     .catch((error) => {
       console.error('[optionsStore] migration writeback failed', error);
@@ -117,47 +114,33 @@ export const consumeYamlMigrationNotice = (): MigrationMessageKey | null => {
   return notice;
 };
 
-function sanitizeVaultRouter(value: unknown): {
-  value: StoredOptions['vaultRouter'];
-  changed: boolean;
-} {
-  const sanitized = sanitizeVaultRouterConfig(value);
-  return {
-    value: sanitized,
-    changed: !areStateValuesEqual(value, sanitized)
-  };
-}
-
-function sanitizeYamlConfig(value: unknown): {
-  value: CanonicalYamlConfig | null;
-  changed: boolean;
-} {
-  const normalized = sanitizeYamlConfigValue(value);
-  const changed = !areStateValuesEqual(value, normalized);
-  return { value: normalized ?? null, changed };
-}
-
-function applySanitizedOptions(options: StoredOptions | CompleteOptions): {
-  normalized: StoredOptions;
-  sanitizedYaml: CanonicalYamlConfig | null;
-  changed: boolean;
-} {
+function applySanitizedOptions(options: StoredOptions | CompleteOptions) {
   const { normalized, sanitizedYaml } = sanitizeStoredOptionsSnapshot(options);
   const withoutLegacyRootDir = omitLegacyRestRootDirFromOptions(normalized);
-  const vaultResult = sanitizeVaultRouter(options.vaultRouter);
-  const yamlResult = sanitizeYamlConfig(
-    options.yamlConfig ?? (options.yamlConfig === null ? null : undefined)
-  );
-
+  const patches: OptionsPatch[] = [];
+  if (
+    normalized.vaultRouter !== undefined &&
+    !areStateValuesEqual(options.vaultRouter, normalized.vaultRouter)
+  ) {
+    patches.push({ path: ['vaultRouter'], value: normalized.vaultRouter });
+  }
+  if (options.yamlConfig !== undefined && !areStateValuesEqual(options.yamlConfig, sanitizedYaml)) {
+    patches.push({ path: ['yamlConfig'], value: sanitizedYaml });
+  }
   return {
     normalized: withoutLegacyRootDir,
     sanitizedYaml,
+    patches,
     changed:
-      vaultResult.changed || yamlResult.changed || normalized.rest !== withoutLegacyRootDir.rest
+      patches.length > 0 ||
+      (options.vaultRouter !== undefined && normalized.vaultRouter === undefined) ||
+      normalized.rest !== withoutLegacyRootDir.rest
   };
 }
 
 function emitSnapshot(snapshot: StoredOptions | null): boolean {
+  // Even an equal acknowledgement or explicit clear supersedes an older read.
+  publicationGeneration += 1;
   if (areStateValuesEqual(snapshot, cachedSnapshot)) {
     return false;
   }
@@ -177,46 +160,63 @@ function ensureRepositorySubscription(): void {
   if (unsubscribeRepo) {
     return;
   }
-  unsubscribeRepo = getOptionsRepository().onChange((next) => {
-    const { normalized, sanitizedYaml, changed } = applySanitizedOptions(next);
-    setYamlConfigOverrides(sanitizedYaml);
-    if (emitSnapshot(normalized)) repositoryObservationGeneration += 1;
-    if (changed) {
-      scheduleMigrationWriteback(
-        createSanitizationPatches(normalized, sanitizedYaml),
-        'repository subscription'
-      );
-    }
-  });
+  const atSubscription = publicationGeneration;
+  unsubscribeRepo = getOptionsRepository().onChange(
+    (next) => {
+      const { normalized, sanitizedYaml, patches } = applySanitizedOptions(next);
+      setYamlConfigOverrides(sanitizedYaml);
+      if (emitSnapshot(normalized)) repositoryObservationGeneration += 1;
+      scheduleMigrationWriteback(patches, 'repository subscription');
+    },
+    () => publicationGeneration === atSubscription
+  );
 }
 
-export async function load(): Promise<StoredOptions> {
+async function refreshSnapshot(isCurrent: () => boolean): Promise<void> {
   const options = await getOptionsRepository().get();
-  const { normalized, sanitizedYaml, changed } = applySanitizedOptions(options);
-  setYamlConfigOverrides(sanitizedYaml);
-  if (changed) {
-    await getOptionsRepository().patch(createSanitizationPatches(normalized, sanitizedYaml));
+  if (!isCurrent()) return;
+  let result = applySanitizedOptions(options);
+  if (result.patches.length) {
+    const acknowledged = await writeBack(result.patches);
+    if (!isCurrent()) return;
+    result = applySanitizedOptions(acknowledged);
     registerYamlMigration('load');
   }
   ensureRepositorySubscription();
-  emitSnapshot(normalized);
-  return cloneStateValue(normalized);
+  if (!isCurrent()) return;
+  setYamlConfigOverrides(result.sanitizedYaml);
+  if (isCurrent()) emitSnapshot(result.normalized);
+}
+
+export async function load(): Promise<StoredOptions> {
+  const revision = publicationGeneration;
+  const pending: Promise<void> = refreshSnapshot(
+    () => pendingLoad === pending && revision === publicationGeneration
+  );
+  pendingLoad = pending;
+  try {
+    await pending;
+    // When reads overlap, an older caller also needs the new result, even if it finished first.
+    while (pendingLoad && pendingLoad !== pending && revision === publicationGeneration) {
+      await pendingLoad;
+    }
+    const current = snapshot();
+    if (!current) throw new Error('OPTIONS_LOAD_INVALIDATED');
+    return current;
+  } finally {
+    if (pendingLoad === pending) pendingLoad = null;
+  }
 }
 
 export async function save(patches: readonly OptionsStoreInputPatch[]): Promise<StoredOptions> {
   const mutation = normalizeMutationPatches(patches);
   const observationGenerationBeforeMutation = repositoryObservationGeneration;
   const acknowledged = await getOptionsRepository().patch(mutation.patches);
-  const { normalized, sanitizedYaml, changed } = applySanitizedOptions(acknowledged);
+  const { normalized, sanitizedYaml, patches: writeback } = applySanitizedOptions(acknowledged);
   if (repositoryObservationGeneration === observationGenerationBeforeMutation) {
     setYamlConfigOverrides(sanitizedYaml);
     emitSnapshot(normalized);
-    if (changed) {
-      scheduleMigrationWriteback(
-        createSanitizationPatches(normalized, sanitizedYaml),
-        'mutation acknowledgement'
-      );
-    }
+    scheduleMigrationWriteback(writeback, 'mutation acknowledgement');
     if (mutation.changed) registerYamlMigration('mutation input');
   }
   return cloneStateValue(normalized);
@@ -255,12 +255,14 @@ export function replace(options: StoredOptions | CompleteOptions | null): void {
 }
 
 export function reset(): void {
+  publicationGeneration += 1;
+  pendingLoad = null;
   cachedSnapshot = null;
   setYamlConfigOverrides(null);
   pendingYamlMigrationNotice = null;
   optionsRepository = null;
   migrationWritebackTail = Promise.resolve();
-  repositoryObservationGeneration = 0;
+  repositoryObservationGeneration += 1;
   if (unsubscribeRepo) {
     unsubscribeRepo();
     unsubscribeRepo = null;

@@ -88,8 +88,8 @@ export function createContentRuntimeState(
     applyFragmentConfig(next);
   }
 
-  const handlePageHide = (): void => {
-    stopOptionsSubscriptionIfNeeded();
+  const handlePageHide = (event: PageTransitionEvent): void => {
+    if (event.isTrusted) stopOptionsSubscriptionIfNeeded();
   };
 
   function startOptionsLifecycle(): void {

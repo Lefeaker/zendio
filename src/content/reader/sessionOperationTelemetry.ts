@@ -2,9 +2,9 @@ import type { ReaderSessionDependencies } from './sessionTypes';
 import type { ExportDestinationMetadata } from '@shared/exportDestination';
 import {
   createAnalyticsEventMessage,
-  type AnalyticsRuntimeEventPayload,
-  type UsageEventParamMap
-} from '@shared/types/analytics';
+  type AnalyticsRuntimeEventPayload
+} from '@shared/analytics/analyticsEventMessage';
+import type { UsageEventParamMap } from '@shared/analytics/eventCatalog';
 
 type ReaderUsageEventName = Extract<
   keyof UsageEventParamMap,

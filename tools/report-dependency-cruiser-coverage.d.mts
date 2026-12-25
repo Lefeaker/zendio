@@ -7,6 +7,7 @@ export interface DependencyCruiserViolation {
 export interface DependencyCruiserSummary {
   readonly modules: number;
   readonly dependencies: number;
+  readonly unresolved: readonly { readonly from: string; readonly to: string }[];
   readonly violations: readonly DependencyCruiserViolation[];
 }
 

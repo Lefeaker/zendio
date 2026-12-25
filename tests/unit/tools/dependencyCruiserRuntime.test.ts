@@ -13,6 +13,7 @@ import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { resolveCommandProfile } from '../../../scripts/config/commandBoundaryProfiles.mjs';
 import {
   LOCKED_DEPENDENCY_CRUISER,
   RELEASE_BUILD_FORBIDDEN_KEYS,
@@ -50,6 +51,8 @@ function createRepository(): string {
       }
     })
   );
+  write(root, 'tsconfig.app.json', '{"extends":"./tsconfig.base.json"}');
+  write(root, 'tsconfig.base.json', '{}');
   write(root, '.dependency-cruiser.cjs', 'module.exports = { forbidden: [] };\n');
   write(
     root,
@@ -113,7 +116,20 @@ describe('locked dependency-cruiser runtime', () => {
     const [command, args, options] = call;
     const canonicalRoot = realpathSync(root);
     expect(command).toBe(process.execPath);
-    expect(args.slice(1)).toEqual(LOCKED_DEPENDENCY_CRUISER.argv);
+    expect(args.slice(1)).toEqual([
+      '--config',
+      '.dependency-cruiser.cjs',
+      '--ts-config',
+      'tsconfig.app.json',
+      '--output-type',
+      'json',
+      'src/**/*.ts',
+      'src/**/*.tsx',
+      'src/**/*.js'
+    ]);
+    const profile = resolveCommandProfile('dependency-cruiser-v1', [], { environment: {} });
+    expect(profile.argv.slice(1)).toEqual(args.slice(1));
+    expect(profile.argv[0]).toBe(resolve(LOCKED_DEPENDENCY_CRUISER.packageRelativeCli));
     expect(args[0]).toBe(join(canonicalRoot, LOCKED_DEPENDENCY_CRUISER.packageRelativeCli));
     expect(options.cwd).toBe(canonicalRoot);
     expect(options.shell).toBe(false);
@@ -127,14 +143,19 @@ describe('locked dependency-cruiser runtime', () => {
       (root: string) =>
         write(root, 'package-lock.json', JSON.stringify({ lockfileVersion: 3, packages: {} })),
       (root: string) => write(root, '.dependency-cruiser.cjs', 'module.exports = {};\n'),
+      (root: string) => write(root, 'tsconfig.app.json', '{}'),
+      (root: string) => write(root, 'tsconfig.base.json', '{"compilerOptions":{}}'),
       (root: string) => write(root, 'node_modules/dependency-cruiser/package.json', '{}')
     ]) {
       const root = createRepository();
       const frozen = new Map(
-        ['package.json', 'package-lock.json', '.dependency-cruiser.cjs'].map((path) => [
-          path,
-          readFileSync(join(root, path))
-        ])
+        [
+          'package.json',
+          'package-lock.json',
+          '.dependency-cruiser.cjs',
+          'tsconfig.app.json',
+          'tsconfig.base.json'
+        ].map((path) => [path, readFileSync(join(root, path))])
       );
       mutation(root);
       const spawn = vi.fn();
@@ -158,8 +179,11 @@ describe('locked dependency-cruiser runtime', () => {
       root,
       'result.json',
       JSON.stringify({
-        modules: Array.from({ length: 400 }, (_, index) => ({ source: String(index) })),
-        summary: { totalDependenciesCruised: 300, violations: [] }
+        modules: Array.from({ length: 400 }, (_, index) => ({
+          source: String(index),
+          dependencies: index < 300 ? [{ module: String(index + 1), couldNotResolve: false }] : []
+        })),
+        summary: { totalCruised: 400, totalDependenciesCruised: 300, violations: [] }
       })
     );
     const child = vi.fn();

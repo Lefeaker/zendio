@@ -1,4 +1,5 @@
 /* @vitest-environment jsdom */
+import { observePageTransitions } from '../../../utils/pageTransition';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../../setup/globalSetup';
@@ -401,7 +402,76 @@ describe('ReaderSession drafts', () => {
     ).resolves.toBeNull();
   });
 
+  it.each(['owned', 'first-save', 'uncommitted'])(
+    'transfers a Reader edit against its committed save or unchanged owned revision (%s)',
+    async (state) => {
+      const native = observePageTransitions();
+      vi.useFakeTimers();
+      const context = createSessionContext();
+      await context.session.initialize();
+      getSessionHarness(context.session).__setTestHighlights([
+        createPersistedHighlightRecord({ id: 'note', comment: 'original' })
+      ]);
+      const { draftMessages, emitCommentDraftChange, draftRepository } = context;
+      const read = () => draftRepository.listCandidates('reader', 'https://example.com/article');
+      if (state !== 'first-save') {
+        emitCommentDraftChange({ note: 'owned' });
+        await settleReaderMutation(getSessionHarness(context.session).persistDraftMutation());
+      }
+      const held =
+        state === 'uncommitted'
+          ? draftMessages.deferNext('save')
+          : draftMessages.deferNextResponse('save');
+      try {
+        emitCommentDraftChange({ note: 'first' });
+        await flushDraftPersistence();
+        await vi.waitFor(async () => {
+          expect((await read())[0]?.payload.commentDrafts).toEqual({
+            note: state === 'uncommitted' ? 'owned' : 'first'
+          });
+        });
+        const [prior] = await read();
+
+        emitCommentDraftChange({ note: 'latest' });
+        window.dispatchEvent(new Event('beforeunload'));
+        native('pagehide', false);
+        await flushDraftPersistence();
+        const releases = draftMessages.observed.filter((r) => r.operation === 'releaseLease');
+        expect(releases).toHaveLength(1);
+        // No documentId is available. Possession of the private first-save
+        // token must be verified before applying a first-lease transfer.
+        if (state === 'first-save') {
+          expect(releases[0]?.leaseId).toBeNull();
+          expect(releases[0]).toHaveProperty('creationProof', expect.any(String));
+        } else {
+          expect(releases[0]?.afterSave).toMatchObject({
+            requestId: draftMessages.observed.filter((r) => r.operation === 'save').at(-1)
+              ?.requestId,
+            payload: { commentDrafts: { note: 'latest' } }
+          });
+        }
+        await vi.waitFor(async () =>
+          expect(await read()).toMatchObject([
+            {
+              status: 'restorable',
+              draftId: prior.draftId,
+              payload: { commentDrafts: { note: 'latest' } }
+            }
+          ])
+        );
+        const snapshot = await read();
+        held.resolve();
+        await flushDraftPersistence();
+        expect(await read()).toEqual(snapshot);
+      } finally {
+        held.resolve();
+        context.session.suspendForReload();
+      }
+    }
+  );
+
   it('flushes a restorable reader draft on pagehide after prior mutation-time saves', async () => {
+    const native = observePageTransitions();
     vi.useFakeTimers();
     const context = createSessionContext();
     await context.session.initialize();
@@ -415,7 +485,16 @@ describe('ReaderSession drafts', () => {
       getSessionHarness(context.session).handleSelection(createSelectionPayload(content.firstChild))
     );
 
-    window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: false }));
+    const read = () =>
+      context.draftRepository.listCandidates('reader', 'https://example.com/article');
+    const [active] = await read();
+    expect(active?.status).toBe('active');
+    expect(active?.lease).toBeDefined();
+    native('pagehide', true);
+    await flushDraftPersistence();
+    expect(await read()).toMatchObject([{ status: 'active', lease: active.lease }]);
+    native('pageshow', true);
+    native('pagehide', false);
     await flushDraftPersistence();
 
     await expect(

@@ -3,7 +3,7 @@ import {
   buildVaultUrl,
   createRestCandidates,
   maskApiKey
-} from '../../../src/background/utils/restCandidates';
+} from '../../../src/shared/restCandidates';
 import { getRestDefaults } from '../../utils/restDefaults';
 
 const REST_DEFAULTS = getRestDefaults();

@@ -13,10 +13,14 @@ export const RELEASE_REQUIRED_CI_JOBS = Object.freeze([
   'E2E Vitest',
   'Browser YAML flow',
   'Browser reader panel flow',
-  'Browser smoke flow',
+  'Browser smoke flow (reader)',
+  'Browser smoke flow (video)',
+  'Browser smoke flow (other)',
   'Browser video flow',
   'Browser Firefox flow',
-  'Browser state flow',
+  'Browser state flow (reader)',
+  'Browser state flow (video)',
+  'Browser state flow (other)',
   'Browser architecture flow',
   'Package extension'
 ]);

@@ -468,5 +468,9 @@
   "schemaResourceChangelogV040Bullet1": "Enganxa imatges i revisa les anotacions abans d’exportar.",
   "schemaResourceChangelogV040Panels": "Canvia entre la llista i la llibreta als panells de lectura i de vídeo sense alterar els números de nota al peu introduïts a mà.",
   "schemaResourceChangelogV040Recovery": "Els esborranys recuperen millor les anotacions i les captures de pantalla. Les notes de vídeo del mateix segon es desen per separat.",
-  "schemaResourceChangelogV040Browsers": "Ara s’admeten Brave, Opera, Vivaldi i Comet a l’ordinador."
+  "schemaResourceChangelogV040Browsers": "Ara s’admeten Brave, Opera, Vivaldi i Comet a l’ordinador.",
+  "schemaResourceChangelogV041Summary": "S’ha corregit un error que podia ometre l’últim comentari en exportar amb una drecera de teclat.",
+  "schemaResourceChangelogV041Export": "Després d’editar un comentari al tauler de lectura o de vídeo, pots exportar sense prémer Retorn abans.",
+  "schemaResourceChangelogV041Drafts": "En tornar a obrir un esborrany després de recarregar o tancar la pestanya, es recuperen millor els últims canvis.",
+  "schemaResourceChangelogV041Settings": "Les respostes tardanes en desar o importar la configuració ja no sobreescriuen els canvis més recents."
 }

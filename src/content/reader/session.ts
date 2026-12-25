@@ -1,3 +1,4 @@
+import type { SessionExportRecoveryAction } from '@shared/sessionDrafts/exportAttempt';
 import { isDraftTooLarge } from '../sessionDrafts/sessionDraftPersister';
 import { createReaderNotebook, restoredReaderNotebook } from './readerNotebookModel';
 import { notebookFields } from '@content/shared/panels/notebookDocument';
@@ -42,6 +43,7 @@ import {
   handleReaderSessionSelection,
   ingestExternalReaderHighlight,
   removeReaderHighlight,
+  submitReaderExportComment,
   submitReaderHighlightEdit,
   trackReaderUsageEvent
 } from './sessionOperations';
@@ -91,14 +93,9 @@ export class ReaderSession {
       persistDraftMutation: () => this.persistDraftMutation(),
       persistExportAttempt: async () => {
         if (!this.draftController) throw new Error('SESSION_DRAFT_UNAVAILABLE');
-        await this.draftController.persistExportAttempt();
+        await this.draftController.persistMutationNow();
       },
-      resumeExport: (
-        action: import('../../shared/sessionDrafts/exportAttempt').SessionExportRecoveryAction
-      ) => {
-        this.state.exportRecoveryAction = action;
-        void this.finish();
-      },
+      resumeExport: (action: SessionExportRecoveryAction) => void this.finish(action),
       disposeDraftPersistence: () => this.disposeDraftPersistence(),
       clearPersistedDraft: () => this.clearPersistedDraft(),
       finalizeTerminalDraft: async (status: SessionDraftTerminalStatus, source?: 'button') =>
@@ -488,6 +485,8 @@ export class ReaderSession {
   private readonly runEnding = createSessionEndingCoordinator({
     state: this.state,
     waitForIdle: () => this.draftMutationRunner.waitForIdle(),
+    comments: () => this.panelCoordinator.snapshotCommentDrafts(),
+    submit: (id, comment) => submitReaderExportComment(this.operationContext, id, comment),
     hasPendingFinalization: () =>
       isReaderSessionActive(this.doc) &&
       (this.state.exportDispatched || this.draftController?.isTerminalPending === true),
@@ -498,15 +497,14 @@ export class ReaderSession {
     }
   });
 
-  private async finish(): Promise<void> {
-    if (this.state.flushNotebook && !(await this.state.flushNotebook())) return;
-    await this.runEnding(() =>
+  private finish(recovery?: SessionExportRecoveryAction): Promise<void> {
+    const finish = () =>
       finishReaderSession(
         this.operationContext,
         () => this.loadReadingConfig(),
         (config) => this.applyReadingConfig(config)
-      )
-    );
+      );
+    return this.runEnding(finish, { recovery });
   }
 
   private async refreshDestinationPreview(): Promise<void> {

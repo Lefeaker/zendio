@@ -444,6 +444,36 @@ describe('sessionDraftAutoRestore', () => {
     stop();
   });
 
+  it('ignores active saves and unrelated page handoffs before starting a new claim', async () => {
+    const url = 'https://read.example/this';
+    const harness = createHarness(url);
+    const elsewhere = createReaderDraftEnvelope('https://read.example/other');
+    const key = createSessionDraftStorageKey(elsewhere);
+    const stop = harness.start();
+    try {
+      await flushAsyncWork();
+      const before = harness.operations.length;
+      const parse = vi.spyOn(SessionDraftEnvelopeSchema, 'safeParse');
+      await harness.storage.local.set(key, { ...elsewhere, revision: 2, status: 'active' });
+      expect.soft(parse).not.toHaveBeenCalled();
+      await seedStoredDraft(harness, elsewhere);
+      await flushAsyncWork();
+      expect(harness.operations).toHaveLength(before);
+      expect(harness.createReaderSession).not.toHaveBeenCalled();
+
+      const matching = createReaderDraftEnvelope(url);
+      const matchingKey = createSessionDraftStorageKey(matching);
+      await harness.storage.local.set(matchingKey, { ...matching, payload: null });
+      await flushAsyncWork();
+      expect(harness.operations).toHaveLength(before);
+      harness.setUrl(url + '#chapter');
+      await seedStoredDraft(harness, matching);
+      await vi.waitFor(() => expect(harness.createReaderSession).toHaveBeenCalledOnce());
+    } finally {
+      stop();
+    }
+  });
+
   it('rechecks when a live-page draft handoff becomes restorable after startup', async () => {
     const url = 'https://www.youtube.com/watch?v=video-1';
     const harness = createHarness(url);

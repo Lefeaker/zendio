@@ -468,5 +468,9 @@
   "schemaResourceChangelogV040Bullet1": "রপ্তানির আগে ছবি পেস্ট করুন ও মন্তব্য সম্পাদনা করুন।",
   "schemaResourceChangelogV040Panels": "পড়া ও ভিডিও প্যানেলে তালিকা আর নোটবুক বদলালেও নিজের দেওয়া পাদটীকার নম্বর বজায় থাকে।",
   "schemaResourceChangelogV040Recovery": "খসড়ায় মন্তব্য ও স্ক্রিনশট আরও নির্ভরযোগ্যভাবে ফেরে। ভিডিওর একই সেকেন্ডের নোটগুলো আলাদা করে সংরক্ষিত হয়।",
-  "schemaResourceChangelogV040Browsers": "ডেস্কটপে এখন Brave, Opera, Vivaldi ও Comet সমর্থিত।"
+  "schemaResourceChangelogV040Browsers": "ডেস্কটপে এখন Brave, Opera, Vivaldi ও Comet সমর্থিত।",
+  "schemaResourceChangelogV041Summary": "কীবোর্ড শর্টকাট দিয়ে এক্সপোর্ট করার সময় কখনও কখনও শেষ মন্তব্যটি বাদ পড়ত। সমস্যাটি ঠিক করা হয়েছে।",
+  "schemaResourceChangelogV041Export": "পড়ার বা ভিডিও প্যানেলে মন্তব্য সম্পাদনা করার পর আগে Enter না চেপেই সরাসরি এক্সপোর্ট করতে পারবেন।",
+  "schemaResourceChangelogV041Drafts": "ট্যাব রিলোড বা বন্ধ করার পর খসড়াটি আবার খুললে সাম্প্রতিক পরিবর্তনগুলো এখন আরও নির্ভরযোগ্যভাবে ফিরে আসে।",
+  "schemaResourceChangelogV041Settings": "সেটিংস সংরক্ষণ বা ইমপোর্ট করার সময় দেরিতে আসা উত্তর আর নতুন পরিবর্তন মুছে দেয় না।"
 }

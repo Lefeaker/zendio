@@ -22,11 +22,23 @@ export type OptionsMutationErrorCode =
   | typeof OPTIONS_MUTATION_AUTHORITY_UNAVAILABLE;
 
 export class OptionsMutationError extends Error {
-  constructor(readonly code: OptionsMutationErrorCode) {
+  // Only a transport error or an uncorrelated write reply carries a commit check.
+  readonly #checkCommit: (() => Promise<boolean>) | undefined;
+  constructor(
+    readonly code: OptionsMutationErrorCode,
+    checkCommit?: () => Promise<boolean>
+  ) {
     super(code);
     this.name = 'OptionsMutationError';
+    this.#checkCommit = checkCommit;
+  }
+  get checkCommit() {
+    return this.#checkCommit;
   }
 }
+
+export const OPTIONS_PATCH_RECEIPT = 'ZENDIO_OPTIONS_PATCH_RECEIPT';
+export const OPTIONS_REPLACE_RECEIPT = 'ZENDIO_OPTIONS_REPLACE_RECEIPT';
 
 type DeleteValue = Readonly<{ $zendio: 'delete' }>;
 type WritableValue<T> = Exclude<T, undefined> | DeleteValue;
@@ -101,7 +113,11 @@ export type OptionsMutationCommand =
 export interface OptionsMutationRequest {
   readonly type: typeof OPTIONS_MUTATION_MESSAGE_TYPE;
   readonly requestId: string;
-  readonly command: OptionsMutationCommand | { readonly kind: 'clearAnalyticsData' };
+  readonly command:
+    | OptionsMutationCommand
+    | { readonly kind: 'clearAnalyticsData' }
+    | { readonly kind: 'patchReceipt' }
+    | { readonly kind: 'replaceReceipt' };
 }
 
 export interface OptionsMutationSuccessResult {
@@ -176,6 +192,20 @@ function isErrorCode(value: ObjectValue): value is OptionsMutationErrorCode {
     'EXTERNAL_SYNC_CONFLICT',
     OPTIONS_MUTATION_AUTHORITY_UNAVAILABLE
   ].includes(String(value));
+}
+
+export function confirmsOptionsMutation(
+  value: UntrustedValue,
+  requestId: string,
+  kind: 'patch' | 'replace'
+): boolean {
+  return (
+    isObject(value) &&
+    hasExactKeys(value, ['type', 'requestId', 'committed']) &&
+    value.type === (kind === 'patch' ? OPTIONS_PATCH_RECEIPT : OPTIONS_REPLACE_RECEIPT) &&
+    value.requestId === requestId &&
+    value.committed === true
+  );
 }
 
 export function isOptionsMutationResponse(value: UntrustedValue): value is OptionsMutationResponse {

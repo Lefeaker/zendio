@@ -365,13 +365,15 @@ async function startPromptWatchers(): Promise<void> {
   evaluateReadyPrompt();
 }
 
-function handlePageHide(): void {
+function handlePageHide(event: PageTransitionEvent): void {
+  if (!event.isTrusted) return;
   teardownPromptWatchers();
   promptMountLifecycle.removePrompt();
 }
 
 function handlePageShow(event: PageTransitionEvent): void {
   if (
+    !event.isTrusted ||
     !event.persisted ||
     !videoPromptDependencies ||
     !matchesSupportedVideoHost(window.location.href)

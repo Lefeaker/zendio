@@ -9,6 +9,7 @@
 ### 0.0 Stitch Secondary 正式主链
 
 - 正式 Options UI 启动链是 `src/options/index.ts -> src/options/runtimeEntry.ts -> src/options/app/bootstrap.ts -> src/options/app/productionStitchShell.ts`。
+- 首次挂载需要的设置视图、内容和持久化工厂共用 `app/productionStitchAssets.ts` 异步入口。页面控制器仍负责存储初始化，AI 配置、移动导航和引导保持按需加载。检查分块时同时验证开发包最大分块和生产入口体积。
 - `src/options/stitch/*` 是 preview 与 production 共享的 Stitch Secondary schema、renderer、class slots、content 与 CSS 真值。
 - 当前 production Stitch 可见文案真值通过 `SchemaContext.messages` / `SchemaContext.t` 消费 catalog-backed `Messages`；Settings panel、resource modal、runtime surface 与 shell fallback 不得再依赖中文 preview copy 作为 English fallback。
 - 全项目 production copy 总规则见 `docs/i18n-production-copy-governance.md`：产品自有可见文案只能来自 catalog 或 `UserVisibleMessageDescriptor` key；Options 消费 background/content 状态时应格式化 descriptor，而不是把 legacy message 字段当成新的中文 fallback。
@@ -139,6 +140,7 @@ src/options/
 - 主状态适配：`optionsStore` 基于 typed repository 做 normalize、缓存与订阅分发；成功
   response 才安装新 snapshot，failure/cancel/supersede/late completion 不得直写 storage
   或覆盖当前 generation。
+- 控制器主动加载与订阅共用已发布快照。读取或规范化写回期间有新通知、保存回执或后续读取时，旧读取只能返回当前快照。重置或清空后没有有效快照时，旧读取以 `OPTIONS_LOAD_INVALIDATED` 结束。规范化只对变化字段发起条件写回，后台按解码后的运行时值核对，成功后以回执为准。首次加载如已发生本地编辑，沿用现有草稿会话。回归见 `tests/e2e/yamlOverridesFlow.test.ts`、`tests/unit/options/optionsStore.test.ts` 和 `tests/unit/options/optionsController.test.ts`。
 - 兼容层：`chromeOptionsPersistence` 仅作为 `OptionsController` 仍在消费的适配器，不再被视为独立主链。
 - 平台桥接：`PlatformServices.optionsRepository` 已退役；Options UI 与 content/background 主链统一不得再依赖该桥接。
 - 主链职责：background coordinator FIFO 执行 typed patch、strict replace 与 lossless

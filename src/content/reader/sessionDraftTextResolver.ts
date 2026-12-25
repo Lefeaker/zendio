@@ -1,5 +1,5 @@
 import { blockContext, verifiesLegacySubject } from './sessionDraftLegacyBlock';
-import { indexRecords } from './sessionDraftBlockContext';
+import { indexRecords, recordContainer } from './sessionDraftBlockContext';
 import { sha256Hex } from '@shared/sessionDrafts/pageIdentity';
 import {
   type TextSegment,
@@ -55,9 +55,13 @@ export function selectionAnchor(wrapper: HTMLElement, text: string): TextAnchor 
   if (offset < 0 || offset >= first.start + (wrapper.textContent?.length ?? 0)) return;
   const sections = indexSections(segments, fullText.length);
   const section = sections.find((s) => offset >= s.start && offset < s.end);
-  const records = indexRecords(segments, fullText);
-  const owner = records.at(first.node);
-  if (owner) {
+  // Only a definite non-record can skip indexing. New anchors never emit r1/r2.
+  const records =
+    recordContainer(first.node) === null
+      ? undefined
+      : indexRecords(segments, fullText, 'selection');
+  const owner = records?.at(first.node);
+  if (records && owner) {
     const key = records.keyAt(owner, offset);
     const stable =
       key && records.lookup(key) === owner && uniqueInSection(fullText, text, owner) === offset;
@@ -175,7 +179,7 @@ export function createExactTextRangeResolver(
       if (owner?.label && owner.labelEnd <= searchIndex) {
         // The old tail might describe every station. Accept a digest only
         // if it actually covers this unique leading field.
-        if (recordIndex().lookup(owner.key) !== owner) return null;
+        if (!owner.key || recordIndex().lookup(owner.key) !== owner) return null;
         if (!anchor.block && searchIndex - owner.start > 48) return null;
         if (
           anchor.block &&

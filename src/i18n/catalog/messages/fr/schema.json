@@ -468,5 +468,9 @@
   "schemaResourceChangelogV040Bullet1": "Collez des images et corrigez vos annotations avant l’exportation.",
   "schemaResourceChangelogV040Panels": "Passez de la liste au carnet dans les panneaux de lecture et de vidéo sans renuméroter vos notes de bas de page.",
   "schemaResourceChangelogV040Recovery": "Les brouillons restaurent mieux les annotations et les captures d’écran. Les notes vidéo prises à la même seconde restent distinctes.",
-  "schemaResourceChangelogV040Browsers": "Prise en charge de Brave, Opera, Vivaldi et Comet sur ordinateur."
+  "schemaResourceChangelogV040Browsers": "Prise en charge de Brave, Opera, Vivaldi et Comet sur ordinateur.",
+  "schemaResourceChangelogV041Summary": "Correction d’un oubli possible du dernier commentaire lors de l’export au clavier.",
+  "schemaResourceChangelogV041Export": "Après avoir modifié un commentaire dans le panneau de lecture ou de vidéo, vous pouvez exporter sans appuyer sur Entrée.",
+  "schemaResourceChangelogV041Drafts": "Les brouillons récupèrent mieux les dernières modifications après l’actualisation ou la fermeture de l’onglet.",
+  "schemaResourceChangelogV041Settings": "Les réponses tardives lors de l’enregistrement ou de l’importation des paramètres n’écrasent plus les changements récents."
 }

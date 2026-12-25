@@ -202,7 +202,7 @@ export function registerRuntimeMessageListener(
       return toMessagePayload(result);
     }
     if (isOptionsMutationMessageCandidate(message)) {
-      return dependencies.handleOptionsMutationMessage(message);
+      return dependencies.handleOptionsMutationMessage(message, sender);
     }
     if (isUsageStatsMessageCandidate(message)) {
       return dependencies.handleUsageStatsMessage(message);

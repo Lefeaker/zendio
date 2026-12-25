@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
 import type { Mock } from 'vitest';
 import type { CompleteOptions, StoredOptions } from '@shared/types/options';
-import type { OptionsPatch } from '@shared/types/optionsMutationMessages';
+import { OptionsMutationError, type OptionsPatch } from '@shared/types/optionsMutationMessages';
 import { mergeOptions } from '@shared/config/optionsMerger';
 import { STORED_OPTIONS_DELETE } from '@shared/config/storedOptionsCodec';
 import { createOptionsController } from '@options/app/optionsController';
@@ -111,6 +111,31 @@ describe('OptionsController', () => {
     expect(snapshot?.rest?.baseUrl).toBe('https://example.com/');
   });
 
+  it.each(['initial', 'reload'])(
+    'preserves edits and newer observations while the %s response is in transit',
+    async (phase) => {
+      const controller = createOptionsController({ persistence, formAdapter });
+      if (phase === 'reload') await controller.loadInitialState();
+      const pending = phase === 'initial' ? controller.loadInitialState() : controller.loadRaw();
+      controller.setSnapshot(repositorySnapshot);
+      const draft = mergeOptions({
+        ...repositorySnapshot,
+        aiChat: { ...repositorySnapshot.aiChat, userName: 'unsaved' }
+      });
+      controller.scheduleAutoSave(() => draft);
+      repositorySnapshot = { ...repositorySnapshot, interfaceTheme: 'dark' };
+      controller.setSnapshot(repositorySnapshot);
+      const returned = await pending;
+      await controller.flushPendingAutoSave();
+      expect(saveMock).toHaveBeenCalledWith([{ path: ['aiChat', 'userName'], value: 'unsaved' }]);
+      expect(returned.interfaceTheme).toBe('dark');
+      expect(controller.getSnapshot()).toMatchObject({
+        interfaceTheme: 'dark',
+        aiChat: { userName: 'unsaved' }
+      });
+    }
+  );
+
   it('saves snapshot using form adapter when no draft provided', async () => {
     const onSaveSuccess = vi.fn();
     const controller = createOptionsController({
@@ -184,6 +209,7 @@ describe('OptionsController', () => {
   });
 
   it('rebases mounted non-dirty values while preserving captured local ownership', async () => {
+    vi.useFakeTimers();
     const listeners: Array<(options: StoredOptions) => void> = [];
     persistence.subscribe = vi.fn((listener: (options: StoredOptions) => void) => {
       listeners.push(listener);
@@ -376,6 +402,257 @@ describe('OptionsController', () => {
     expect(rebase.mock.calls.at(-1)?.[1].dirtyPathKeys).toEqual([]);
   });
 
+  it.each(['worker restarted', 'read failed'])(
+    'requires explicit review before retrying an unconfirmed patch when %s',
+    async (failure) => {
+      const controller = createOptionsController({ persistence, formAdapter });
+      await controller.loadInitialState();
+      const desired = structuredClone(repositorySnapshot);
+      desired.fragmentClipper.captureContext = true;
+      const error = new OptionsMutationError('INVALID_OPTIONS_MUTATION', () =>
+        Promise.resolve(failure === 'read failed')
+      );
+      if (failure === 'read failed') loadMock.mockRejectedValueOnce(new Error('read unavailable'));
+      saveMock.mockRejectedValueOnce(error);
+      controller.scheduleAutoSave(() => desired);
+      await expect(controller.flushPendingAutoSave()).rejects.toBe(error);
+      await controller.flushPendingAutoSave();
+      await controller.flushPendingAutoSave('pagehide');
+      expect(saveMock).toHaveBeenCalledOnce();
+      expect(repositorySnapshot.fragmentClipper.captureContext).toBe(false);
+      await controller.flushPendingAutoSave('reviewed');
+      expect(saveMock).toHaveBeenCalledTimes(2);
+      expect(repositorySnapshot.fragmentClipper.captureContext).toBe(true);
+    }
+  );
+
+  it('preserves an edit made while checking an earlier commit on the same field', async () => {
+    const onSaveSuccess = vi.fn();
+    const controller = createOptionsController({ persistence, formAdapter, onSaveSuccess });
+    await controller.loadInitialState();
+    const first = structuredClone(repositorySnapshot);
+    first.fragmentClipper.captureContext = true;
+    const last = structuredClone(repositorySnapshot);
+    const check = vi.fn(() => Promise.resolve(true));
+    loadMock.mockResolvedValueOnce(first);
+    saveMock.mockRejectedValueOnce(new OptionsMutationError('INVALID_OPTIONS_MUTATION', check));
+    controller.scheduleAutoSave(() => first);
+    const flush = controller.flushPendingAutoSave();
+    controller.scheduleAutoSave(() => last);
+    await flush;
+    expect(check).toHaveBeenCalledOnce();
+    expect(saveMock).toHaveBeenCalledTimes(2);
+    // Only the second patch had an acknowledgement. Never announce the older
+    // value as saved after verifying its commit and observing a newer edit.
+    expect(onSaveSuccess).toHaveBeenCalledOnce();
+    expect(onSaveSuccess).toHaveBeenCalledWith('auto', last, {
+      intentId: 2,
+      admissionGeneration: 2
+    });
+    expect(saveMock).toHaveBeenLastCalledWith([
+      { path: ['fragmentClipper', 'captureContext'], value: false }
+    ]);
+    expect(controller.getSnapshot()?.fragmentClipper?.captureContext).toBe(false);
+  });
+
+  it('does not resend a settled field with a queued edit after another page supersedes it', async () => {
+    vi.useFakeTimers();
+    const controller = createOptionsController({ persistence, formAdapter });
+    await controller.loadInitialState();
+    const original = structuredClone(repositorySnapshot);
+    const first = structuredClone(original);
+    first.fragmentClipper.captureContext = true;
+    let release = () => {};
+    saveMock.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          repositorySnapshot = structuredClone(first);
+          release = () => resolve(first);
+        })
+    );
+    controller.scheduleAutoSave(() => first);
+    await vi.advanceTimersByTimeAsync(400);
+    const latest = structuredClone(first);
+    latest.video.floatingPromptEnabled = !first.video.floatingPromptEnabled;
+    controller.scheduleAutoSave(() => latest);
+    await vi.advanceTimersByTimeAsync(400);
+    // A second page writes before the first reply, with both notifications delayed.
+    repositorySnapshot = original;
+    release();
+    await controller.flushPendingAutoSave();
+    expect(saveMock).toHaveBeenLastCalledWith([
+      { path: ['video', 'floatingPromptEnabled'], value: latest.video.floatingPromptEnabled }
+    ]);
+    expect(repositorySnapshot.fragmentClipper.captureContext).toBe(false);
+  });
+
+  it.each(['success', 'failure'])(
+    'hands off a queued reversal on pagehide before the first %s is delivered',
+    async (result) => {
+      vi.useFakeTimers();
+      const controller = createOptionsController({ persistence, formAdapter });
+      await controller.loadInitialState();
+      const original = structuredClone(repositorySnapshot);
+      const first = structuredClone(original);
+      first.fragmentClipper.captureContext = !original.fragmentClipper.captureContext;
+      first.interfaceTheme = 'dark';
+      let release = () => {};
+      saveMock.mockImplementationOnce(
+        () =>
+          new Promise((resolve, reject) => {
+            release = () => (result === 'success' ? resolve(first) : reject(new Error('failed')));
+          })
+      );
+      controller.scheduleAutoSave(() => first);
+      await vi.advanceTimersByTimeAsync(400);
+      controller.scheduleAutoSave(() => ({ ...first, fragmentClipper: original.fragmentClipper }));
+      await vi.advanceTimersByTimeAsync(400);
+      expect(saveMock).toHaveBeenCalledTimes(1);
+      const exit = controller.flushPendingAutoSave('pagehide');
+      try {
+        expect(saveMock).toHaveBeenCalledTimes(2);
+        expect(saveMock).toHaveBeenLastCalledWith([
+          {
+            path: ['fragmentClipper', 'captureContext'],
+            value: original.fragmentClipper.captureContext
+          }
+        ]);
+      } finally {
+        release();
+        await exit;
+      }
+      await vi.advanceTimersByTimeAsync(0);
+      expect(saveMock).toHaveBeenCalledTimes(2);
+    }
+  );
+
+  it.each(['clipboard', 'replace'])(
+    'transfers only edits since import started on immediate pagehide during %s',
+    async (phase) => {
+      const controller = createOptionsController({ persistence, formAdapter });
+      await controller.loadInitialState();
+      const before = structuredClone(repositorySnapshot);
+      before.templates.article = 'obsolete';
+      controller.scheduleAutoSave(() => before);
+      const finish = controller.beginImport();
+      let release = () => {};
+      const imported = mergeOptions({ templates: { article: 'imported' } });
+      replaceMock.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            release = () => resolve(imported);
+          })
+      );
+      const pending = phase === 'replace' ? controller.applyImportedConfig(imported) : undefined;
+      if (pending) await vi.waitFor(() => expect(replaceMock).toHaveBeenCalledOnce());
+      const latest = structuredClone(before);
+      latest.aiChat.userName = 'edited';
+      controller.scheduleAutoSave(() => latest);
+      const exit = controller.flushPendingAutoSave('pagehide');
+      try {
+        expect(saveMock).toHaveBeenCalledWith([{ path: ['aiChat', 'userName'], value: 'edited' }]);
+      } finally {
+        release();
+        await pending;
+        finish();
+        await exit;
+      }
+      expect(saveMock).toHaveBeenCalledOnce();
+    }
+  );
+
+  it.each(['missing', 'unreadable'])(
+    'keeps pre-import fields under review after %s confirmation and a later rejection',
+    async (failure) => {
+      const controller = createOptionsController({ persistence, formAdapter });
+      await controller.loadInitialState();
+      const before = structuredClone(repositorySnapshot);
+      before.aiChat.userName = 'pending';
+      controller.scheduleAutoSave(() => before);
+      const imported = mergeOptions({ aiChat: { userName: 'imported' } });
+      const error = new OptionsMutationError('INVALID_OPTIONS_MUTATION', () =>
+        Promise.resolve(failure === 'unreadable')
+      );
+      if (failure === 'unreadable') loadMock.mockRejectedValueOnce(new Error('unavailable'));
+      replaceMock
+        .mockRejectedValueOnce(error)
+        .mockRejectedValueOnce(new OptionsMutationError('OPTIONS_STORAGE_FAILURE'));
+      await expect(controller.applyImportedConfig(imported)).rejects.toBe(error);
+      await expect(controller.applyImportedConfig(imported)).rejects.toMatchObject({
+        code: 'OPTIONS_STORAGE_FAILURE'
+      });
+      await controller.flushPendingAutoSave();
+      await controller.flushPendingAutoSave('pagehide');
+      expect(saveMock).not.toHaveBeenCalled();
+      const latest = structuredClone(before);
+      latest.aiChat.userName = 'reviewed';
+      controller.scheduleAutoSave(() => latest);
+      await controller.flushPendingAutoSave();
+      expect(saveMock).toHaveBeenCalledOnce();
+      expect(saveMock).toHaveBeenLastCalledWith([
+        { path: ['aiChat', 'userName'], value: 'reviewed' }
+      ]);
+      expect(replaceMock).toHaveBeenCalledTimes(2);
+    }
+  );
+
+  it.each(['during', 'after'])(
+    'preserves a reversal %s a failed replacement check despite a stale base',
+    async (timing) => {
+      const controller = createOptionsController({ persistence, formAdapter });
+      await controller.loadInitialState();
+      const initial = structuredClone(repositorySnapshot);
+      const before = structuredClone(initial);
+      before.fragmentClipper.captureContext = true;
+      controller.scheduleAutoSave(() => before);
+      replaceMock.mockImplementationOnce((replacement) => {
+        repositorySnapshot = mergeOptions(replacement);
+        if (timing === 'during') controller.scheduleAutoSave(() => initial);
+        return Promise.reject(
+          new OptionsMutationError('INVALID_OPTIONS_MUTATION', () => Promise.resolve(false))
+        );
+      });
+      await expect(controller.applyImportedConfig(before)).rejects.toMatchObject({
+        code: 'INVALID_OPTIONS_MUTATION'
+      });
+      if (timing === 'after') controller.scheduleAutoSave(() => initial);
+      await controller.flushPendingAutoSave();
+      expect(saveMock).toHaveBeenCalledWith([
+        { path: ['fragmentClipper', 'captureContext'], value: false }
+      ]);
+      expect(repositorySnapshot.fragmentClipper.captureContext).toBe(false);
+    }
+  );
+
+  it('keeps the return to the original value during a recovered import and a later same-field edit', async () => {
+    const controller = createOptionsController({ persistence, formAdapter });
+    await controller.loadInitialState();
+    const initial = structuredClone(repositorySnapshot);
+    initial.aiChat.userName = 'initial';
+    controller.setSnapshot(initial);
+    const before = structuredClone(initial);
+    before.aiChat.userName = 'old';
+    controller.scheduleAutoSave(() => before);
+    const imported = structuredClone(initial);
+    imported.aiChat.userName = 'imported';
+    replaceMock.mockRejectedValueOnce(
+      new OptionsMutationError('INVALID_OPTIONS_MUTATION', () => {
+        controller.scheduleAutoSave(() => initial);
+        return Promise.resolve(true);
+      })
+    );
+    loadMock.mockResolvedValueOnce(imported);
+    await controller.applyImportedConfig(imported);
+    await controller.flushPendingAutoSave();
+    expect(saveMock).toHaveBeenLastCalledWith([{ path: ['aiChat', 'userName'], value: 'initial' }]);
+    const next = structuredClone(repositorySnapshot);
+    next.aiChat.userName = 'latest';
+    controller.scheduleAutoSave(() => next);
+    await controller.flushPendingAutoSave();
+    expect(repositorySnapshot.aiChat.userName).toBe('latest');
+    expect(replaceMock).toHaveBeenCalledOnce();
+  });
+
   it('uses strict replacement for imported configuration', async () => {
     const controller = createOptionsController({ persistence, formAdapter });
     await controller.loadInitialState();
@@ -386,6 +663,100 @@ describe('OptionsController', () => {
     expect(replaceMock).toHaveBeenCalledWith(imported);
     expect(saveMock).not.toHaveBeenCalled();
   });
+
+  it('uses the latest observed snapshot for the form and callbacks after a late import acknowledgement', async () => {
+    const onSaveSuccess = vi.fn();
+    const controller = createOptionsController({ persistence, formAdapter, onSaveSuccess });
+    await controller.loadInitialState();
+    const imported = mergeOptions({ interfaceTheme: 'dark', aiChat: { userName: 'imported' } });
+    const remote = mergeOptions({ interfaceTheme: 'light', aiChat: { userName: 'updated' } });
+    replaceMock.mockImplementationOnce(() => {
+      controller.setSnapshot(imported);
+      controller.setSnapshot(remote);
+      return Promise.resolve(imported);
+    });
+    await controller.applyImportedConfig(imported);
+    expect(controller.getSnapshot()).toEqual(remote);
+    expect(applyMock).toHaveBeenCalledWith(remote);
+    expect(onSaveSuccess).toHaveBeenCalledWith('import', remote);
+  });
+
+  it.each([true, false])(
+    'keeps new edits through an import when replacement succeeds=%s',
+    async (succeeds) => {
+      vi.useFakeTimers();
+      const controller = createOptionsController({
+        persistence,
+        formAdapter,
+        autoSaveDebounceMs: 10
+      });
+      await controller.loadInitialState();
+      const original = structuredClone(repositorySnapshot);
+      original.aiChat.userName = 'before';
+      original.templates.article = 'before';
+      controller.scheduleAutoSave(() => original);
+      const imported = mergeOptions({
+        aiChat: { userName: 'imported' },
+        templates: { article: 'imported' }
+      });
+      let release: (() => void) | undefined;
+      replaceMock.mockImplementationOnce(
+        () =>
+          new Promise((resolve, reject) => {
+            release = () => {
+              if (!succeeds) return reject(new Error('replace failed'));
+              repositorySnapshot = structuredClone(imported);
+              resolve(imported);
+            };
+          })
+      );
+      const pending = controller.applyImportedConfig(imported);
+      await vi.advanceTimersByTimeAsync(0);
+      const latest = structuredClone(original);
+      latest.aiChat.userName = 'after';
+      controller.scheduleAutoSave(() => latest);
+      await vi.advanceTimersByTimeAsync(10);
+      expect(saveMock).not.toHaveBeenCalled();
+      release?.();
+      if (succeeds) {
+        await pending;
+        expect(applyMock.mock.calls.at(-1)?.[0]).toMatchObject({
+          aiChat: { userName: 'after' },
+          templates: { article: 'imported' }
+        });
+      } else await expect(pending).rejects.toThrow('replace failed');
+      await controller.flushPendingAutoSave();
+      expect(saveMock).toHaveBeenCalledTimes(1);
+      expect(repositorySnapshot.aiChat.userName).toBe('after');
+      expect(repositorySnapshot.templates.article).toBe(succeeds ? 'imported' : 'before');
+      expect(controller.getSnapshot()).toEqual(repositorySnapshot);
+    }
+  );
+
+  it.each([true, false])(
+    'reconciles a reversal to the original value when replacement succeeds=%s',
+    async (succeeds) => {
+      const controller = createOptionsController({ persistence, formAdapter });
+      await controller.loadInitialState();
+      const mounted = vi.fn<(draft: CompleteOptions, transition: MountedDraftRebase) => void>();
+      controller.bindMountedDraftRebase(mounted);
+      const original = structuredClone(repositorySnapshot);
+      const imported = structuredClone(original);
+      imported.interfaceTheme = 'dark';
+      const before = structuredClone(original);
+      before.interfaceTheme = 'light';
+      controller.scheduleAutoSave(() => before);
+      if (!succeeds) replaceMock.mockRejectedValueOnce(new Error('replace failed'));
+      const pending = controller.applyImportedConfig(imported);
+      controller.scheduleAutoSave(() => original);
+      if (succeeds) await pending;
+      else await expect(pending).rejects.toThrow('replace failed');
+      await controller.flushPendingAutoSave();
+      expect(repositorySnapshot.interfaceTheme).toBe(original.interfaceTheme);
+      expect(saveMock).toHaveBeenCalledTimes(succeeds ? 1 : 0);
+      expect(mounted.mock.calls.at(-1)?.[1].dirtyPathKeys).toEqual([]);
+    }
+  );
 
   it('preserves the pre-import dirty intent when strict replacement fails', async () => {
     vi.useFakeTimers();

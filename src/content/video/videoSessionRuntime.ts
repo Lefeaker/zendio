@@ -1,3 +1,4 @@
+import type { SessionExportRecoveryAction } from '@shared/sessionDrafts/exportAttempt';
 import { isDraftTooLarge } from '../sessionDrafts/sessionDraftPersister';
 import { createVideoNotebook } from './videoNotebookModel';
 import { assertSessionDraftRestorePage } from '../sessionDrafts/sessionDraftClientState';
@@ -37,6 +38,7 @@ import {
 } from './sessionOperations';
 import {
   removeVideoSessionCapture,
+  commitVideoSessionCaptureEdit,
   submitVideoSessionCaptureEdit,
   toggleVideoSessionCaptureScreenshot
 } from './videoSessionCaptureMutations';
@@ -132,10 +134,7 @@ export class VideoSession {
         this.mutationCoordinator.runCaptureMutation(transaction),
       ensureCaptureHighlight: (capture: VideoFragmentCapture) =>
         this.ensureCaptureHighlight(capture),
-      resumeExport: (action) => {
-        this.state.exportRecoveryAction = action;
-        void this.finish();
-      },
+      resumeExport: (action) => void this.finish(action),
       drafts: this.draftController
     });
   }
@@ -545,6 +544,8 @@ export class VideoSession {
   private readonly runEnding = createSessionEndingCoordinator({
     state: this.state,
     waitForIdle: () => this.mutationCoordinator.waitForIdle(),
+    comments: () => this.draftController.syncCommentDrafts(),
+    submit: (id, comment) => commitVideoSessionCaptureEdit(this.operationContext, id, comment),
     hasPendingFinalization: () =>
       !this.isCleaningUp && (this.state.exportDispatched || this.draftController.isTerminalPending),
     present: (mode) => setSessionPanelRecovery(this.doc, 'video', mode),
@@ -555,9 +556,9 @@ export class VideoSession {
   });
 
   private readonly cleanupAfterEnding = (): void => void this.cleanup();
-  private async finish(): Promise<void> {
-    if (this.state.flushNotebook && !(await this.state.flushNotebook())) return;
-    await this.runEnding(() => finishVideoSession(this.operationContext, this.cleanupAfterEnding));
+  private finish(recovery?: SessionExportRecoveryAction): Promise<void> {
+    const finish = () => finishVideoSession(this.operationContext, this.cleanupAfterEnding);
+    return this.runEnding(finish, { recovery });
   }
 
   private cancel(source?: 'button'): void {

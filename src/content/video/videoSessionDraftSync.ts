@@ -1,3 +1,4 @@
+import { isPageExit } from '../runtime/contentSessionRegistry';
 import { notebookFields } from '@content/shared/panels/notebookDocument';
 import { bucketCount, type FeatureTimer } from '../../shared/analytics';
 import { VIDEO_TITLE_FALLBACK } from '../../i18n/catalog/runtimeFallbackMessages';
@@ -180,7 +181,7 @@ export function bindVideoSessionDraftPersistence(
   // already released draft on the way out. A cached page can resume.
   let leaving = false;
   const leave = (event: Event) => {
-    if ('persisted' in event && event.persisted) {
+    if (!isPageExit(event)) {
       flushActiveDraftNow();
       return;
     }
@@ -195,11 +196,9 @@ export function bindVideoSessionDraftPersistence(
   };
   view.document.addEventListener('visibilitychange', flushActiveWhenHidden, { passive: true });
   view.addEventListener('pagehide', leave, { capture: true, passive: true });
-  view.addEventListener('beforeunload', leave, true);
   return () => {
     view.document.removeEventListener('visibilitychange', flushActiveWhenHidden);
     view.removeEventListener('pagehide', leave, true);
-    view.removeEventListener('beforeunload', leave, true);
   };
 }
 

@@ -1,3 +1,4 @@
+import { isObjectRecord } from '@shared/guards/object';
 import { trackDraftRestore } from './contentSessionRegistry';
 import {
   createSessionDraftStorageKey,
@@ -114,12 +115,14 @@ export function startSessionDraftAutoRestore(
       if (
         releasingClaimKeys.has(key) ||
         !isSessionDraftStorageKey(key) ||
-        change.newValue === undefined
+        !isObjectRecord(change.newValue) ||
+        change.newValue.status !== 'restorable'
       ) {
         return false;
       }
       const parsed = SessionDraftEnvelopeSchema.safeParse(change.newValue);
-      return parsed.success && parsed.data.status === 'restorable' && !parsed.data.lease;
+      // Every injected frame receives changes from every tab. Only this page can claim it.
+      return parsed.success && isCurrentPage(parsed.data.mode, parsed.data.pageUrl);
     });
     if (hasRestorableDraft) {
       queueRestore();

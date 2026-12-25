@@ -1,4 +1,8 @@
-import { textRangeEncoder, expandTextRanges, type Fragment } from '../../sessionDrafts/textRanges';
+import {
+  textRangeEncoder,
+  expandTextRanges,
+  type Fragment
+} from '@shared/sessionDrafts/textRanges';
 import { notebookPayloadSchema } from '@shared/sessionDrafts/notebook';
 import { SESSION_DRAFT_MAX_ENVELOPE_BYTES } from '@shared/sessionDrafts/types';
 import { frameToken, replaceFrameSlots } from './notebookFrames';
@@ -37,6 +41,8 @@ export function storedNotebook(
   // Never strand a small user replacement behind a large, non-overlapping
   // generated baseline. The edited body remains authoritative after restore.
   if (
+    // Each UTF-16 unit needs at least one UTF-8 byte, even across surrogate pairs.
+    notebook.length < SESSION_DRAFT_MAX_ENVELOPE_BYTES &&
     new TextEncoder().encode(JSON.stringify(packed)).length > SESSION_DRAFT_MAX_ENVELOPE_BYTES &&
     new TextEncoder().encode(notebook).length < SESSION_DRAFT_MAX_ENVELOPE_BYTES
   )

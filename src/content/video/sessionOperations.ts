@@ -4,6 +4,7 @@ import { notebookFields, notebookBody } from '@content/shared/panels/notebookDoc
 import { snapshotVideoExportCaptures } from './videoSessionExporter';
 import {
   canContinueVideoExport,
+  hasVideoExportSource,
   needsOriginalScreenshot,
   screenshotRecoveryNotice,
   showMissingScreenshot,
@@ -14,12 +15,11 @@ import {
   createSessionExportAttempt,
   prepareSessionExportDispatch
 } from '../../shared/sessionDrafts/exportAttempt';
+import { ClipSaveError, readClipSaveResult } from '../../shared/types/clipResult';
 import {
-  ClipSaveError,
-  createClipSaveFailure,
-  preserveClipAttachmentProgress,
-  readClipSaveResult
-} from '../../shared/types/clipResult';
+  decideSessionExportRecovery,
+  resolveSessionExportFailure
+} from '../sessionDrafts/sessionExportRecovery';
 import {
   clearSessionExportNotice,
   showSessionExportNotice
@@ -306,38 +306,37 @@ export async function finishVideoSession(
   const recoveryAction = context.state.exportRecoveryAction;
   context.state.exportRecoveryAction = undefined;
   if (previousAttempt && !context.state.exportDispatched) {
-    if (recoveryAction === 'continue') {
-      if (
-        !canContinueVideoExport(context) ||
-        !previousAttempt.attachmentProgress ||
-        previousAttempt.attachmentProgress.blocked ||
-        videoExportSnapshotId(context) !== previousAttempt.snapshotId
-      ) {
-        showSessionExportNotice(
-          context.doc,
-          'video',
-          'saveContinuationUnavailable',
-          context.resumeExport,
-          previousAttempt
-        );
-        return;
-      }
-    } else if (recoveryAction === 'save-again') {
+    const decision = decideSessionExportRecovery(
+      previousAttempt,
+      recoveryAction,
+      () => videoExportSnapshotId(context),
+      () => hasVideoExportSource(context)
+    );
+    if (decision === 'prompt') {
+      showVideoExportRecovery(context);
+      return;
+    }
+    if (decision === 'unavailable') {
+      showSessionExportNotice(
+        context.doc,
+        'video',
+        'saveContinuationUnavailable',
+        context.resumeExport,
+        previousAttempt
+      );
+      return;
+    }
+    if (decision === 'save-again' || decision === 'changed') {
       context.state.exportAttempt = undefined;
       context.state.frozenExportPayload = undefined;
-    } else if (recoveryAction === 'confirm-saved' || previousAttempt.outcome === 'saved') {
-      if (videoExportSnapshotId(context) !== previousAttempt.snapshotId) {
-        context.state.exportAttempt = undefined;
-        context.state.frozenExportPayload = undefined;
+      if (decision === 'changed') {
         await persistVideoExportAttempt(context);
         showSessionExportNotice(context.doc, 'video', 'saveRecoveryChanged');
         return;
       }
+    } else if (decision === 'confirmed') {
       context.state.exportDispatched = true;
       context.state.frozenExportPayload = undefined;
-    } else {
-      showVideoExportRecovery(context);
-      return;
     }
   }
   if (!context.state.exportDispatched && showMissingScreenshot(context)) return;
@@ -465,32 +464,17 @@ export async function finishVideoSession(
     onCleanup();
   } catch (error) {
     console.error('[VideoSession] Export failed:', error);
-    const failure = preserveClipAttachmentProgress(
-      error instanceof ClipSaveError
-        ? error.result
-        : createClipSaveFailure(
-            writeRequested ? 'unknown' : 'failed',
-            resolveVideoFailureCategory(error)
-          ),
-      recoveryAction === 'continue'
-        ? (writeRequested ? context.state.exportAttempt : previousAttempt)?.attachmentProgress
-        : undefined
-    );
-    if (failure.attachmentProgress && context.state.exportAttempt) {
-      context.state.exportAttempt = {
-        ...context.state.exportAttempt,
-        attachmentProgress: failure.attachmentProgress
-      };
-      if (failure.attachmentProgress.blocked) context.state.frozenExportPayload = undefined;
-      await persistVideoExportAttempt(context).catch(() => undefined);
-    }
-    if (
-      !context.state.exportDispatched &&
-      failure.outcome === 'failed' &&
-      !failure.attachmentProgress
-    ) {
-      context.state.exportAttempt = undefined;
-      context.state.frozenExportPayload = undefined;
+    const category = resolveVideoFailureCategory(error);
+    const { failure, update } = resolveSessionExportFailure({
+      result: error instanceof ClipSaveError ? error.result : undefined,
+      category,
+      writeRequested,
+      continuation: recoveryAction === 'continue' ? previousAttempt : undefined,
+      state: context.state
+    });
+    if (update) {
+      context.state.exportAttempt = update.attempt;
+      if (update.discardPayload) context.state.frozenExportPayload = undefined;
       await persistVideoExportAttempt(context).catch(() => undefined);
     }
     if (!context.state.exportDispatched)
@@ -515,7 +499,7 @@ export async function finishVideoSession(
     emitVideoUsageEvent(context.dependencies, 'video_export_failed', {
       platform: mapVideoAnalyticsPlatform(context.state.platform),
       destination: resolveVideoExportDestination(exportDestination),
-      failure_category: resolveVideoFailureCategory(error)
+      failure_category: category
     });
     context.applyHint('failure');
     context.state.exporting = false;

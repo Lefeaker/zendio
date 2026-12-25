@@ -1,8 +1,5 @@
 import { resolveFragmentCommentHeading } from './fragmentCommentHeading';
-import {
-  extractSelectionClip,
-  type SelectionClipResult
-} from '../../extractors/selectionExtractor';
+import type { SelectionClipResult } from '../../extractors/selectionExtractor';
 
 import type { SelectionPromptLifecycleHandlers } from '../../runtime/clipFlowTypes';
 import type { ReaderBootstrapHighlight } from '../../reader/types';
@@ -166,6 +163,8 @@ export function createSelectionController(deps: SelectionClipDependencies): Sele
 
     let clip: SelectionClipResult;
     try {
+      // The prompt already loaded this entry. Keep Markdown conversion off idle pages.
+      const { extractSelectionClip } = await import('../../runtime/clipFlowSelection');
       clip = await extractSelectionClip({
         doc,
         url,
