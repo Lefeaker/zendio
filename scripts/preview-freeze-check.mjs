@@ -34,7 +34,7 @@ const REQUIRED_EQUAL_COMPARISONS = new Set([
   'production source options/index.html vs latest built options/index.html'
 ]);
 const STANDALONE = 'current generated standalone preview';
-const STANDALONE_SHA256 = '7679c54eea557f835c66c026105ccc80d942aab5d96e45251aae8d6693dfdb6b';
+const STANDALONE_SHA256 = '9aca435bb4e52502179d9b03ed049cd48abc4223b68fddb081213600b7184d76';
 const ALLOWED_PREVIEW_DRIFT = new Map([
   [
     'original reference index.html vs current generated preview index.html',
@@ -130,8 +130,8 @@ const ALLOWED_PREVIEW_DRIFT = new Map([
       // 0.4.0 adds language metadata, guide links, session controls and the release entry.
       // The JS bundle and standalone page also include vault IDs, path timestamps,
       // recovery messages, overlay data, multiline notes and clipper header controls.
-      // Only the short Zendio name and the ID-only Edge store link changed.
-      rightSha256: '256b5336b04aece92a1f99e317bcf132e26db82e2c744b3ce9af0577dcb3738f'
+      // v0.4.1 updates the version label and adds a summary and three changelog bullets.
+      rightSha256: '88cb66c5c5983d58c872162cb24b37ccb9c2d7978052b5b72c3ff42617abfeea'
     }
   ]
 ]);

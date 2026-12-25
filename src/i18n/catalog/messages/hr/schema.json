@@ -468,5 +468,9 @@
   "schemaResourceChangelogV040Bullet1": "Zalijepite slike i uredite komentare prije izvoza.",
   "schemaResourceChangelogV040Panels": "Prebacujte se između popisa i bilježnice u oknima za čitanje i videozapise. Ručno unijeti brojevi fusnota ostaju isti.",
   "schemaResourceChangelogV040Recovery": "Bilješke i snimke zaslona pouzdanije se vraćaju u skicama. Bilješke iz iste sekunde videozapisa spremaju se odvojeno.",
-  "schemaResourceChangelogV040Browsers": "Dodana je podrška za Brave, Opera, Vivaldi i Comet na računalu."
+  "schemaResourceChangelogV040Browsers": "Dodana je podrška za Brave, Opera, Vivaldi i Comet na računalu.",
+  "schemaResourceChangelogV041Summary": "Ispravljena je pogreška zbog koje je pri izvozu tipkovnim prečacem mogao nedostajati zadnji komentar.",
+  "schemaResourceChangelogV041Export": "Nakon uređivanja komentara na ploči za čitanje ili video možete odmah izvesti bilješku bez pritiska na Enter.",
+  "schemaResourceChangelogV041Drafts": "Pri ponovnom otvaranju skice nakon osvježavanja ili zatvaranja kartice pouzdanije se vraćaju zadnje izmjene.",
+  "schemaResourceChangelogV041Settings": "Zakašnjeli odgovori pri spremanju ili uvozu postavki više ne prepisuju novije izmjene."
 }

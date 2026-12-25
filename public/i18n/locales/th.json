@@ -788,7 +788,7 @@
     "vaultNameLabel": "ชื่อห้องนิรภัย",
     "vaultNamePlaceholder": "YourVault",
     "vaultRulesTitle": "กฎ การ จด จํา",
-    "versionNumber": "v0.4.0",
+    "versionNumber": "v0.4.1",
     "videoCacheReloadRequired": "ภาพหน้าจอไม่พร้อมใช้งาน คัดลอกบันทึก โหลด Zendio ใหม่ในหน้าส่วนขยาย แล้วโหลดหน้านี้ใหม่",
     "videoCaptureCancelLabel": "ยกเลิก",
     "videoCaptureDeleteLabel": "ลบการจับภาพ",

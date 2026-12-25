@@ -468,5 +468,9 @@
   "schemaResourceChangelogV040Bullet1": "Bandika picha na urekebishe maoni kabla ya kuhamisha faili.",
   "schemaResourceChangelogV040Panels": "Badili kati ya orodha na daftari kwenye vidirisha vya kusoma na video bila kubadilisha nambari za tanbihi ulizoweka mwenyewe.",
   "schemaResourceChangelogV040Recovery": "Maoni na picha za skrini kwenye rasimu hurejeshwa kwa uhakika zaidi. Madokezo ya sekunde moja ya video huhifadhiwa kando.",
-  "schemaResourceChangelogV040Browsers": "Brave, Opera, Vivaldi na Comet sasa zinatumika kwenye kompyuta."
+  "schemaResourceChangelogV040Browsers": "Brave, Opera, Vivaldi na Comet sasa zinatumika kwenye kompyuta.",
+  "schemaResourceChangelogV041Summary": "Tumerekebisha hitilafu iliyoweza kuacha maoni ya mwisho wakati wa kuhamisha kwa kutumia njia ya mkato ya kibodi.",
+  "schemaResourceChangelogV041Export": "Baada ya kuhariri maoni kwenye kidirisha cha kusoma au cha video, unaweza kuhamisha bila kubonyeza Enter kwanza.",
+  "schemaResourceChangelogV041Drafts": "Mabadiliko ya hivi karibuni hurejeshwa kwa uhakika zaidi unapofungua tena rasimu baada ya kupakia upya au kufunga kichupo.",
+  "schemaResourceChangelogV041Settings": "Majibu yanayochelewa unapohifadhi au kuleta mipangilio hayafuti tena mabadiliko mapya."
 }

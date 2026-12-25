@@ -468,5 +468,9 @@
   "schemaResourceChangelogV040Bullet1": "ወደ ፋይል ከመላክዎ በፊት ምስሎችን ይለጥፉ እና ማብራሪያዎችን ያሻሽሉ።",
   "schemaResourceChangelogV040Panels": "በንባብና በቪዲዮ ፓነሎች ውስጥ በዝርዝሩና በማስታወሻ ደብተሩ መካከል ሲቀይሩ ያስገቧቸው የግርጌ ማስታወሻ ቁጥሮች አይቀየሩም።",
   "schemaResourceChangelogV040Recovery": "በረቂቆች ውስጥ ያሉ አስተያየቶችና የማያ ገጽ ቅጂዎች በተሻለ ሁኔታ ይመለሳሉ። በአንድ ሰከንድ የተጻፉ የቪዲዮ ማስታወሻዎች ለየብቻ ይቀመጣሉ።",
-  "schemaResourceChangelogV040Browsers": "በኮምፒውተር ላይ Brave፣ Opera፣ Vivaldi እና Comet አሁን ይደገፋሉ።"
+  "schemaResourceChangelogV040Browsers": "በኮምፒውተር ላይ Brave፣ Opera፣ Vivaldi እና Comet አሁን ይደገፋሉ።",
+  "schemaResourceChangelogV041Summary": "በቁልፍ ሰሌዳ አቋራጭ ወደ ውጭ ሲላክ የመጨረሻው አስተያየት አንዳንድ ጊዜ የሚቀርበት ችግር ተፈትቷል።",
+  "schemaResourceChangelogV041Export": "በንባብ ወይም በቪዲዮ ፓነል ላይ አስተያየት ካርትዑ በኋላ Enter ሳይጫኑ በቀጥታ ወደ ውጭ መላክ ይችላሉ።",
+  "schemaResourceChangelogV041Drafts": "ትሩን ዳግም ከጫኑ ወይም ከዘጉ በኋላ ረቂቁን እንደገና ሲከፍቱ የቅርብ ጊዜ ለውጦች በተሻለ ሁኔታ ይመለሳሉ።",
+  "schemaResourceChangelogV041Settings": "ቅንብሮችን ሲያስቀምጡ ወይም ሲያስመጡ ዘግይተው የሚደርሱ ምላሾች አዲስ ለውጦችን አይተኩም።"
 }

@@ -468,5 +468,9 @@
   "schemaResourceChangelogV040Bullet1": "Mag-paste ng mga larawan at baguhin ang mga komento bago mag-export.",
   "schemaResourceChangelogV040Panels": "Lumipat sa listahan o notebook sa mga panel ng pagbabasa at video nang hindi nagbabago ang mga numero ng footnote na inilagay mo.",
   "schemaResourceChangelogV040Recovery": "Mas maaasahan ang pagbabalik ng mga anotasyon at screenshot sa draft. Hiwalay na sine-save ang mga tala sa parehong segundo ng video.",
-  "schemaResourceChangelogV040Browsers": "Suportado na ang Brave, Opera, Vivaldi at Comet sa desktop."
+  "schemaResourceChangelogV040Browsers": "Suportado na ang Brave, Opera, Vivaldi at Comet sa desktop.",
+  "schemaResourceChangelogV041Summary": "Naayos ang problema kung saan minsang hindi naisama ang huling komento kapag nag-export gamit ang keyboard shortcut.",
+  "schemaResourceChangelogV041Export": "Pagkatapos mag-edit ng komento sa panel ng pagbabasa o video, puwede nang mag-export nang hindi muna pinipindot ang Enter.",
+  "schemaResourceChangelogV041Drafts": "Mas maaasahan na ang pagpapanumbalik ng mga huling pagbabago kapag binuksan muli ang draft matapos i-reload o isara ang tab.",
+  "schemaResourceChangelogV041Settings": "Hindi na napapatungan ng mga naantalang tugon sa pag-save o pag-import ng mga setting ang mga bagong pagbabago."
 }

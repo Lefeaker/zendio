@@ -468,5 +468,9 @@
   "schemaResourceChangelogV040Bullet1": "برآمد کرنے سے پہلے تصاویر چسپاں کریں اور تبصروں میں ترمیم کریں۔",
   "schemaResourceChangelogV040Panels": "مطالعے اور ویڈیو کے پینل میں فہرست اور نوٹ بک کے درمیان تبدیل کرتے وقت آپ کے درج کردہ حاشیہ نمبر برقرار رہتے ہیں۔",
   "schemaResourceChangelogV040Recovery": "مسودوں کے تبصرے اور اسکرین شاٹس زیادہ قابلِ اعتماد طریقے سے بحال ہوتے ہیں۔ ویڈیو کے ایک ہی سیکنڈ کے نوٹس الگ محفوظ ہوتے ہیں۔",
-  "schemaResourceChangelogV040Browsers": "ڈیسک ٹاپ پر اب Brave، Opera، Vivaldi اور Comet کی سہولت دستیاب ہے۔"
+  "schemaResourceChangelogV040Browsers": "ڈیسک ٹاپ پر اب Brave، Opera، Vivaldi اور Comet کی سہولت دستیاب ہے۔",
+  "schemaResourceChangelogV041Summary": "کی بورڈ شارٹ کٹ سے برآمد کرتے وقت کبھی کبھار آخری تبصرہ رہ جاتا تھا۔ یہ مسئلہ حل کر دیا گیا ہے۔",
+  "schemaResourceChangelogV041Export": "مطالعے یا ویڈیو کے پینل میں تبصرہ تبدیل کرنے کے بعد آپ پہلے Enter دبائے بغیر براہ راست برآمد کر سکتے ہیں۔",
+  "schemaResourceChangelogV041Drafts": "ٹیب دوبارہ لوڈ کرنے یا بند کرنے کے بعد مسودہ دوبارہ کھولنے پر حالیہ تبدیلیاں زیادہ قابل اعتماد طریقے سے بحال ہوتی ہیں۔",
+  "schemaResourceChangelogV041Settings": "ترتیبات محفوظ یا درآمد کرتے وقت تاخیر سے آنے والے جوابات اب نئی تبدیلیوں کو نہیں مٹاتے۔"
 }

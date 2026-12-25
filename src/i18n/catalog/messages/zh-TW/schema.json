@@ -468,5 +468,9 @@
   "schemaResourceChangelogV040Bullet1": "匯出前可以貼上圖片、修改註解，再切回清單繼續摘錄。",
   "schemaResourceChangelogV040Panels": "在閱讀和影片面板中切換摘錄清單與筆記本，手動輸入的註腳會保留原編號。",
   "schemaResourceChangelogV040Recovery": "重新開啟草稿時，註解和螢幕截圖的還原更穩定。同一秒的多則影片筆記也能分別儲存。",
-  "schemaResourceChangelogV040Browsers": "新增對 Brave、Opera、Vivaldi 和 Comet 桌面版的支援。"
+  "schemaResourceChangelogV040Browsers": "新增對 Brave、Opera、Vivaldi 和 Comet 桌面版的支援。",
+  "schemaResourceChangelogV041Summary": "修正使用快速鍵匯出時可能遺漏最後一則註解的問題。",
+  "schemaResourceChangelogV041Export": "在閱讀或影片面板編輯註解後，可直接匯出，無須先按 Enter 確認。",
+  "schemaResourceChangelogV041Drafts": "連續編輯後重新整理或關閉分頁，再開啟草稿時能更可靠地還原最近的修改。",
+  "schemaResourceChangelogV041Settings": "修正匯入或儲存設定時，延遲的回應可能覆蓋新修改的問題。"
 }

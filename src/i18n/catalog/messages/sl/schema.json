@@ -468,5 +468,9 @@
   "schemaResourceChangelogV040Bullet1": "Pred izvozom prilepite slike in popravite opombe.",
   "schemaResourceChangelogV040Panels": "V podoknih za branje in video preklapljajte med seznamom in zvezkom. Ročno vnesene številke sprotnih opomb se ohranijo.",
   "schemaResourceChangelogV040Recovery": "Pripombe in posnetki zaslona v osnutkih se zanesljiveje obnovijo. Zapiski iz iste sekunde videa se shranijo ločeno.",
-  "schemaResourceChangelogV040Browsers": "Dodana je podpora za namizne različice brskalnikov Brave, Opera, Vivaldi in Comet."
+  "schemaResourceChangelogV040Browsers": "Dodana je podpora za namizne različice brskalnikov Brave, Opera, Vivaldi in Comet.",
+  "schemaResourceChangelogV041Summary": "Odpravljena je napaka, zaradi katere je pri izvozu z bližnjico na tipkovnici lahko manjkal zadnji komentar.",
+  "schemaResourceChangelogV041Export": "Po urejanju komentarja v podoknu za branje ali video lahko izvozite brez predhodnega pritiska na Enter.",
+  "schemaResourceChangelogV041Drafts": "Ko po osvežitvi ali zaprtju zavihka znova odprete osnutek, se zadnje spremembe zanesljiveje obnovijo.",
+  "schemaResourceChangelogV041Settings": "Zakasneli odgovori pri shranjevanju ali uvozu nastavitev ne prepišejo več novejših sprememb."
 }

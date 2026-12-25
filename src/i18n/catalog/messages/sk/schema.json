@@ -468,5 +468,9 @@
   "schemaResourceChangelogV040Bullet1": "Pred exportom vložte obrázky a upravte komentáre.",
   "schemaResourceChangelogV040Panels": "Na paneloch čítania a videa môžete prepínať medzi zoznamom a zápisníkom. Ručne zadané čísla poznámok pod čiarou sa zachovajú.",
   "schemaResourceChangelogV040Recovery": "Koncepty spoľahlivejšie obnovujú komentáre a snímky obrazovky. Poznámky z rovnakej sekundy videa sa ukladajú samostatne.",
-  "schemaResourceChangelogV040Browsers": "Pribudla podpora prehliadačov Brave, Opera, Vivaldi a Comet v počítači."
+  "schemaResourceChangelogV040Browsers": "Pribudla podpora prehliadačov Brave, Opera, Vivaldi a Comet v počítači.",
+  "schemaResourceChangelogV041Summary": "Opravená chyba, pre ktorú mohol pri exporte klávesovou skratkou chýbať posledný komentár.",
+  "schemaResourceChangelogV041Export": "Po úprave komentára na paneli čítania alebo videa môžete rovno exportovať bez stlačenia klávesu Enter.",
+  "schemaResourceChangelogV041Drafts": "Po obnovení alebo zatvorení karty sa pri opätovnom otvorení konceptu spoľahlivejšie obnovia posledné úpravy.",
+  "schemaResourceChangelogV041Settings": "Oneskorené odpovede pri ukladaní alebo importe nastavení už neprepisujú novšie zmeny."
 }

@@ -468,5 +468,9 @@
   "schemaResourceChangelogV040Bullet1": "Dışa aktarmadan önce görsel yapıştırın ve açıklamaları düzenleyin.",
   "schemaResourceChangelogV040Panels": "Okuma ve video panellerinde liste ile not defteri arasında geçiş yaparken elle verdiğiniz dipnot numaraları korunur.",
   "schemaResourceChangelogV040Recovery": "Taslaklardaki açıklamalar ve ekran görüntüleri daha güvenilir biçimde geri yüklenir. Aynı saniyedeki video notları ayrı kaydedilir.",
-  "schemaResourceChangelogV040Browsers": "Brave, Opera, Vivaldi ve Comet masaüstü sürümleri artık destekleniyor."
+  "schemaResourceChangelogV040Browsers": "Brave, Opera, Vivaldi ve Comet masaüstü sürümleri artık destekleniyor.",
+  "schemaResourceChangelogV041Summary": "Klavye kısayoluyla dışa aktarırken son yorumun atlanmasına neden olabilen hata düzeltildi.",
+  "schemaResourceChangelogV041Export": "Okuma veya video panelinde yorumu düzenledikten sonra Enter tuşuna basmadan dışa aktarabilirsiniz.",
+  "schemaResourceChangelogV041Drafts": "Sekmeyi yeniledikten veya kapattıktan sonra taslağı yeniden açtığınızda son değişiklikler daha güvenilir şekilde geri yüklenir.",
+  "schemaResourceChangelogV041Settings": "Ayarları kaydederken veya içe aktarırken geciken yanıtlar artık yeni değişikliklerin üzerine yazmıyor."
 }

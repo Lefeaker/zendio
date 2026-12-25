@@ -468,5 +468,9 @@
   "schemaResourceChangelogV040Bullet1": "Plak afbeeldingen en pas annotaties aan voordat je exporteert.",
   "schemaResourceChangelogV040Panels": "Wissel in de lees- en videopanelen tussen de lijst en het notitieboek met behoud van je eigen voetnootnummers.",
   "schemaResourceChangelogV040Recovery": "Aantekeningen en schermafbeeldingen worden betrouwbaarder hersteld in concepten. Videonotities uit dezelfde seconde blijven apart.",
-  "schemaResourceChangelogV040Browsers": "Brave, Opera, Vivaldi en Comet worden nu ook op de desktop ondersteund."
+  "schemaResourceChangelogV040Browsers": "Brave, Opera, Vivaldi en Comet worden nu ook op de desktop ondersteund.",
+  "schemaResourceChangelogV041Summary": "Bij export via een sneltoets kon de laatste opmerking ontbreken. Dit is verholpen.",
+  "schemaResourceChangelogV041Export": "Na het bewerken van een opmerking in het lees- of videopaneel kun je meteen exporteren zonder eerst op Enter te drukken.",
+  "schemaResourceChangelogV041Drafts": "Als je een concept na het vernieuwen of sluiten van het tabblad opnieuw opent, worden recente wijzigingen betrouwbaarder hersteld.",
+  "schemaResourceChangelogV041Settings": "Late reacties bij het opslaan of importeren van instellingen overschrijven nieuwere wijzigingen niet meer."
 }

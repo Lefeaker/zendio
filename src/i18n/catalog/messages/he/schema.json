@@ -468,5 +468,9 @@
   "schemaResourceChangelogV040Bullet1": "הדביקו תמונות וערכו הערות לפני הייצוא.",
   "schemaResourceChangelogV040Panels": "אפשר לעבור בין הרשימה למחברת בחלוניות הקריאה והווידאו בלי לשנות את מספרי הערות השוליים שהוזנו ידנית.",
   "schemaResourceChangelogV040Recovery": "שחזור ההערות וצילומי המסך בטיוטות אמין יותר. הערות וידאו מאותה שנייה נשמרות בנפרד.",
-  "schemaResourceChangelogV040Browsers": "נוספה תמיכה בגרסאות המחשב של Brave, Opera, Vivaldi ו־Comet."
+  "schemaResourceChangelogV040Browsers": "נוספה תמיכה בגרסאות המחשב של Brave, Opera, Vivaldi ו־Comet.",
+  "schemaResourceChangelogV041Summary": "תוקנה תקלה שגרמה לפעמים להשמטת ההערה האחרונה בייצוא באמצעות קיצור מקשים.",
+  "schemaResourceChangelogV041Export": "לאחר עריכת הערה בחלונית הקריאה או הווידאו אפשר לייצא ישירות בלי ללחוץ קודם על Enter.",
+  "schemaResourceChangelogV041Drafts": "שחזור השינויים האחרונים בפתיחה מחדש של טיוטה לאחר רענון או סגירה של הכרטיסייה אמין יותר.",
+  "schemaResourceChangelogV041Settings": "תגובות מאוחרות בעת שמירה או ייבוא של הגדרות כבר לא דורסות שינויים חדשים יותר."
 }

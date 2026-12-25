@@ -468,5 +468,9 @@
   "schemaResourceChangelogV040Bullet1": "Tampal imej dan semak anotasi sebelum mengeksport.",
   "schemaResourceChangelogV040Panels": "Beralih antara senarai dan buku nota dalam panel bacaan dan video tanpa mengubah nombor nota kaki yang dimasukkan secara manual.",
   "schemaResourceChangelogV040Recovery": "Anotasi dan tangkap layar dalam draf dipulihkan dengan lebih baik. Nota pada saat video yang sama disimpan secara berasingan.",
-  "schemaResourceChangelogV040Browsers": "Brave, Opera, Vivaldi dan Comet kini disokong pada desktop."
+  "schemaResourceChangelogV040Browsers": "Brave, Opera, Vivaldi dan Comet kini disokong pada desktop.",
+  "schemaResourceChangelogV041Summary": "Masalah komen terakhir yang kadangkala tertinggal semasa mengeksport dengan pintasan papan kekunci telah dibetulkan.",
+  "schemaResourceChangelogV041Export": "Selepas menyunting komen dalam panel bacaan atau video, anda boleh terus mengeksport tanpa menekan Enter dahulu.",
+  "schemaResourceChangelogV041Drafts": "Perubahan terkini dipulihkan dengan lebih baik apabila draf dibuka semula selepas tab dimuatkan semula atau ditutup.",
+  "schemaResourceChangelogV041Settings": "Respons lewat semasa menyimpan atau mengimport tetapan tidak lagi menulis ganti perubahan terkini."
 }

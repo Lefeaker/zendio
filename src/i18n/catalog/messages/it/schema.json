@@ -468,5 +468,9 @@
   "schemaResourceChangelogV040Bullet1": "Incolla immagini e rivedi le annotazioni prima di esportare.",
   "schemaResourceChangelogV040Panels": "Passa dall’elenco al quaderno nei pannelli di lettura e video senza cambiare la numerazione manuale delle note a piè di pagina.",
   "schemaResourceChangelogV040Recovery": "Le bozze ripristinano annotazioni e schermate con maggiore affidabilità. Le note video dello stesso secondo restano separate.",
-  "schemaResourceChangelogV040Browsers": "Aggiunto il supporto per Brave, Opera, Vivaldi e Comet su computer."
+  "schemaResourceChangelogV040Browsers": "Aggiunto il supporto per Brave, Opera, Vivaldi e Comet su computer.",
+  "schemaResourceChangelogV041Summary": "Corretto un errore che poteva escludere l’ultimo commento dall’esportazione tramite scorciatoia da tastiera.",
+  "schemaResourceChangelogV041Export": "Dopo aver modificato un commento nel pannello di lettura o video, puoi esportare senza prima premere Invio.",
+  "schemaResourceChangelogV041Drafts": "Riaprendo una bozza dopo aver ricaricato o chiuso la scheda, le ultime modifiche vengono recuperate in modo più affidabile.",
+  "schemaResourceChangelogV041Settings": "Le risposte tardive al salvataggio o all’importazione delle impostazioni non sovrascrivono più le modifiche recenti."
 }

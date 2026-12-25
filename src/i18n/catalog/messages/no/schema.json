@@ -468,5 +468,9 @@
   "schemaResourceChangelogV040Bullet1": "Lim inn bilder og rediger kommentarer før eksport.",
   "schemaResourceChangelogV040Panels": "Bytt mellom liste og notatbok i lese- og videopanelene uten at fotnotenumrene du har skrevet inn, endres.",
   "schemaResourceChangelogV040Recovery": "Merknader og skjermbilder gjenopprettes mer pålitelig i utkast. Videonotater fra samme sekund lagres hver for seg.",
-  "schemaResourceChangelogV040Browsers": "Brave, Opera, Vivaldi og Comet støttes nå på datamaskiner."
+  "schemaResourceChangelogV040Browsers": "Brave, Opera, Vivaldi og Comet støttes nå på datamaskiner.",
+  "schemaResourceChangelogV041Summary": "Rettet en feil som kunne utelate den siste kommentaren ved eksport med hurtigtast.",
+  "schemaResourceChangelogV041Export": "Etter å ha redigert en kommentar i lese- eller videopanelet kan du eksportere uten å trykke på Enter først.",
+  "schemaResourceChangelogV041Drafts": "De siste endringene gjenopprettes mer pålitelig når du åpner et utkast igjen etter å ha lastet inn fanen på nytt eller lukket den.",
+  "schemaResourceChangelogV041Settings": "Forsinkede svar ved lagring eller import av innstillinger overskriver ikke lenger nyere endringer."
 }
