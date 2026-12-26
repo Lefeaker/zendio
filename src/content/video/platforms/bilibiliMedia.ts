@@ -138,6 +138,40 @@ function includeSegments(load: MediaLoad, entries: PerformanceEntry[]) {
   }
 }
 
+export const BILIBILI_MEDIA_EVENTS = [
+  'loadstart',
+  'emptied',
+  'loadeddata',
+  'playing',
+  'seeking',
+  'seeked',
+  'canplay',
+  'progress'
+] as const;
+
+// Document capture must run before session and screenshot handlers. Keep
+// observing the same node if the player moves it outside that event path.
+export function observeBilibiliMedia(video: HTMLVideoElement, handle: (event: Event) => void) {
+  const doc = video.ownerDocument;
+  const stopSegments =
+    !documentPlayer(doc) || video.currentSrc.startsWith('blob:')
+      ? observeBilibiliSegments(video)
+      : undefined;
+  const outsideDocument = (event: Event) => {
+    if (event.isTrusted && event.target === video && !event.composedPath().includes(doc))
+      handle(event);
+  };
+  for (const name of BILIBILI_MEDIA_EVENTS) video.addEventListener(name, outsideDocument, true);
+  return {
+    trackingSegments: Boolean(stopSegments),
+    stop(this: void) {
+      for (const name of BILIBILI_MEDIA_EVENTS)
+        video.removeEventListener(name, outsideDocument, true);
+      stopSegments?.();
+    }
+  };
+}
+
 // Resource timing may fill up before the next part. Only collect IDs until
 // the first decoded frame. Later traffic may invalidate a binding but can
 // never supply positive evidence about the decoded frame.

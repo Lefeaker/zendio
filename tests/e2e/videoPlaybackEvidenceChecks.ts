@@ -63,7 +63,14 @@ async function playSegments(
   page: Page,
   ids: string[],
   capacity: number,
-  order: 'normal' | 'overlap' | 'cached' | 'timeline' | 'reuse' | 'prefetched' = 'normal',
+  order:
+    | 'normal'
+    | 'overlap'
+    | 'cached'
+    | 'timeline'
+    | 'reuse'
+    | 'prefetched'
+    | 'detached' = 'normal',
   time = 7
 ) {
   let release!: () => void;
@@ -90,7 +97,8 @@ async function playSegments(
   return page.locator('video').evaluate(
     async (video: HTMLVideoElement, args) => {
       const player = video as HTMLVideoElement & { media?: MediaSource };
-      const reuse = args.order === 'reuse' || args.order === 'prefetched';
+      const prefetched = args.order === 'prefetched' || args.order === 'detached';
+      const reuse = args.order === 'reuse' || prefetched;
       if (!reuse) {
         performance.clearResourceTimings();
         performance.setResourceTimingBufferSize(args.capacity);
@@ -130,10 +138,12 @@ async function playSegments(
         await (window as typeof window & { waitForPrimary: () => Promise<void> }).waitForPrimary();
       if (args.order === 'cached' || args.order === 'timeline') await early;
       // No segment fetch or resource observer callback during the empty buffer.
-      if (args.order === 'prefetched') {
+      if (prefetched) {
         await early;
         await recorded;
       }
+      const parent = args.order === 'detached' ? video.parentNode : null;
+      if (parent) video.remove();
       if (reuse) {
         const old = source.sourceBuffers[0];
         old.remove(0, source.duration);
@@ -158,8 +168,13 @@ async function playSegments(
       else source.endOfStream();
       await ready;
       await displayed;
+      const playable = parent ? once(video, 'canplay') : undefined;
       video.currentTime = args.time;
       await once(video, 'seeked');
+      if (parent) {
+        await playable;
+        parent.prepend(video);
+      }
       if (args.order === 'timeline' && (video.duration !== 49 || video.buffered.end(0) !== 46))
         throw new Error('Expected a 46-second buffer on a 49-second timeline');
       const ctx = document.createElement('canvas').getContext('2d')!;
@@ -345,11 +360,49 @@ export function registerPlaybackEvidenceChecks() {
     await expect.poll(() => readVideoDraftEntries(extensionPage)).toEqual([]);
   });
 
-  // The panel may miss the entire replacement. Only the document saw its
-  // resource events, and the player's getters still describe the previous part.
+  test('player evidence completes an unbuffered seek while detached', async ({
+    context,
+    extensionPage
+  }) => {
+    const { page, start, add, marks, confirm } = await setup(context, extensionPage, 2, true);
+    await playerFixture(page, 2);
+    expect(await playSegments(page, ['22222222'], 0, 'normal', 42)).toBe('red');
+    await page.locator('video').evaluate(async (video: HTMLVideoElement) => {
+      const source = (video as HTMLVideoElement & { media: MediaSource }).media;
+      const buffer = source.sourceBuffers[0];
+      const once = (target: EventTarget, name: string) =>
+        new Promise<void>((resolve) =>
+          target.addEventListener(name, () => resolve(), { once: true })
+        );
+      buffer.remove(0, 20);
+      await once(buffer, 'updateend');
+      video.currentTime = 7;
+      await once(video, 'seeking');
+      const parent = video.parentNode!;
+      video.remove();
+      const done = once(video, 'seeked');
+      const response = await fetch('https://media.bilivideo.com/path/22222222-1-30080.m4s');
+      buffer.appendBuffer(await response.arrayBuffer());
+      await once(buffer, 'updateend');
+      source.endOfStream();
+      await done;
+      parent.prepend(video);
+    });
+    await start();
+    await expect(confirm).toHaveCount(0);
+    await add.click();
+    await expect(marks).toHaveText(['00:07']);
+    await expect
+      .poll(() => readVideoDraftEntries(extensionPage))
+      .toMatchObject([{ captureCount: 1 }]);
+  });
+
+  // The panel may miss the entire replacement, including a seek while
+  // the player is detached. Its getters still describe the previous part.
   for (const [capacity, order] of [
     [0, 'prefetched'],
     [0, 'reuse'],
+    [0, 'detached'],
     [300, 'prefetched']
   ] as const) {
     test(

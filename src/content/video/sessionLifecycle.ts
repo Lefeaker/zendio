@@ -4,7 +4,7 @@ import {
   mediaLoad,
   retireLoad,
   observeMediaEvent,
-  observeBilibiliSegments
+  observeBilibiliMedia
 } from './platforms/bilibiliMedia';
 import type { DocumentMutationHubApi } from '../runtime/documentMutationTypes';
 import { addsBilibiliParts } from './platforms/bilibiliParts';
@@ -45,7 +45,7 @@ const VIDEO_ELEMENT_EVENTS = [
 ] as const;
 
 export class VideoSessionLifecycle {
-  private stopSegments: (() => void) | undefined;
+  private stopMediaObservation: (() => void) | undefined;
   private stopPartDiscovery: (() => void) | undefined;
   private navigation: EventTarget | undefined;
   private navigationWatcher: VideoNavigationWatcher | null = null;
@@ -105,9 +105,9 @@ export class VideoSessionLifecycle {
       !documentPlayer(this.deps.doc) &&
       /(^|\.)bilibili\.com$/u.test(this.deps.doc.location.hostname)
     ) {
-      const stop = observeBilibiliSegments(video);
-      this.stopSegments = () => {
-        stop?.();
+      const observer = observeBilibiliMedia(video, (event) => observeMediaEvent(video, event));
+      this.stopMediaObservation = () => {
+        observer.stop();
         // With no document observer, seeked can arrive while detached.
         // Drop the incomplete load so a later session must check it anew.
         if (mediaLoad(video).seekPending) retireLoad(video);
@@ -125,8 +125,8 @@ export class VideoSessionLifecycle {
     for (const eventName of VIDEO_ELEMENT_EVENTS) {
       this.currentVideo.removeEventListener(eventName, this.handleVideoEvent, true);
     }
-    this.stopSegments?.();
-    this.stopSegments = undefined;
+    this.stopMediaObservation?.();
+    this.stopMediaObservation = undefined;
     this.currentVideo = null;
   }
 

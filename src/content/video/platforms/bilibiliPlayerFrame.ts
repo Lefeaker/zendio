@@ -4,7 +4,8 @@ import {
   retireLoad,
   observeMediaEvent,
   mediaLoad,
-  observeBilibiliSegments,
+  BILIBILI_MEDIA_EVENTS,
+  observeBilibiliMedia,
   decoded
 } from './bilibiliMedia';
 import {
@@ -45,6 +46,12 @@ function sameTarget(target: PlayerIdentity, identity: PlayerReading) {
   );
 }
 
+function observeLoad(video: HTMLVideoElement) {
+  const observer = observeBilibiliMedia(video, onMedia);
+  observers.set(video, observer.stop);
+  return observer.trackingSegments;
+}
+
 // Observe a fresh load from document_start, before the user pauses or opens
 // the notes panel. A seek alone cannot promote a different part on this URL.
 function onMedia(event: Event) {
@@ -68,12 +75,10 @@ function onMedia(event: Event) {
   observeMediaEvent(video, event);
   if (event.type === 'progress') return;
   const source = video.currentSrc;
-  if (!source.startsWith('blob:')) return;
   if (event.type === 'loadstart') {
-    const stop = observeBilibiliSegments(video);
-    if (!stop) return;
-    observers.set(video, stop);
+    const trackingSegments = observeLoad(video);
     if (
+      !trackingSegments ||
       !source.startsWith('blob:https://www.bilibili.com/') ||
       typeof video.requestVideoFrameCallback !== 'function' ||
       typeof video.cancelVideoFrameCallback !== 'function' ||
@@ -130,19 +135,12 @@ function onMedia(event: Event) {
   player.callback = request;
 }
 
-for (const name of [
-  'loadstart',
-  'emptied',
-  'loadeddata',
-  'playing',
-  'seeking',
-  'seeked',
-  'canplay',
-  'progress'
-])
-  document.addEventListener(name, onMedia, true);
+for (const name of BILIBILI_MEDIA_EVENTS) document.addEventListener(name, onMedia, true);
 
 function read(video: HTMLVideoElement) {
+  // The load may have started off-document. Observe future changes but
+  // never grant a first-frame credential retroactively.
+  if (!observers.has(video)) observeLoad(video);
   const load = mediaLoad(video);
   const before = video.currentTime;
   const identity = query(video);
