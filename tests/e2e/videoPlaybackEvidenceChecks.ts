@@ -263,7 +263,88 @@ async function playerFixture(page: Page, part: number, fault = '') {
   );
 }
 
+// Let the browser decode and draw normally, but keep the real JPEG
+// callback outstanding so a reload leaves a genuine pending screenshot.
+async function holdPendingScreenshot(page: Page, extensionPage: Page, tabId: number) {
+  const add = page.locator('[data-role="add-btn"]');
+  await extensionPage.evaluate(
+    async (id) =>
+      chrome.scripting.executeScript({
+        target: { tabId: id },
+        func: () => {
+          const encode = Object.getOwnPropertyDescriptor(HTMLCanvasElement.prototype, 'toBlob')
+            ?.value as HTMLCanvasElement['toBlob'];
+          HTMLCanvasElement.prototype.toBlob = function (callback, ...args) {
+            encode.call(
+              this,
+              (blob) => {
+                (globalThis as typeof globalThis & { releaseJpeg?: () => void }).releaseJpeg = () =>
+                  callback(blob);
+              },
+              ...args
+            );
+          };
+        }
+      }),
+    tabId
+  );
+  await add.click();
+  await expect
+    .poll(() =>
+      extensionPage.evaluate(
+        async (id) =>
+          (
+            await chrome.scripting.executeScript({
+              target: { tabId: id },
+              func: () => 'releaseJpeg' in globalThis
+            })
+          )[0].result,
+        tabId
+      )
+    )
+    .toBe(true);
+  await page.locator('.video-screenshot-toggle').click();
+  await expect
+    .poll(() => readVideoDraftEntries(extensionPage))
+    .toMatchObject([{ requestedScreenshotCount: 1, screenshotRefCount: 0 }]);
+}
+
 export function registerPlaybackEvidenceChecks() {
+  test('player evidence holds a restored pending screenshot through timeupdate before seeked', async ({
+    context,
+    extensionPage
+  }) => {
+    const { page, tabId, marks, confirm } = await setup(context, extensionPage, 2);
+    await playerFixture(page, 2);
+    expect(await playSegments(page, ['22222222'], 0, 'normal', 7)).toBe('red');
+    await expect(page.locator('[data-video-notice="switching"]')).toHaveCount(0);
+    await holdPendingScreenshot(page, extensionPage, tabId);
+    await page.reload();
+    await playerFixture(page, 2);
+    expect(await playSegments(page, ['22222222'], 0, 'normal', 42)).toBe('red');
+    await injectContentRuntime(extensionPage, tabId);
+    await expandVideoPanel(page);
+    await expect(marks).toHaveText(['00:07']);
+    const dot = page.locator('.video-screenshot-toggle');
+    await expect(dot).toHaveAttribute('data-screenshot-state', 'pending');
+    // The main player still says P2. Chromium can fire timeupdate with
+    // seeking already false before seeked invalidates the P2 binding.
+    expect(await playSegments(page, ['33333333'], 0, 'prefetched', 7)).toBe('blue');
+    await expect(confirm).toContainText('P2');
+    await expect(dot).toHaveAttribute('data-screenshot-state', 'pending');
+    expect(await readVideoDraftEntries(extensionPage)).toMatchObject([
+      { captureCount: 1, requestedScreenshotCount: 1, screenshotRefCount: 0 }
+    ]);
+    expect(await playSegments(page, ['22222222'], 0, 'normal', 7)).toBe('red');
+    await expect
+      .poll(() => readVideoDraftEntries(extensionPage))
+      .toMatchObject([{ captureCount: 1, requestedScreenshotCount: 1, screenshotRefCount: 1 }]);
+    const { paths, markdown } = await download(page, extensionPage, 1);
+    expect(markdown).toContain('[P2 0:07]');
+    await expectScreenshot(extensionPage, paths, markdown, 0);
+    await expect.poll(() => readVideoDraftEntries(extensionPage)).toEqual([]);
+  });
+
   // The panel may miss the entire replacement. Only the document saw its
   // resource events, and the player's getters still describe the previous part.
   for (const [capacity, order] of [
@@ -1097,49 +1178,10 @@ export function registerPlaybackEvidenceChecks() {
     context,
     extensionPage
   }) => {
-    const { page, tabId, add, navigate, confirm } = await setup(context, extensionPage, 2);
+    const { page, tabId, navigate, confirm } = await setup(context, extensionPage, 2);
     await expect(confirm).toContainText('P2');
     await confirm.click();
-    await extensionPage.evaluate(
-      async (id) =>
-        chrome.scripting.executeScript({
-          target: { tabId: id },
-          func: () => {
-            const encode = Object.getOwnPropertyDescriptor(HTMLCanvasElement.prototype, 'toBlob')
-              ?.value as HTMLCanvasElement['toBlob'];
-            HTMLCanvasElement.prototype.toBlob = function (callback, ...args) {
-              encode.call(
-                this,
-                (blob) => {
-                  (globalThis as typeof globalThis & { releaseJpeg?: () => void }).releaseJpeg =
-                    () => callback(blob);
-                },
-                ...args
-              );
-            };
-          }
-        }),
-      tabId
-    );
-    await add.click();
-    await expect
-      .poll(() =>
-        extensionPage.evaluate(
-          async (id) =>
-            (
-              await chrome.scripting.executeScript({
-                target: { tabId: id },
-                func: () => 'releaseJpeg' in globalThis
-              })
-            )[0].result,
-          tabId
-        )
-      )
-      .toBe(true);
-    await page.locator('.video-screenshot-toggle').click();
-    await expect
-      .poll(() => readVideoDraftEntries(extensionPage))
-      .toMatchObject([{ requestedScreenshotCount: 1, screenshotRefCount: 0 }]);
+    await holdPendingScreenshot(page, extensionPage, tabId);
     await navigate(3);
     await loadMedia(page, 'blue', 7);
     const { markdown, paths } = await download(page, extensionPage, 1, async () => {

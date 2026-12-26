@@ -36,6 +36,7 @@ export interface MediaLoad {
   frameHref?: string;
   reused?: boolean;
   hadBuffer?: boolean;
+  seekPending?: boolean;
   referenceCid?: string;
   sawOtherCid?: boolean;
   player?: { target: PlayerIdentity; presented: boolean; callback?: number };
@@ -99,9 +100,11 @@ export function recordBilibiliFrame(video: HTMLVideoElement) {
 }
 
 export function decoded(video: HTMLVideoElement) {
-  if (video.seeking || (video.src && video.src !== video.currentSrc)) return false;
+  const load = loads.get(video);
+  if (video.seeking || load?.seekPending || (video.src && video.src !== video.currentSrc))
+    return false;
   // readyState can still be HAVE_ENOUGH_DATA after SourceBuffer.remove().
-  if (loads.get(video)?.reused && !video.buffered.length) return false;
+  if (load?.reused && !video.buffered.length) return false;
   return (
     video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA && Number.isFinite(video.currentTime)
   );
@@ -181,6 +184,11 @@ export function inspectSource(video: HTMLVideoElement, load: MediaLoad) {
 
 export function observeMediaEvent(video: HTMLVideoElement, event: Event) {
   if (event.type === 'loadstart') recordBilibiliLoad(event);
+  // timeupdate can run with seeking=false and HAVE_ENOUGH_DATA before
+  // seeked. Keep the previous frame unavailable until this load's seek
+  // completes and the segment and route evidence are checked below.
+  if (event.type === 'seeking') mediaLoad(video).seekPending = true;
+  if (event.type === 'seeked' && !video.seeking) delete mediaLoad(video).seekPending;
   if (event.type === 'seeked' || event.type === 'canplay') recordBilibiliFrame(video);
   if (event.type === 'progress' && !video.buffered.length) mediaLoad(video);
 }

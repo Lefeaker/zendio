@@ -1,6 +1,8 @@
 import { FRAME_AVAILABLE } from './platforms/bilibiliPlayerBridge';
 import {
   documentPlayer,
+  mediaLoad,
+  retireLoad,
   observeMediaEvent,
   observeBilibiliSegments
 } from './platforms/bilibiliMedia';
@@ -28,6 +30,7 @@ const BILI_MEDIA_EVENTS = [
   'loadeddata',
   'canplay',
   'progress',
+  'seeking',
   'seeked',
   'emptied',
   'error',
@@ -101,8 +104,15 @@ export class VideoSessionLifecycle {
       video &&
       !documentPlayer(this.deps.doc) &&
       /(^|\.)bilibili\.com$/u.test(this.deps.doc.location.hostname)
-    )
-      this.stopSegments = observeBilibiliSegments(video);
+    ) {
+      const stop = observeBilibiliSegments(video);
+      this.stopSegments = () => {
+        stop?.();
+        // With no document observer, seeked can arrive while detached.
+        // Drop the incomplete load so a later session must check it anew.
+        if (mediaLoad(video).seekPending) retireLoad(video);
+      };
+    }
     for (const eventName of VIDEO_ELEMENT_EVENTS) {
       video?.addEventListener(eventName, this.handleVideoEvent, true);
     }
@@ -141,7 +151,13 @@ export class VideoSessionLifecycle {
     )
       return;
     if (!documentPlayer(this.deps.doc)) observeMediaEvent(event.target, event);
-    if (event.type === 'progress' || event.type === 'abort' || event.type === 'error') return;
+    if (
+      event.type === 'progress' ||
+      event.type === 'seeking' ||
+      event.type === 'abort' ||
+      event.type === 'error'
+    )
+      return;
     if (event.type === 'loadedmetadata') this.handleNavigation();
     else this.refreshVideoElement(true);
   };

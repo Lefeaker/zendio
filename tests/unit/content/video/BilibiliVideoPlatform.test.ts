@@ -147,6 +147,31 @@ describe('BilibiliVideoPlatform', () => {
     }
   });
 
+  it('waits for seeked even when timeupdate already sees a ready clock', async () => {
+    const { mediaLoad, decoded, observeMediaEvent } =
+      await import('@content/video/platforms/bilibiliMedia');
+    const video = document.createElement('video');
+    Object.defineProperties(video, {
+      currentSrc: { value: 'blob:seek' },
+      readyState: { value: HTMLMediaElement.HAVE_ENOUGH_DATA },
+      seeking: { value: false },
+      buffered: { value: { length: 1 } }
+    });
+    const load = mediaLoad(video);
+    for (const changed of [false, true]) {
+      observeMediaEvent(video, new Event('seeking'));
+      // A foreign segment can also arrive after seeking started.
+      load.sawOtherCid = changed;
+      observeMediaEvent(video, new Event('timeupdate'));
+      expect(decoded(video)).toBe(false);
+      observeMediaEvent(video, new Event('canplay'));
+      expect(decoded(video)).toBe(false);
+      observeMediaEvent(video, new Event('seeked'));
+      expect(decoded(video)).toBe(true);
+      expect(mediaLoad(video) === load).toBe(!changed);
+    }
+  });
+
   it('keeps the initial CID and only retires the frame after a foreign segment and playback event', async () => {
     const { mediaLoad, observeBilibiliSegments, episodeEvidence, recordBilibiliFrame } =
       await import('@content/video/platforms/bilibiliMedia');
