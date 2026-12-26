@@ -71,6 +71,7 @@ export class BilibiliPlayback {
   }
 
   private bind(binding: Binding) {
+    binding.load.frameHref = binding.href;
     this.bound = binding;
     this.waiting = false;
     this.candidate = undefined;

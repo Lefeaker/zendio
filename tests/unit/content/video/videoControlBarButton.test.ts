@@ -13,7 +13,10 @@ vi.mock('../../../../src/content/video/video-control-bar.css?inline', async () =
   };
 });
 
-import { ensureVideoControlBarButton } from '@content/video/videoControlBarButton';
+import {
+  ensureVideoControlBarButton,
+  removeVideoControlBarButton
+} from '@content/video/videoControlBarButton';
 import { toControlBarCaptureOptions } from '@content/video/videoPromptControlBarAdapter';
 import { createVideoPromptControlTargetLifecycle } from '@content/video/videoPromptControlTargetLifecycle';
 import type { RuntimeSurfaceRenderOptions } from '@content/stitch/runtimeSurfaceRenderer';
@@ -239,7 +242,7 @@ describe('ensureVideoControlBarButton', () => {
 
     ensureVideoControlBarButton({
       doc: document,
-      url: 'https://www.youtube.com/watch?v=abc123',
+      getUrl: () => 'https://www.youtube.com/watch?v=abc123',
       label: '开启视频笔记',
       shortcut: '',
       preferences: {
@@ -268,7 +271,7 @@ describe('ensureVideoControlBarButton', () => {
     mountYoutubeControls();
     const options = {
       doc: document,
-      url: 'https://www.youtube.com/watch?v=abc123',
+      getUrl: () => 'https://www.youtube.com/watch?v=abc123',
       label: '开启视频笔记',
       shortcut: '',
       preferences: {
@@ -300,7 +303,7 @@ describe('ensureVideoControlBarButton', () => {
 
     ensureVideoControlBarButton({
       doc: document,
-      url: 'https://www.youtube.com/watch?v=abc123',
+      getUrl: () => 'https://www.youtube.com/watch?v=abc123',
       label: '开启视频笔记',
       shortcut: '',
       preferences: {
@@ -341,7 +344,7 @@ describe('ensureVideoControlBarButton', () => {
 
       ensureVideoControlBarButtonWithSurface({
         doc: document,
-        url: 'https://www.youtube.com/watch?v=abc123',
+        getUrl: () => 'https://www.youtube.com/watch?v=abc123',
         label: '开启视频笔记',
         shortcut: '',
         texts: CUSTOM_CONTROL_BAR_TEXTS,
@@ -410,7 +413,7 @@ describe('ensureVideoControlBarButton', () => {
 
     ensureVideoControlBarButton({
       doc: document,
-      url: 'https://www.youtube.com/watch?v=abc123',
+      getUrl: () => 'https://www.youtube.com/watch?v=abc123',
       label: '开启视频笔记',
       shortcut: '',
       preferences: {
@@ -441,7 +444,7 @@ describe('ensureVideoControlBarButton', () => {
 
     ensureVideoControlBarButton({
       doc: document,
-      url: 'https://www.youtube.com/watch?v=abc123',
+      getUrl: () => 'https://www.youtube.com/watch?v=abc123',
       label: '开启视频笔记',
       shortcut: '',
       preferences: {
@@ -459,7 +462,7 @@ describe('ensureVideoControlBarButton', () => {
 
     ensureVideoControlBarButton({
       doc: document,
-      url: 'https://www.youtube.com/watch?v=abc123',
+      getUrl: () => 'https://www.youtube.com/watch?v=abc123',
       label: '开启视频笔记',
       shortcut: '',
       preferences: {
@@ -483,7 +486,7 @@ describe('ensureVideoControlBarButton', () => {
 
     ensureVideoControlBarButton({
       doc: document,
-      url: 'https://www.bilibili.com/video/BV1abc/',
+      getUrl: () => 'https://www.bilibili.com/video/BV1abc/',
       label: '开启视频笔记',
       shortcut: '',
       preferences: {
@@ -513,7 +516,7 @@ describe('ensureVideoControlBarButton', () => {
     mountYoutubeControls();
     ensureVideoControlBarButton({
       doc: document,
-      url: 'https://www.youtube.com/watch?v=abc123',
+      getUrl: () => 'https://www.youtube.com/watch?v=abc123',
       label: '开启视频笔记',
       shortcut: '',
       preferences: {
@@ -558,7 +561,7 @@ describe('ensureVideoControlBarButton', () => {
     mountYoutubeControls();
     ensureVideoControlBarButton({
       doc: document,
-      url: 'https://www.youtube.com/watch?v=abc123',
+      getUrl: () => 'https://www.youtube.com/watch?v=abc123',
       label: '开启视频笔记',
       shortcut: '',
       preferences: {
@@ -594,7 +597,7 @@ describe('ensureVideoControlBarButton', () => {
     const onPrimaryAction = vi.fn(() => true);
     ensureVideoControlBarButton({
       doc: document,
-      url: 'https://www.youtube.com/watch?v=abc123',
+      getUrl: () => 'https://www.youtube.com/watch?v=abc123',
       label: '开启视频笔记',
       shortcut: '',
       preferences: { autoPauseEnabled: false, captureScreenshotEnabled: true },
@@ -620,7 +623,7 @@ describe('ensureVideoControlBarButton', () => {
 
     ensureVideoControlBarButton({
       doc: document,
-      url: 'https://www.youtube.com/watch?v=abc123',
+      getUrl: () => 'https://www.youtube.com/watch?v=abc123',
       label: '开启视频笔记',
       shortcut: '',
       preferences: {
@@ -663,7 +666,7 @@ describe('ensureVideoControlBarButton', () => {
     const submit = vi.fn(() => save).mockResolvedValueOnce(false);
     ensureVideoControlBarButton({
       doc: document,
-      url: 'https://www.youtube.com/watch?v=delayed',
+      getUrl: () => 'https://www.youtube.com/watch?v=delayed',
       label: 'Note',
       shortcut: '',
       onPrimaryAction: submit
@@ -691,6 +694,36 @@ describe('ensureVideoControlBarButton', () => {
     expect(popover.isConnected).toBe(false);
   });
 
+  it('rechecks the live owner before submit even if navigation emitted no event', () => {
+    mountYoutubeControls();
+    const first = 'https://www.youtube.com/watch?v=first';
+    let url = first;
+    const submit = vi.fn(() => true);
+    ensureVideoControlBarButton({
+      doc: document,
+      getUrl: () => url,
+      label: 'Note',
+      shortcut: '',
+      onPrimaryAction: submit
+    });
+    clickControlBarButton();
+    const { input } = getPopoverNoteInput();
+    input.value = 'keep A';
+    url = 'https://www.youtube.com/watch?v=second';
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    expect(submit).not.toHaveBeenCalled();
+    expect(input.isConnected).toBe(false);
+    clickControlBarButton();
+    const second = getPopoverNoteInput().input;
+    expect(second.value).toBe('');
+    second.value = 'keep B';
+    url = first;
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    clickControlBarButton();
+    expect(getPopoverNoteInput().input.value).toBe('keep A');
+    removeVideoControlBarButton(document);
+  });
+
   it('retains a dismissed pending note within the same BV but never shares it with another video', async () => {
     mountYoutubeControls();
     let done!: (ok: boolean) => void;
@@ -702,7 +735,7 @@ describe('ensureVideoControlBarButton', () => {
         '<div class="bpx-player-container"><div class="bpx-player-control-bottom-right"></div></div>';
       ensureVideoControlBarButton({
         doc: document,
-        url,
+        getUrl: () => url,
         label: 'Note',
         shortcut: '',
         onPrimaryAction: () => result
@@ -737,7 +770,7 @@ describe('ensureVideoControlBarButton', () => {
 
     ensureVideoControlBarButton({
       doc: document,
-      url: 'https://www.youtube.com/watch?v=abc123',
+      getUrl: () => 'https://www.youtube.com/watch?v=abc123',
       label: '开启视频笔记',
       shortcut: '',
       preferences: {
@@ -772,7 +805,7 @@ describe('ensureVideoControlBarButton', () => {
 
     ensureVideoControlBarButton({
       doc: document,
-      url: 'https://www.youtube.com/watch?v=abc123',
+      getUrl: () => 'https://www.youtube.com/watch?v=abc123',
       label: '开启视频笔记',
       shortcut: '',
       preferences: {
@@ -816,7 +849,7 @@ describe('ensureVideoControlBarButton', () => {
 
     ensureVideoControlBarButton({
       doc: document,
-      url: 'https://www.youtube.com/watch?v=abc123',
+      getUrl: () => 'https://www.youtube.com/watch?v=abc123',
       label: '开启视频笔记',
       shortcut: '',
       preferences: {
@@ -861,7 +894,7 @@ describe('ensureVideoControlBarButton', () => {
 
     ensureVideoControlBarButton({
       doc: document,
-      url: 'https://www.youtube.com/watch?v=abc123',
+      getUrl: () => 'https://www.youtube.com/watch?v=abc123',
       label: '开启视频笔记',
       shortcut: '',
       preferences: {
@@ -906,7 +939,7 @@ describe('ensureVideoControlBarButton', () => {
 
     ensureVideoControlBarButton({
       doc: document,
-      url: 'https://www.youtube.com/watch?v=abc123',
+      getUrl: () => 'https://www.youtube.com/watch?v=abc123',
       label: '开启视频笔记',
       shortcut: '',
       preferences: {
@@ -937,7 +970,7 @@ describe('ensureVideoControlBarButton', () => {
 
     ensureVideoControlBarButton({
       doc: document,
-      url: 'https://www.youtube.com/watch?v=abc123',
+      getUrl: () => 'https://www.youtube.com/watch?v=abc123',
       label: '开启视频笔记',
       shortcut: '',
       preferences: {

@@ -1,3 +1,4 @@
+import { detectVideoIdentity } from '../utils';
 import { selectedBilibiliEpisode, episodeAtPosition } from './bilibiliParts';
 
 // A video element and even its object URL can outlive a resource selection.
@@ -11,6 +12,8 @@ export interface MediaLoad {
   // null is reserved for more than one observed CID. No ID is undefined.
   cid?: string | null;
   inspected?: boolean;
+  frameHref?: string;
+  reused?: boolean;
 }
 
 function createLoad(video: HTMLVideoElement, href: string, start: number): MediaLoad {
@@ -32,6 +35,21 @@ export function mediaLoad(video: HTMLVideoElement) {
   const doc = video.ownerDocument;
   const initial = doc.defaultView?.performance.getEntriesByType?.('navigation')[0]?.name;
   return createLoad(video, initial ?? doc.location.href, 0);
+}
+
+// MediaSource can replace the buffered contents in place without loadstart.
+// Wait for a frame event on the new route before retiring the previous
+// verification (including an unconfirmed one). Reuse never proves ownership.
+export function recordBilibiliFrame(video: HTMLVideoElement) {
+  const previous = mediaLoad(video);
+  if (!previous.src.startsWith('blob:') || !decoded(video)) return;
+  const href = video.ownerDocument.location.href;
+  const before = previous.frameHref;
+  if (!before || before === href) return;
+  if (detectVideoIdentity(before).canonicalUrl === detectVideoIdentity(href).canonicalUrl) return;
+  const next = createLoad(video, href, previous.start);
+  // Do not replay the old load's resource history against the new selection.
+  next.reused = true;
 }
 
 export function decoded(video: HTMLVideoElement) {
@@ -84,7 +102,8 @@ export function episodeEvidence(
   load: MediaLoad,
   part: number | undefined
 ): EpisodeEvidence {
-  if (!load.inspected) {
+  load.frameHref ??= video.ownerDocument.location.href;
+  if (!load.inspected && !load.reused) {
     if (load.src.startsWith('blob:')) {
       // Also cover a session started after the media was already playing.
       includeSegments(
@@ -99,7 +118,7 @@ export function episodeEvidence(
   }
   const selected = selectedBilibiliEpisode(video.ownerDocument);
   if (selected && selected.part !== part) return 'conflict';
-  const row = selected && episodeAtPosition(selected, video.duration);
+  const row = selected && episodeAtPosition(selected);
   if (
     row?.conflict ||
     (row?.seconds !== undefined &&
@@ -108,12 +127,12 @@ export function episodeEvidence(
   )
     return 'conflict';
   if (load.cid === null) return 'mixed';
+  if (load.reused) return 'unverified';
   if (!selected) return 'missing';
   if (!row?.key || !load.cid) return 'unverified';
   if (load.cid !== row.key) return 'conflict';
-  // A matching request might only be a preload. A direct media URL
-  // identifies the actual resource. Blob URLs require independent playback
-  // evidence in addition to the matching segment and selected row.
-  if (!row.aligned || (load.src.startsWith('blob:') && !row.uniqueDuration)) return 'unverified';
+  // The player sets MediaSource.duration and can preload any CID while
+  // displaying a different part. Only a direct resource can establish a match.
+  if (!row.aligned || load.src.startsWith('blob:') || load.stream) return 'unverified';
   return 'match';
 }

@@ -20,7 +20,7 @@ import { CONTROL_TARGET_RETRY_DELAYS_MS } from './videoPromptState';
 interface VideoPromptControlTargetLifecycleOptions {
   getDocument(): Document;
   getWindow(): Window;
-  getUrl(): string;
+  getUrl(this: void): string;
   getLabel(): string;
   getShortcut(): string;
   getTexts(): VideoControlBarButtonTexts;
@@ -81,7 +81,7 @@ export function createVideoPromptControlTargetLifecycle(
     options.incrementSyncCount();
     ensureVideoControlBarButton({
       doc,
-      url: options.getUrl(),
+      getUrl: options.getUrl,
       label: options.getLabel(),
       shortcut: options.getShortcut(),
       texts: options.getTexts(),

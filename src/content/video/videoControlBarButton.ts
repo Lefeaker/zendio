@@ -34,7 +34,7 @@ export interface VideoControlBarButtonTexts {
 
 export interface VideoControlBarButtonOptions {
   doc: Document;
-  url: string;
+  getUrl(): string;
   label: string;
   shortcut: string;
   texts?: VideoControlBarButtonTexts;
@@ -116,13 +116,17 @@ function resolveTexts(texts: VideoControlBarButtonOptions['texts']): VideoContro
 // The note belongs to the page, not to one popover instance. A click on
 // the panel's confirmation button dismisses the popover before it can retry.
 interface QuickNoteDraft {
-  owner: string;
   text: string;
   saving: boolean;
   revision: number;
   editor?: HTMLInputElement;
 }
-const pendingNotes = new WeakMap<Document, QuickNoteDraft>();
+const pendingNotes = new WeakMap<Document, Map<string, QuickNoteDraft>>();
+
+function noteOwner(url: string) {
+  const { storageKey } = detectVideoIdentity(url);
+  return storageKey ? new URL(url).origin + '/' + storageKey : url;
+}
 
 function queryRequired<T extends Element>(root: ParentNode, selector: string): T {
   const node = root.querySelector<T>(selector);
@@ -140,15 +144,17 @@ function openPopover(button: HTMLButtonElement, options: VideoControlBarButtonOp
     return;
   }
 
-  const previous = pendingNotes.get(doc);
-  const identity = detectVideoIdentity(options.url);
-  const owner =
-    identity.platform === 'bilibili' && identity.storageKey
-      ? new URL(options.url).origin + '/' + identity.storageKey
-      : options.url;
-  const draft: QuickNoteDraft =
-    previous?.owner === owner ? previous : { owner, text: '', saving: false, revision: 0 };
-  pendingNotes.set(doc, draft);
+  // A player and its button may survive several SPA navigations.
+  const owner = noteOwner(options.getUrl());
+  const drafts = pendingNotes.get(doc) ?? new Map<string, QuickNoteDraft>();
+  pendingNotes.set(doc, drafts);
+  const draft: QuickNoteDraft = drafts.get(owner) ?? { text: '', saving: false, revision: 0 };
+  drafts.set(owner, draft);
+  const discardEmptyDraft = () => {
+    if (!draft.editor && !draft.saving && !draft.text && drafts.get(owner) === draft)
+      drafts.delete(owner);
+  };
+  const navigation = new AbortController();
   let preferences = resolvePreferences(options.preferences);
   const texts = resolveTexts(options.texts);
   const popover = doc.createElement('div');
@@ -163,9 +169,10 @@ function openPopover(button: HTMLButtonElement, options: VideoControlBarButtonOp
     getPreferences: () => preferences,
     onPopoverDismiss: options.onPopoverDismiss,
     onPopoverClose: (reason, prefs) => {
+      navigation.abort();
       draft.text = reason === 'submit' ? '' : noteInput.value;
       delete draft.editor;
-      if (!draft.text && !draft.saving && pendingNotes.get(doc) === draft) pendingNotes.delete(doc);
+      discardEmptyDraft();
       options.onPopoverClose?.(reason, prefs);
     }
   });
@@ -219,8 +226,21 @@ function openPopover(button: HTMLButtonElement, options: VideoControlBarButtonOp
     onToggle('captureScreenshotEnabled', screenshot.checked)
   );
 
+  function checkOwner() {
+    if (noteOwner(options.getUrl()) === owner) return true;
+    popoverController.close('owner-removal');
+    return false;
+  }
+
+  const view = doc.defaultView as (Window & { navigation?: EventTarget }) | null;
+  const { signal } = navigation;
+  view?.navigation?.addEventListener('currententrychange', checkOwner, { signal });
+  view?.addEventListener('popstate', checkOwner, { signal });
+  doc.addEventListener('yt-navigate-finish', checkOwner, { signal });
+  doc.addEventListener('loadstart', checkOwner, { signal, capture: true });
+
   async function submitNote(): Promise<void> {
-    if (draft.saving) return;
+    if (signal.aborted || !checkOwner() || draft.saving) return;
     const reason = options.getSubmitBlockReason?.();
     if (reason) {
       noteInput.setCustomValidity(reason);
@@ -252,6 +272,7 @@ function openPopover(button: HTMLButtonElement, options: VideoControlBarButtonOp
       console.warn('[VideoControlBarButton] Primary action failed:', error);
     } finally {
       draft.saving = false;
+      discardEmptyDraft();
     }
   }
 
@@ -273,7 +294,7 @@ function openPopover(button: HTMLButtonElement, options: VideoControlBarButtonOp
 }
 
 function updateButton(button: HTMLButtonElement, options: VideoControlBarButtonOptions): void {
-  const platform = resolvePlatform(options.url);
+  const platform = resolvePlatform(options.getUrl());
   button.classList.toggle(`${CONTROL_BUTTON_CLASS}--youtube`, platform === 'youtube');
   button.classList.toggle(`${CONTROL_BUTTON_CLASS}--bilibili`, platform === 'bilibili');
   button.setAttribute('aria-label', options.label);
@@ -303,7 +324,7 @@ function updateButton(button: HTMLButtonElement, options: VideoControlBarButtonO
 }
 
 export function ensureVideoControlBarButton(options: VideoControlBarButtonOptions): boolean {
-  const target = findVideoControlTarget(options.doc, options.url);
+  const target = findVideoControlTarget(options.doc, options.getUrl());
   if (!target) {
     removeVideoControlBarButton(options.doc);
     return false;

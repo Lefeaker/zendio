@@ -5,6 +5,8 @@ import { openFixtureWithRuntime, injectContentRuntime } from './utils/contentRun
 import { prepareRecoverySession } from './utils/sessionRecoveryHarness';
 import {
   BILIBILI_URL,
+  YOUTUBE_URL,
+  youtubeFixtureHtml,
   bilibiliFixtureHtml,
   expandVideoPanel,
   startVideoMode,
@@ -59,7 +61,8 @@ async function playSegments(
   page: Page,
   ids: string[],
   capacity: number,
-  order: 'normal' | 'overlap' | 'cached' = 'normal'
+  order: 'normal' | 'overlap' | 'cached' | 'timeline' | 'reuse' = 'normal',
+  time = 7
 ) {
   let release!: () => void;
   const preloadStarted = new Promise<void>((resolve) => {
@@ -86,12 +89,15 @@ async function playSegments(
     async (video: HTMLVideoElement, args) => {
       performance.clearResourceTimings();
       performance.setResourceTimingBufferSize(args.capacity);
-      const source = new MediaSource();
+      const player = video as HTMLVideoElement & { media?: MediaSource };
+      const reuse = args.order === 'reuse';
+      const source = reuse ? player.media! : new MediaSource();
+      player.media = source;
       const once = (target: EventTarget, name: string) =>
         new Promise<void>((resolve) =>
           target.addEventListener(name, () => resolve(), { once: true })
         );
-      const ready = once(video, 'loadeddata');
+      const ready = reuse ? undefined : once(video, 'loadeddata');
       const observed = new Set<string>();
       const recorded = new Promise<void>((resolve) => {
         const observer = new PerformanceObserver((list) => {
@@ -108,53 +114,182 @@ async function playSegments(
         (await fetch('https://media.bilivideo.com/path/' + cid + '-1-30080.m4s')).arrayBuffer();
       // Vary when the decoder's bytes are fetched independently of the
       // target preload. Never feed the preload to appendBuffer.
-      const early = args.order === 'normal' ? undefined : request(args.ids[0]);
+      const early = args.order === 'normal' || reuse ? undefined : request(args.ids[0]);
       if (args.order === 'overlap')
         await (window as typeof window & { waitForPrimary: () => Promise<void> }).waitForPrimary();
-      if (args.order === 'cached') await early;
-      video.src = URL.createObjectURL(source);
-      await once(source, 'sourceopen');
+      if (args.order === 'cached' || args.order === 'timeline') await early;
+      if (reuse) {
+        const old = source.sourceBuffers[0];
+        old.remove(0, source.duration);
+        await once(old, 'updateend');
+      } else {
+        video.src = URL.createObjectURL(source);
+        await once(source, 'sourceopen');
+      }
       const [bytes] = await Promise.all([
         early ?? request(args.ids[0]),
         ...args.ids.slice(1).map(request)
       ]);
       await recorded;
-      const buffer = source.addSourceBuffer('video/webm; codecs="vp9"');
+      const buffer = reuse
+        ? source.sourceBuffers[0]
+        : source.addSourceBuffer('video/webm; codecs="vp9"');
       buffer.appendBuffer(bytes);
       await once(buffer, 'updateend');
-      source.endOfStream();
+      // The player can advertise P3's timeline without appending any of
+      // P3's bytes. The red 46-second buffer still supplies the actual frame.
+      if (args.order === 'timeline') source.duration = 49;
+      else source.endOfStream();
       await ready;
-      video.currentTime = 7;
+      video.currentTime = args.time;
       await once(video, 'seeked');
+      if (args.order === 'timeline' && (video.duration !== 49 || video.buffered.end(0) !== 46))
+        throw new Error('Expected a 46-second buffer on a 49-second timeline');
       const ctx = document.createElement('canvas').getContext('2d')!;
       ctx.drawImage(video, 0, 0);
       const [red, , blue] = ctx.getImageData(4, 4, 1, 1).data;
       return red > blue ? 'red' : 'blue';
     },
-    { ids, capacity, order }
+    { ids, capacity, order, time }
+  );
+}
+
+async function completeSelection(page: Page, part: number, lastDuration = '00:46') {
+  await page.locator('.video-pod').evaluateAll((nodes) => nodes.forEach((node) => node.remove()));
+  await showSelection(page, part);
+  await page.locator('.video-pod__list').evaluate(
+    (list, args) => {
+      const item = list.firstElementChild!;
+      list.replaceChildren(
+        ...['00:55', '00:46', args.lastDuration].map((duration, i) => {
+          const row = item.cloneNode(true) as HTMLElement;
+          row.classList.toggle('active', i + 1 === args.part);
+          row.dataset.key = String(i + 1).repeat(8);
+          row.querySelector('.duration')!.textContent = duration;
+          return row;
+        })
+      );
+    },
+    { part, lastDuration }
   );
 }
 
 export function registerPlaybackEvidenceChecks() {
-  for (const order of ['overlap', 'cached'] as const)
+  for (const site of ['bilibili', 'youtube'])
+    for (const open of [false, true])
+      test(
+        'SPA quick note isolates ' + site + ' with open=' + open,
+        async ({ context, extensionPage }) => {
+          await prepareRecoverySession({ context, extensionPage });
+          const yt = site === 'youtube';
+          const first = yt ? YOUTUBE_URL : BILIBILI_URL + '?p=2';
+          const second = yt ? '/watch?v=otherVid098' : '/video/BV1other1234/?p=2';
+          const { page } = await openFixtureWithRuntime(
+            context,
+            extensionPage,
+            first,
+            yt ? youtubeFixtureHtml() : bilibiliFixtureHtml()
+          );
+          await loadMedia(page, 'red', 42);
+          const trigger = page.locator('[data-aiob-video-control-bar-button]');
+          const input = page.locator('[data-aiob-video-control-bar-note-input]');
+          const navigate = async (url: string) =>
+            page.evaluate(
+              ({ url, yt }) => {
+                history.pushState({}, '', url);
+                if (yt) document.dispatchEvent(new Event('yt-navigate-finish'));
+              },
+              { url, yt }
+            );
+          await trigger.click();
+          await input.fill('note-for-A');
+          if (!open) await input.press('Escape');
+          await navigate(second);
+          await loadMedia(page, 'blue', 7);
+          expect(await input.count()).toBe(0);
+          await trigger.click();
+          expect(await input.inputValue()).toBe('');
+          await input.fill('note-for-B');
+          await input.press('Escape');
+          await navigate(yt ? first : BILIBILI_URL + '?p=3');
+          await trigger.click();
+          await expect(input).toHaveValue('note-for-A');
+          await input.press('Escape');
+          await navigate(second);
+          await loadMedia(page, 'blue', 7);
+          await trigger.click();
+          await expect(input).toHaveValue('note-for-B');
+          await input.press('Enter');
+          await expect(input).toHaveCount(0);
+          await expandVideoPanel(page);
+          const { markdown } = await download(page, extensionPage, 1);
+          expect(markdown).toContain('note-for-B');
+          expect(markdown).not.toContain('note-for-A');
+          expect(markdown).toContain(yt ? 'otherVid098' : 'BV1other1234');
+        }
+      );
+
+  test('reused MediaSource can move on from an unconfirmed part', async ({
+    context,
+    extensionPage
+  }) => {
+    const { page, navigate, add, marks, confirm } = await setup(context, extensionPage, 2);
+    await completeSelection(page, 2);
+    expect(await playSegments(page, ['22222222'], 300, 'normal', 42)).toBe('red');
+    await expect(confirm).toContainText('P2');
+    const old = (await confirm.elementHandle())!;
+    await navigate(3);
+    await completeSelection(page, 3);
+    expect(await playSegments(page, ['33333333'], 300, 'reuse')).toBe('blue');
+    await add.click();
+    await expect(marks).toHaveCount(0);
+    await expect(confirm).toContainText('P3');
+    await old.evaluate((node) => (node as HTMLButtonElement).click());
+    await expect(confirm).toContainText('P3');
+    await confirm.click();
+    await add.click();
+    await expect(marks).toHaveText(['00:07']);
+  });
+
+  test('reused MediaSource requires fresh confirmation after an in-place part switch', async ({
+    context,
+    extensionPage
+  }) => {
+    const { page, navigate, add, marks, confirm } = await setup(context, extensionPage, 2);
+    await completeSelection(page, 2);
+    expect(await playSegments(page, ['22222222'], 300, 'normal', 42)).toBe('red');
+    await expect(confirm).toContainText('P2');
+    await confirm.click();
+    await add.click();
+    await expect(marks).toHaveText(['00:42']);
+    const video = page.locator('video');
+    const src = await video.evaluate((v: HTMLVideoElement) => v.currentSrc);
+    await navigate(3);
+    await completeSelection(page, 3);
+    await add.click();
+    await expect(confirm).toHaveCount(0);
+    expect(await playSegments(page, ['33333333'], 300, 'reuse')).toBe('blue');
+    expect(await video.evaluate((v: HTMLVideoElement) => v.currentSrc)).toBe(src);
+    await add.click();
+    await expect(marks).toHaveText(['00:42']);
+    await expect(confirm).toContainText('P3');
+    await confirm.click();
+    await add.click();
+    await expect(marks).toHaveText(['00:42', '00:07']);
+    const { markdown } = await download(page, extensionPage, 0);
+    expect(markdown).toContain('[P3 0:07]');
+    expect(markdown).toContain('[P2 0:42]');
+  });
+
+  for (const order of ['overlap', 'cached', 'timeline'] as const)
     for (const capacity of [0, 300]) {
       test(
         'media ownership rejects ' + order + ' bytes across loadstart with buffer ' + capacity,
         async ({ context, extensionPage }) => {
           const { page, navigate, add, marks, confirm } = await setup(context, extensionPage, 2);
           await navigate(3);
-          await showSelection(page, 3);
-          if (order === 'cached') {
-            // Only the matching preload appears in this load. Even a full
-            // list cannot identify which of two equal-length frames played.
-            await page.locator('.video-pod__list').evaluate((list) => {
-              list.insertAdjacentHTML(
-                'afterbegin',
-                '<div class="video-pod__item" data-key="11111111"><span class="duration">00:58</span></div>' +
-                  '<div class="video-pod__item" data-key="22222222"><span class="duration">00:46</span></div>'
-              );
-            });
-          }
+          if (order === 'overlap') await showSelection(page, 3);
+          else await completeSelection(page, 3, order === 'timeline' ? '00:49' : '00:46');
           expect(await playSegments(page, ['22222222', '33333333'], capacity, order)).toBe('red');
           await add.click();
           await expect(confirm).toContainText('P3');
@@ -163,66 +298,72 @@ export function registerPlaybackEvidenceChecks() {
         }
       );
     }
-  for (const capacity of [0, 300])
-    test(
-      'media ownership protects a pending row across loadstart with buffer ' + capacity,
-      async ({ context, extensionPage }) => {
-        await prepareRecoverySession({ context, extensionPage });
-        const { page, tabId } = await openFixtureWithRuntime(
-          context,
-          extensionPage,
-          BILIBILI_URL + '?p=3',
-          bilibiliFixtureHtml()
-        );
-        await startVideoMode(extensionPage, tabId);
-        await expandVideoPanel(page);
-        await page.locator('video').evaluate((v: HTMLVideoElement) => {
-          v.currentTime = 7;
-        });
-        await page.locator('[data-role="add-btn"]').click();
-        const dot = page.locator('.video-screenshot-toggle');
-        await dot.click();
-        await expect
-          .poll(() => readVideoDraftEntries(extensionPage))
-          .toMatchObject([{ requestedScreenshotCount: 1, screenshotRefCount: 0 }]);
-        await page.evaluate(() => history.pushState({}, '', '?p=2'));
-        await loadMedia(page, 'red', 42);
-        await expect(dot).toHaveAttribute('data-screenshot-state', 'requires-part');
-        await page.evaluate(() => history.pushState({}, '', '?p=3'));
-        await showSelection(page, 3);
-        expect(await playSegments(page, ['22222222', '33333333'], capacity, 'overlap')).toBe('red');
-        const confirm = page.locator('[data-confirm-video-part]');
-        await expect(confirm).toContainText('P3');
-        expect(await readVideoDraftEntries(extensionPage)).toMatchObject([
-          { requestedScreenshotCount: 1, screenshotRefCount: 0 }
-        ]);
-        expect(await playSegments(page, ['33333333'], capacity)).toBe('blue');
-        await expect(confirm).toContainText('P3');
-        await confirm.click();
-        await expect
-          .poll(() => readVideoDraftEntries(extensionPage))
-          .toMatchObject([{ requestedScreenshotCount: 1, screenshotRefCount: 1 }]);
-        const { paths, markdown } = await download(page, extensionPage, 1);
-        expect(markdown).toContain('[P3 0:07]');
-        const jpg = paths.find((p) => p.endsWith('.jpg'))!;
-        const blue = await extensionPage.evaluate(
-          async (data) => {
-            const bitmap = await createImageBitmap(
-              new Blob([Uint8Array.from(atob(data), (s) => s.charCodeAt(0))], {
-                type: 'image/jpeg'
-              })
-            );
-            const c = new OffscreenCanvas(1, 1).getContext('2d')!;
-            c.drawImage(bitmap, 0, 0, 1, 1);
-            bitmap.close();
-            return c.getImageData(0, 0, 1, 1).data[2];
-          },
-          (await readFile(jpg)).toString('base64')
-        );
-        expect(blue).toBeGreaterThan(220);
-      }
-    );
-  test('media ownership accepts corroborated playback but rejects a stale active row in a complete list', async ({
+  for (const order of ['overlap', 'timeline'] as const)
+    for (const capacity of [0, 300])
+      test(
+        'media ownership protects a pending row across loadstart with buffer ' +
+          capacity +
+          ' ' +
+          order,
+        async ({ context, extensionPage }) => {
+          await prepareRecoverySession({ context, extensionPage });
+          const { page, tabId } = await openFixtureWithRuntime(
+            context,
+            extensionPage,
+            BILIBILI_URL + '?p=3',
+            bilibiliFixtureHtml()
+          );
+          await startVideoMode(extensionPage, tabId);
+          await expandVideoPanel(page);
+          await page.locator('video').evaluate((v: HTMLVideoElement) => {
+            v.currentTime = 7;
+          });
+          await page.locator('[data-role="add-btn"]').click();
+          const dot = page.locator('.video-screenshot-toggle');
+          await dot.click();
+          await expect
+            .poll(() => readVideoDraftEntries(extensionPage))
+            .toMatchObject([{ requestedScreenshotCount: 1, screenshotRefCount: 0 }]);
+          await page.evaluate(() => history.pushState({}, '', '?p=2'));
+          await loadMedia(page, 'red', 42);
+          await expect(dot).toHaveAttribute('data-screenshot-state', 'requires-part');
+          await page.evaluate(() => history.pushState({}, '', '?p=3'));
+          if (order === 'timeline') await completeSelection(page, 3, '00:49');
+          else await showSelection(page, 3);
+          expect(await playSegments(page, ['22222222', '33333333'], capacity, order)).toBe('red');
+          const confirm = page.locator('[data-confirm-video-part]');
+          await expect(confirm).toContainText('P3');
+          expect(await readVideoDraftEntries(extensionPage)).toMatchObject([
+            { requestedScreenshotCount: 1, screenshotRefCount: 0 }
+          ]);
+          if (order === 'timeline') await completeSelection(page, 3);
+          expect(await playSegments(page, ['33333333'], capacity)).toBe('blue');
+          await expect(confirm).toContainText('P3');
+          await confirm.click();
+          await expect
+            .poll(() => readVideoDraftEntries(extensionPage))
+            .toMatchObject([{ requestedScreenshotCount: 1, screenshotRefCount: 1 }]);
+          const { paths, markdown } = await download(page, extensionPage, 1);
+          expect(markdown).toContain('[P3 0:07]');
+          const jpg = paths.find((p) => p.endsWith('.jpg'))!;
+          const blue = await extensionPage.evaluate(
+            async (data) => {
+              const bitmap = await createImageBitmap(
+                new Blob([Uint8Array.from(atob(data), (s) => s.charCodeAt(0))], {
+                  type: 'image/jpeg'
+                })
+              );
+              const c = new OffscreenCanvas(1, 1).getContext('2d')!;
+              c.drawImage(bitmap, 0, 0, 1, 1);
+              bitmap.close();
+              return c.getImageData(0, 0, 1, 1).data[2];
+            },
+            (await readFile(jpg)).toString('base64')
+          );
+          expect(blue).toBeGreaterThan(220);
+        }
+      );
+  test('media ownership rejects a stale active row and requires verification for a matching blob', async ({
     context,
     extensionPage
   }) => {
@@ -254,6 +395,10 @@ export function registerPlaybackEvidenceChecks() {
       rows[2].querySelector('.duration')!.textContent = '00:46';
     });
     expect(await playSegments(page, ['33333333'], 300)).toBe('blue');
+    await add.click();
+    await expect(marks).toHaveCount(0);
+    await expect(confirm).toContainText('P3');
+    await confirm.click();
     await add.click();
     await expect(marks).toHaveText(['00:07']);
     await expect(confirm).toHaveCount(0);

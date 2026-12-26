@@ -44,13 +44,13 @@ export function selectedBilibiliEpisode(doc: Document): EpisodeSelection | undef
 
 function episodeSeconds(item: Element) {
   const duration = item.querySelector('.duration')?.textContent?.trim();
-  if (!duration || !/^(?:\d+:){1,2}\d{2}$/u.test(duration)) return undefined;
+  if (!duration || !/^(?:\d+:[0-5]\d|[0-5]?\d):[0-5]\d$/u.test(duration)) return undefined;
   return duration.split(':').reduce((seconds, n) => seconds * 60 + Number(n), 0);
 }
 
 // A counter is an indication of the target, not the identity of the active
 // row. Require a complete, ordered list before associating its key with Pn.
-export function episodeAtPosition(selection: EpisodeSelection, duration: number) {
+export function episodeAtPosition(selection: EpisodeSelection) {
   const { part, total, list } = selection;
   const items = Array.from(list.querySelectorAll<HTMLElement>('.video-pod__item'));
   const active = items.filter((item) => item.classList.contains('active'));
@@ -71,18 +71,7 @@ export function episodeAtPosition(selection: EpisodeSelection, duration: number)
       return true;
     });
 
-  // A MediaSource duration can only corroborate an item when it
-  // distinguishes that row from every other part of the same video.
-  const uniqueDuration =
-    aligned &&
-    Number.isInteger(duration) &&
-    duration === seconds &&
-    items.every((row) => {
-      if (row === item) return true;
-      const other = episodeSeconds(row);
-      return other !== undefined && other !== duration;
-    });
-  return { key, seconds, aligned, uniqueDuration, conflict };
+  return { key, seconds, aligned, conflict };
 }
 
 // A position within a collection is not necessarily a part of this BV.

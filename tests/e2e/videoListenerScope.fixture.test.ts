@@ -158,7 +158,7 @@ describe('video listener scope jsdom fixtures', () => {
     expect(
       ensureVideoControlBarButton({
         doc: document,
-        url: 'https://www.youtube.com/watch?v=abc',
+        getUrl: () => 'https://www.youtube.com/watch?v=abc',
         label: 'Clip video',
         shortcut: 'Alt+V',
         preferences: {
@@ -241,7 +241,7 @@ describe('video listener scope jsdom fixtures', () => {
 
     ensureVideoControlBarButton({
       doc: document,
-      url: 'https://www.bilibili.com/video/BV1abc/',
+      getUrl: () => 'https://www.bilibili.com/video/BV1abc/',
       label: 'Clip video',
       shortcut: '',
       onPrimaryAction

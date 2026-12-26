@@ -1,4 +1,8 @@
-import { recordBilibiliLoad, observeBilibiliSegments } from './platforms/bilibiliMedia';
+import {
+  recordBilibiliFrame,
+  recordBilibiliLoad,
+  observeBilibiliSegments
+} from './platforms/bilibiliMedia';
 import type { DocumentMutationHubApi } from '../runtime/documentMutationTypes';
 import { addsBilibiliParts } from './platforms/bilibiliParts';
 import { findVideoControlTarget, isIgnoredVideoMutationNode } from './videoPromptObserver';
@@ -128,7 +132,7 @@ export class VideoSessionLifecycle {
     )
       return;
     if (event.type === 'seeked' || event.type === 'canplay') {
-      // Seeking can briefly drop readyState without starting a new load.
+      recordBilibiliFrame(event.target);
       this.refreshVideoElement(true);
       return;
     }

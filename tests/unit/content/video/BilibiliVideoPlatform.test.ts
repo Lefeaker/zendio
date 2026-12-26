@@ -60,6 +60,22 @@ describe('BilibiliVideoPlatform', () => {
     expect(currentBilibiliPart(document, url)).toBeUndefined();
   });
 
+  it('ignores invalid clock fields instead of normalizing them into episode lengths', async () => {
+    const { episodeAtPosition } = await import('@content/video/platforms/bilibiliParts');
+    const list = document.createElement('div');
+    list.innerHTML = '<div class="video-pod__item active"><span class="duration"></span></div>';
+    const seconds = (clock: string) => {
+      list.querySelector('.duration')!.textContent = clock;
+      return episodeAtPosition({ part: 1, total: 2, list })?.seconds;
+    };
+    expect(seconds('00:75')).toBeUndefined();
+    expect(seconds('01:60:00')).toBeUndefined();
+    expect(seconds('60:00')).toBeUndefined();
+    expect(seconds('1:2:03')).toBeUndefined();
+    expect(seconds('1:02:03')).toBe(3723);
+    expect(seconds('01:15')).toBe(75);
+  });
+
   it('checks the selected episode against media requests from the current load only', async () => {
     const { episodeEvidence } = await import('@content/video/platforms/bilibiliMedia');
     document.body.innerHTML =
@@ -81,16 +97,19 @@ describe('BilibiliVideoPlatform', () => {
     Object.defineProperty(performance, 'getEntriesByType', { configurable: true, value: read });
     try {
       const current = { ...source };
-      expect(episodeEvidence(video, current, 2)).toBe('match');
+      expect(episodeEvidence(video, current, 2)).toBe('unverified');
       expect(episodeEvidence(video, current, 3)).toBe('conflict');
       entries.push(segment('33333333', 16));
-      expect(episodeEvidence(video, current, 2)).toBe('match');
+      expect(episodeEvidence(video, current, 2)).toBe('unverified');
       expect(read).toHaveBeenCalledOnce();
       expect(episodeEvidence(video, { ...source }, 2)).toBe('mixed');
       expect(episodeEvidence(video, { ...source, start: 20 }, 2)).toBe('unverified');
       expect(episodeEvidence(video, { ...source, start: 15 }, 2)).toBe('conflict');
+      const direct = { ...source, src: segment('22222222', 0).name };
+      expect(episodeEvidence(video, direct, 2)).toBe('match');
       const first = document.querySelector<HTMLElement>('.video-pod__item')!;
       first.dataset.key = '22222222';
+      expect(episodeEvidence(video, direct, 2)).toBe('unverified');
       expect(episodeEvidence(video, current, 2)).toBe('unverified');
       first.dataset.key = '11111111';
       document.querySelector('.duration')!.textContent = '06:56';
