@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { createBrowserManifest } from '../../../scripts/utils/manifestSources.mjs';
+import {
+  type BrowserManifestTarget,
+  createBrowserManifest
+} from '../../../scripts/utils/manifestSources.mjs';
 import { readPackageVersion } from '../../../scripts/utils/packageMetadata.mjs';
 
 describe('manifestSources', () => {
@@ -19,6 +22,15 @@ describe('manifestSources', () => {
     expect(JSON.stringify(war)).toContain('i18n/schema/*');
     expect(JSON.stringify(war)).toContain('ui/stitch-runtime/styles/*.css');
     expect(JSON.stringify(war)).not.toContain('options/stitch/styles/*');
+  });
+
+  const targets: BrowserManifestTarget[] = ['chrome', 'firefox'];
+  it.each(targets)('suggests a keyboard shortcut for the %s toolbar clip action', (browser) => {
+    const manifest = createBrowserManifest(browser);
+
+    expect(manifest.commands).toEqual({
+      _execute_action: { suggested_key: { default: 'Alt+Shift+Z' } }
+    });
   });
 
   it('builds a firefox manifest with firefox-only overrides', () => {

@@ -14,6 +14,13 @@ export interface BrowserManifest {
     default_popup?: string;
     default_title?: string;
   };
+  commands?: Record<
+    string,
+    {
+      suggested_key?: Record<string, string>;
+      description?: string;
+    }
+  >;
   background?: {
     service_worker?: string;
     scripts?: string[];

@@ -1,6 +1,6 @@
 # GA4 Telemetry Reference
 
-最后更新：2026-06-18
+最后更新：2026-12-26
 
 本文是 Zendio 当前 GA 产品遥测与错误遥测的文档真值。提交前请先运行：
 
@@ -208,6 +208,8 @@
 | `vault_write_failed`              | `storage_target`, `failure_category`                                            | `emitted` | `true`  |
 
 <!-- GA_SCHEMA_TABLE_END:clip_background_connection_storage -->
+
+分析 `clip_started` 时，`source=toolbar` 同时包含点击工具栏按钮和使用浏览器扩展快捷键（`_execute_action`）发起的整页剪藏。两种操作触发同一个浏览器动作，无法通过该字段单独计算快捷键的使用率。`source=shortcut` 包含按住修饰键触发的选区剪藏。
 
 ### Reader / Video
 

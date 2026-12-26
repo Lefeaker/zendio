@@ -55,6 +55,7 @@ Vivaldi、Opera、Perplexity Comet、Brave のデスクトップ版では Chrome
 ### Web クリッピング
 
 - 選択テキストまたは記事全体を右クリックで保存。
+- **Alt+Shift+Z**（macOS では **Option+Shift+Z**）で記事全体を保存。ツールバーの Zendio ボタンをクリックした場合と同じ動作です。ショートカットが使えない場合や動画用のキーと重なる場合は、ブラウザーで変更できます。Chrome では `chrome://extensions/shortcuts`、Edge では `edge://extensions/shortcuts` を開き、Firefox では `about:addons` の歯車メニューから「拡張機能のショートカットキーの管理」を選びます。
 - タイトル、URL、著者、取得時刻などのメタデータを抽出。
 - Mozilla Readability で本文を整形し、チェックリスト、コードブロック、数式、表を保持。
 - Text Fragment URL を生成し、元の段落へ戻りやすくします。

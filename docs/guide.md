@@ -56,6 +56,7 @@ Support depends on the lesson page and player. Some courses require a login or s
 ### Web Clipping
 
 - Right-click to save any selection or full article.
+- Press **Alt+Shift+Z** (**Option+Shift+Z** on macOS) to save the full article, just like clicking the Zendio toolbar button. If the shortcut is unavailable or conflicts with a video shortcut, change it in your browser. Open `chrome://extensions/shortcuts` in Chrome, `edge://extensions/shortcuts` in Edge, or **Manage Extension Shortcuts** from the gear menu in Firefox's `about:addons`.
 - Extract title, URL, author, capture timestamp, and other metadata.
 - Clean article body with Mozilla Readability while keeping checklists, code blocks, math, and tables.
 - Generate Text Fragment URLs for one-click jumps back to the original paragraph.
