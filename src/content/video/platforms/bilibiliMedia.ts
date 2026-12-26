@@ -14,6 +14,9 @@ export interface MediaLoad {
   inspected?: boolean;
   frameHref?: string;
   reused?: boolean;
+  hadBuffer?: boolean;
+  referenceCid?: string;
+  sawOtherCid?: boolean;
 }
 
 function createLoad(video: HTMLVideoElement, href: string, start: number): MediaLoad {
@@ -31,29 +34,41 @@ export function recordBilibiliLoad(event: Event) {
 
 export function mediaLoad(video: HTMLVideoElement) {
   const load = loads.get(video);
-  if (load && load.src === video.currentSrc && load.stream === video.srcObject) return load;
+  if (load && load.src === video.currentSrc && load.stream === video.srcObject) {
+    if (!load.src.startsWith('blob:') || !load.hadBuffer || video.buffered.length) return load;
+    return replaceBufferedMedia(video, load);
+  }
   const doc = video.ownerDocument;
   const initial = doc.defaultView?.performance.getEntriesByType?.('navigation')[0]?.name;
   return createLoad(video, initial ?? doc.location.href, 0);
 }
 
+function replaceBufferedMedia(video: HTMLVideoElement, previous: MediaLoad) {
+  const next = createLoad(video, video.ownerDocument.location.href, previous.start);
+  next.reused = true;
+  return next;
+}
+
 // MediaSource can replace the buffered contents in place without loadstart.
-// Wait for a frame event on the new route before retiring the previous
+// Wait for a frame event after a route or segment change to retire the previous
 // verification (including an unconfirmed one). Reuse never proves ownership.
 export function recordBilibiliFrame(video: HTMLVideoElement) {
   const previous = mediaLoad(video);
   if (!previous.src.startsWith('blob:') || !decoded(video)) return;
   const href = video.ownerDocument.location.href;
   const before = previous.frameHref;
-  if (!before || before === href) return;
-  if (detectVideoIdentity(before).canonicalUrl === detectVideoIdentity(href).canonicalUrl) return;
-  const next = createLoad(video, href, previous.start);
-  // Do not replay the old load's resource history against the new selection.
-  next.reused = true;
+  const changedRoute =
+    before &&
+    before !== href &&
+    detectVideoIdentity(before).canonicalUrl !== detectVideoIdentity(href).canonicalUrl;
+  if (!changedRoute && !previous.sawOtherCid) return;
+  replaceBufferedMedia(video, previous);
 }
 
 export function decoded(video: HTMLVideoElement) {
   if (video.src && video.src !== video.currentSrc) return false;
+  // readyState can still be HAVE_ENOUGH_DATA after SourceBuffer.remove().
+  if (loads.get(video)?.reused && !video.buffered.length) return false;
   return (
     video.readyState >= 2 || !(video.currentSrc || video.srcObject || video.querySelector('source'))
   );
@@ -68,7 +83,6 @@ function contentId(name: string) {
 // Mixed traffic (e.g. preloading) is not evidence for a single episode.
 function includeSegments(load: MediaLoad, entries: PerformanceEntry[]) {
   for (const entry of entries) {
-    if (load.cid === null || load.inspected) return;
     if (
       // The player can start fetching before it attaches the MediaSource.
       entry.startTime + (entry.duration || 0) < load.start ||
@@ -76,21 +90,33 @@ function includeSegments(load: MediaLoad, entries: PerformanceEntry[]) {
     )
       continue;
     const cid = contentId(entry.name);
-    if (cid) load.cid = load.cid && load.cid !== cid ? null : cid;
+    if (!cid) continue;
+    if (load.inspected || load.reused) {
+      // A segment may be prefetched before the player drains and refills
+      // between events. Only invalidate on the next seeked/canplay. A
+      // request never authorizes a frame or changes the selected part.
+      if (load.referenceCid && cid !== load.referenceCid) load.sawOtherCid = true;
+    } else if (load.cid !== null) {
+      load.cid = load.cid && load.cid !== cid ? null : cid;
+    }
   }
 }
 
-// Long courses can fill the page's resource timing buffer before P3.
-// Listen only between loadstart and the first decoded frame, without
-// increasing the page's buffer or changing any network requests.
+// Resource timing may fill up before the next part. Only collect IDs until
+// the first decoded frame. Later traffic may invalidate a binding but can
+// never supply positive evidence about the decoded frame.
 export function observeBilibiliSegments(video: HTMLVideoElement) {
-  const load = mediaLoad(video);
   const Observer = video.ownerDocument.defaultView?.PerformanceObserver;
-  if (!load.src.startsWith('blob:') || !Observer?.supportedEntryTypes?.includes('resource')) return;
-  const observer = new Observer((list) => includeSegments(load, list.getEntries()));
+  if (!Observer?.supportedEntryTypes?.includes('resource')) return;
+  const inspect = (entries: PerformanceEntry[]) => {
+    if (!entries.some((entry) => contentId(entry.name))) return;
+    const load = mediaLoad(video);
+    if (load.src.startsWith('blob:')) includeSegments(load, entries);
+  };
+  const observer = new Observer((list) => inspect(list.getEntries()));
   observer.observe({ entryTypes: ['resource'] });
   return () => {
-    includeSegments(load, observer.takeRecords());
+    inspect(observer.takeRecords());
     observer.disconnect();
   };
 }
@@ -103,6 +129,7 @@ export function episodeEvidence(
   part: number | undefined
 ): EpisodeEvidence {
   load.frameHref ??= video.ownerDocument.location.href;
+  if (load.src.startsWith('blob:') && video.buffered.length) load.hadBuffer = true;
   if (!load.inspected && !load.reused) {
     if (load.src.startsWith('blob:')) {
       // Also cover a session started after the media was already playing.
@@ -126,6 +153,9 @@ export function episodeEvidence(
       Math.abs(video.duration - row.seconds) > 1)
   )
     return 'conflict';
+  // A reused load can be observed before the selection catches up.
+  // Compare later requests with the current row, never infer a match from it.
+  if (load.src.startsWith('blob:')) load.referenceCid = row?.key || load.cid || load.referenceCid;
   if (load.cid === null) return 'mixed';
   if (load.reused) return 'unverified';
   if (!selected) return 'missing';

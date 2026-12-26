@@ -57,7 +57,6 @@ import {
   syncVideoSessionPanel
 } from './videoSessionPanelState';
 import {
-  handleVideoSessionUrlChange,
   handleVideoSessionVideoElementChange,
   refreshVideoSessionContext
 } from './videoSessionContextRefresh';
@@ -356,14 +355,33 @@ export class VideoSession {
   }
 
   private async handleUrlChange(): Promise<void> {
-    if (!this.draftController.isTrackingPageUrl(this.doc.location.href)) {
-      await this.draftController.flushNow('restorable');
+    const { state, draftController } = this;
+    if (state.switchingVideo || state.ending || state.disconnected) return;
+    if (draftController.isTrackingPageUrl(this.doc.location.href)) return this.refreshContext();
+
+    // A navigation can arrive between a mutation's optimistic apply and
+    // its commit. Finish that transaction and hand off the old draft first.
+    state.switchingVideo = true;
+    try {
+      await this.mutationCoordinator.waitForIdle();
+      if (state.ending || state.disconnected) return;
+      if (
+        !draftController.isTrackingPageUrl(this.doc.location.href) &&
+        (await draftController.flushNow('restorable')) === 'failure'
+      ) {
+        this.applyHint('failure');
+        return;
+      }
+      if (state.ending || state.disconnected) return;
+      await this.refreshContext();
+    } finally {
+      state.switchingVideo = false;
     }
-    await handleVideoSessionUrlChange({
-      platformController: this.platformController,
-      state: this.state,
-      refreshContext: () => this.refreshContext()
-    });
+    // Use the latest location if another navigation occurred during restore.
+    if (state.videoUrl !== this.doc.location.href) return this.handleUrlChange();
+    this.platformController.updateVideoContext();
+    this.syncPanel();
+    this.screenshotPreparation.requestPendingScreenshots();
   }
 
   private handleVideoElementChange(element: HTMLVideoElement | null): void {
@@ -396,7 +414,7 @@ export class VideoSession {
       syncPanel: () => this.syncPanel(),
       fragmentHighlightCoordinator: this.fragmentHighlightCoordinator
     });
-    this.draftController.updateActivePageUrl(this.doc.location.href);
+    this.draftController.updateActivePageUrl(this.state.videoUrl);
     if (result.restoreSource === 'legacy') {
       applyVideoSessionCommentDrafts(this.state, {}, { hydrateDom: true, dom: this.dom });
       void this.draftController.scheduleSave();
@@ -494,7 +512,10 @@ export class VideoSession {
   }
 
   isPartSwitching(): boolean {
-    if (this.state.platform !== 'bilibili' || resolveCaptureVideo(this.operationContext))
+    if (
+      !this.state.switchingVideo &&
+      (this.state.platform !== 'bilibili' || resolveCaptureVideo(this.operationContext))
+    )
       return false;
     this.dom.expandPanel();
     return true;
@@ -593,11 +614,13 @@ export class VideoSession {
 
   private readonly cleanupAfterEnding = (): void => void this.cleanup();
   private finish(recovery?: SessionExportRecoveryAction): Promise<void> {
+    if (this.state.switchingVideo) return Promise.resolve();
     const finish = () => finishVideoSession(this.operationContext, this.cleanupAfterEnding);
     return this.runEnding(finish, { recovery });
   }
 
   private cancel(source?: 'button'): void {
+    if (this.state.switchingVideo) return;
     void this.runEnding(() =>
       cancelVideoSession(this.operationContext, this.cleanupAfterEnding, source)
     );

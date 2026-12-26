@@ -159,6 +159,40 @@ describe('contentMessageRouter', () => {
     expect(supportPrompt.show).not.toHaveBeenCalled();
   });
 
+  it.each([true, false])(
+    'waits for automatic restore before a manual video start (restored %s)',
+    async (restored) => {
+      const { trackDraftRestore } = await import('@content/runtime/contentSessionRegistry');
+      let finish!: () => void;
+      let active = false;
+      const pending = new Promise<void>((resolve) => {
+        finish = resolve;
+      });
+      trackDraftRestore(
+        document,
+        pending.then(() => {
+          active = restored;
+        })
+      );
+      const start = vi.fn().mockResolvedValue(undefined);
+      const createVideoSession = vi.fn(() => ({ start }));
+      const router = createRouter({
+        createVideoSession,
+        isVideoSessionActive: () => active,
+        getVideoSession: () => (active ? { start } : null)
+      });
+      const result = router.handleMessage({ action: 'startVideoMode' }, {});
+      const startsBeforeRestore = createVideoSession.mock.calls.length;
+      finish();
+      expect(await result).toEqual(
+        restored ? { success: true, alreadyActive: true } : { success: true }
+      );
+      expect(startsBeforeRestore).toBe(0);
+      expect(createVideoSession).toHaveBeenCalledTimes(restored ? 0 : 1);
+      expect(start).toHaveBeenCalledTimes(restored ? 0 : 1);
+    }
+  );
+
   it('short-circuits startVideoMode when a session is already active', async () => {
     const createVideoSession = vi.fn();
     const router = createRouter({

@@ -59,9 +59,18 @@ export class VideoSessionPlatformController {
     return this.deps.state.platformAdapter;
   }
 
-  updateVideoContext(): void {
+  // Capture preflight may refresh a title or part. Only refreshContext
+  // can switch the storage key and restore the corresponding collection.
+  updateVideoContext(): boolean {
+    const { state, doc } = this.deps;
+    const identity = this.detectIdentity(doc.location.href);
+    if (state.switchingVideo || identity.storageKey !== state.storageKey) return false;
+    this.applyVideoContext(identity);
+    return true;
+  }
+
+  private applyVideoContext(identity: ReturnType<typeof detectVideoIdentity>) {
     const rawUrl = this.deps.doc.location.href;
-    const identity = this.detectIdentity(rawUrl);
     const { state } = this.deps;
     const sameVideo = identity.storageKey === state.storageKey;
     const previousPart = sameVideo ? state.currentPart : undefined;
@@ -82,6 +91,7 @@ export class VideoSessionPlatformController {
     const { state } = this.deps;
     if (
       state.platform === 'bilibili' &&
+      state.videoUrl === this.deps.doc.location.href &&
       state.storageKey &&
       state.playback.observe(
         state.storageKey,
@@ -149,12 +159,18 @@ export class VideoSessionPlatformController {
 
   async refreshContext(): Promise<RefreshContextResult> {
     const previousKey = this.deps.state.storageKey;
-    this.updateVideoContext();
+    this.applyVideoContext(this.detectIdentity(this.deps.doc.location.href));
     this.syncPlatformAdapter();
     const currentKey = this.deps.state.storageKey;
 
     if (currentKey !== previousKey)
       Object.assign(this.deps.state, {
+        captures: [],
+        commentDrafts: {},
+        exportAttempt: undefined,
+        exportDispatched: false,
+        exportRecoveryAction: undefined,
+        frozenExportPayload: undefined,
         notebook: '',
         notebookMeta: undefined,
         notebookBase: undefined,

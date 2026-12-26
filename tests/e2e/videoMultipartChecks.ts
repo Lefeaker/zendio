@@ -98,6 +98,7 @@ export function registerMultipartChecks() {
     await expect(page.locator('[data-video-notice="switching"]')).toBeVisible();
     await expect(page.locator('.session-item-marker-time')).toHaveCount(0);
     await loadMedia(page, 'blue', 7);
+    await confirmOpaqueLoad(page, 2);
     await add.click();
     await expect(page.locator('.session-item-marker-time')).toHaveText(['00:07']);
   });
@@ -262,6 +263,7 @@ export function registerMultipartChecks() {
     await loadMedia(page, 'red', 42);
     await startVideoMode(extensionPage, tabId);
     await expandVideoPanel(page);
+    await confirmOpaqueLoad(page, 2);
     await page.locator('[data-role="add-btn"]').click();
     await expect
       .poll(() => readVideoDraftEntries(extensionPage))
@@ -279,6 +281,10 @@ export function registerMultipartChecks() {
     await page.locator('[data-aiob-video-control-bar-button="true"]').click();
     const input = page.locator('[data-aiob-video-control-bar-note-input="true"]');
     await input.fill('third-part-note');
+    await input.press('Enter');
+    await expect(input).toHaveValue('third-part-note');
+    await confirmOpaqueLoad(page, 3);
+    await expect(input).toBeFocused();
     await input.press('Enter');
     await expect(input).toHaveCount(0);
     await expect

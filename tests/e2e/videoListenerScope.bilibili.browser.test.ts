@@ -31,7 +31,7 @@ import {
   waitForPanelCaptureInputReady
 } from './utils/videoListenerScopeHarness';
 
-async function installDelayedVideoDraftStorageWrites(
+export async function installDelayedVideoDraftStorageWrites(
   context: BrowserContext,
   extensionPage: Page,
   expectedComment: string
@@ -680,6 +680,10 @@ export function registerVideoListenerScopeBilibiliTests(): void {
       );
       await openVideoPanelFromControlBar(disabledPage, 'Disabled trigger seed');
       await expandVideoPanel(disabledPage);
+      // Surface visibility can precede the first timestamp. Count only after it appears.
+      await expect(
+        disabledPage.locator('[data-role="capture-item"] [data-capture-input]').last()
+      ).toHaveValue('Disabled trigger seed');
       const disabledInitialCount = await disabledPage.locator('[data-role="capture-item"]').count();
 
       await dragSelectBilibiliRichText(disabledPage, 'main-rich-text', { modifierKey: null });
@@ -700,6 +704,9 @@ export function registerVideoListenerScopeBilibiliTests(): void {
       );
       await openVideoPanelFromControlBar(directPage, 'Direct trigger seed');
       await expandVideoPanel(directPage);
+      await expect(
+        directPage.locator('[data-role="capture-item"] [data-capture-input]').last()
+      ).toHaveValue('Direct trigger seed');
       const directInitialCount = await directPage.locator('[data-role="capture-item"]').count();
 
       await dragSelectBilibiliRichText(directPage, 'main-rich-text', { modifierKey: null });

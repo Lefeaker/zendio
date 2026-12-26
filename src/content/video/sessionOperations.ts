@@ -28,7 +28,7 @@ import {
 import { generateTextFragmentUrl } from '../clipper/utils/textFragment';
 import { bucketCount, createFeatureTimer, type AnalyticsSource } from '../../shared/analytics';
 import type { VideoFragmentCapture, VideoTimestampCapture } from './types';
-import type { VideoSessionState } from './sessionState';
+import { ownsVideoCaptures, type VideoSessionState } from './sessionState';
 import type { FragmentHighlighter } from './fragmentHighlighter';
 import { clearVideoSession } from '../runtime/contentSessionRegistry';
 import type { ReaderHighlightTheme } from '../../shared/types/options';
@@ -69,7 +69,7 @@ export function resolveCaptureVideo(context: VideoSessionOperationContext) {
   const waiting = state.playback?.switching;
   const part = state.currentPart;
   const candidate = state.playback?.confirmation;
-  context.updateVideoContext();
+  if (!context.updateVideoContext()) return null;
   const video = context.findVideoElement();
   if (
     state.platform === 'bilibili' &&
@@ -190,7 +190,7 @@ export function ingestVideoSessionTextCapture(
 ): void {
   if (context.state.ending || context.state.disconnected || context.state.exporting) return;
   context.drafts.syncCommentDrafts();
-  context.updateVideoContext();
+  if (!context.updateVideoContext()) return;
   const normalizedText = selectedText.replace(/\s+/g, ' ').trim();
   if (!normalizedText) {
     return;
@@ -326,7 +326,11 @@ export async function finishVideoSession(
   }
 
   context.drafts.syncCommentDrafts();
-  context.updateVideoContext();
+  if (!context.updateVideoContext() || !ownsVideoCaptures(state)) {
+    context.applyHint('failure');
+    return;
+  }
+  const owner = state.storageKey;
   const exportDestination = context.getExportDestinationMetadata?.();
   const previousAttempt = context.state.exportAttempt;
   const recoveryAction = context.state.exportRecoveryAction;
@@ -371,6 +375,10 @@ export async function finishVideoSession(
     (!(await prepareVideoExportScreenshots(context)) || state.exporting)
   )
     return;
+  if (owner !== state.storageKey || !context.updateVideoContext() || !ownsVideoCaptures(state)) {
+    context.applyHint('failure');
+    return;
+  }
   clearSessionExportNotice(context.doc, 'video');
   let writeRequested = false;
   let receipt: ReturnType<typeof videoSaveReceipt>;

@@ -95,6 +95,13 @@ export function createVideoControlBarPopoverController(
     if (options.popover.contains(target) || options.button.contains(target)) {
       return;
     }
+    // Confirming the current frame is part of submitting this quick note.
+    if (
+      event
+        .composedPath()
+        .some((node) => node instanceof Element && node.hasAttribute('data-confirm-video-part'))
+    )
+      return;
     closePopover('outside-dismiss');
   }
 

@@ -3,7 +3,7 @@ import { sortByPartAndTime } from './platforms/bilibiliParts';
 import type { FeatureTimer } from '../../shared/analytics';
 import type { ReaderHighlightTheme } from '../../shared/types/options';
 import type { FragmentClipperOptions } from '../../shared/types/options';
-import type { VideoPlatform } from './utils';
+import { detectVideoIdentity, type VideoPlatform } from './utils';
 import type { VideoCapture, VideoFragmentCapture, VideoTimestampCapture } from './types';
 import type { VideoPlatformAdapter } from './platforms';
 import type { VideoHintContext } from './videoHintManager';
@@ -24,7 +24,9 @@ export class VideoSessionState {
   videoElement: HTMLVideoElement | null = null;
   readonly playback = new BilibiliPlayback();
   otherTab = false;
+  switchingVideo = false;
   get captureVideo(): HTMLVideoElement | null {
+    if (this.switchingVideo) return null;
     const video = this.videoElement;
     if (this.platform !== 'bilibili' || !video) return video;
     if (video.ownerDocument.location?.href !== this.videoUrl) return null;
@@ -56,6 +58,27 @@ export class VideoSessionState {
   constructor(defaultHighlightTheme: ReaderHighlightTheme) {
     this.highlightTheme = defaultHighlightTheme;
   }
+}
+
+// A handoff saves the previous video while the document already shows
+// another one. Check the draft owner, not the live browser location. Older
+// captures without a recognized video URL remain readable.
+export function ownsVideoCaptures(
+  state: Pick<VideoSessionState, 'videoUrl' | 'captures' | 'canonicalUrl'>,
+  pageUrl = state.videoUrl
+) {
+  const owner =
+    detectVideoIdentity(pageUrl).storageKey ?? detectVideoIdentity(state.videoUrl).storageKey;
+  if (!owner) return true;
+  const belongs = (url: string) => {
+    const key = detectVideoIdentity(url).storageKey;
+    return !key || key === owner;
+  };
+  return (
+    belongs(state.videoUrl) &&
+    belongs(state.canonicalUrl) &&
+    state.captures.every((c) => belongs(c.kind === 'timestamp' ? c.url : c.fragmentUrl))
+  );
 }
 
 export interface VideoPanelCaptureGroups {

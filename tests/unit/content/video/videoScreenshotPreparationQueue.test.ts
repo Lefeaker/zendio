@@ -312,6 +312,8 @@ describe('videoScreenshotPreparationQueue', () => {
       player.observe('bv', url + '?p=' + part, part, video);
     };
     observe(1);
+    expect(player.accepts(video)).toBe(false);
+    expect(player.confirm(player.confirmation!)).toBe(true);
     const row = { ...createTimestampCapture('second', 42), url: url + '?p=2&t=42' };
     const frame = vi.fn(() => createScreenshot(42));
     const queue = createVideoScreenshotPreparationQueue({

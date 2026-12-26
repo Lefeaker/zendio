@@ -187,8 +187,11 @@ export class VideoSessionDomController {
           classSlots: ['btn', 'secondary'],
           dataAttributes: { confirmVideoPart: 'true' },
           onClick: () => {
-            if (!state.ending && !state.disconnected && state.playback.confirm(candidate))
-              this.onPlaybackConfirmed?.();
+            if (state.ending || state.disconnected || !state.playback.confirm(candidate)) return;
+            this.onPlaybackConfirmed?.();
+            this.doc
+              .querySelector<HTMLInputElement>('[data-aiob-video-control-bar-note-input]')
+              ?.focus({ preventScroll: true });
           }
         })
       );

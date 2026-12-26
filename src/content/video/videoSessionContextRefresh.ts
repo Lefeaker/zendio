@@ -3,14 +3,6 @@ import type { VideoSessionPlatformController } from './sessionPlatformController
 import type { FragmentHighlightCoordinator } from './fragmentHighlightCoordinator';
 import type { VideoHintState } from './videoHintManager';
 
-export function handleVideoSessionUrlChange(args: {
-  platformController: VideoSessionPlatformController;
-  state: VideoSessionState;
-  refreshContext: () => Promise<void>;
-}): Promise<void> {
-  return args.refreshContext();
-}
-
 export function handleVideoSessionVideoElementChange(args: {
   element: HTMLVideoElement | null;
   state: VideoSessionState;

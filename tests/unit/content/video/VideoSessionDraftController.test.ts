@@ -482,6 +482,28 @@ describe('VideoSessionDraftController', () => {
     expect(serializedDraft).not.toContain('"content"');
   });
 
+  it('rejects cross-video writes without discarding mixed rows or overwriting the saved draft', async () => {
+    const { controller, state, repository } = createHarness();
+    const url = 'https://www.bilibili.com/video/BV1browser/';
+    const first = { ...createTimestampCapture(), url: url + '?p=1&t=42' };
+    const second = { ...first, id: 'second', url: url + '?p=2&t=42' };
+    state.videoUrl = url;
+    state.canonicalUrl = url;
+    state.captures = [first, second];
+    expect(await controller.flushNow()).toBe('ready');
+    const saved = await repository.loadLatest('video', document.location.href);
+    expect(saved?.payload).toMatchObject({ captures: [{ url: first.url }, { url: second.url }] });
+    const other = {
+      ...first,
+      id: 'other',
+      url: 'https://www.bilibili.com/video/BV1other1234/?p=1&t=42'
+    };
+    state.captures.push(other);
+    expect(await controller.flushNow()).toBe('failure');
+    expect(state.captures).toEqual([first, second, other]);
+    expect(await repository.loadLatest('video', document.location.href)).toEqual(saved);
+  });
+
   it('schedules and flushes active drafts with exact active status', async () => {
     const { controller, repository, state, setDomDrafts } = createHarness();
     state.captures = [createTimestampCapture()];

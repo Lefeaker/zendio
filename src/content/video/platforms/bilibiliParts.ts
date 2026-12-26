@@ -9,12 +9,14 @@ function partNumber(url: URL) {
 const partList = '#multi_page .cur-list, .video-pod__list, .video-episode-card__entry';
 
 export function addsBilibiliParts(record: MutationRecord) {
-  // A late selection counter can be a text-only update. Exclude unrelated
-  // clocks, comment text and other high-frequency player updates.
+  // The counter and active row's clock can be filled in after the list
+  // mounts. Either can resolve a conflict without another media event.
+  const target = record.target;
   if (
-    record.target instanceof Element &&
-    record.target.classList.contains('amt') &&
-    record.target.matches('.video-pod__header .amt')
+    target instanceof Element &&
+    ((target.classList.contains('amt') && target.matches('.video-pod__header .amt')) ||
+      (target.classList.contains('duration') &&
+        target.matches('.video-pod__list.multip .video-pod__item.active .duration')))
   )
     return true;
   return Array.from(record.addedNodes).some(

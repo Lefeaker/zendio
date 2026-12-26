@@ -125,20 +125,22 @@ describe('BilibiliVideoPlatform', () => {
     }
   });
 
-  it('reads a live segment after the page buffer filled and stops at the first frame', async () => {
-    const { mediaLoad, observeBilibiliSegments } =
+  it('keeps the initial CID and only retires the frame after a foreign segment and playback event', async () => {
+    const { mediaLoad, observeBilibiliSegments, episodeEvidence, recordBilibiliFrame } =
       await import('@content/video/platforms/bilibiliMedia');
     const video = document.createElement('video');
     Object.defineProperty(video, 'currentSrc', { value: 'blob:active' });
+    Object.defineProperty(video, 'readyState', { value: 4 });
     const disconnect = vi.fn();
     const observe = vi.fn();
     const entry = { name: 'https://media.bilivideo.com/a/33333333-1-30080.m4s', startTime: 350 };
+    let entries = [entry];
     class SegmentObserver {
       static supportedEntryTypes = ['resource'];
       observe = observe;
       disconnect = disconnect;
       takeRecords() {
-        return [entry];
+        return entries;
       }
     }
     vi.stubGlobal('PerformanceObserver', SegmentObserver);
@@ -147,7 +149,23 @@ describe('BilibiliVideoPlatform', () => {
       expect(observe).toHaveBeenCalledWith({ entryTypes: ['resource'] });
       stop?.();
       expect(disconnect).toHaveBeenCalledOnce();
-      expect(mediaLoad(video).cid).toBe('33333333');
+      const deliver = (...names: string[]) => {
+        entries = names.map((name) => ({ ...entry, name }));
+        observeBilibiliSegments(video)?.();
+      };
+      const active = mediaLoad(video);
+      expect(active.cid).toBe('33333333');
+      episodeEvidence(video, active, 3);
+      const other = entry.name.replace('33333333', '22222222');
+      deliver(entry.name, other.replace('media.bilivideo.com', 'unrelated.example'));
+      recordBilibiliFrame(video);
+      expect(mediaLoad(video)).toBe(active);
+      deliver(other);
+      expect(mediaLoad(video)).toBe(active);
+      expect(active.cid).toBe('33333333');
+      recordBilibiliFrame(video);
+      expect(mediaLoad(video)).not.toBe(active);
+      expect(mediaLoad(video).cid).toBeUndefined();
     } finally {
       vi.unstubAllGlobals();
     }

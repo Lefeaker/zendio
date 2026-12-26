@@ -12,6 +12,7 @@ import {
   startVideoMode,
   readVideoDraftEntries
 } from './utils/videoListenerScopeHarness';
+import { installDelayedVideoDraftStorageWrites } from './videoListenerScope.bilibili.browser.test';
 import { loadMedia, download } from './videoMultipartChecks';
 
 async function setup(context: BrowserContext, extensionPage: Page, part?: number, cold = false) {
@@ -61,7 +62,7 @@ async function playSegments(
   page: Page,
   ids: string[],
   capacity: number,
-  order: 'normal' | 'overlap' | 'cached' | 'timeline' | 'reuse' = 'normal',
+  order: 'normal' | 'overlap' | 'cached' | 'timeline' | 'reuse' | 'prefetched' = 'normal',
   time = 7
 ) {
   let release!: () => void;
@@ -90,7 +91,7 @@ async function playSegments(
       performance.clearResourceTimings();
       performance.setResourceTimingBufferSize(args.capacity);
       const player = video as HTMLVideoElement & { media?: MediaSource };
-      const reuse = args.order === 'reuse';
+      const reuse = args.order === 'reuse' || args.order === 'prefetched';
       const source = reuse ? player.media! : new MediaSource();
       player.media = source;
       const once = (target: EventTarget, name: string) =>
@@ -114,10 +115,16 @@ async function playSegments(
         (await fetch('https://media.bilivideo.com/path/' + cid + '-1-30080.m4s')).arrayBuffer();
       // Vary when the decoder's bytes are fetched independently of the
       // target preload. Never feed the preload to appendBuffer.
-      const early = args.order === 'normal' || reuse ? undefined : request(args.ids[0]);
+      const early =
+        args.order === 'normal' || args.order === 'reuse' ? undefined : request(args.ids[0]);
       if (args.order === 'overlap')
         await (window as typeof window & { waitForPrimary: () => Promise<void> }).waitForPrimary();
       if (args.order === 'cached' || args.order === 'timeline') await early;
+      // No segment fetch or resource observer callback during the empty buffer.
+      if (args.order === 'prefetched') {
+        await early;
+        await recorded;
+      }
       if (reuse) {
         const old = source.sourceBuffers[0];
         old.remove(0, source.duration);
@@ -174,7 +181,195 @@ async function completeSelection(page: Page, part: number, lastDuration = '00:46
   );
 }
 
+async function expectBlueScreenshot(extensionPage: Page, paths: string[], markdown: string) {
+  const jpg = paths.find((p) => p.endsWith('.jpg'))!;
+  expect(markdown).toContain(jpg.split('/').pop()!);
+  const blue = await extensionPage.evaluate(
+    async (data) => {
+      const bitmap = await createImageBitmap(
+        new Blob([Uint8Array.from(atob(data), (s) => s.charCodeAt(0))], {
+          type: 'image/jpeg'
+        })
+      );
+      const c = new OffscreenCanvas(1, 1).getContext('2d')!;
+      c.drawImage(bitmap, 0, 0, 1, 1);
+      bitmap.close();
+      return c.getImageData(0, 0, 1, 1).data[2];
+    },
+    (await readFile(jpg)).toString('base64')
+  );
+  expect(blue).toBeGreaterThan(220);
+}
+
 export function registerPlaybackEvidenceChecks() {
+  for (const yt of [false, true])
+    test(
+      'session ownership waits for a pending write on ' + (yt ? 'YouTube' : 'Bilibili'),
+      async ({ context, extensionPage }) => {
+        await prepareRecoverySession({ context, extensionPage });
+        const { page } = await openFixtureWithRuntime(
+          context,
+          extensionPage,
+          yt ? YOUTUBE_URL : BILIBILI_URL,
+          yt ? youtubeFixtureHtml() : bilibiliFixtureHtml()
+        );
+        await loadMedia(page, 'red', 42);
+        const trigger = page.locator('[data-aiob-video-control-bar-button]');
+        const input = page.locator('[data-aiob-video-control-bar-note-input]');
+        const confirm = page.locator('[data-confirm-video-part]');
+        await trigger.click();
+        await page
+          .locator(
+            '[data-aiob-video-control-bar-popover] [data-preference="captureScreenshotEnabled"]'
+          )
+          .uncheck();
+        await input.fill('note-for-A');
+        const gate = await installDelayedVideoDraftStorageWrites(
+          context,
+          extensionPage,
+          'note-for-A'
+        );
+        try {
+          await input.press('Enter');
+          await expect.poll(gate.readDelayedWriteCount).toBeGreaterThan(0);
+          await page.evaluate((yt) => {
+            history.pushState({}, '', yt ? '/watch?v=otherVid098' : '/video/BV1other1234/?p=2');
+            if (yt) document.dispatchEvent(new Event('yt-navigate-finish'));
+          }, yt);
+          await loadMedia(page, 'blue', 7);
+          await trigger.click();
+          await input.fill('note-for-B');
+          await input.press('Enter');
+          await expect(input).toHaveValue('note-for-B');
+        } finally {
+          await gate.release();
+        }
+        if (!yt) {
+          await expect(confirm).toContainText('P2');
+          await expect(confirm).toBeVisible();
+          await confirm.click();
+          await expect(input).toBeFocused();
+        }
+        await expect(page.locator('.session-item-marker-time')).toHaveCount(0);
+        await expect(input).toHaveValue('note-for-B');
+        await input.press('Enter');
+        await expect(input).toHaveCount(0);
+        await expandVideoPanel(page);
+        const { markdown } = await download(page, extensionPage, 0);
+        expect(markdown).toContain(yt ? 'otherVid098' : 'BV1other1234');
+        expect(markdown.match(/note-for-B/gu)).toHaveLength(1);
+        expect(markdown).not.toContain('note-for-A');
+        expect(markdown).not.toContain(yt ? 'browserListenerScope' : 'BV1browser');
+        await expect
+          .poll(() => readVideoDraftEntries(extensionPage))
+          .toMatchObject([{ captureCount: 1, pageUrl: yt ? YOUTUBE_URL : BILIBILI_URL }]);
+      }
+    );
+
+  for (const pending of [false, true])
+    test(
+      'session ownership waits for a late selection pending=' + pending,
+      async ({ context, extensionPage }) => {
+        await prepareRecoverySession({ context, extensionPage });
+        const { page, tabId } = await openFixtureWithRuntime(
+          context,
+          extensionPage,
+          BILIBILI_URL + '?p=3',
+          bilibiliFixtureHtml()
+        );
+        const add = page.locator('[data-role="add-btn"]');
+        if (pending) {
+          await startVideoMode(extensionPage, tabId);
+          await expandVideoPanel(page);
+          await page.locator('video').evaluate((v: HTMLVideoElement) => {
+            v.currentTime = 7;
+          });
+          await add.click();
+          await page.locator('.video-screenshot-toggle').click();
+          await expect
+            .poll(() => readVideoDraftEntries(extensionPage))
+            .toMatchObject([{ requestedScreenshotCount: 1, screenshotRefCount: 0 }]);
+          await page.reload();
+        }
+        expect(
+          await playSegments(page, ['22222222', '33333333'], pending ? 0 : 300, 'timeline')
+        ).toBe('red');
+        if (pending) await injectContentRuntime(extensionPage, tabId);
+        else await startVideoMode(extensionPage, tabId);
+        await expandVideoPanel(page);
+        await completeSelection(page, 3, '00:49');
+        if (!pending) await add.click();
+        await expect(page.locator('[data-confirm-video-part]')).toContainText('P3');
+        await expect(page.locator('.session-item-marker-time')).toHaveCount(pending ? 1 : 0);
+        if (pending)
+          expect(await readVideoDraftEntries(extensionPage)).toMatchObject([
+            { requestedScreenshotCount: 1, screenshotRefCount: 0 }
+          ]);
+        else expect(await readVideoDraftEntries(extensionPage)).toHaveLength(0);
+      }
+    );
+
+  test('session ownership rechecks a single video when a multipart list arrives', async ({
+    context,
+    extensionPage
+  }) => {
+    const { page, add, marks, confirm } = await setup(context, extensionPage);
+    await completeSelection(page, 1);
+    await page
+      .locator('.video-pod__item')
+      .first()
+      .locator('.duration')
+      .evaluate((el) => {
+        el.textContent = '00:46';
+      });
+    await add.click();
+    await expect(confirm).toContainText('P1');
+    await expect(marks).toHaveCount(0);
+    await confirm.click();
+    await add.click();
+    await expect(marks).toHaveText(['00:42']);
+  });
+
+  for (const order of ['reuse', 'prefetched'] as const)
+    test(
+      'session ownership invalidates an in-place replacement before the route catches up: ' + order,
+      async ({ context, extensionPage }) => {
+        const { page, add, marks, confirm, navigate } = await setup(context, extensionPage, 2);
+        await completeSelection(page, 2);
+        expect(await playSegments(page, ['22222222'], 300, 'normal', 42)).toBe('red');
+        await expect(confirm).toContainText('P2');
+        await confirm.click();
+        await page.locator('video').evaluate(async (v: HTMLVideoElement) => {
+          v.currentTime = 22;
+          await new Promise<void>((r) => v.addEventListener('seeked', () => r(), { once: true }));
+        });
+        await expect(confirm).toHaveCount(0);
+        expect(await playSegments(page, ['33333333'], 300, order)).toBe('blue');
+        await add.click();
+        await expect(marks).toHaveCount(0);
+        expect(await readVideoDraftEntries(extensionPage)).toHaveLength(0);
+        await navigate(3);
+        // The counter can lead the last text update in the active row.
+        await completeSelection(page, 3, '00:49');
+        await expect(confirm).toHaveCount(0);
+        await page.locator('.video-pod__item.active .duration').evaluate((el) => {
+          el.textContent = '00:46';
+        });
+        await expect(confirm).toContainText('P3');
+        await confirm.click();
+        await add.click();
+        await expect(marks).toHaveText(['00:07']);
+        await page.locator('.video-screenshot-toggle').click();
+        await expect
+          .poll(() => readVideoDraftEntries(extensionPage))
+          .toMatchObject([{ captureCount: 1, screenshotRefCount: 1, requestedScreenshotCount: 1 }]);
+        const { markdown, paths } = await download(page, extensionPage, 1);
+        await expectBlueScreenshot(extensionPage, paths, markdown);
+        expect(markdown).toContain('[P3 0:07]');
+        expect(markdown).not.toContain('[P2 ');
+      }
+    );
+
   for (const site of ['bilibili', 'youtube'])
     for (const open of [false, true])
       test(
@@ -220,6 +415,14 @@ export function registerPlaybackEvidenceChecks() {
           await trigger.click();
           await expect(input).toHaveValue('note-for-B');
           await input.press('Enter');
+          if (!yt) {
+            const confirm = page.locator('[data-confirm-video-part]');
+            await expect(confirm).toContainText('P2');
+            await confirm.click();
+            await expect(input).toBeFocused();
+            await expect(input).toHaveValue('note-for-B');
+            await input.press('Enter');
+          }
           await expect(input).toHaveCount(0);
           await expandVideoPanel(page);
           const { markdown } = await download(page, extensionPage, 1);
@@ -345,22 +548,7 @@ export function registerPlaybackEvidenceChecks() {
             .toMatchObject([{ requestedScreenshotCount: 1, screenshotRefCount: 1 }]);
           const { paths, markdown } = await download(page, extensionPage, 1);
           expect(markdown).toContain('[P3 0:07]');
-          const jpg = paths.find((p) => p.endsWith('.jpg'))!;
-          const blue = await extensionPage.evaluate(
-            async (data) => {
-              const bitmap = await createImageBitmap(
-                new Blob([Uint8Array.from(atob(data), (s) => s.charCodeAt(0))], {
-                  type: 'image/jpeg'
-                })
-              );
-              const c = new OffscreenCanvas(1, 1).getContext('2d')!;
-              c.drawImage(bitmap, 0, 0, 1, 1);
-              bitmap.close();
-              return c.getImageData(0, 0, 1, 1).data[2];
-            },
-            (await readFile(jpg)).toString('base64')
-          );
-          expect(blue).toBeGreaterThan(220);
+          await expectBlueScreenshot(extensionPage, paths, markdown);
         }
       );
   test('media ownership rejects a stale active row and requires verification for a matching blob', async ({
@@ -436,25 +624,23 @@ export function registerPlaybackEvidenceChecks() {
         await trigger.click();
         await input.fill('first-note-kept');
         await input.press('Enter');
-        if (mode !== 'normal') {
-          await expect(page.locator('[data-video-notice="switching"]')).toBeVisible();
-          await expect(input).toHaveValue('first-note-kept');
-          await expect(marks).toHaveCount(0);
-          if (mode === 'conflict') {
-            await page.locator('.amt').evaluate((el) => {
-              el.textContent = '（3/3）';
-            });
-            await page.locator('.video-pod__item').evaluate((el: HTMLElement) => {
-              el.dataset.key = '33333333';
-            });
-            await input.press('Enter');
-          }
-          await expect(confirm).toContainText('P3');
-          await confirm.click();
-          await trigger.click();
-          await expect(input).toHaveValue('first-note-kept');
+        await expect(page.locator('[data-video-notice="switching"]')).toBeVisible();
+        await expect(input).toHaveValue('first-note-kept');
+        await expect(marks).toHaveCount(0);
+        if (mode === 'conflict') {
+          await page.locator('.amt').evaluate((el) => {
+            el.textContent = '（3/3）';
+          });
+          await page.locator('.video-pod__item').evaluate((el: HTMLElement) => {
+            el.dataset.key = '33333333';
+          });
           await input.press('Enter');
         }
+        await expect(confirm).toContainText(mode === 'normal' ? 'P2' : 'P3');
+        await confirm.click();
+        await expect(input).toBeFocused();
+        await expect(input).toHaveValue('first-note-kept');
+        await input.press('Enter');
         await expect(input).toHaveCount(0);
         await expect
           .poll(() => readVideoDraftEntries(extensionPage))
@@ -573,7 +759,7 @@ export function registerPlaybackEvidenceChecks() {
     await quick.press('Enter');
     await expect(quick).toHaveValue('late counter');
     await page.locator('[data-confirm-video-part]').click();
-    await page.locator('[data-aiob-video-control-bar-button]').click();
+    await expect(quick).toBeFocused();
     await expect(quick).toHaveValue('late counter');
     await quick.press('Enter');
     await expect(quick).toHaveCount(0);
@@ -587,7 +773,9 @@ export function registerPlaybackEvidenceChecks() {
     context,
     extensionPage
   }) => {
-    const { page, tabId, add, navigate } = await setup(context, extensionPage, 2);
+    const { page, tabId, add, navigate, confirm } = await setup(context, extensionPage, 2);
+    await expect(confirm).toContainText('P2');
+    await confirm.click();
     await extensionPage.evaluate(
       async (id) =>
         chrome.scripting.executeScript({

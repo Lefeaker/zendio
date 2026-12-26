@@ -113,8 +113,7 @@ function resolveTexts(texts: VideoControlBarButtonOptions['texts']): VideoContro
   };
 }
 
-// The note belongs to the page, not to one popover instance. A click on
-// the panel's confirmation button dismisses the popover before it can retry.
+// Keep unsent text across popover dismissal and same-document navigation.
 interface QuickNoteDraft {
   text: string;
   saving: boolean;

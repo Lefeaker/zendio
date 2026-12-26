@@ -27,7 +27,7 @@ function initialRoute(load: MediaLoad, target: Target) {
 // Readiness, resource identity and episode ownership are separate facts.
 // The only reusable authorization is for this exact load on this target.
 export class BilibiliPlayback {
-  private bound?: Binding;
+  private bound?: Binding & { provisional: boolean };
   private waiting = false;
   private readonly unresolved = new UnmarkedTimestamps();
   private candidate: Binding | undefined;
@@ -70,9 +70,9 @@ export class BilibiliPlayback {
     return true;
   }
 
-  private bind(binding: Binding) {
+  private bind(binding: Binding, provisional = false) {
     binding.load.frameHref = binding.href;
-    this.bound = binding;
+    this.bound = { ...binding, provisional };
     this.waiting = false;
     this.candidate = undefined;
   }
@@ -115,17 +115,22 @@ export class BilibiliPlayback {
 
     const evidence = episodeEvidence(video, load, part);
     if (evidence === 'conflict') return changed;
-    if (native && !continuous && evidence !== 'match') {
-      // Only a first observation on its own route can bootstrap without
-      // an episode ID. Reloading the same URL is also a new media load.
-      const initial = !previousMedia && initialRoute(load, next);
-      if (evidence !== 'missing' || !initial) {
+    // Single-video bootstrap is provisional. Explicit part URLs, a restored
+    // multipart draft or a late list all withdraw this permission. Only a
+    // direct match or the user's confirmation survives repeated observations.
+    const verified = continuous && !prior.provisional && sameTarget(prior, next);
+    const provisional = native && !verified && evidence !== 'match';
+    if (provisional) {
+      const single =
+        !part &&
+        evidence === 'missing' &&
+        (continuous ? prior.provisional : !previousMedia && initialRoute(load, next));
+      if (!single) {
         this.candidate = binding;
         return changed;
       }
     }
-
-    this.bind(binding);
-    return discovery ? this.unresolved.release(discovery) : changed;
+    this.bind(binding, provisional);
+    return part && continuous ? this.unresolved.release(part) || changed : changed;
   }
 }
