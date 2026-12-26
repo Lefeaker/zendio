@@ -831,7 +831,8 @@ export function validateProfileArguments(profileId, args) {
     invalid('PLAYWRIGHT_PHASE_ARGUMENTS_INVALID');
   if (
     profileId === 'playwright-install-v1' &&
-    (args.length !== 1 || !['chromium-with-deps', 'firefox-with-deps'].includes(args[0]))
+    (!['chromium-with-deps', 'firefox-with-deps'].includes(args[0]) ||
+      (args.length !== 1 && (args.length !== 2 || args[1] !== '--proxy=loopback-7890')))
   )
     invalid('PLAYWRIGHT_INSTALL_ARGUMENTS_INVALID');
   if (profileId === 'playwright-v1') {
@@ -2012,6 +2013,33 @@ function firefoxPhaseReceiptPath(root, phase) {
   return join(root, 'receipts', `firefox-playwright-${phase}.json`);
 }
 
+function localPlaywrightProxyEnvironment(environment) {
+  for (const key of Object.keys(environment)) {
+    if (
+      /^(?:ci$|imageos$|imageversion$|github_|runner_|zendio_(?:job|runner|expected)_)/iu.test(key)
+    )
+      invalid('LOCAL_ENVIRONMENT_INVALID');
+  }
+  if (!environment.ZENDIO_LOCAL_ATTEMPT_ROOT) invalid('LOCAL_ATTEMPT_ROOT_INVALID');
+  if (!environment.NPM_CONFIG_USERCONFIG || !environment.NPM_CONFIG_GLOBALCONFIG)
+    invalid('NPM_CONFIG_AUTHORITY_INVALID');
+  const authority = attemptConfigAuthority(environment, { required: true });
+  const browsersPath = join(authority.attemptRoot, 'playwright-browsers');
+  if (
+    environment.ZENDIO_PLAYWRIGHT_ATTEMPT_ROOT !== authority.attemptRoot ||
+    environment.PLAYWRIGHT_BROWSERS_PATH !== browsersPath
+  )
+    invalid('PLAYWRIGHT_BROWSERS_PATH_INVALID');
+  assertOwnedDirectory(browsersPath);
+  return {
+    env: releaseProfileEnvironment('playwright-install-v1', environment, {
+      ...authority.environment,
+      HTTPS_PROXY: 'http://127.0.0.1:7890'
+    }),
+    commandContext: authority.commandContext
+  };
+}
+
 function firefoxPlaywrightPhaseEnvironment(environment, hostDependencies) {
   if (environment.CI !== 'true' || environment.GITHUB_ACTIONS !== 'true')
     invalid('PLAYWRIGHT_PHASE_CONTEXT_INVALID');
@@ -2901,6 +2929,7 @@ export function resolveCommandProfile(
         '--with-deps',
         args[0].startsWith('firefox') ? 'firefox' : 'chromium'
       ],
+      ...(args.length === 2 ? localPlaywrightProxyEnvironment(environment) : {}),
       limits: COMMAND_LIMITS.browser
     };
   else if (profileId === 'fixture-v1')

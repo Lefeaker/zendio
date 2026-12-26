@@ -201,6 +201,20 @@ Linux 的 `playwright-v1` 与 `npm-script-browser-v1` child 统一固定使用 `
 
 本地依赖安装由 `local-install-v1` 执行 fresh lock-exact `npm ci`。默认无参数仍使用直连；需要本机 HTTP 代理时，可显式执行 `node scripts/run-bounded-command.mjs --profile local-install-v1 -- --proxy=loopback-7890`，仅选择固定 `http://127.0.0.1:7890`。先提供新的、当前用户所有且为空的 mode700 `ZENDIO_LOCAL_ATTEMPT_ROOT`，并移除 ambient HTTP(S)/ALL/NO_PROXY 及其小写变量；选择器不会允许继承环境代理。该模式只给 npm leaf 增加固定 proxy/https-proxy CLI 参数，私有 mode600 npm configs 保持为空；不改变 registry、TLS 校验、凭据、Node/npm、630 秒预算或 CI/release 边界，不自动切换路线或重试。安装成功后仍须执行项目验证和正常 Husky 提交检查，不能将安装成功等同于验收通过。
 
+Playwright 浏览器安装默认直连。需要本地代理时，先按上文使用 `local-install-v1` 创建私有目录，保留同一个绝对路径 `ZENDIO_LOCAL_ATTEMPT_ROOT`，并清除环境中的代理变量。在同一终端中执行下列命令。首次安装时创建空缓存，第二个浏览器可复用该目录。
+
+```bash
+export ZENDIO_PLAYWRIGHT_ATTEMPT_ROOT="${ZENDIO_LOCAL_ATTEMPT_ROOT:?}"
+export NPM_CONFIG_USERCONFIG="$ZENDIO_LOCAL_ATTEMPT_ROOT/install/npm-userconfig"
+export NPM_CONFIG_GLOBALCONFIG="$ZENDIO_LOCAL_ATTEMPT_ROOT/install/npm-globalconfig"
+export PLAYWRIGHT_BROWSERS_PATH="$ZENDIO_LOCAL_ATTEMPT_ROOT/playwright-browsers"
+mkdir -m 700 "$PLAYWRIGHT_BROWSERS_PATH"
+node scripts/run-bounded-command.mjs --profile playwright-install-v1 -- chromium-with-deps --proxy=loopback-7890
+node scripts/run-bounded-command.mjs --profile playwright-install-v1 -- firefox-with-deps --proxy=loopback-7890
+```
+
+该选项为本地 Playwright 安装进程设置 `HTTPS_PROXY=http://127.0.0.1:7890`，子进程会继承该变量。Linux 上，`--with-deps` 会先启动系统依赖安装进程。提权后能否保留该变量、包管理器能否使用它，取决于本机配置。保留 Playwright 下载源、TLS 校验和 1,380 秒执行预算。后续测试可复用浏览器缓存，代理不会传给测试。CI、发布作业和携带商店凭据的环境均不能选择该代理。
+
 所有 direct tool 与 CI/project command 必须经 `scripts/run-bounded-command.mjs` 的固定 profile，或经 `quality-check.mjs`、`verify-preflight.mjs`、两个 shard runner 之一的 direct-root grammar。禁止 `npx`、bare tool、shell/data interpolation、ambient concurrency/env/cwd、caller-selected timeout/descriptor/output policy 与第二套 spawn/queue owner。
 
 ## 其他 Chromium 桌面浏览器
