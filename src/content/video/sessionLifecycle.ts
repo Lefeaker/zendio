@@ -1,3 +1,4 @@
+import { FRAME_AVAILABLE } from './platforms/bilibiliPlayerBridge';
 import {
   mediaLoad,
   recordBilibiliFrame,
@@ -22,6 +23,7 @@ export interface VideoSessionLifecycleDependencies {
 }
 
 const BILI_MEDIA_EVENTS = [
+  FRAME_AVAILABLE,
   'loadstart',
   'loadedmetadata',
   'loadeddata',

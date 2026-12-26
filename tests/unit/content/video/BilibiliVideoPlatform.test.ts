@@ -5,6 +5,28 @@ import { BilibiliVideoPlatform } from '@content/video/platforms/bilibiliPlatform
 import { createContext, withScheduledRestore } from './bilibiliVideoPlatformFixtures';
 
 describe('BilibiliVideoPlatform', () => {
+  it('only accepts the bounded player identity format', async () => {
+    const { parsePlayerReading } = await import('@content/video/platforms/bilibiliPlayerBridge');
+    expect(parsePlayerReading('BV1browser:2:22222222:1')).toEqual({
+      bvid: 'BV1browser',
+      part: 2,
+      cid: '22222222',
+      media: true
+    });
+    expect(parsePlayerReading('conflict')).toBe('conflict');
+    for (const bad of [
+      null,
+      {},
+      false,
+      'x'.repeat(110),
+      'BV1browser:02:22222222:1',
+      'BV1browser:3:22:1',
+      'BV1browser:2:22222222:0:1',
+      'BV1browser:2:22222222:2'
+    ])
+      expect(parsePlayerReading(bad)).toBeUndefined();
+  });
+
   beforeEach(() => {
     document.body.innerHTML = '';
     document.title = '';

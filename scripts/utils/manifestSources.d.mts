@@ -35,9 +35,11 @@ export interface BrowserManifest {
     matches: string[];
     js: string[];
     run_at?: string;
+    world?: 'MAIN' | 'ISOLATED';
   }>;
 }
 
+export const BILIBILI_ENTRYPOINTS: Record<string, string>;
 export interface ManifestSourceOptions {
   rootDir?: string;
   version?: string;

@@ -8,6 +8,7 @@ interface Target {
   href: string;
   part: number | undefined;
 }
+type Authorization = 'single' | 'manual' | 'player' | 'direct';
 type Binding = Target & { video: HTMLVideoElement; load: MediaLoad };
 
 function sameTarget(a: Target, b: Target) {
@@ -27,7 +28,7 @@ function initialRoute(load: MediaLoad, target: Target) {
 // Readiness, resource identity and episode ownership are separate facts.
 // The only reusable authorization is for this exact load on this target.
 export class BilibiliPlayback {
-  private bound?: Binding & { provisional: boolean };
+  private bound?: Binding & { authorization: Authorization };
   private waiting = false;
   private readonly unresolved = new UnmarkedTimestamps();
   private candidate: Binding | undefined;
@@ -44,13 +45,25 @@ export class BilibiliPlayback {
   }
 
   accepts(video: HTMLVideoElement | null): video is HTMLVideoElement {
-    return Boolean(
-      video &&
-      !this.waiting &&
-      this.bound?.video === video &&
-      this.bound.load === mediaLoad(video) &&
-      decoded(video)
-    );
+    const bound = this.bound;
+    if (
+      !video ||
+      this.waiting ||
+      !bound ||
+      bound.video !== video ||
+      bound.load !== mediaLoad(video) ||
+      !decoded(video)
+    )
+      return false;
+    // A pending screenshot can run after the last UI update.
+    if (bound.authorization === 'player' || bound.authorization === 'manual') {
+      const evidence = episodeEvidence(video, bound.load, bound.part);
+      return (
+        bound.load === mediaLoad(video) &&
+        (bound.authorization === 'player' ? evidence === 'presented' : evidence !== 'conflict')
+      );
+    }
+    return true;
   }
 
   confirm(candidate: Binding) {
@@ -70,9 +83,9 @@ export class BilibiliPlayback {
     return true;
   }
 
-  private bind(binding: Binding, provisional = false) {
+  private bind(binding: Binding, authorization: Authorization = 'manual') {
     binding.load.frameHref = binding.href;
-    this.bound = { ...binding, provisional };
+    this.bound = { ...binding, authorization };
     this.waiting = false;
     this.candidate = undefined;
   }
@@ -118,19 +131,21 @@ export class BilibiliPlayback {
     // Single-video bootstrap is provisional. Explicit part URLs, a restored
     // multipart draft or a late list all withdraw this permission. Only a
     // direct match or the user's confirmation survives repeated observations.
-    const verified = continuous && !prior.provisional && sameTarget(prior, next);
-    const provisional = native && !verified && evidence !== 'match';
-    if (provisional) {
-      const single =
-        !part &&
-        evidence === 'missing' &&
-        (continuous ? prior.provisional : !previousMedia && initialRoute(load, next));
-      if (!single) {
-        this.candidate = binding;
-        return changed;
-      }
+    if (continuous && prior.authorization === 'manual' && sameTarget(prior, next))
+      this.bind(binding);
+    else if (evidence === 'presented') this.bind(binding, 'player');
+    else if (evidence === 'match' || !native) this.bind(binding, 'direct');
+    else if (
+      !part &&
+      evidence === 'missing' &&
+      (continuous ? prior.authorization === 'single' : !previousMedia && initialRoute(load, next))
+    ) {
+      this.bind(binding, 'single');
+    } else {
+      load.frameHref ??= href;
+      this.candidate = binding;
+      return changed;
     }
-    this.bind(binding, provisional);
     return part && continuous ? this.unresolved.release(part) || changed : changed;
   }
 }

@@ -1,3 +1,4 @@
+import type { PlayerScope } from './bilibiliPlayerBridge';
 import { detectVideoIdentity } from '../utils';
 import { selectedBilibiliEpisode, episodeAtPosition } from './bilibiliParts';
 
@@ -17,6 +18,7 @@ export interface MediaLoad {
   hadBuffer?: boolean;
   referenceCid?: string;
   sawOtherCid?: boolean;
+  playerVerified?: boolean;
 }
 
 function createLoad(video: HTMLVideoElement, href: string, start: number): MediaLoad {
@@ -36,6 +38,10 @@ export function mediaLoad(video: HTMLVideoElement) {
   const load = loads.get(video);
   if (load && load.src === video.currentSrc && load.stream === video.srcObject) {
     if (!load.src.startsWith('blob:') || !load.hadBuffer || video.buffered.length) return load;
+    // A seek beyond the currently buffered ranges can temporarily remove
+    // every range. Capture remains blocked until seeking ends and the player
+    // is checked again. A drain before the seek still retires the binding.
+    if (video.seeking && load.playerVerified && !load.sawOtherCid) return load;
     return replaceBufferedMedia(video, load);
   }
   const doc = video.ownerDocument;
@@ -66,7 +72,7 @@ export function recordBilibiliFrame(video: HTMLVideoElement) {
 }
 
 export function decoded(video: HTMLVideoElement) {
-  if (video.src && video.src !== video.currentSrc) return false;
+  if (video.seeking || (video.src && video.src !== video.currentSrc)) return false;
   // readyState can still be HAVE_ENOUGH_DATA after SourceBuffer.remove().
   if (loads.get(video)?.reused && !video.buffered.length) return false;
   return (
@@ -121,14 +127,19 @@ export function observeBilibiliSegments(video: HTMLVideoElement) {
   };
 }
 
-export type EpisodeEvidence = 'match' | 'conflict' | 'missing' | 'mixed' | 'unverified';
+export type EpisodeEvidence =
+  | 'presented'
+  | 'match'
+  | 'conflict'
+  | 'missing'
+  | 'mixed'
+  | 'unverified';
 
 export function episodeEvidence(
   video: HTMLVideoElement,
   load: MediaLoad,
   part: number | undefined
 ): EpisodeEvidence {
-  load.frameHref ??= video.ownerDocument.location.href;
   if (load.src.startsWith('blob:') && video.buffered.length) load.hadBuffer = true;
   if (!load.inspected && !load.reused) {
     if (load.src.startsWith('blob:')) {
@@ -156,13 +167,43 @@ export function episodeEvidence(
   // A reused load can be observed before the selection catches up.
   // Compare later requests with the current row, never infer a match from it.
   if (load.src.startsWith('blob:')) load.referenceCid = row?.key || load.cid || load.referenceCid;
+  if (load.src.startsWith('blob:')) {
+    const doc = video.ownerDocument;
+    const bridge = (doc.defaultView as PlayerScope | null)?.__zendioBiliFrame;
+    const href = doc.location.href;
+    const frame = bridge?.(video);
+    const identity = frame?.identity;
+    if (identity === 'conflict') return 'conflict';
+    if (identity) {
+      const current = detectVideoIdentity(href);
+      if (
+        current.videoId !== identity.bvid ||
+        identity.part !== part ||
+        (row?.key && row.key !== identity.cid) ||
+        video.currentSrc !== load.src ||
+        href !== doc.location.href ||
+        !video.isConnected
+      )
+        return 'conflict';
+      if (
+        !load.reused &&
+        row?.aligned &&
+        frame?.presented &&
+        load.cid !== null &&
+        (!load.cid || load.cid === identity.cid)
+      ) {
+        load.playerVerified = true;
+        return 'presented';
+      }
+    }
+  }
   if (load.cid === null) return 'mixed';
   if (load.reused) return 'unverified';
   if (!selected) return 'missing';
   if (!row?.key || !load.cid) return 'unverified';
   if (load.cid !== row.key) return 'conflict';
-  // The player sets MediaSource.duration and can preload any CID while
-  // displaying a different part. Only a direct resource can establish a match.
+  // Without a verified presentation, a segment request can be only a
+  // preload. Keep the existing direct-resource path separate.
   if (!row.aligned || load.src.startsWith('blob:') || load.stream) return 'unverified';
   return 'match';
 }

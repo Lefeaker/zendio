@@ -23,6 +23,14 @@ export function entry(entryPoint: string, ...extraInputs: string[]) {
 
 export const productionOutputs = {
   'build/audit/background/index.js': entry('src/background/index.ts'),
+  'build/audit/bridge/bilibili-player.js': entry(
+    'src/content/video/platforms/bilibiliPlayerMain.ts',
+    'src/content/video/platforms/bilibiliPlayerBridge.ts'
+  ),
+  'build/audit/bridge/bilibili-frame.js': entry(
+    'src/content/video/platforms/bilibiliPlayerFrame.ts',
+    'src/content/video/platforms/bilibiliPlayerBridge.ts'
+  ),
   'build/audit/content/runtime.js': entry('src/content/index.ts'),
   'build/audit/local-vault-permission.js': entry(
     'src/content/runtime/localVaultPermissionFrame.ts'

@@ -32,7 +32,9 @@ describe('production build graph report', () => {
       const { status, stdout, stderr } = fixture.run('--no-write-json');
       expect(status, stderr).toBe(0);
       expect(stdout).toContain('Production Build Graph Report');
-      expect(stdout).toContain('Source count: 17');
+      // Both player entrypoints import the same bridge. Count it once.
+      expect(stdout).toContain('Source count: 20');
+      expect(stdout).toContain('src/content/video/platforms/bilibiliPlayerBridge.ts');
       expect(stdout).toContain('src/options/widgets/fake.ts');
       expect(stdout).toContain('src/dev/contentOrchestratorHarness.ts');
       if (state === 'unchanged') {

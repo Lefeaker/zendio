@@ -99,6 +99,12 @@ async function playSegments(
           target.addEventListener(name, () => resolve(), { once: true })
         );
       const ready = reuse ? undefined : once(video, 'loadeddata');
+      const displayed =
+        !reuse && args.order === 'normal'
+          ? new Promise<void>((resolve) => {
+              video.requestVideoFrameCallback(() => resolve());
+            })
+          : undefined;
       const observed = new Set<string>();
       const recorded = new Promise<void>((resolve) => {
         const observer = new PerformanceObserver((list) => {
@@ -148,6 +154,7 @@ async function playSegments(
       if (args.order === 'timeline') source.duration = 49;
       else source.endOfStream();
       await ready;
+      await displayed;
       video.currentTime = args.time;
       await once(video, 'seeked');
       if (args.order === 'timeline' && (video.duration !== 49 || video.buffered.end(0) !== 46))
@@ -181,10 +188,15 @@ async function completeSelection(page: Page, part: number, lastDuration = '00:46
   );
 }
 
-async function expectBlueScreenshot(extensionPage: Page, paths: string[], markdown: string) {
+async function expectScreenshot(
+  extensionPage: Page,
+  paths: string[],
+  markdown: string,
+  channel: 0 | 2 = 2
+) {
   const jpg = paths.find((p) => p.endsWith('.jpg'))!;
   expect(markdown).toContain(jpg.split('/').pop()!);
-  const blue = await extensionPage.evaluate(
+  const pixel = await extensionPage.evaluate(
     async (data) => {
       const bitmap = await createImageBitmap(
         new Blob([Uint8Array.from(atob(data), (s) => s.charCodeAt(0))], {
@@ -194,14 +206,193 @@ async function expectBlueScreenshot(extensionPage: Page, paths: string[], markdo
       const c = new OffscreenCanvas(1, 1).getContext('2d')!;
       c.drawImage(bitmap, 0, 0, 1, 1);
       bitmap.close();
-      return c.getImageData(0, 0, 1, 1).data[2];
+      return [...c.getImageData(0, 0, 1, 1).data];
     },
     (await readFile(jpg)).toString('base64')
   );
-  expect(blue).toBeGreaterThan(220);
+  expect(pixel[channel]).toBeGreaterThan(220);
+}
+
+// Expose only the same read-only getters as the desktop player. The tests
+// still have to load and decode real bytes on the actual player element.
+async function playerFixture(page: Page, part: number, fault = '') {
+  await completeSelection(page, part);
+  await page.evaluate(
+    ({ part, fault }) => {
+      const win = window as typeof window & { player?: unknown; __INITIAL_STATE__?: unknown };
+      const bvid = 'BV1browser';
+      const pages = [1, 2, 3].map((page) => ({ page, cid: Number(String(page).repeat(8)) }));
+      if (fault === 'duplicate') pages[0].cid = pages[part - 1].cid;
+      const cid = String(part).repeat(8);
+      win.__INITIAL_STATE__ = {
+        videoData: { bvid: fault === 'bv' ? 'BV1other1234' : bvid, pages }
+      };
+      if (fault === 'forged') {
+        window.addEventListener(
+          'zendio:bili-query',
+          (event) => {
+            event.target?.dispatchEvent(
+              new CustomEvent('zendio:bili-identity', { detail: 'BV1browser:2:22222222:1' })
+            );
+          },
+          true
+        );
+      }
+      win.player = {
+        mediaElement: () =>
+          fault === 'node' ? document.createElement('video') : document.querySelector('video'),
+        getManifest: () => {
+          if (fault === 'throw') throw Error('fixture');
+          return { bvid, p: part, cid };
+        },
+        getMediaInfo: () => ({
+          playUrl:
+            fault === 'empty' || document.querySelector('video')!.readyState === 0
+              ? '-'
+              : (fault === 'host' ? 'https://example.com/' : 'https://media.bilivideo.com/path/') +
+                (fault === 'media' ? '11111111' : cid) +
+                '-1-30080.m4s?test=fixture' +
+                (fault === 'mixed' ? ' https://media.bilivideo.com/path/33333333-1-30080.m4s' : '')
+        })
+      };
+    },
+    { part, fault }
+  );
 }
 
 export function registerPlaybackEvidenceChecks() {
+  test('player evidence captures equal-length parts at the same second without confirmation', async ({
+    context,
+    extensionPage
+  }) => {
+    const { page, navigate, marks, add, confirm } = await setup(context, extensionPage, 2);
+    for (const part of [2, 3]) {
+      if (part === 3) await navigate(3);
+      await playerFixture(page, part);
+      expect(await playSegments(page, [String(part).repeat(8)], 300)).toBe(
+        part === 2 ? 'red' : 'blue'
+      );
+      await expect(page.locator('[data-video-notice="switching"]')).toHaveCount(0);
+      await expect(confirm).toHaveCount(0);
+      await add.click();
+      await expect(marks).toHaveCount(part - 1);
+      await page.locator('.video-screenshot-toggle').last().click();
+      await expect
+        .poll(() => readVideoDraftEntries(extensionPage))
+        .toMatchObject([
+          {
+            captureCount: part - 1,
+            screenshotRefCount: part - 1,
+            requestedScreenshotCount: part - 1
+          }
+        ]);
+    }
+    await expect(marks).toHaveText(['00:07', '00:07']);
+    const { markdown, paths } = await download(page, extensionPage, 2);
+    for (const [n, channel] of [
+      [2, 0],
+      [3, 2]
+    ] as const) {
+      const row = markdown.split(/\n\d+\. /u).find((item) => item.startsWith('[P' + n + ' 0:07]'));
+      const jpg = paths.find((p) => p.endsWith('.jpg') && row?.includes(p.split('/').pop()!));
+      if (!jpg) throw Error('missing P' + n + ' screenshot');
+      await expectScreenshot(extensionPage, [jpg], markdown, channel);
+    }
+    await expect.poll(() => readVideoDraftEntries(extensionPage)).toEqual([]);
+  });
+
+  test('player evidence denies a changed manifest before a new source and rejects reused frames', async ({
+    context,
+    extensionPage
+  }) => {
+    const { page, navigate, marks, add, confirm } = await setup(context, extensionPage, 2);
+    await playerFixture(page, 2);
+    await playSegments(page, ['22222222'], 300);
+    await expect(page.locator('[data-video-notice="switching"]')).toHaveCount(0);
+    await playerFixture(page, 3);
+    await add.click();
+    await expect(marks).toHaveCount(0);
+    await navigate(3);
+    await add.click();
+    await expect(marks).toHaveCount(0);
+    expect(await playSegments(page, ['33333333'], 300, 'prefetched')).toBe('blue');
+    await add.click();
+    await expect(marks).toHaveCount(0);
+    await expect(confirm).toContainText('P3');
+    await confirm.click();
+    await add.click();
+    await expect(marks).toHaveText(['00:07']);
+  });
+
+  for (const fault of [
+    'duplicate',
+    'bv',
+    'node',
+    'throw',
+    'media',
+    'host',
+    'mixed',
+    'forged',
+    'empty'
+  ])
+    test(
+      'player evidence refuses ' + fault + ' on a fresh load',
+      async ({ context, extensionPage }) => {
+        const { page, add, marks } = await setup(context, extensionPage, 2);
+        await playerFixture(page, 2, fault);
+        await playSegments(page, ['22222222'], 300);
+        await add.click();
+        await expect(marks).toHaveCount(0);
+        expect(await readVideoDraftEntries(extensionPage)).toHaveLength(0);
+      }
+    );
+
+  test('player evidence ignores an old frame callback while paused without moving the player', async ({
+    context,
+    extensionPage
+  }) => {
+    const { page, tabId, add, marks, confirm, navigate } = await setup(context, extensionPage, 2);
+    await extensionPage.evaluate(async (id) => {
+      await chrome.scripting.executeScript({
+        target: { tabId: id },
+        func: () => {
+          const win = window as typeof window & { delayedFrame?: () => void };
+          HTMLVideoElement.prototype.requestVideoFrameCallback = function (callback) {
+            win.delayedFrame ??= () =>
+              callback(performance.now(), {
+                mediaTime: this.currentTime
+              } as VideoFrameCallbackMetadata);
+            return 19;
+          };
+          HTMLVideoElement.prototype.cancelVideoFrameCallback = () => undefined;
+        }
+      });
+    }, tabId);
+    await playerFixture(page, 2);
+    await playSegments(page, ['22222222'], 300);
+    await expect(confirm).toContainText('P2');
+    const stale = (await confirm.elementHandle())!;
+    await navigate(3);
+    await playerFixture(page, 3);
+    await playSegments(page, ['33333333'], 300);
+    await extensionPage.evaluate(async (id) => {
+      await chrome.scripting.executeScript({
+        target: { tabId: id },
+        func: () => (window as typeof window & { delayedFrame: () => void }).delayedFrame()
+      });
+    }, tabId);
+    await stale.evaluate((node) => (node as HTMLButtonElement).click());
+    await add.click();
+    await expect(marks).toHaveCount(0);
+    await expect(confirm).toContainText('P3');
+    expect(
+      await page.locator('video').evaluate((v: HTMLVideoElement) => [v.paused, v.currentTime])
+    ).toEqual([true, 7]);
+    await confirm.click();
+    await add.click();
+    await expect(marks).toHaveText(['00:07']);
+  });
+
   for (const yt of [false, true])
     test(
       'session ownership waits for a pending write on ' + (yt ? 'YouTube' : 'Bilibili'),
@@ -364,7 +555,7 @@ export function registerPlaybackEvidenceChecks() {
           .poll(() => readVideoDraftEntries(extensionPage))
           .toMatchObject([{ captureCount: 1, screenshotRefCount: 1, requestedScreenshotCount: 1 }]);
         const { markdown, paths } = await download(page, extensionPage, 1);
-        await expectBlueScreenshot(extensionPage, paths, markdown);
+        await expectScreenshot(extensionPage, paths, markdown);
         expect(markdown).toContain('[P3 0:07]');
         expect(markdown).not.toContain('[P2 ');
       }
@@ -548,7 +739,7 @@ export function registerPlaybackEvidenceChecks() {
             .toMatchObject([{ requestedScreenshotCount: 1, screenshotRefCount: 1 }]);
           const { paths, markdown } = await download(page, extensionPage, 1);
           expect(markdown).toContain('[P3 0:07]');
-          await expectBlueScreenshot(extensionPage, paths, markdown);
+          await expectScreenshot(extensionPage, paths, markdown);
         }
       );
   test('media ownership rejects a stale active row and requires verification for a matching blob', async ({
