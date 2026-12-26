@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { loadNpmAuditRegression } from '../../utils/npmAuditTypedLoader.mjs';
 
 const toolPath = resolve('tools/check-npm-audit-regression.mjs');
+const eslintPath = resolve('node_modules/eslint/bin/eslint.js');
 const closedEnvironment = {
   PATH: `${dirname(process.execPath)}:/usr/bin:/bin`,
   HOME: '/var/empty',
@@ -24,6 +25,33 @@ describe('portable npm audit regression owner', () => {
     } finally {
       process.argv[1] = original;
     }
+  });
+
+  it('has no unresolved lexical bindings in the audit CLI and its modules', () => {
+    const result = spawnSync(
+      process.execPath,
+      [
+        eslintPath,
+        '--no-eslintrc',
+        '--no-ignore',
+        '--env',
+        'node,es2022',
+        '--parser-options',
+        '{"ecmaVersion":2022,"sourceType":"module"}',
+        '--rule',
+        'no-undef:error',
+        'tools/check-npm-audit-regression.mjs',
+        'tools/npm-audit-regression/*.mjs'
+      ],
+      {
+        cwd: resolve('.'),
+        encoding: 'utf8',
+        env: closedEnvironment
+      }
+    );
+    expect(result.status, result.stdout + result.stderr).toBe(0);
+    expect(result.stdout).toBe('');
+    expect(result.stderr).toBe('');
   });
 
   it('binds the accepted corrected-R01 base and immutable portable v10 transition', async () => {

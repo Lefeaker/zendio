@@ -75,6 +75,11 @@ export async function loadTransitionValidator() {
   const modulePath = moduleUrl('tools/npm-audit-regression/transition-validator.mjs');
   const module = await loadModule(modulePath);
   return {
+    createPackageStateFromBytes: requiredCallable(
+      module,
+      'createPackageStateFromBytes',
+      modulePath
+    ),
     R02_TRANSITION_ARTIFACT_SHA256: requiredString(
       module,
       'R02_TRANSITION_ARTIFACT_SHA256',
@@ -88,7 +93,25 @@ export async function loadTransitionValidator() {
 export async function loadEvidenceChain() {
   const modulePath = moduleUrl('tools/npm-audit-regression/evidence-chain.mjs');
   const module = await loadModule(modulePath);
+  const operations = requiredObject(module, 'cliEvidenceOperations', modulePath);
+  const baseManifestFields = requiredCallable(operations, 'baseManifestFields', modulePath);
   return {
+    auditFieldsForRepository(root, head) {
+      return baseManifestFields({
+        repo: { root, head },
+        packageState: {},
+        reports: {},
+        npmInfo: {
+          runtimePrefix: root,
+          nodePath: process.execPath,
+          command: process.execPath,
+          cliPath: process.execPath,
+          packagePath: process.execPath,
+          snapshots: [{}, {}, {}]
+        }
+      }).audit;
+    },
+    assertTransitionRecord: requiredCallable(module, 'assertTransitionRecord', modulePath),
     R02_ORIGIN_PATHS: requiredStringArray(module, 'R02_ORIGIN_PATHS', modulePath),
     writeFileExclusive: requiredCallable(module, 'writeFileExclusive', modulePath),
     durablePublishNoReplace: requiredCallable(module, 'durablePublishNoReplace', modulePath),

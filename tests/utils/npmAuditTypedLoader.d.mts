@@ -42,6 +42,11 @@ export function loadCanonicalJson(): Promise<{
   readonly readFileBounded: (path: string, limitBytes: number) => Buffer;
 }>;
 export function loadTransitionValidator(): Promise<{
+  readonly createPackageStateFromBytes: (
+    ref: string,
+    packageBytes: Buffer,
+    lockBytes: Buffer
+  ) => { lockSha256: string };
   readonly R02_TRANSITION_ARTIFACT_SHA256: string;
   readonly getR02ImmutableTransition: () => ImmutableTransition;
   readonly loadTransitionManifest: (
@@ -50,6 +55,11 @@ export function loadTransitionValidator(): Promise<{
   ) => TransitionManifest;
 }>;
 export function loadEvidenceChain(): Promise<{
+  readonly auditFieldsForRepository: (
+    root: string,
+    head: string
+  ) => { toolSourceSha256: string; toolModules: Record<string, string> };
+  readonly assertTransitionRecord: (transition: object) => void;
   readonly R02_ORIGIN_PATHS: readonly string[];
   readonly writeFileExclusive: (
     path: string,

@@ -14,7 +14,7 @@ import {
   writeFileSync
 } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { loadEvidenceChain } from '../../utils/npmAuditTypedLoader.mjs';
 
@@ -54,6 +54,63 @@ describe('audit evidence chain', () => {
     expect([...R02_ORIGIN_PATHS].sort()).toEqual([...new Set(R02_ORIGIN_PATHS)].sort());
     expect(R02_ORIGIN_PATHS.filter((path: string) => path.startsWith('tools/'))).toHaveLength(8);
     expect(R02_ORIGIN_PATHS.filter((path: string) => path.startsWith('tests/'))).toHaveLength(7);
+  });
+
+  it('binds the running audit modules to both the audited checkout and its Git snapshot', async () => {
+    const { auditFieldsForRepository, R02_ORIGIN_PATHS } = await loadEvidenceChain();
+    const root = realpathSync(mkdtempSync(join(tmpdir(), 'zendio-r02-owners-')));
+    const git = (...args: string[]) =>
+      execFileSync('/usr/bin/git', args, { cwd: root, encoding: 'utf8' }).trim();
+    try {
+      git('init', '-q');
+      for (const path of R02_ORIGIN_PATHS.filter((item) => item.startsWith('tools/'))) {
+        mkdirSync(dirname(join(root, path)), { recursive: true });
+        writeFileSync(join(root, path), readFileSync(path));
+      }
+      git('add', 'tools');
+      const tree = git('write-tree');
+      const fields = auditFieldsForRepository(root, tree);
+      expect(fields.toolSourceSha256).toBe(
+        fields.toolModules['tools/check-npm-audit-regression.mjs']
+      );
+      expect(Object.keys(fields.toolModules)).toHaveLength(8);
+
+      // The launcher stays byte-identical while one imported module differs.
+      const target = join(root, 'tools/npm-audit-regression/transition-validator.mjs');
+      const original = readFileSync(target);
+      writeFileSync(target, '// other validator');
+      git('add', 'tools');
+      const otherTree = git('write-tree');
+      expect(() => auditFieldsForRepository(root, otherTree)).toThrow('Audit owner mismatch');
+      writeFileSync(target, original);
+      expect(() => auditFieldsForRepository(root, otherTree)).toThrow('Audit owner mismatch');
+      expect(auditFieldsForRepository(root, tree)).toEqual(fields);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('checks changed lock rows and scoped type limits on transition records', async () => {
+    const { assertTransitionRecord } = await loadEvidenceChain();
+    const vector = Object.fromEntries(
+      ['', 'src-', 'tests-'].flatMap((scope) =>
+        ['any', 'unknown', 'assertions', 'non-null', 'ts-expect-error'].map((metric) => [
+          `--max-${scope}${metric}`,
+          0
+        ])
+      )
+    );
+    const record = {
+      kind: 'g01-focus-trap-and-script-closure',
+      version: 'g01-closed-transition-v2',
+      digest: '0'.repeat(64),
+      lockClosure: { addedRows: 0, removedRows: 2, changedRows: [''], reachableRows: 1 },
+      ratchet: { parent: vector, candidate: { ...vector } }
+    };
+    expect(() => assertTransitionRecord(record)).not.toThrow();
+    expect(() => assertTransitionRecord({ ...record, kind: '' })).toThrow('bounded string');
+    record.ratchet.candidate['--max-src-any'] = 1;
+    expect(() => assertTransitionRecord(record)).toThrow('Type ratchet aggregate mismatch');
   });
 
   it('writes no-replace files and rejects a second writer', async () => {

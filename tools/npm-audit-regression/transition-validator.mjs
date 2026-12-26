@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import {
   AUDIT_REGRESSION_LIMITS,
+  assertClosedKeys,
   assertJsonEqual,
   assertPlainJson,
   canonicalJsonBytes,
@@ -335,6 +336,14 @@ const ACCEPTED_TRANSITIONS = Object.freeze({
     kind: 'f01-mainline-terminal'
   })
 });
+
+// Replayed in two clean roots with Node 20.20.2 and npm 10.8.2 from the
+// r02-transition-v10 lock (d44fce3e, unchanged by R02B). Remove focus-trap,
+// then promote yaml@2.9.0 using --package-lock-only --offline --ignore-scripts.
+const G01_SYNTHETIC_LOCK_SHA256 =
+  '17574eea41f4e6aa48b8f77be741f3b14fdc4084b93f4ec1a40c083332c699b2';
+const G02_SYNTHETIC_LOCK_SHA256 =
+  '6613c7a8c691b33dfc13e319f82e0a7ee5d81e42ed04fb558a948c4cc62f8768';
 
 // These npm-10 rows are sealed from the accepted R01 lock and are unchanged by
 // R02/R02B.  G01/G02 may remove/promote them, but may not reinterpret their
