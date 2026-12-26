@@ -19,9 +19,11 @@ import { fileURLToPath } from 'node:url';
 import {
   AUDIT_REGRESSION_LIMITS,
   assertClosedKeys,
+  assertJsonEqual,
   assertPlainJson,
   assertSnapshotStable,
   canonicalJsonBytes,
+  canonicalize,
   readCanonicalJsonFileBounded,
   readFileBounded,
   readJsonFileBounded,
@@ -29,7 +31,11 @@ import {
   sha256File,
   snapshotFile
 } from './canonical-json.mjs';
-import { compareAuditReports, reportExitMatchesCounts } from './audit-report.mjs';
+import {
+  assertBoundedString,
+  compareAuditReports,
+  reportExitMatchesCounts
+} from './audit-report.mjs';
 import {
   ACCEPTED_R01_COMMIT,
   ACCEPTED_R01_TREE,
@@ -48,6 +54,7 @@ import {
   createPackageStateFromBytes,
   createDependencyProjection,
   getR02ImmutableTransition,
+  parseTypeRatchet,
   validateMilestoneTransition
 } from './transition-validator.mjs';
 import { buildNpmAuditInvocation, detectNpmCommand, runNpmAudit } from './runtime-discovery.mjs';
@@ -58,11 +65,48 @@ const RUNTIME_OWNER_PATHS = Object.freeze(
   R02_ORIGIN_PATHS.filter((path) => path.startsWith('tools/'))
 );
 
-function runtimeOwnerDigests(repositoryRoot) {
-  return Object.fromEntries(
-    RUNTIME_OWNER_PATHS.map((path) => [path, sha256File(resolve(repositoryRoot, path))])
-  );
+// v1 records only one module set. A second checkout can supply identical
+// tooling, but must never lend its identity to different executable code.
+const OWNER_ENTRY = 'tools/check-npm-audit-regression.mjs';
+const OWNER_ROOT = fileURLToPath(new URL('../../', import.meta.url));
+const loadedOwners = RUNTIME_OWNER_PATHS.map((path) => {
+  const file = resolve(OWNER_ROOT, path);
+  const snapshot = snapshotFile(file);
+  if (snapshot.path !== file) throw new Error(`Audit owner path is not canonical: ${path}`);
+  return { path, snapshot };
+});
+
+function runtimeOwnerDigests({ root, head }, gitRoot = root) {
+  const result = {};
+  for (const { path, snapshot } of loadedOwners) {
+    assertSnapshotStable(snapshot);
+    const file = resolve(root, path);
+    if (
+      realpathSync(file) !== file ||
+      sha256File(file) !== snapshot.sha256 ||
+      sha256Buffer(readCommittedBlob(gitRoot, head, path)) !== snapshot.sha256
+    ) {
+      throw new Error(`Audit owner mismatch between runtime, checkout and Git snapshot: ${path}`);
+    }
+    result[path] = snapshot.sha256;
+  }
+  return result;
 }
+
+function assertRecordedOwner(manifest, consumerRepo) {
+  const { toolSourceSha256, toolModules } = manifest.audit;
+  assertHex(toolSourceSha256, 'manifest.audit.toolSourceSha256');
+  assertClosedKeys(toolModules, RUNTIME_OWNER_PATHS, 'manifest.audit.toolModules');
+  const observed = runtimeOwnerDigests(manifest.repository, consumerRepo.root);
+  if (toolSourceSha256 !== observed[OWNER_ENTRY])
+    throw new Error('Audit owner source changed after evidence publication.');
+  for (const path of RUNTIME_OWNER_PATHS) {
+    assertHex(toolModules[path], `manifest.audit.toolModules.${path}`);
+    if (toolModules[path] !== observed[path])
+      throw new Error(`Audit owner module changed after evidence publication: ${path}`);
+  }
+}
+
 function closedGitEnvironment() {
   return {
     HOME: '/var/empty',
@@ -229,6 +273,7 @@ function resolveRepository() {
   if (!gitSucceeds(['merge-base', '--is-ancestor', FIXED_BASE_COMMIT, 'HEAD'], cwd)) {
     throw new Error('Fixed product base is not an ancestor of HEAD.');
   }
+  runtimeOwnerDigests({ root, head });
   const rootIdentity = lstatSync(root);
   const commonGitIdentity = lstatSync(commonGitDir);
   if (!rootIdentity.isDirectory() || rootIdentity.isSymbolicLink()) {
@@ -842,24 +887,10 @@ export function assertSingleManifest(manifestPath, consumerRepo) {
     'manifest.audit'
   );
   if (manifest.audit.level !== 'low') throw new Error('Baseline audit level mismatch.');
-  assertHex(manifest.audit.toolSourceSha256, 'manifest.audit.toolSourceSha256');
   if (manifest.audit.cwd !== manifest.repository.root) {
     throw new Error('Baseline audit cwd must equal the canonical recorded worktree root.');
   }
-  if (
-    manifest.audit.toolSourceSha256 !==
-    sha256File(fileURLToPath(new URL('../check-npm-audit-regression.mjs', import.meta.url)))
-  ) {
-    throw new Error('Audit owner source changed after evidence publication.');
-  }
-  assertClosedKeys(manifest.audit.toolModules, RUNTIME_OWNER_PATHS, 'manifest.audit.toolModules');
-  const observedToolModules = runtimeOwnerDigests(manifest.repository.root);
-  for (const path of RUNTIME_OWNER_PATHS) {
-    assertHex(manifest.audit.toolModules[path], `manifest.audit.toolModules.${path}`);
-    if (manifest.audit.toolModules[path] !== observedToolModules[path]) {
-      throw new Error(`Audit owner module changed after evidence publication: ${path}`);
-    }
-  }
+  assertRecordedOwner(manifest, consumerRepo);
   const productionAuditConfig = assertAuditArgv(manifest.audit.productionArgv, true);
   const allAuditConfig = assertAuditArgv(manifest.audit.allArgv, false);
   if (JSON.stringify(productionAuditConfig) !== JSON.stringify(allAuditConfig)) {
@@ -1281,12 +1312,7 @@ function assertParentRepositoryEvidence(parentManifest, repo) {
     state.dependencyProjectionSha256 !== parentManifest.package.dependencyProjectionSha256
   )
     throw new Error('Parent committed package evidence mismatch.');
-  if (
-    parentManifest.audit.toolSourceSha256 !==
-    sha256File(fileURLToPath(new URL('../check-npm-audit-regression.mjs', import.meta.url)))
-  ) {
-    throw new Error('Audit owner source changed after parent capture.');
-  }
+  assertRecordedOwner(parentManifest, repo);
   return state;
 }
 
@@ -1361,7 +1387,7 @@ export function assertTerminalReanchorTopology(repo, parentManifest, terminalSna
 }
 
 function baseManifestFields({ repo, packageState, auditLevel, npmInfo, reports }) {
-  const toolPath = fileURLToPath(new URL('../check-npm-audit-regression.mjs', import.meta.url));
+  const toolModules = runtimeOwnerDigests(repo);
   return {
     schema: TOOL_SCHEMA,
     fixedBase: {
@@ -1406,8 +1432,8 @@ function baseManifestFields({ repo, packageState, auditLevel, npmInfo, reports }
     },
     audit: {
       level: auditLevel,
-      toolSourceSha256: sha256File(toolPath),
-      toolModules: runtimeOwnerDigests(repo.root),
+      toolSourceSha256: toolModules[OWNER_ENTRY],
+      toolModules,
       cwd: repo.root,
       productionArgv: reports.productionArgv,
       allArgv: reports.allArgv

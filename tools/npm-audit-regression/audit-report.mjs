@@ -24,7 +24,7 @@ function normalizeSeverityCounts(report) {
   return counts;
 }
 
-function assertBoundedString(value, label, { allowEmpty = false } = {}) {
+export function assertBoundedString(value, label, { allowEmpty = false } = {}) {
   if (
     typeof value !== 'string' ||
     (!allowEmpty && value.length === 0) ||

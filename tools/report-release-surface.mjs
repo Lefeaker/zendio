@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { dirname, extname, join, relative } from 'node:path';
+import { dirname, extname, join, posix, relative } from 'node:path';
 import { inventoryBoundedZip, readBoundedZipText } from '../scripts/utils/boundedZipArchive.mjs';
 
 const REPORT_PATH = 'build/reports/release-surface.json';
@@ -91,7 +91,7 @@ function collectIconReferences(value, source) {
   return [];
 }
 
-function collectManifestReferences(manifest) {
+function collectManifestReferences(manifest, failures) {
   const references = [];
   const add = (source, path) => {
     if (typeof path === 'string' && path.length > 0) {
@@ -100,6 +100,18 @@ function collectManifestReferences(manifest) {
   };
 
   add('background.service_worker', manifest.background?.service_worker);
+  const scripts = manifest.background?.scripts;
+  if (scripts !== undefined && (!Array.isArray(scripts) || !scripts.length)) {
+    failures.push('background.scripts must be a nonempty array');
+  }
+  for (const [index, path] of toArray(scripts).entries()) {
+    const source = `background.scripts[${index}]`;
+    if (typeof path !== 'string' || !path.trim() || path.includes('*')) {
+      failures.push(`${source} must name a script file`);
+    } else {
+      add(source, path);
+    }
+  }
   add('action.default_popup', manifest.action?.default_popup);
   add('options_ui.page', manifest.options_ui?.page);
 
@@ -140,7 +152,7 @@ function globToRegExp(pattern) {
   return new RegExp(`^${escaped}$`);
 }
 
-function resolveReference(reference, files, distDir) {
+function resolveReference(reference, files) {
   if (reference.path.includes('*')) {
     const matcher = globToRegExp(reference.path);
     const matches = files.filter((file) => matcher.test(file));
@@ -151,11 +163,8 @@ function resolveReference(reference, files, distDir) {
     };
   }
 
-  return {
-    ...reference,
-    ok: existsSync(join(distDir, reference.path)),
-    matches: existsSync(join(distDir, reference.path)) ? [reference.path] : []
-  };
+  const ok = files.includes(posix.normalize(reference.path));
+  return { ...reference, ok, matches: ok ? [reference.path] : [] };
 }
 
 function shouldScanContent(path) {
@@ -198,8 +207,8 @@ async function buildReport({ distDir, archives }) {
 
   const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
   const files = listFiles(distDir);
-  const manifestReferences = collectManifestReferences(manifest).map((reference) =>
-    resolveReference(reference, files, distDir)
+  const manifestReferences = collectManifestReferences(manifest, failures).map((reference) =>
+    resolveReference(reference, files)
   );
   const missingReferences = manifestReferences.filter((reference) => !reference.ok);
   const forbiddenDistFiles = files.filter((file) => FORBIDDEN_HARNESS_RE.test(file));

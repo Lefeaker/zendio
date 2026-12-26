@@ -94,6 +94,40 @@ function runReport(args: string[]) {
 }
 
 describe('report-release-surface', () => {
+  it('reports the missing Firefox background script by index', () => {
+    const dist = createDist({
+      manifest: baseManifest({ background: { scripts: ['background/index.js', 'extra.js'] } })
+    });
+
+    try {
+      const missing = runReport(['--dist', dist]);
+      expect(missing.status).toBe(1);
+      expect(missing.stdout).toContain(
+        'missing manifest reference: background.scripts[1] -> extra.js'
+      );
+    } finally {
+      rmSync(dist, { recursive: true, force: true });
+    }
+  });
+
+  it.each([
+    { scripts: 'background/index.js' },
+    { scripts: [] },
+    { scripts: [''] },
+    { scripts: [1] },
+    { scripts: ['background/*.js'] },
+    { scripts: ['background'] }
+  ])('requires literal Firefox script files for $scripts', (background) => {
+    const dist = createDist({ manifest: baseManifest({ background }) });
+    try {
+      const result = runReport(['--dist', dist]);
+      expect(result.status).toBe(1);
+      expect(result.stdout).toContain('background.scripts');
+    } finally {
+      rmSync(dist, { recursive: true, force: true });
+    }
+  });
+
   it('fails when an action default popup target is missing', () => {
     const dist = createDist({
       manifest: baseManifest({
@@ -185,6 +219,7 @@ describe('report-release-surface', () => {
 
   it('passes clean Chrome and Firefox fixture manifests', () => {
     const firefoxManifest = baseManifest({
+      background: { scripts: ['./background/index.js'] },
       content_scripts: [
         {
           matches: ['<all_urls>'],
@@ -201,7 +236,9 @@ describe('report-release-surface', () => {
 
     try {
       expect(runReport(['--dist', chromeDist]).status).toBe(0);
-      expect(runReport(['--dist', firefoxDist]).status).toBe(0);
+      const firefox = runReport(['--dist', firefoxDist]);
+      expect(firefox.status).toBe(0);
+      expect(firefox.stdout).toContain('background.scripts[0]');
     } finally {
       rmSync(chromeDist, { recursive: true, force: true });
       rmSync(firefoxDist, { recursive: true, force: true });
