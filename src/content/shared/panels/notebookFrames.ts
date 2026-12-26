@@ -45,7 +45,7 @@ export function replaceFrameSlots(
 
 // Treat a timestamp and all its continuation lines as one editable row.
 // Keep the frame itself separate: it is the stable ID even for equal URLs.
-export const timestampPrefix = /^\d+\. \[\d+:[\d:]+\]\(.+?\)/u;
+export const timestampPrefix = /^\d+\. \[(?:P\d{1,4} )?\d+:[\d:]+\]\(.+?\)/u;
 
 export type NotebookEdit = { before: string; from: number; to: number; value: string };
 

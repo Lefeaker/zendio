@@ -11,9 +11,10 @@ const schema: ResourceSchema = {
     const notePlaceholder =
       t?.('videoCaptureEditPlaceholder', surface.labels.notePlaceholder) ??
       surface.labels.notePlaceholder;
+    const title = t?.('videoPanelTitle', surface.labels.title) ?? surface.labels.title;
     const labels = {
       ...surface.labels,
-      title: t?.('videoPanelTitle', surface.labels.title) ?? surface.labels.title,
+      title: surface.currentPart ? `P${surface.currentPart} · ${title}` : title,
       subtitle: t?.('videoPanelStatus', surface.labels.subtitle) ?? surface.labels.subtitle,
       notePlaceholder,
       fragmentNotePlaceholder:

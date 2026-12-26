@@ -1,3 +1,4 @@
+import { currentBilibiliPart } from './platforms/bilibiliParts';
 import type { VideoPanelCallbacks, VideoPanelTexts } from './application/videoPanelModel';
 import type {
   VideoSessionView,
@@ -124,6 +125,10 @@ export class VideoSessionDomController {
     const groups = partitionVideoPanelCaptures(state.captures, getFragmentElement);
     return this.panelPresenter.render({
       ...groups,
+      currentPart:
+        state.platform === 'bilibili'
+          ? currentBilibiliPart(this.doc, new URL(this.doc.location.href))
+          : undefined,
       commentDrafts: this.commentDrafts
     });
   }

@@ -1,3 +1,4 @@
+import { belongsToPart, playingPart } from './platforms/bilibiliParts';
 import { setTimestampScreenshot } from './screenshotIntent';
 import { VideoScreenshotPreparationRequestStore } from './videoScreenshotPreparationRequestStore';
 import { notifyVideoScreenshotPrepared } from './videoScreenshotPreparationCallbacks';
@@ -45,10 +46,11 @@ class BackgroundVideoScreenshotPreparationQueue implements VideoScreenshotPrepar
     new VideoScreenshotPreparationRequestStore<HiddenDuplicateCaptureAttempt>(
       this.args.__testHooks?.onStateChange
     );
-  private readonly captureIndex = new VideoScreenshotPreparationCaptureIndex(
-    () => this.args.getCaptures(),
-    this.requestStore
-  );
+  private readonly captureIndex = new VideoScreenshotPreparationCaptureIndex(() => {
+    const captures = this.args.getCaptures();
+    const part = captures.length && playingPart(this.args.doc);
+    return part ? captures.filter((capture) => belongsToPart(capture, part)) : captures;
+  }, this.requestStore);
   private readonly hiddenRetry = new VideoScreenshotHiddenRetryController({
     doc: this.args.doc,
     requestStore: this.requestStore,

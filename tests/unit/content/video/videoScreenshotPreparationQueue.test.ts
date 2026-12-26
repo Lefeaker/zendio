@@ -1,5 +1,6 @@
 /* @vitest-environment jsdom */
 
+import { JSDOM } from 'jsdom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createVideoScreenshotPreparationQueue } from '@content/video/videoScreenshotPreparationQueue';
 import { VideoScreenshotPreparationRequestStore } from '@content/video/videoScreenshotPreparationRequestStore';
@@ -216,6 +217,32 @@ describe('videoScreenshotPreparationQueue', () => {
     const store = new VideoScreenshotPreparationRequestStore();
 
     expect(store.hasHiddenAttempt('missing-id')).toBe(false);
+  });
+
+  it('only captures frames from the currently playing Bilibili part at the same second', async () => {
+    const url = 'https://www.bilibili.com/video/BV1xx411c7mD';
+    const { window } = new JSDOM('', { url: url + '?p=2' });
+    const doc = window.document;
+    const captures = [1, 2].map((part) => ({
+      ...createTimestampCapture(String(part), 5),
+      url: url + '?p=' + part + '&t=5'
+    }));
+    const visible = createVideoHarness({ currentTime: 5 });
+    const queue = createVideoScreenshotPreparationQueue({
+      doc,
+      getCaptures: () => captures,
+      getVisibleVideo: () => visible.video,
+      captureFrame: () => createScreenshot(5),
+      syncPanel: vi.fn()
+    });
+    try {
+      queue.requestAll();
+      await flushAsyncWork();
+      expect(captures.map((c) => c.screenshot?.id)).toEqual([undefined, 'shot-5']);
+    } finally {
+      queue.dispose();
+      window.close();
+    }
   });
 
   it.each([42.1, 42.71])(

@@ -21,6 +21,7 @@ const VIDEO_ELEMENT_EVENTS = [
 ] as const;
 
 export class VideoSessionLifecycle {
+  private navigation: EventTarget | undefined;
   private navigationWatcher: VideoNavigationWatcher | null = null;
   private currentVideo: HTMLVideoElement | null = null;
   private playerObserver: MutationObserver | null = null;
@@ -35,6 +36,12 @@ export class VideoSessionLifecycle {
     this.navigationWatcher =
       this.deps.watchNavigation?.(this.deps.doc, handleNavigation) ??
       watchVideoNavigation(this.deps.doc, handleNavigation);
+    // Bilibili switches parts with pushState/replaceState, without a popstate event.
+    const view = this.deps.doc.defaultView;
+    if (view && /(^|\.)bilibili\.com$/u.test(view.location.hostname)) {
+      this.navigation = (view as Window & { navigation?: EventTarget }).navigation;
+      this.navigation?.addEventListener('currententrychange', this.handleEntryChange);
+    }
     const video = this.deps.locateVideoElement();
     this.attachVideoElement(video);
     this.handlers.onVideoElementChange(video);
@@ -44,6 +51,8 @@ export class VideoSessionLifecycle {
   }
 
   stop(): void {
+    this.navigation?.removeEventListener('currententrychange', this.handleEntryChange);
+    this.navigation = undefined;
     this.navigationWatcher?.stop();
     this.navigationWatcher = null;
     this.detachVideoElement();
@@ -72,7 +81,22 @@ export class VideoSessionLifecycle {
     this.currentVideo = null;
   }
 
-  private handleVideoEvent = (): void => {
+  private handleEntryChange = (event: Event): void => {
+    if (
+      'navigationType' in event &&
+      (event.navigationType === 'push' || event.navigationType === 'replace')
+    ) {
+      this.handlers.onUrlChange();
+    }
+  };
+
+  private handleVideoEvent = (event: Event): void => {
+    if (
+      event.type === 'loadedmetadata' &&
+      /(^|\.)bilibili\.com$/u.test(this.deps.doc.location.hostname)
+    ) {
+      this.handlers.onUrlChange();
+    }
     const video = this.deps.locateVideoElement();
     this.attachVideoElement(video);
     this.handlers.onVideoElementChange(video);

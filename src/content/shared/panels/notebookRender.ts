@@ -90,7 +90,7 @@ export function renderNotebook(editor: HTMLElement, markdown: string, options: R
     anchor.textContent = label || '↗';
     anchor.title = url;
     anchor.draggable = false;
-    if (/^(?:\d+:)?\d+:\d{2}$/u.test(label)) {
+    if (/^(?:P\d{1,4} )?(?:\d+:)?\d+:\d{2}$/u.test(label)) {
       anchor.className = 'session-notebook-link';
       const span = options.timestamps.get(range.from);
       if (span?.end === range.to) anchor.dataset.notebookCaptureId = span.id;

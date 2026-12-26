@@ -3,7 +3,7 @@ import type { ExportDestinationSurfacePreview } from '@ui/stitch-runtime';
 
 export interface VideoSessionView {
   updateCount(count: number): void;
-  setCaptures(captures: VideoPanelCapture[]): void;
+  setCaptures(captures: VideoPanelCapture[], currentPart?: number): void;
   updateDestination?(destination: ExportDestinationSurfacePreview | undefined): void;
   updateHint(message: string): void;
   updateTexts(texts: VideoPanelTexts): void;

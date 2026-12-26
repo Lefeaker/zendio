@@ -54,6 +54,7 @@ export class VideoDialogPanel implements UiMountable<
   private texts: VideoPanelTexts;
   private captures: VideoPanelCapture[] = [];
   private destination: ExportDestinationSurfacePreview | undefined;
+  private currentPart: number | undefined;
   private captureCount = 0;
   private editingCaptureId: string | null = null;
   private keepCollapsedForNextCaptureUpdate = false;
@@ -148,7 +149,8 @@ export class VideoDialogPanel implements UiMountable<
     this.texts = { ...this.texts, hint: text };
     this.controller.updateHint(text, this.captures.length, this.texts.status);
   }
-  setCaptures(captures: VideoPanelCapture[]): void {
+  setCaptures(captures: VideoPanelCapture[], currentPart?: number): void {
+    this.currentPart = currentPart;
     this.applyCaptures(captures);
     this.rerender({ captureDrafts: false });
   }
@@ -196,7 +198,7 @@ export class VideoDialogPanel implements UiMountable<
     if (focused) this.queueCaptureInputFocus(focused);
   }
   private surfaceContent() {
-    return createVideoDialogSurfaceContent({
+    const content = createVideoDialogSurfaceContent({
       texts: this.texts,
       captures: this.captures.map((item) => this.commentDrafts.withDraft(item)),
       counter: this.formatCounter(this.captureCount),
@@ -204,6 +206,8 @@ export class VideoDialogPanel implements UiMountable<
       destination: this.destination,
       editingCaptureId: this.editingCaptureId
     });
+    if (this.currentPart) content.video.currentPart = this.currentPart;
+    return content;
   }
   private applyCaptures(captures: VideoPanelCapture[]): void {
     this.commentDrafts.captureRenderedInputs();

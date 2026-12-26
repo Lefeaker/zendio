@@ -86,7 +86,7 @@ export function clearDeletedInlineMarks(
 // Numbers are presentation. Preserve identity across reordering, including identical highlights.
 const reference = /==[ \t]*\[\^(\d+)\]/gu;
 const frame = /^\t!\[Screenshot\]\(zendio-frame:[^)]+\)$/u;
-const timestamp = /^\d+\. \[\d+:[\d:]+\]\(.+?\) ?/u;
+const timestamp = /^\d+\. \[(?:P\d{1,4} )?\d+:[\d:]+\]\(.+?\) ?/u;
 
 function footnotes(lines: string[], ids?: string[]) {
   const identities = new Map<string, string>();

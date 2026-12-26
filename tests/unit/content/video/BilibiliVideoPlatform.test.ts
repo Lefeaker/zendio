@@ -21,6 +21,17 @@ describe('BilibiliVideoPlatform', () => {
     expect(platform.formatVideoTitle('   ')).toBeNull();
   });
 
+  it('leaves single videos and a playlist of other BVs unnumbered', () => {
+    const platform = new BilibiliVideoPlatform(createContext(document));
+    const canonicalUrl = 'https://www.bilibili.com/video/BV1xx411c7mD';
+    const ctx = { canonicalUrl, currentUrl: canonicalUrl, videoId: 'BV1xx411c7mD' };
+    expect(platform.buildTimestampUrl(5, ctx)).toBe(canonicalUrl + '?t=5');
+    document.body.innerHTML =
+      '<div class="video-pod__list"><a href="https://www.bilibili.com/video/BV1xx411c7mE?p=2">Other</a></div>';
+    expect(platform.buildTimestampUrl(5, ctx)).toBe(canonicalUrl + '?t=5');
+    platform.dispose();
+  });
+
   it('builds timestamp urls with active episode fallback', () => {
     document.body.innerHTML =
       '<div class="video-episode-card__entry is-active" data-index="2"></div>';

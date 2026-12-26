@@ -1,3 +1,4 @@
+import { detectVideoIdentity } from './utils';
 import { unpackLargeComments } from '@shared/sessionDrafts/largeComments';
 import { applyRestoredVideoDraft } from './videoSessionDraftRestore';
 import { DraftPayloadRejected } from '../sessionDrafts/sessionDraftPersister';
@@ -113,10 +114,17 @@ export class VideoSessionDraftController implements VideoSessionDraftRuntimePort
     void this.draftPersister.dispose().catch(() => undefined);
   }
   isTrackingPageUrl(url: string): boolean {
-    return this.activeDraftPageUrl === url;
+    if (this.activeDraftPageUrl === url) return true;
+    // Keep the original draft key and its lease while switching parts in this tab.
+    const active = detectVideoIdentity(this.activeDraftPageUrl);
+    return (
+      active.platform === 'bilibili' &&
+      active.storageKey === detectVideoIdentity(url).storageKey &&
+      new URL(this.activeDraftPageUrl).origin === new URL(url).origin
+    );
   }
   updateActivePageUrl(url: string): void {
-    this.activeDraftPageUrl = url;
+    if (!this.isTrackingPageUrl(url)) this.activeDraftPageUrl = url;
   }
   syncCommentDrafts(): Record<string, string> {
     return syncVideoSessionCommentDraftsFromDom(this.options.state, this.options.dom);

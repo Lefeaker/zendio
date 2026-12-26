@@ -1,3 +1,5 @@
+import { belongsToPart, playingPart } from './platforms/bilibiliParts';
+import { detectVideoIdentity } from './utils';
 import type { VideoFragmentCapture, VideoTimestampCapture } from './types';
 
 interface VideoSessionCaptureFocusContext {
@@ -24,6 +26,20 @@ export function focusTimestampCapture(
   const video = context.state.videoElement ?? context.findVideoElement();
   if (!video) {
     context.applyHint('noVideo');
+    return;
+  }
+  const doc = video.ownerDocument;
+  const part = doc && playingPart(doc);
+  if (part && !belongsToPart(capture, part)) {
+    const target = detectVideoIdentity(capture.url);
+    if (
+      target.platform === 'bilibili' &&
+      target.storageKey === detectVideoIdentity(doc.location.href).storageKey
+    ) {
+      const url = new URL(target.canonicalUrl);
+      url.searchParams.set('t', String(capture.timeSec));
+      doc.defaultView?.open(url.href, '_blank', 'noopener,noreferrer');
+    }
     return;
   }
   try {

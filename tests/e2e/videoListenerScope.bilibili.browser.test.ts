@@ -1,6 +1,7 @@
+import { readFile } from 'node:fs/promises';
 import { expect, type BrowserContext, type Page } from '@playwright/test';
 import { openFixtureWithRuntime } from './utils/contentRuntime';
-import { recoveryDrafts } from './utils/sessionRecoveryHarness';
+import { prepareRecoverySession, recoveryDrafts } from './utils/sessionRecoveryHarness';
 import { testWithExtension } from './utils/extensionFixture';
 import { createOptionsFixture } from './utils/extensionOptions';
 import {
@@ -145,6 +146,90 @@ async function installDelayedVideoDraftStorageWrites(
 }
 
 export function registerVideoListenerScopeBilibiliTests(): void {
+  testWithExtension(
+    'shows Bilibili multipart timestamps before export and follows part changes',
+    async ({ context, extensionPage }) => {
+      await prepareRecoverySession({ context, extensionPage });
+      await extensionPage.evaluate(() => chrome.storage.sync.set({ language: 'zh-CN' }));
+      const html = bilibiliFixtureHtml()
+        .replace('Browser listener scope Bilibili video', 'Python 入门教程')
+        .replace(
+          '</main>',
+          `
+      <div id="multi_page"><ul class="cur-list">
+        <li class="on"><a href="?p=1">Intro</a></li>
+        <li><a href="?p=2">Demo</a></li>
+      </ul></div></main>`
+        );
+      const { page, tabId } = await openFixtureWithRuntime(
+        context,
+        extensionPage,
+        BILIBILI_URL,
+        html
+      );
+      await page.locator('video').evaluate((video: HTMLVideoElement) => {
+        video.currentTime = 5;
+      });
+      await startVideoMode(extensionPage, tabId);
+      await expandVideoPanel(page);
+      const panel = page.locator('[data-stitch-surface="video"]');
+      const title = panel.locator('.surface-window-title');
+      const markers = panel.locator('.session-item-marker-time');
+      await expect(title).toContainText('P1');
+      await panel.locator('[data-action-id="session:dismissFirstUseGuide"]').click();
+      const comments = panel.locator('[data-capture-input]');
+      await panel.locator('[data-role="add-btn"]').click();
+      await expect(markers).toHaveText(['P1 00:05']);
+      await comments.first().fill('变量的定义');
+      await comments.first().press('Enter');
+      await page.evaluate(() => history.pushState({}, '', '?p=2'));
+      await expect(title).toContainText('P2');
+      await expect(markers).toHaveText(['P1 00:05']);
+      await panel.locator('[data-role="add-btn"]').click();
+      await expect(markers).toHaveText(['P1 00:05', 'P2 00:05']);
+      await comments.nth(1).fill('函数的定义');
+      await comments.nth(1).press('Enter');
+      await expect
+        .poll(() => readVideoDraftEntries(extensionPage))
+        .toMatchObject([{ pageUrl: BILIBILI_URL, captureCount: 2 }]);
+      await expect(panel.locator('[data-session-status]')).toHaveText('2');
+      await panel.locator('.session-notebook-toggle').click();
+      const links = panel.locator('.session-notebook-editor [data-notebook-capture-id]');
+      await expect(links).toHaveText(['P1 0:05', 'P2 0:05']);
+      await expect(links.nth(1)).toHaveAttribute('href', /p=2&t=5/);
+      await panel.locator('.session-notebook-toggle').click();
+      await page.goBack();
+      await expect(title).toContainText('P1');
+      await expect(markers).toHaveText(['P1 00:05', 'P2 00:05']);
+      const partTwo = 'https://www.bilibili.com/video/BV1browser?p=2&t=5';
+      await context.route(partTwo, (route) =>
+        route.fulfill({ contentType: 'text/html', body: '<main>Part two</main>' })
+      );
+      const opened = context.waitForEvent('page');
+      await markers.nth(1).click();
+      const target = await opened;
+      await expect(target).toHaveURL(partTwo);
+      await target.close();
+      await page.bringToFront();
+      await panel.locator('.export-destination-row summary').click();
+      await panel.locator('[data-destination-id="downloads"]').click();
+      await panel.locator('[data-action-id="video:finish"]').click();
+      const notes = () =>
+        extensionPage.evaluate(async () =>
+          (await chrome.downloads.search({ state: 'complete' }))
+            .filter((file) => file.filename.endsWith('.md'))
+            .map((file) => file.filename)
+        );
+      await expect.poll(notes, { timeout: 30000 }).toHaveLength(1);
+      const markdown = await readFile((await notes())[0], 'utf8');
+      expect(markdown).toContain(
+        '[P1 0:05](https://www.bilibili.com/video/BV1browser?t=5&p=1) 变量的定义'
+      );
+      expect(markdown).toContain(
+        '[P2 0:05](https://www.bilibili.com/video/BV1browser?p=2&t=5) 函数的定义'
+      );
+    }
+  );
   testWithExtension(
     'discovers a late nested Bilibili shadow root while the active session has zero fragments',
     async ({ context, extensionPage }) => {

@@ -1,3 +1,4 @@
+import { timestampParts } from './platforms/bilibiliParts';
 import { missingOriginal } from './screenshotIntent';
 import type {
   VideoPanelCapture,
@@ -9,6 +10,7 @@ import type { VideoFragmentCapture, VideoTimestampCapture } from './types';
 import { BasePanelPresenter } from '../shared/panels/basePanelPresenter';
 
 interface RenderOptions {
+  currentPart?: number | undefined;
   timestamps: VideoTimestampCapture[];
   fragments: VideoFragmentCapture[];
   commentDrafts?: Record<string, string>;
@@ -23,17 +25,19 @@ export class VideoPanelPresenter extends BasePanelPresenter<VideoSessionView> {
     this.view.updateTexts(texts);
   }
 
-  render({ timestamps, fragments, commentDrafts }: RenderOptions): number {
+  render({ timestamps, fragments, commentDrafts, currentPart }: RenderOptions): number {
     const items: VideoPanelCapture[] = [];
 
-    for (const capture of timestamps) {
+    const parts = timestampParts(timestamps, currentPart);
+    for (const [index, capture] of timestamps.entries()) {
       const draft = commentDrafts?.[capture.id];
+      const part = parts[index];
       const screenshotState = this.resolveScreenshotState(capture);
       items.push({
         id: capture.id,
         index: items.length + 1,
         kind: 'timestamp',
-        timeLabel: this.formatTime(capture.timeSec),
+        timeLabel: (part ? 'P' + part + '\n' : '') + this.formatTime(capture.timeSec),
         timeSeconds: capture.timeSec,
         shareUrl: capture.url,
         hasScreenshot: screenshotState === 'on',
@@ -60,7 +64,8 @@ export class VideoPanelPresenter extends BasePanelPresenter<VideoSessionView> {
     });
 
     this.view.updateCount(items.length);
-    this.view.setCaptures(items);
+    if (currentPart || parts.some(Boolean)) this.view.setCaptures(items, currentPart ?? 1);
+    else this.view.setCaptures(items);
     return items.length;
   }
 

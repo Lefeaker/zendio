@@ -1,3 +1,4 @@
+import { currentBilibiliPart } from './bilibiliParts';
 import {
   BaseVideoPlatform,
   type PlatformSelectionInput,
@@ -135,19 +136,8 @@ export class BilibiliVideoPlatform extends BaseVideoPlatform {
       const baseUrl = new URL(ctx.canonicalUrl || ctx.currentUrl);
       baseUrl.searchParams.set('t', String(timeSec));
 
-      if (!baseUrl.searchParams.has('p')) {
-        const activeEpisode = this.document.querySelector<HTMLElement>(
-          '.video-episode-card__entry.is-active[data-index]'
-        );
-        if (activeEpisode) {
-          const indexAttr = activeEpisode.dataset.index || activeEpisode.getAttribute('data-index');
-          const parsedIndex = indexAttr ? Number.parseInt(indexAttr, 10) : Number.NaN;
-          if (Number.isFinite(parsedIndex) && parsedIndex + 1 > 1) {
-            baseUrl.searchParams.set('p', String(parsedIndex + 1));
-          }
-        }
-      }
-
+      const part = currentBilibiliPart(this.document, baseUrl);
+      if (part) baseUrl.searchParams.set('p', String(part));
       return baseUrl.toString();
     } catch {
       return null;

@@ -232,6 +232,9 @@
 }
 
 .session-item-card[data-capture-kind='timestamp'] .session-item-marker-time {
+  white-space: pre-line;
+  text-align: center;
+  direction: ltr;
   width: var(--session-video-timestamp-chip-width, auto);
   min-width: var(--session-video-timestamp-chip-width, auto);
   justify-content: center;

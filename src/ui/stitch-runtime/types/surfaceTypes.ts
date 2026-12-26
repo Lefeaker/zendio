@@ -146,6 +146,7 @@ export interface RuntimeSurfaceContent {
     actions: SurfaceAction[];
   };
   video: {
+    currentPart?: number;
     hero: HeroData;
     iconUrl: string;
     labels: RuntimeSessionLabels & { addLabel: string; emptyCapturePlaceholder: string };

@@ -108,7 +108,7 @@ export function timestampSpans(
     if (!marker || at < 0 || (at > 0 && markdown[at - 1] !== '\n') || !markdown.startsWith(row, at))
       return;
     const from = at + marker.length;
-    const time = /^\[\d+:[\d:]+\]/u.exec(row.slice(marker.length))?.[0];
+    const time = /^\[(?:P\d{1,4} )?\d+:[\d:]+\]/u.exec(row.slice(marker.length))?.[0];
     if (!time) return;
     const link = time + '(' + capture.url + ')';
     if (!row.startsWith(link, marker.length)) return;

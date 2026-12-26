@@ -1,3 +1,4 @@
+import { sortByPartAndTime } from './platforms/bilibiliParts';
 import type { FeatureTimer } from '../../shared/analytics';
 import type { ReaderHighlightTheme } from '../../shared/types/options';
 import type { FragmentClipperOptions } from '../../shared/types/options';
@@ -73,14 +74,9 @@ export function partitionVideoPanelCaptures(
   captures: VideoCapture[],
   getFragmentElement: (capture: VideoFragmentCapture) => HTMLElement | null
 ): VideoPanelCaptureGroups {
-  const timestamps = captures
-    .filter((capture): capture is VideoTimestampCapture => capture.kind === 'timestamp')
-    .sort((a, b) => {
-      if (a.timeSec === b.timeSec) {
-        return a.createdAt - b.createdAt;
-      }
-      return a.timeSec - b.timeSec;
-    });
+  const timestamps = sortByPartAndTime(
+    captures.filter((capture): capture is VideoTimestampCapture => capture.kind === 'timestamp')
+  );
 
   const fragments = sortFragmentsByDocumentOrder(
     captures.filter((capture): capture is VideoFragmentCapture => capture.kind === 'fragment'),
