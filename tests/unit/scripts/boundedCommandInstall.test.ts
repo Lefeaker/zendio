@@ -3,9 +3,12 @@ import {
   chmodSync,
   existsSync,
   lstatSync,
+  mkdirSync,
   readFileSync,
   readdirSync,
   realpathSync,
+  renameSync,
+  symlinkSync,
   writeFileSync
 } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -34,6 +37,32 @@ function gitValue(args: string[]): string {
   });
   if (result.status !== 0) throw new Error(result.stderr);
   return result.stdout.trim();
+}
+
+function localBrowserInstallFixture() {
+  const root = realpathSync(temporaryRoot());
+  installAttemptConfigs(root);
+  const cache = join(root, 'playwright-browsers');
+  mkdirSync(cache, { mode: 0o700 });
+  return {
+    root,
+    cache,
+    environment: cleanEnvironment({
+      ZENDIO_LOCAL_ATTEMPT_ROOT: root,
+      ZENDIO_PLAYWRIGHT_ATTEMPT_ROOT: root,
+      PLAYWRIGHT_BROWSERS_PATH: cache,
+      NPM_CONFIG_USERCONFIG: join(root, 'install/npm-userconfig'),
+      NPM_CONFIG_GLOBALCONFIG: join(root, 'install/npm-globalconfig')
+    })
+  };
+}
+
+function selectedBrowserInstall(environment: NodeJS.ProcessEnv) {
+  return resolveCommandProfile(
+    'playwright-install-v1',
+    ['chromium-with-deps', '--proxy=loopback-7890'],
+    { environment }
+  );
 }
 
 function protectedCiInstallFixture(browser: 'chrome' | 'edge' | 'firefox') {
@@ -476,7 +505,7 @@ describe('bounded command ownership', () => {
     expect(readdirSync(root)).toEqual([]);
   });
 
-  it('admits the selector only in the local install public grammar', () => {
+  it('admits the npm proxy selector only in local dependency installation', () => {
     expect(
       parseManagedCommandInvocationArgv([
         'node',
@@ -497,6 +526,143 @@ describe('bounded command ownership', () => {
       ).toThrow();
       expect(readdirSync(root)).toEqual([]);
     }
+  });
+
+  it.each(['chromium', 'firefox'])(
+    'scopes the local HTTPS proxy to the %s install command',
+    (browser) => {
+      const { root, cache, environment } = localBrowserInstallFixture();
+      const direct = resolveCommandProfile('playwright-install-v1', [`${browser}-with-deps`], {
+        environment: cleanEnvironment()
+      });
+      expect(Object.keys(direct.env).some((key) => /proxy/iu.test(key))).toBe(false);
+      expect(direct.commandContext).toBeUndefined();
+      const invocation = parseManagedCommandInvocationArgv([
+        'node',
+        'scripts/run-bounded-command.mjs',
+        '--profile',
+        'playwright-install-v1',
+        '--',
+        `${browser}-with-deps`,
+        '--proxy=loopback-7890'
+      ]);
+      if (invocation.kind !== 'profile') throw new Error('Expected an install profile');
+      // A second browser can be installed into the same attempt.
+      if (browser === 'firefox') mkdirSync(join(cache, 'chromium-existing'));
+      const selected = resolveCommandProfile(invocation.profileId, invocation.arguments, {
+        environment: {
+          ...environment,
+          PLAYWRIGHT_DOWNLOAD_HOST: 'https://example.invalid',
+          PLAYWRIGHT_CHROMIUM_DOWNLOAD_HOST: 'https://example.invalid',
+          PLAYWRIGHT_DOWNLOAD_CONNECTION_TIMEOUT: '9999999',
+          NODE_TLS_REJECT_UNAUTHORIZED: '0'
+        }
+      });
+      expect(selected).toEqual({
+        ...direct,
+        env: {
+          ...direct.env,
+          NPM_CONFIG_USERCONFIG: environment.NPM_CONFIG_USERCONFIG,
+          NPM_CONFIG_GLOBALCONFIG: environment.NPM_CONFIG_GLOBALCONFIG,
+          PLAYWRIGHT_BROWSERS_PATH: cache,
+          HTTPS_PROXY: 'http://127.0.0.1:7890'
+        },
+        commandContext: {
+          attemptConfigAuthority: true,
+          attemptRoot: root,
+          userconfig: environment.NPM_CONFIG_USERCONFIG,
+          globalconfig: environment.NPM_CONFIG_GLOBALCONFIG
+        }
+      });
+      expect(selected.argv.slice(1)).toEqual(['install', '--with-deps', browser]);
+      expect(selected.limits).toBe(COMMAND_LIMITS.browser);
+      const directProfiles: [CommandBoundaryProfileId, string[]][] = [
+        ['playwright-install-v1', [`${browser}-with-deps`]],
+        ['playwright-v1', ['test']]
+      ];
+      for (const [profile, args] of directProfiles) {
+        const next = resolveCommandProfile(profile, args, { environment });
+        expect(Object.keys(next.env).some((key) => /proxy/iu.test(key))).toBe(false);
+      }
+    }
+  );
+
+  it.each([
+    ['chromium-with-deps', '--proxy=http://127.0.0.1:7890'],
+    ['firefox-with-deps', '--proxy=loopback-7891'],
+    ['chromium-with-deps', '--proxy', 'loopback-7890'],
+    ['--proxy=loopback-7890', 'chromium-with-deps'],
+    ['chromium-with-deps', '--proxy=loopback-7890', '--force'],
+    ['webkit-with-deps', '--proxy=loopback-7890']
+  ])('rejects invalid Playwright install arguments %j (case %#)', (...args) => {
+    expect(() =>
+      parseManagedCommandInvocationArgv([
+        'node',
+        'scripts/run-bounded-command.mjs',
+        '--profile',
+        'playwright-install-v1',
+        '--',
+        ...args
+      ])
+    ).toThrow('PLAYWRIGHT_INSTALL_ARGUMENTS_INVALID');
+  });
+
+  const phaseProfiles: CommandBoundaryProfileId[] = [
+    'playwright-browser-install-v1',
+    'playwright-host-deps-platform-v1'
+  ];
+  it.each(phaseProfiles)('keeps the local proxy selector out of %s', (profile) => {
+    expect(() =>
+      resolveCommandProfile(profile, ['chromium-with-host-deps', '--proxy=loopback-7890'])
+    ).toThrow('PLAYWRIGHT_PHASE_ARGUMENTS_INVALID');
+  });
+
+  it.each([
+    ['HTTPS_PROXY', 'ENVIRONMENT_FORBIDDEN'],
+    ['no_proxy', 'ENVIRONMENT_FORBIDDEN'],
+    ['NODE_EXTRA_CA_CERTS', 'ENVIRONMENT_FORBIDDEN'],
+    ['CI', 'LOCAL_ENVIRONMENT_INVALID'],
+    ['github_actions', 'LOCAL_ENVIRONMENT_INVALID'],
+    ['RUNNER_TEMP', 'LOCAL_ENVIRONMENT_INVALID'],
+    ['ZENDIO_JOB_CLASS', 'LOCAL_ENVIRONMENT_INVALID'],
+    ['ZENDIO_EXPECTED_RELEASE_SHA', 'LOCAL_ENVIRONMENT_INVALID'],
+    ['WEB_EXT_API_SECRET', 'STORE_CREDENTIAL_FORBIDDEN']
+  ])('rejects %s during local browser proxy selection', (key, error) => {
+    const { environment } = localBrowserInstallFixture();
+    expect(() => selectedBrowserInstall({ ...environment, [key]: 'unexpected' })).toThrow(error);
+  });
+
+  it.each([
+    ['ZENDIO_LOCAL_ATTEMPT_ROOT', 'LOCAL_ATTEMPT_ROOT_INVALID', 'NPM_CONFIG_AUTHORITY_INVALID'],
+    ['ZENDIO_PLAYWRIGHT_ATTEMPT_ROOT', 'PLAYWRIGHT_BROWSERS_PATH_INVALID'],
+    ['PLAYWRIGHT_BROWSERS_PATH', 'PLAYWRIGHT_BROWSERS_PATH_INVALID'],
+    ['NPM_CONFIG_USERCONFIG', 'NPM_CONFIG_AUTHORITY_INVALID'],
+    ['NPM_CONFIG_GLOBALCONFIG', 'NPM_CONFIG_AUTHORITY_INVALID']
+  ])(
+    'requires the private installation path for %s',
+    (key, missingCode, foreignCode = missingCode) => {
+      const { environment } = localBrowserInstallFixture();
+      const other = localBrowserInstallFixture();
+      expect(() => selectedBrowserInstall({ ...environment, [key]: undefined })).toThrow(
+        expect.objectContaining({ code: missingCode })
+      );
+      expect(() =>
+        selectedBrowserInstall({ ...environment, [key]: other.environment[key] })
+      ).toThrow(expect.objectContaining({ code: foreignCode }));
+    }
+  );
+
+  it('rejects shared or redirected browser caches and modified npm settings', () => {
+    const { cache, root, environment } = localBrowserInstallFixture();
+    const config = join(root, 'install/npm-userconfig');
+    writeFileSync(config, 'strict-ssl=false\n');
+    expect(() => selectedBrowserInstall(environment)).toThrow('NPM_CONFIG_IDENTITY_INVALID');
+    writeFileSync(config, '');
+    chmodSync(cache, 0o755);
+    expect(() => selectedBrowserInstall(environment)).toThrow('RELEASE_DIRECTORY_INVALID');
+    renameSync(cache, join(root, 'moved'));
+    symlinkSync(temporaryRoot(), cache);
+    expect(() => selectedBrowserInstall(environment)).toThrow('RELEASE_DIRECTORY_INVALID');
   });
 
   it('recovers local post-install authority only from the exact empty owner npm configs', () => {
