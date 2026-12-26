@@ -21,7 +21,7 @@ export interface VideoPromptSessionLike {
       resumePlayback?: boolean;
       collapseAfterCapture?: boolean;
     }
-  ): Promise<void>;
+  ): Promise<boolean>;
 }
 
 export interface VideoPromptDependencies {

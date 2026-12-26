@@ -178,6 +178,10 @@ export class VideoDialogPanel implements UiMountable<
     this.commentDrafts.hydrate(drafts);
     this.rerender({ captureDrafts: false });
   }
+  expand(): void {
+    this.keepCollapsedForNextCaptureUpdate = false;
+    this.collapsePersistence.set(false);
+  }
   collapse(): void {
     this.collapsePersistence.set(true, { rerender: false });
     this.keepCollapsedForNextCaptureUpdate = true;

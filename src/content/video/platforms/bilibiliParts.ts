@@ -24,7 +24,13 @@ export function addsBilibiliParts(record: MutationRecord) {
   );
 }
 
-export function selectedBilibiliEpisode(doc: Document) {
+interface EpisodeSelection {
+  part: number;
+  total: number;
+  list: Element;
+}
+
+export function selectedBilibiliEpisode(doc: Document): EpisodeSelection | undefined {
   const list = doc.querySelector('.video-pod__list.multip');
   if (!list || list.querySelector('a[href]')) return;
   const counter = list.closest('.video-pod')?.querySelector('.video-pod__header .amt')?.textContent;
@@ -33,17 +39,50 @@ export function selectedBilibiliEpisode(doc: Document) {
   const part = Number(match[1]);
   const total = Number(match[2]);
   if (total <= 1 || part < 1 || part > total) return;
-  const item = list.querySelector<HTMLElement>('.video-pod__item.active');
-  const cid = item?.dataset.key;
-  const duration = item?.querySelector('.duration')?.textContent?.trim();
-  return {
-    part,
-    cid: cid && /^\d+$/u.test(cid) ? cid : undefined,
-    seconds:
-      duration && /^(?:\d+:){1,2}\d{2}$/u.test(duration)
-        ? duration.split(':').reduce((seconds, n) => seconds * 60 + Number(n), 0)
-        : undefined
-  };
+  return { part, total, list };
+}
+
+function episodeSeconds(item: Element) {
+  const duration = item.querySelector('.duration')?.textContent?.trim();
+  if (!duration || !/^(?:\d+:){1,2}\d{2}$/u.test(duration)) return undefined;
+  return duration.split(':').reduce((seconds, n) => seconds * 60 + Number(n), 0);
+}
+
+// A counter is an indication of the target, not the identity of the active
+// row. Require a complete, ordered list before associating its key with Pn.
+export function episodeAtPosition(selection: EpisodeSelection, duration: number) {
+  const { part, total, list } = selection;
+  const items = Array.from(list.querySelectorAll<HTMLElement>('.video-pod__item'));
+  const active = items.filter((item) => item.classList.contains('active'));
+  if (active.length !== 1) return;
+  const item = active[0];
+  const key = item.dataset.key;
+  const seconds = episodeSeconds(item);
+  const complete = items.length === total;
+  const conflict = complete && items[part - 1] !== item;
+  const keys = new Set<string>();
+  const aligned =
+    complete &&
+    !conflict &&
+    items.every((row) => {
+      const cid = row.dataset.key;
+      if (!cid || !/^\d+$/u.test(cid) || keys.has(cid)) return false;
+      keys.add(cid);
+      return true;
+    });
+
+  // A MediaSource duration can only corroborate an item when it
+  // distinguishes that row from every other part of the same video.
+  const uniqueDuration =
+    aligned &&
+    Number.isInteger(duration) &&
+    duration === seconds &&
+    items.every((row) => {
+      if (row === item) return true;
+      const other = episodeSeconds(row);
+      return other !== undefined && other !== duration;
+    });
+  return { key, seconds, aligned, uniqueDuration, conflict };
 }
 
 // A position within a collection is not necessarily a part of this BV.

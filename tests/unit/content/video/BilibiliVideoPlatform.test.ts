@@ -63,7 +63,7 @@ describe('BilibiliVideoPlatform', () => {
   it('checks the selected episode against media requests from the current load only', async () => {
     const { episodeEvidence } = await import('@content/video/platforms/bilibiliMedia');
     document.body.innerHTML =
-      '<div class="video-pod"><div class="video-pod__header"><div class="amt">（2/3）</div></div><div class="video-pod__list multip"><div class="video-pod__item active" data-key="22222222"><span class="duration">06:56</span></div></div></div>';
+      '<div class="video-pod"><div class="video-pod__header"><div class="amt">（2/3）</div></div><div class="video-pod__list multip"><div class="video-pod__item" data-key="11111111"><span class="duration">06:54</span></div><div class="video-pod__item active" data-key="22222222"><span class="duration">06:56</span></div><div class="video-pod__item" data-key="33333333"><span class="duration">07:02</span></div></div></div>';
     const video = document.createElement('video');
     Object.defineProperty(video, 'duration', { value: 416 });
     const segment = (cid: string, startTime: number, host = 'media.bilivideo.com') => ({
@@ -87,9 +87,18 @@ describe('BilibiliVideoPlatform', () => {
       expect(episodeEvidence(video, current, 2)).toBe('match');
       expect(read).toHaveBeenCalledOnce();
       expect(episodeEvidence(video, { ...source }, 2)).toBe('mixed');
-      expect(episodeEvidence(video, { ...source, start: 20 }, 2)).toBe('missing');
+      expect(episodeEvidence(video, { ...source, start: 20 }, 2)).toBe('unverified');
       expect(episodeEvidence(video, { ...source, start: 15 }, 2)).toBe('conflict');
-      document.querySelector('.duration')!.textContent = '07:02';
+      const first = document.querySelector<HTMLElement>('.video-pod__item')!;
+      first.dataset.key = '22222222';
+      expect(episodeEvidence(video, current, 2)).toBe('unverified');
+      first.dataset.key = '11111111';
+      document.querySelector('.duration')!.textContent = '06:56';
+      expect(episodeEvidence(video, current, 2)).toBe('unverified');
+      document.querySelector('.amt')!.textContent = '（3/3）';
+      expect(episodeEvidence(video, current, 3)).toBe('conflict');
+      document.querySelector('.amt')!.textContent = '（2/3）';
+      document.querySelector('.active .duration')!.textContent = '07:02';
       expect(episodeEvidence(video, current, 2)).toBe('conflict');
     } finally {
       if (previous) Object.defineProperty(performance, 'getEntriesByType', previous);

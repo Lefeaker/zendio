@@ -1,3 +1,4 @@
+import { detectVideoIdentity } from './utils';
 import { DEFAULT_RUNTIME_MESSAGES } from '@i18n';
 import { createVideoControlBarPopoverSurfaceContent } from '@content/stitch/runtimeSurfaceContent';
 import { renderStitchRuntimeSurface } from '@content/stitch/runtimeSurfaceRenderer';
@@ -50,7 +51,7 @@ export interface VideoControlBarButtonOptions {
   onPrimaryAction: (
     preferences: VideoControlBarPreferences,
     payload?: VideoControlBarNotePayload
-  ) => void | PromiseLike<void>;
+  ) => boolean | PromiseLike<boolean>;
 }
 
 const DEFAULT_PREFERENCES: VideoControlBarPreferences = {
@@ -112,11 +113,16 @@ function resolveTexts(texts: VideoControlBarButtonOptions['texts']): VideoContro
   };
 }
 
-const pendingNotes = new WeakMap<Document, { url: string; text: string }>();
-
-function isPromiseLike(value: void | PromiseLike<void>): value is PromiseLike<void> {
-  return value !== undefined && typeof value.then === 'function';
+// The note belongs to the page, not to one popover instance. A click on
+// the panel's confirmation button dismisses the popover before it can retry.
+interface QuickNoteDraft {
+  owner: string;
+  text: string;
+  saving: boolean;
+  revision: number;
+  editor?: HTMLInputElement;
 }
+const pendingNotes = new WeakMap<Document, QuickNoteDraft>();
 
 function queryRequired<T extends Element>(root: ParentNode, selector: string): T {
   const node = root.querySelector<T>(selector);
@@ -134,6 +140,15 @@ function openPopover(button: HTMLButtonElement, options: VideoControlBarButtonOp
     return;
   }
 
+  const previous = pendingNotes.get(doc);
+  const identity = detectVideoIdentity(options.url);
+  const owner =
+    identity.platform === 'bilibili' && identity.storageKey
+      ? new URL(options.url).origin + '/' + identity.storageKey
+      : options.url;
+  const draft: QuickNoteDraft =
+    previous?.owner === owner ? previous : { owner, text: '', saving: false, revision: 0 };
+  pendingNotes.set(doc, draft);
   let preferences = resolvePreferences(options.preferences);
   const texts = resolveTexts(options.texts);
   const popover = doc.createElement('div');
@@ -148,8 +163,9 @@ function openPopover(button: HTMLButtonElement, options: VideoControlBarButtonOp
     getPreferences: () => preferences,
     onPopoverDismiss: options.onPopoverDismiss,
     onPopoverClose: (reason, prefs) => {
-      if (reason === 'submit' || reason === 'owner-removal') pendingNotes.delete(doc);
-      else pendingNotes.set(doc, { url: options.url, text: noteInput.value });
+      draft.text = reason === 'submit' ? '' : noteInput.value;
+      delete draft.editor;
+      if (!draft.text && !draft.saving && pendingNotes.get(doc) === draft) pendingNotes.delete(doc);
       options.onPopoverClose?.(reason, prefs);
     }
   });
@@ -165,7 +181,11 @@ function openPopover(button: HTMLButtonElement, options: VideoControlBarButtonOp
   const surface = renderStitchRuntimeSurface({
     surfaceId: 'video-control-bar-popover',
     appData: createVideoControlBarPopoverSurfaceContent({ texts, preferences }),
-    actions: { 'video-control-bar-popover:submit': submitNote }
+    actions: {
+      'video-control-bar-popover:submit': () => {
+        void submitNote();
+      }
+    }
   });
   for (const child of Array.from(surface.childNodes)) {
     popover.append(child);
@@ -175,9 +195,11 @@ function openPopover(button: HTMLButtonElement, options: VideoControlBarButtonOp
     popover,
     `.${CONTROL_POPOVER_CLASS}__note-input`
   );
-  const draft = pendingNotes.get(doc);
-  if (draft?.url === options.url) noteInput.value = draft.text;
-  pendingNotes.delete(doc);
+  draft.editor = noteInput;
+  noteInput.value = draft.text;
+  noteInput.addEventListener('input', () => {
+    draft.revision++;
+  });
   noteInput.placeholder = texts.notePlaceholder;
   noteInput.setAttribute('aria-label', texts.noteAriaLabel);
 
@@ -197,7 +219,8 @@ function openPopover(button: HTMLButtonElement, options: VideoControlBarButtonOp
     onToggle('captureScreenshotEnabled', screenshot.checked)
   );
 
-  function submitNote(): void {
+  async function submitNote(): Promise<void> {
+    if (draft.saving) return;
     const reason = options.getSubmitBlockReason?.();
     if (reason) {
       noteInput.setCustomValidity(reason);
@@ -205,15 +228,30 @@ function openPopover(button: HTMLButtonElement, options: VideoControlBarButtonOp
       noteInput.setCustomValidity('');
       return;
     }
-    popoverController.close('submit');
-    const result = options.onPrimaryAction(preferences, {
-      comment: noteInput.value.trim(),
-      source: 'note-input'
-    });
-    if (isPromiseLike(result)) {
-      void Promise.resolve(result).catch((error: Error) => {
-        console.warn('[VideoControlBarButton] Primary action failed:', error);
+    const submitted = noteInput.value;
+    const revision = draft.revision;
+    draft.saving = true;
+    try {
+      const result = options.onPrimaryAction(preferences, {
+        comment: submitted.trim(),
+        source: 'note-input'
       });
+      const saved = typeof result === 'boolean' ? result : await result;
+      if (
+        !saved ||
+        draft.revision !== revision ||
+        (draft.editor?.value ?? draft.text) !== submitted
+      )
+        return;
+      if (draft.editor === noteInput) popoverController.close('submit');
+      else {
+        draft.text = '';
+        if (draft.editor) draft.editor.value = '';
+      }
+    } catch (error) {
+      console.warn('[VideoControlBarButton] Primary action failed:', error);
+    } finally {
+      draft.saving = false;
     }
   }
 
@@ -223,7 +261,7 @@ function openPopover(button: HTMLButtonElement, options: VideoControlBarButtonOp
     }
     event.preventDefault();
     event.stopPropagation();
-    submitNote();
+    void submitNote();
   });
 
   (doc.body ?? doc.documentElement).appendChild(popover);

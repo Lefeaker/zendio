@@ -118,7 +118,7 @@ export class BilibiliPlayback {
       // Only a first observation on its own route can bootstrap without
       // an episode ID. Reloading the same URL is also a new media load.
       const initial = !previousMedia && initialRoute(load, next);
-      if (evidence === 'mixed' || !initial) {
+      if (evidence !== 'missing' || !initial) {
         this.candidate = binding;
         return changed;
       }

@@ -55,9 +55,27 @@ async function showSelection(page: Page, part: number) {
 
 // Both resources can finish before the frame is decoded. Only the first
 // response is appended. The other request is a preload, not playback.
-async function playSegments(page: Page, ids: string[], capacity: number) {
+async function playSegments(
+  page: Page,
+  ids: string[],
+  capacity: number,
+  order: 'normal' | 'overlap' | 'cached' = 'normal'
+) {
+  let release!: () => void;
+  const preloadStarted = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let started!: () => void;
+  const primaryStarted = new Promise<void>((resolve) => {
+    started = resolve;
+  });
+  if (order === 'overlap') await page.exposeFunction('waitForPrimary', () => primaryStarted);
   await page.route('https://media.bilivideo.com/**', async (route) => {
     const color = route.request().url().includes('22222222') ? 'red' : 'blue';
+    if (order === 'overlap' && color === 'red') {
+      started();
+      await preloadStarted;
+    } else release();
     await route.fulfill({
       contentType: 'video/webm',
       headers: { 'Access-Control-Allow-Origin': '*' },
@@ -74,8 +92,6 @@ async function playSegments(page: Page, ids: string[], capacity: number) {
           target.addEventListener(name, () => resolve(), { once: true })
         );
       const ready = once(video, 'loadeddata');
-      video.src = URL.createObjectURL(source);
-      await once(source, 'sourceopen');
       const observed = new Set<string>();
       const recorded = new Promise<void>((resolve) => {
         const observer = new PerformanceObserver((list) => {
@@ -88,16 +104,23 @@ async function playSegments(page: Page, ids: string[], capacity: number) {
         });
         observer.observe({ entryTypes: ['resource'] });
       });
-      const responses = [];
-      for (const cid of args.ids)
-        responses.push(
-          await (
-            await fetch('https://media.bilivideo.com/path/' + cid + '-1-30080.m4s')
-          ).arrayBuffer()
-        );
+      const request = async (cid: string) =>
+        (await fetch('https://media.bilivideo.com/path/' + cid + '-1-30080.m4s')).arrayBuffer();
+      // Vary when the decoder's bytes are fetched independently of the
+      // target preload. Never feed the preload to appendBuffer.
+      const early = args.order === 'normal' ? undefined : request(args.ids[0]);
+      if (args.order === 'overlap')
+        await (window as typeof window & { waitForPrimary: () => Promise<void> }).waitForPrimary();
+      if (args.order === 'cached') await early;
+      video.src = URL.createObjectURL(source);
+      await once(source, 'sourceopen');
+      const [bytes] = await Promise.all([
+        early ?? request(args.ids[0]),
+        ...args.ids.slice(1).map(request)
+      ]);
       await recorded;
       const buffer = source.addSourceBuffer('video/webm; codecs="vp9"');
-      buffer.appendBuffer(responses[0]);
+      buffer.appendBuffer(bytes);
       await once(buffer, 'updateend');
       source.endOfStream();
       await ready;
@@ -108,11 +131,195 @@ async function playSegments(page: Page, ids: string[], capacity: number) {
       const [red, , blue] = ctx.getImageData(4, 4, 1, 1).data;
       return red > blue ? 'red' : 'blue';
     },
-    { ids, capacity }
+    { ids, capacity, order }
   );
 }
 
 export function registerPlaybackEvidenceChecks() {
+  for (const order of ['overlap', 'cached'] as const)
+    for (const capacity of [0, 300]) {
+      test(
+        'media ownership rejects ' + order + ' bytes across loadstart with buffer ' + capacity,
+        async ({ context, extensionPage }) => {
+          const { page, navigate, add, marks, confirm } = await setup(context, extensionPage, 2);
+          await navigate(3);
+          await showSelection(page, 3);
+          if (order === 'cached') {
+            // Only the matching preload appears in this load. Even a full
+            // list cannot identify which of two equal-length frames played.
+            await page.locator('.video-pod__list').evaluate((list) => {
+              list.insertAdjacentHTML(
+                'afterbegin',
+                '<div class="video-pod__item" data-key="11111111"><span class="duration">00:58</span></div>' +
+                  '<div class="video-pod__item" data-key="22222222"><span class="duration">00:46</span></div>'
+              );
+            });
+          }
+          expect(await playSegments(page, ['22222222', '33333333'], capacity, order)).toBe('red');
+          await add.click();
+          await expect(confirm).toContainText('P3');
+          await expect(marks).toHaveCount(0);
+          expect(await readVideoDraftEntries(extensionPage)).toHaveLength(0);
+        }
+      );
+    }
+  for (const capacity of [0, 300])
+    test(
+      'media ownership protects a pending row across loadstart with buffer ' + capacity,
+      async ({ context, extensionPage }) => {
+        await prepareRecoverySession({ context, extensionPage });
+        const { page, tabId } = await openFixtureWithRuntime(
+          context,
+          extensionPage,
+          BILIBILI_URL + '?p=3',
+          bilibiliFixtureHtml()
+        );
+        await startVideoMode(extensionPage, tabId);
+        await expandVideoPanel(page);
+        await page.locator('video').evaluate((v: HTMLVideoElement) => {
+          v.currentTime = 7;
+        });
+        await page.locator('[data-role="add-btn"]').click();
+        const dot = page.locator('.video-screenshot-toggle');
+        await dot.click();
+        await expect
+          .poll(() => readVideoDraftEntries(extensionPage))
+          .toMatchObject([{ requestedScreenshotCount: 1, screenshotRefCount: 0 }]);
+        await page.evaluate(() => history.pushState({}, '', '?p=2'));
+        await loadMedia(page, 'red', 42);
+        await expect(dot).toHaveAttribute('data-screenshot-state', 'requires-part');
+        await page.evaluate(() => history.pushState({}, '', '?p=3'));
+        await showSelection(page, 3);
+        expect(await playSegments(page, ['22222222', '33333333'], capacity, 'overlap')).toBe('red');
+        const confirm = page.locator('[data-confirm-video-part]');
+        await expect(confirm).toContainText('P3');
+        expect(await readVideoDraftEntries(extensionPage)).toMatchObject([
+          { requestedScreenshotCount: 1, screenshotRefCount: 0 }
+        ]);
+        expect(await playSegments(page, ['33333333'], capacity)).toBe('blue');
+        await expect(confirm).toContainText('P3');
+        await confirm.click();
+        await expect
+          .poll(() => readVideoDraftEntries(extensionPage))
+          .toMatchObject([{ requestedScreenshotCount: 1, screenshotRefCount: 1 }]);
+        const { paths, markdown } = await download(page, extensionPage, 1);
+        expect(markdown).toContain('[P3 0:07]');
+        const jpg = paths.find((p) => p.endsWith('.jpg'))!;
+        const blue = await extensionPage.evaluate(
+          async (data) => {
+            const bitmap = await createImageBitmap(
+              new Blob([Uint8Array.from(atob(data), (s) => s.charCodeAt(0))], {
+                type: 'image/jpeg'
+              })
+            );
+            const c = new OffscreenCanvas(1, 1).getContext('2d')!;
+            c.drawImage(bitmap, 0, 0, 1, 1);
+            bitmap.close();
+            return c.getImageData(0, 0, 1, 1).data[2];
+          },
+          (await readFile(jpg)).toString('base64')
+        );
+        expect(blue).toBeGreaterThan(220);
+      }
+    );
+  test('media ownership accepts corroborated playback but rejects a stale active row in a complete list', async ({
+    context,
+    extensionPage
+  }) => {
+    const { page, add, marks, navigate, confirm } = await setup(context, extensionPage, 2);
+    await showSelection(page, 2);
+    await page.locator('.video-pod__list').evaluate((list) => {
+      list.insertAdjacentHTML(
+        'afterbegin',
+        '<div class="video-pod__item" data-key="11111111"><span class="duration">00:58</span></div>'
+      );
+      list.insertAdjacentHTML(
+        'beforeend',
+        '<div class="video-pod__item" data-key="33333333"><span class="duration">00:49</span></div>'
+      );
+    });
+    await navigate(3);
+    await page.locator('.amt').evaluate((el) => {
+      el.textContent = '（3/3）';
+    });
+    expect(await playSegments(page, ['22222222'], 300)).toBe('red');
+    await add.click();
+    await expect(marks).toHaveCount(0);
+    await expect(confirm).toHaveCount(0);
+    await page.locator('.video-pod__list').evaluate((list) => {
+      const rows = list.querySelectorAll('.video-pod__item');
+      rows[1].classList.remove('active');
+      rows[1].querySelector('.duration')!.textContent = '00:49';
+      rows[2].classList.add('active');
+      rows[2].querySelector('.duration')!.textContent = '00:46';
+    });
+    expect(await playSegments(page, ['33333333'], 300)).toBe('blue');
+    await add.click();
+    await expect(marks).toHaveText(['00:07']);
+    await expect(confirm).toHaveCount(0);
+  });
+  test('media ownership never pairs a new counter with a stale active CID', async ({
+    context,
+    extensionPage
+  }) => {
+    const { page, add, marks, navigate } = await setup(context, extensionPage, 2);
+    await showSelection(page, 2);
+    await navigate(3);
+    await page.locator('.amt').evaluate((el) => {
+      el.textContent = '（3/3）';
+    });
+    expect(await playSegments(page, ['22222222'], 300)).toBe('red');
+    await add.click();
+    await expect(marks).toHaveCount(0);
+    expect(await readVideoDraftEntries(extensionPage)).toHaveLength(0);
+  });
+  for (const mode of ['ahead', 'conflict', 'normal'])
+    test(
+      'media ownership protects the first quick note on ' + mode,
+      async ({ context, extensionPage }) => {
+        const { page, navigate, marks, confirm } = await setup(context, extensionPage, 2, true);
+        if (mode === 'ahead') {
+          await loadMedia(page, 'blue', 7);
+          await navigate(3);
+        } else if (mode === 'conflict') {
+          await showSelection(page, 2);
+          await navigate(3);
+          expect(await playSegments(page, ['33333333'], 300)).toBe('blue');
+        }
+        const trigger = page.locator('[data-aiob-video-control-bar-button]');
+        const input = page.locator('[data-aiob-video-control-bar-note-input]');
+        await trigger.click();
+        await input.fill('first-note-kept');
+        await input.press('Enter');
+        if (mode !== 'normal') {
+          await expect(page.locator('[data-video-notice="switching"]')).toBeVisible();
+          await expect(input).toHaveValue('first-note-kept');
+          await expect(marks).toHaveCount(0);
+          if (mode === 'conflict') {
+            await page.locator('.amt').evaluate((el) => {
+              el.textContent = '（3/3）';
+            });
+            await page.locator('.video-pod__item').evaluate((el: HTMLElement) => {
+              el.dataset.key = '33333333';
+            });
+            await input.press('Enter');
+          }
+          await expect(confirm).toContainText('P3');
+          await confirm.click();
+          await trigger.click();
+          await expect(input).toHaveValue('first-note-kept');
+          await input.press('Enter');
+        }
+        await expect(input).toHaveCount(0);
+        await expect
+          .poll(() => readVideoDraftEntries(extensionPage))
+          .toMatchObject([{ captureCount: 1 }]);
+        await expandVideoPanel(page);
+        await expect(marks).toHaveText([mode === 'normal' ? '00:42' : '00:07']);
+        const { markdown } = await download(page, extensionPage, 1);
+        expect(markdown.match(/first-note-kept/gu)).toHaveLength(1);
+      }
+    );
   for (const capacity of [0, 300])
     test(
       'playback evidence keeps mixed CIDs ambiguous with resource buffer ' + capacity,
@@ -126,6 +333,10 @@ export function registerPlaybackEvidenceChecks() {
         await expect(confirm).toContainText('P3');
         expect(await readVideoDraftEntries(extensionPage)).toHaveLength(0);
         expect(await playSegments(page, ['33333333'], capacity)).toBe('blue');
+        // Even a matching preload cannot prove ownership with only one
+        // rendered row of a three-part list.
+        await expect(confirm).toContainText('P3');
+        await confirm.click();
         await expect(confirm).toHaveCount(0);
         await add.click();
         await expect(marks).toHaveText(['00:07']);
@@ -214,6 +425,11 @@ export function registerPlaybackEvidenceChecks() {
     await page.evaluate(() => {
       document.querySelector<HTMLElement>('.video-pod__item')!.dataset.key = '33333333';
     });
+    await quick.press('Enter');
+    await expect(quick).toHaveValue('late counter');
+    await page.locator('[data-confirm-video-part]').click();
+    await page.locator('[data-aiob-video-control-bar-button]').click();
+    await expect(quick).toHaveValue('late counter');
     await quick.press('Enter');
     await expect(quick).toHaveCount(0);
     await expect

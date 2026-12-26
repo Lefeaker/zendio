@@ -316,7 +316,7 @@ export type SessionTestApi = {
       resumePlayback?: boolean;
       collapseAfterCapture?: boolean;
     }
-  ) => Promise<void>;
+  ) => Promise<boolean>;
   finish: () => Promise<void>;
   cancel: () => void;
   state: Pick<VideoSessionState, 'highlightTheme' | 'fragmentConfig' | 'stopLanguageWatcher'> & {

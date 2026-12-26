@@ -152,6 +152,7 @@ describe('video listener scope jsdom fixtures', () => {
       const panel = document.createElement('section');
       panel.dataset.stitchSurface = 'video';
       document.body.appendChild(panel);
+      return true;
     });
 
     expect(

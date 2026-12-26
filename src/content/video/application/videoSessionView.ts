@@ -12,6 +12,7 @@ export interface VideoSessionView {
   snapshotCommentDrafts?(): Record<string, string>;
   hydrateCommentDrafts?(drafts: Record<string, string>): void;
   collapse?(): void;
+  expand?(): void;
   destroy(): void;
 }
 

@@ -54,6 +54,10 @@ class VideoPanelViewAdapter implements VideoSessionView {
     this.panel.hydrateCommentDrafts(drafts);
   }
 
+  expand(): void {
+    this.panel.expand();
+  }
+
   collapse(): void {
     this.panel.collapse();
   }

@@ -1,4 +1,4 @@
-import { selectedBilibiliEpisode } from './bilibiliParts';
+import { selectedBilibiliEpisode, episodeAtPosition } from './bilibiliParts';
 
 // A video element and even its object URL can outlive a resource selection.
 // Keep only the current load, including loads before the panel is opened.
@@ -52,7 +52,8 @@ function includeSegments(load: MediaLoad, entries: PerformanceEntry[]) {
   for (const entry of entries) {
     if (load.cid === null || load.inspected) return;
     if (
-      entry.startTime < load.start ||
+      // The player can start fetching before it attaches the MediaSource.
+      entry.startTime + (entry.duration || 0) < load.start ||
       !/^https:\/\/(?:[\w-]+\.)*bilivideo\.(?:com|cn)\//iu.test(entry.name)
     )
       continue;
@@ -76,7 +77,7 @@ export function observeBilibiliSegments(video: HTMLVideoElement) {
   };
 }
 
-export type EpisodeEvidence = 'match' | 'conflict' | 'missing' | 'mixed';
+export type EpisodeEvidence = 'match' | 'conflict' | 'missing' | 'mixed' | 'unverified';
 
 export function episodeEvidence(
   video: HTMLVideoElement,
@@ -97,16 +98,22 @@ export function episodeEvidence(
     load.inspected = true;
   }
   const selected = selectedBilibiliEpisode(video.ownerDocument);
+  if (selected && selected.part !== part) return 'conflict';
+  const row = selected && episodeAtPosition(selected, video.duration);
   if (
-    selected &&
-    (part !== selected.part ||
-      (selected.seconds !== undefined &&
-        Number.isFinite(video.duration) &&
-        Math.abs(video.duration - selected.seconds) > 1))
+    row?.conflict ||
+    (row?.seconds !== undefined &&
+      Number.isFinite(video.duration) &&
+      Math.abs(video.duration - row.seconds) > 1)
   )
     return 'conflict';
-  // The order of media requests cannot tell us which response was appended.
   if (load.cid === null) return 'mixed';
-  if (!load.cid || !selected?.cid) return 'missing';
-  return load.cid === selected.cid ? 'match' : 'conflict';
+  if (!selected) return 'missing';
+  if (!row?.key || !load.cid) return 'unverified';
+  if (load.cid !== row.key) return 'conflict';
+  // A matching request might only be a preload. A direct media URL
+  // identifies the actual resource. Blob URLs require independent playback
+  // evidence in addition to the matching segment and selected row.
+  if (!row.aligned || (load.src.startsWith('blob:') && !row.uniqueDuration)) return 'unverified';
+  return 'match';
 }

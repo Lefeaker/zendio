@@ -175,7 +175,7 @@ export function registerMultipartChecks() {
         .querySelector('main')
         ?.insertAdjacentHTML(
           'beforeend',
-          '<div class="video-pod"><div class="video-pod__header"><div class="amt">（3/3）</div></div><div class="video-pod__list multip"><div class="video-pod__item active" data-key="123456789"></div></div></div>'
+          '<div class="video-pod"><div class="video-pod__header"><div class="amt">（3/3）</div></div><div class="video-pod__list multip"><div class="video-pod__item" data-key="111111111"></div><div class="video-pod__item" data-key="234567890"></div><div class="video-pod__item active" data-key="123456789"></div></div></div>'
         )
     );
     for (const cid of ['234567890', '123456789']) {

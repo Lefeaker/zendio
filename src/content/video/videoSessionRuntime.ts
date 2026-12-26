@@ -494,14 +494,19 @@ export class VideoSession {
   }
 
   isPartSwitching(): boolean {
-    return this.state.platform === 'bilibili' && !resolveCaptureVideo(this.operationContext);
+    if (this.state.platform !== 'bilibili' || resolveCaptureVideo(this.operationContext))
+      return false;
+    this.dom.expandPanel();
+    return true;
   }
 
   async addCurrentTimestamp(
     source: VideoAddCaptureSource = 'button',
     options: VideoSessionAddCaptureOptions = {}
-  ): Promise<void> {
-    await this.handleAddCapture(source, options);
+  ): Promise<boolean> {
+    const saved = await this.handleAddCapture(source, options);
+    if (!saved && source === 'note-input' && !this.state.disconnected) this.dom.expandPanel();
+    return saved !== undefined;
   }
 
   async toggleCaptureScreenshot(id: string): Promise<void> {

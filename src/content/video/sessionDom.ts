@@ -268,6 +268,10 @@ export class VideoSessionDomController {
     });
   }
 
+  expandPanel(): void {
+    this.panel?.expand?.();
+  }
+
   collapsePanel(): void {
     this.panel?.collapse?.();
   }
