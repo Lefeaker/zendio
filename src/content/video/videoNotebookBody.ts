@@ -62,7 +62,8 @@ export function videoBody(
     const parts = timestampParts(visibleTimestamps, currentPart);
     visibleTimestamps.forEach((capture, index) => {
       const part = parts[index];
-      const label = (part ? 'P' + part + ' ' : '') + formatTime(capture.timeSec);
+      const label =
+        (part === 0 ? 'P? ' : part ? 'P' + part + ' ' : '') + formatTime(capture.timeSec);
       const comment = capture.comment ? ` ${capture.comment}` : '';
       if (!capture.notebookTimestampHidden)
         bodyLines.push(`${index + 1}. [${label}](${capture.url})${comment}`);

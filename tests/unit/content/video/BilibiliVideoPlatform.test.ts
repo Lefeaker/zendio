@@ -44,6 +44,22 @@ describe('BilibiliVideoPlatform', () => {
     expect(currentBilibiliPart(document, new URL(base + '?p=2'))).toBe(2);
   });
 
+  it('reads a linkless multipart counter without using the position of a collection item', async () => {
+    const { currentBilibiliPart } = await import('@content/video/platforms/bilibiliParts');
+    const url = new URL('https://www.bilibili.com/video/BV1xx411c7mD');
+    document.body.innerHTML =
+      '<div class="video-pod"><div class="video-pod__header"><div class="amt">（1/164）</div></div><div class="video-pod__list multip list"><div class="video-pod__item active" data-key="710"></div></div></div>';
+    expect(currentBilibiliPart(document, url)).toBe(1);
+    const counter = document.querySelector('.amt')!;
+    counter.textContent = '（2/164）';
+    expect(currentBilibiliPart(document, url)).toBe(2);
+    counter.textContent = '（1/1）';
+    expect(currentBilibiliPart(document, url)).toBeUndefined();
+    counter.textContent = '（2/164）';
+    document.querySelector('.video-pod__list')!.classList.remove('multip');
+    expect(currentBilibiliPart(document, url)).toBeUndefined();
+  });
+
   it('builds timestamp urls with active episode fallback', () => {
     document.body.innerHTML =
       '<div class="video-episode-card__entry is-active" data-index="2"></div>';

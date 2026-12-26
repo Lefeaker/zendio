@@ -1,4 +1,4 @@
-import { belongsToPart } from './platforms/bilibiliParts';
+import { belongsToPart, timestampPart } from './platforms/bilibiliParts';
 import { detectVideoIdentity } from './utils';
 import type { VideoFragmentCapture, VideoTimestampCapture } from './types';
 
@@ -31,6 +31,7 @@ export function focusTimestampCapture(
   const doc = video.ownerDocument;
   const part = context.state.currentPart;
   if (part && !belongsToPart(capture, part)) {
+    if (!timestampPart(capture)) return;
     const target = detectVideoIdentity(capture.url);
     if (
       target.platform === 'bilibili' &&

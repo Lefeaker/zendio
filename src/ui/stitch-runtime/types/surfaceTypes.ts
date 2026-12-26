@@ -95,7 +95,7 @@ export interface VideoSurfaceCapture {
   index: number;
   kind: 'timestamp' | 'fragment';
   part?: number;
-  screenshotRequiresPart?: number;
+  screenshotRequiresPart?: number | '?';
   markerLabel?: string;
   summary: string;
   fullText?: string;
@@ -104,7 +104,7 @@ export interface VideoSurfaceCapture {
   draft?: string;
   meta: string;
   hasScreenshot?: boolean;
-  screenshotState?: 'off' | 'pending' | 'on';
+  screenshotState?: 'off' | 'pending' | 'on' | 'requires-part';
   editing?: boolean;
 }
 

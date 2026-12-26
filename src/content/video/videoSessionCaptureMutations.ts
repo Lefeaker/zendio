@@ -14,7 +14,7 @@ import {
 import {
   clearRequestedTimestampScreenshot,
   missingOriginal,
-  hasRequestedTimestampScreenshot,
+  timestampScreenshotState,
   setRequestedTimestampScreenshot
 } from './screenshotIntent';
 import {
@@ -206,12 +206,15 @@ export async function toggleVideoSessionCaptureScreenshot(
       }
       const previousScreenshotState = snapshotTimestampScreenshotState(target);
       const missing = missingOriginal(target);
-      const shouldPrepareScreenshot = missing
-        ? !target.screenshotRequested
-        : !hasRequestedTimestampScreenshot(target);
+      const shouldPrepareScreenshot =
+        timestampScreenshotState(target, context.state.currentPart) === 'off';
       // Recheck inside the queued mutation: the player may have moved
       // since the user clicked. Existing screenshots can still be toggled.
-      if (shouldPrepareScreenshot && unavailableScreenshotPart(target, context.state.currentPart))
+      if (
+        shouldPrepareScreenshot &&
+        ((context.state.playback?.switching && !target.screenshot) ||
+          unavailableScreenshotPart(target, context.state.currentPart))
+      )
         return null;
       if (shouldPrepareScreenshot) {
         if (missing) delete target.screenshotRef;

@@ -46,6 +46,7 @@ export interface VideoControlBarButtonOptions {
     reason: VideoControlBarPopoverCloseReason,
     preferences: VideoControlBarPreferences
   ) => void;
+  getSubmitBlockReason?(): string | undefined;
   onPrimaryAction: (
     preferences: VideoControlBarPreferences,
     payload?: VideoControlBarNotePayload
@@ -197,6 +198,13 @@ function openPopover(button: HTMLButtonElement, options: VideoControlBarButtonOp
   );
 
   function submitNote(): void {
+    const reason = options.getSubmitBlockReason?.();
+    if (reason) {
+      noteInput.setCustomValidity(reason);
+      noteInput.reportValidity();
+      noteInput.setCustomValidity('');
+      return;
+    }
     popoverController.close('submit');
     const result = options.onPrimaryAction(preferences, {
       comment: noteInput.value.trim(),

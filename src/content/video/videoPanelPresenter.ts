@@ -1,10 +1,7 @@
+import { formatPanelTime } from './videoTimeMath';
 import { timestampParts, unavailableScreenshotPart } from './platforms/bilibiliParts';
-import { missingOriginal } from './screenshotIntent';
-import type {
-  VideoPanelCapture,
-  VideoPanelTexts,
-  VideoScreenshotState
-} from './application/videoPanelModel';
+import { timestampScreenshotState } from './screenshotIntent';
+import type { VideoPanelCapture, VideoPanelTexts } from './application/videoPanelModel';
 import type { VideoSessionView } from './application/videoSessionView';
 import type { VideoFragmentCapture, VideoTimestampCapture } from './types';
 import { BasePanelPresenter } from '../shared/panels/basePanelPresenter';
@@ -32,14 +29,14 @@ export class VideoPanelPresenter extends BasePanelPresenter<VideoSessionView> {
     for (const [index, capture] of timestamps.entries()) {
       const draft = commentDrafts?.[capture.id];
       const part = parts[index];
-      const screenshotState = this.resolveScreenshotState(capture);
+      const screenshotState = timestampScreenshotState(capture, currentPart);
       const requiredPart = unavailableScreenshotPart(capture, currentPart);
       items.push({
         id: capture.id,
         index: items.length + 1,
         kind: 'timestamp',
-        ...(part ? { part } : {}),
-        timeLabel: this.formatTime(capture.timeSec),
+        ...(part !== undefined ? { part } : {}),
+        timeLabel: formatPanelTime(capture.timeSec),
         timeSeconds: capture.timeSec,
         shareUrl: capture.url,
         hasScreenshot: screenshotState === 'on',
@@ -72,19 +69,6 @@ export class VideoPanelPresenter extends BasePanelPresenter<VideoSessionView> {
     return items.length;
   }
 
-  private formatTime(seconds: number): string {
-    const clamped = Math.max(0, Math.floor(seconds));
-    const hours = Math.floor(clamped / 3600);
-    const minutes = Math.floor((clamped % 3600) / 60);
-    const secs = clamped % 60;
-
-    if (hours > 0) {
-      return `${this.pad(hours)}:${this.pad(minutes)}:${this.pad(secs)}`;
-    }
-
-    return `${this.pad(minutes)}:${this.pad(secs)}`;
-  }
-
   private buildFragmentLabel(text: string, limit = 80): string {
     const normalized = this.normalizeText(text);
     if (!normalized) {
@@ -94,20 +78,5 @@ export class VideoPanelPresenter extends BasePanelPresenter<VideoSessionView> {
       return normalized;
     }
     return `${normalized.slice(0, limit - 3)}...`;
-  }
-
-  private pad(value: number): string {
-    return value < 10 ? `0${value}` : String(value);
-  }
-
-  private resolveScreenshotState(capture: VideoTimestampCapture): VideoScreenshotState {
-    if (missingOriginal(capture) && capture.screenshotRequested) return 'on';
-    if (capture.screenshotPreparationFailed) {
-      return 'off';
-    }
-    if (capture.screenshotRequested) {
-      return capture.screenshot ? 'on' : 'pending';
-    }
-    return 'off';
   }
 }

@@ -168,6 +168,12 @@
   background: var(--success);
 }
 
+.session-notebook-dot[data-screenshot-state="requires-part"]::before,
+.video-screenshot-toggle.is-requires-part::before {
+  border-color: var(--warning);
+  border-style: dashed;
+}
+
 .video-screenshot-toggle.is-pending::before {
   border-color: color-mix(in srgb, var(--warning) 56%, transparent);
   background: color-mix(in srgb, var(--warning) 42%, var(--runtime-subtle));

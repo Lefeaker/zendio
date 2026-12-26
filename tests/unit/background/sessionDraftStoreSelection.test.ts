@@ -183,6 +183,10 @@ describe('session draft store selection', () => {
     const reader = candidate(v2Record({ pageUrl, draftId: 'reader' }));
     expect(await claim(pageUrl + '0', [reader], 'reader')).toMatchObject({ outcome: 'none' });
     const busy = candidate(v2Record({ mode: 'video', pageUrl, draftId: 'busy', status: 'active' }));
+    expect(await claim(pageUrl, [second, busy])).toMatchObject({
+      outcome: 'selected',
+      key: busy.key
+    });
     const probe = vi.fn<SessionDraftOwnerLivenessProbe>().mockResolvedValue('active');
     expect(
       await selectSessionDraftClaimCandidate(

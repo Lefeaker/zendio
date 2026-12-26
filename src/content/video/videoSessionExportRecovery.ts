@@ -1,8 +1,11 @@
+import { withRequestDeadline } from '../../shared/utils/requestDeadline';
+import { formatPanelTime } from './videoTimeMath';
+import { timestampPart } from './platforms/bilibiliParts';
 import {
   showSessionExportNotice,
   clearSessionExportNotice
 } from '../shared/panels/sessionPanelRecovery';
-import { missingOriginal } from './screenshotIntent';
+import { missingOriginal, pendingCanvasEncoding } from './screenshotIntent';
 import { notebookFields } from '@content/shared/panels/notebookDocument';
 import { snapshotVideoExportCaptures } from './videoSessionExporter';
 import { sessionExportSnapshotId } from '../../shared/sessionDrafts/exportAttempt';
@@ -107,6 +110,43 @@ export async function prepareVideoRecoveryCaptures(
   if (requested.some((capture) => !capture.screenshot) || !canContinueVideoExport(context))
     throw new Error('CLIP_EXPORT_SNAPSHOT_UNAVAILABLE');
   return captures;
+}
+
+export async function checkPartScreenshots(context: VideoSessionOperationContext) {
+  const { state, doc } = context;
+  if (state.platform !== 'bilibili' || state.exportAttempt || !state.currentPart) return true;
+  if (!state.captures.some((c) => c.kind === 'timestamp' && c.screenshotRequested && !c.screenshot))
+    return true;
+  const captures = state.captures;
+  const pending = referencedScreenshots(context, captures)
+    .map(pendingCanvasEncoding)
+    .filter((encoding) => encoding !== undefined);
+  if (pending.length) {
+    // Join only frames already copied to a canvas. A stalled encoder must
+    // still leave the user a way to finish without that attachment.
+    await withRequestDeadline(15_000, {}, () => Promise.allSettled(pending)).catch(() => undefined);
+    if (
+      state.captures !== captures ||
+      state.ending ||
+      state.disconnected ||
+      state.exporting ||
+      state.saving
+    )
+      return false;
+  }
+  const missing = referencedScreenshots(context, captures).find(
+    (row) => !row.screenshot && !missingOriginal(row)
+  );
+  if (missing) {
+    const label = 'P' + (timestampPart(missing) ?? '?') + ' ' + formatPanelTime(missing.timeSec);
+    showSessionExportNotice(doc, 'video', {
+      key: 'videoPartMissingFrame',
+      detail: label,
+      captureId: missing.id
+    });
+    return false;
+  }
+  return true;
 }
 
 export function showMissingScreenshot(context: VideoSessionOperationContext): boolean {

@@ -1,3 +1,5 @@
+import { getContentI18nResource } from '../i18n/context';
+import { RUNTIME_FALLBACK_MESSAGES } from '@i18n/catalog/runtimeFallbackMessages';
 import type { VideoPanelCallbacks, VideoPanelTexts } from './application/videoPanelModel';
 import type {
   VideoSessionView,
@@ -121,6 +123,40 @@ export class VideoSessionDomController {
       return 0;
     }
 
+    const root = this.doc.getElementById('aiob-video-panel')?.shadowRoot;
+    if (root) {
+      const mode =
+        state.platform === 'bilibili' && state.otherTab
+          ? 'other-tab'
+          : state.platform === 'bilibili' && state.videoElement && state.playback.switching
+            ? 'switching'
+            : undefined;
+      const old = root.querySelector<HTMLElement>('[data-video-notice]');
+      if (mode) {
+        const notice = old ?? this.doc.createElement('aside');
+        notice.className = 'surface-window-footer';
+        notice.setAttribute('role', 'status');
+        notice.dataset.videoNotice = mode;
+        const key = mode === 'other-tab' ? 'videoDraftOtherTab' : 'videoPartSwitching';
+        notice.textContent =
+          getContentI18nResource()?.messages[key] ?? RUNTIME_FALLBACK_MESSAGES[key];
+        if (!old) root.querySelector('.surface-window-body')?.prepend(notice);
+      } else old?.remove();
+      const notice = root.querySelector<HTMLElement>(
+        '[data-session-export-notice][data-notice-capture-id]'
+      );
+      if (
+        notice &&
+        !state.captures.some(
+          (c) =>
+            c.id === notice.dataset.noticeCaptureId &&
+            c.kind === 'timestamp' &&
+            c.screenshotRequested &&
+            !c.screenshot
+        )
+      )
+        notice.remove();
+    }
     const groups = partitionVideoPanelCaptures(state.captures, getFragmentElement);
     return this.panelPresenter.render({
       ...groups,

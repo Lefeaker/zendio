@@ -4,6 +4,7 @@ import { notebookFields, notebookBody } from '@content/shared/panels/notebookDoc
 import { snapshotVideoExportCaptures } from './videoSessionExporter';
 import {
   canContinueVideoExport,
+  checkPartScreenshots,
   hasVideoExportSource,
   needsOriginalScreenshot,
   screenshotRecoveryNotice,
@@ -113,6 +114,7 @@ export async function handleVideoSessionAddCapture(
     captureScreenshot: options.captureScreenshot
   });
 
+  if (context.state.platform === 'bilibili') context.state.playback.remember(capture);
   const saved = await runVideoSessionCaptureMutation(context, {
     apply: () => {
       context.state.captures.push(capture);
@@ -343,6 +345,11 @@ export async function finishVideoSession(
     }
   }
   if (!context.state.exportDispatched && showMissingScreenshot(context)) return;
+  if (
+    !context.state.exportDispatched &&
+    (!(await checkPartScreenshots(context)) || state.exporting)
+  )
+    return;
   clearSessionExportNotice(context.doc, 'video');
   let writeRequested = false;
   let receipt: ReturnType<typeof videoSaveReceipt>;

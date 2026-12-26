@@ -1,5 +1,10 @@
+import type { VideoTimestampCapture } from './types';
 import { belongsToPart, playingPart } from './platforms/bilibiliParts';
-import { setTimestampScreenshot } from './screenshotIntent';
+import {
+  setTimestampScreenshot,
+  trackCanvasEncoding,
+  pendingCanvasEncoding
+} from './screenshotIntent';
 import { VideoScreenshotPreparationRequestStore } from './videoScreenshotPreparationRequestStore';
 import { notifyVideoScreenshotPrepared } from './videoScreenshotPreparationCallbacks';
 import { VideoScreenshotPreparationCaptureIndex } from './videoScreenshotPreparationCaptureIndex';
@@ -120,7 +125,7 @@ class BackgroundVideoScreenshotPreparationQueue implements VideoScreenshotPrepar
     }
     const operationTime = Date.now();
     scheduleHiddenDuplicateCaptures({
-      captures: this.captureIndex.listTrackedPending(),
+      captures: this.captureIndex.listTrackedPending().filter((c) => !pendingCanvasEncoding(c)),
       sourceVideo: visibleVideo,
       sourceUrl,
       maxConcurrency: this.args.maxHiddenDuplicateConcurrency,
@@ -139,6 +144,8 @@ class BackgroundVideoScreenshotPreparationQueue implements VideoScreenshotPrepar
     }
     let didUpdate = false;
     for (const capture of this.captureIndex.listTrackedPending()) {
+      // The previous row may have awaited an encoder across navigation.
+      if (this.resolveVisibleVideo() !== visibleVideo) break;
       // New timestamps are floored to seconds; the paused frame can be up to 999 ms later.
       const now = visibleVideo.currentTime;
       const sameSecond =
@@ -156,33 +163,46 @@ class BackgroundVideoScreenshotPreparationQueue implements VideoScreenshotPrepar
       if (reason === 'time' && this.requestStore.hasVisibleAttempted(capture.id)) {
         continue;
       }
-      if (this.requestStore.hasVisibleInFlight(capture.id)) {
+      if (pendingCanvasEncoding(capture) || this.requestStore.hasVisibleInFlight(capture.id)) {
         continue;
       }
       if (reason === 'time') {
         this.requestStore.markVisibleAttempted(capture.id);
       }
+      if (!this.captureIndex.hasTrackedPending(capture.id)) continue;
       this.requestStore.markVisibleInFlight(capture.id);
       let shouldReprocess = false;
+      let releaseFrame: (() => boolean) | undefined;
       try {
         const src = visibleVideo.currentSrc;
         const ready = () =>
+          this.captureIndex.hasTrackedPending(capture.id) &&
           hasUsableVideoFrame(visibleVideo) &&
           visibleVideo.currentSrc === src &&
           this.resolveVisibleVideo() === visibleVideo &&
           approximatelyEqualVideoTime(visibleVideo.currentTime, now, this.getToleranceSec());
-        let screenshot = await this.getCaptureFrame()(visibleVideo, capture.timeSec);
+        const frame = this.getCaptureFrame()(visibleVideo, capture.timeSec);
+        if (!this.args.captureFrame && frame instanceof Promise) {
+          releaseFrame = trackCanvasEncoding(capture, frame);
+        }
+        let screenshot = await frame;
+        const detachedCanvas = Boolean(screenshot && releaseFrame);
+        if (releaseFrame && !releaseFrame()) continue;
+        // A failed encode on a departed part is now actionable, not pending.
+        if (releaseFrame && !screenshot && capture.screenshotRequested && this.ownsFrame(capture))
+          didUpdate = true;
+        releaseFrame = undefined;
         if (!screenshot && ready()) {
           screenshot =
             (await this.args.captureVisibleFrame?.(visibleVideo, capture.timeSec)) ?? null;
           if (!ready()) screenshot = null;
         }
-        if (
-          this.disposed ||
-          this.resolveVisibleVideo() !== visibleVideo ||
-          visibleVideo.currentSrc !== src ||
-          !this.captureIndex.hasTrackedPending(capture.id)
-        ) {
+        const valid = detachedCanvas
+          ? this.ownsFrame(capture)
+          : this.resolveVisibleVideo() === visibleVideo &&
+            visibleVideo.currentSrc === src &&
+            this.captureIndex.hasTrackedPending(capture.id);
+        if (this.disposed || !valid) {
           shouldReprocess = this.shouldReprocessAfterVisibleCaptureDrop(capture.id, visibleVideo);
           continue;
         }
@@ -200,6 +220,7 @@ class BackgroundVideoScreenshotPreparationQueue implements VideoScreenshotPrepar
         this.requestStore.clearTracked(capture.id);
         didUpdate = true;
       } finally {
+        releaseFrame?.();
         this.requestStore.finishVisible(capture.id);
         if (shouldReprocess) {
           this.processRequests();
@@ -284,8 +305,17 @@ class BackgroundVideoScreenshotPreparationQueue implements VideoScreenshotPrepar
       if (!this.shouldKeepHiddenDuplicateCapture(capture.id, attempt)) {
         return 'aborted';
       }
-      const screenshot = await this.getCaptureFrame()(duplicateVideo, capture.timeSec);
-      if (!this.shouldKeepHiddenDuplicateCapture(capture.id, attempt)) {
+      if (pendingCanvasEncoding(capture)) return 'aborted';
+      const frame = this.getCaptureFrame()(duplicateVideo, capture.timeSec);
+      const release =
+        !this.args.captureFrame && frame instanceof Promise
+          ? trackCanvasEncoding(capture, frame)
+          : undefined;
+      const screenshot = await frame;
+      if (release) {
+        if (!release() || !this.ownsFrame(capture)) return 'aborted';
+        if (!screenshot && capture.screenshotRequested) this.args.syncPanel();
+      } else if (!this.shouldKeepHiddenDuplicateCapture(capture.id, attempt)) {
         return 'aborted';
       }
       if (!screenshot) {
@@ -308,8 +338,17 @@ class BackgroundVideoScreenshotPreparationQueue implements VideoScreenshotPrepar
       attempt.scope.dispose();
     }
   }
+  private ownsFrame(capture: VideoTimestampCapture) {
+    return (
+      !this.disposed &&
+      this.args.getCaptures().includes(capture) &&
+      !capture.screenshot &&
+      !capture.screenshotRef
+    );
+  }
   private resolveVisibleVideo(): HTMLVideoElement | null {
-    const current = this.args.getVisibleVideo() ?? this.visibleVideo;
+    const current =
+      this.args.getVisibleVideo() ?? (this.args.getCurrentPart ? null : this.visibleVideo);
     return this.args.getCurrentPart?.() && !current?.isConnected ? null : current;
   }
   private shouldKeepHiddenDuplicateCapture(

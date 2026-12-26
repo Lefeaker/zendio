@@ -23,6 +23,7 @@ export interface VideoSessionPlatformControllerDependencies {
   createPlatformContext(): VideoPlatformContext;
   onAdapterChange(adapter: VideoPlatformAdapter | null): void;
   ensureCaptureHighlight(capture: VideoFragmentCapture): void;
+  onPartResolved?: () => void;
   restoreDraftState?(): Promise<boolean>;
   onLegacyRestore?(capture: LoadedStoredVideoCaptureData): void;
   detectVideoIdentity?: typeof detectVideoIdentity;
@@ -74,6 +75,23 @@ export class VideoSessionPlatformController {
     state.canonicalUrl = identity.canonicalUrl || rawUrl;
     state.storageKey = identity.storageKey;
     state.videoTitle = this.extractVideoTitle() || (sameVideo ? state.videoTitle : '');
+    this.observePlayback();
+  }
+
+  observePlayback(): void {
+    const { state } = this.deps;
+    if (
+      state.platform === 'bilibili' &&
+      state.storageKey &&
+      state.playback.observe(
+        state.storageKey,
+        state.videoUrl,
+        state.currentPart,
+        state.videoElement
+      )
+    ) {
+      this.deps.onPartResolved?.();
+    }
   }
 
   syncPlatformAdapter(): void {
@@ -188,6 +206,7 @@ export class VideoSessionPlatformController {
         timestampParts(state.captures.filter((c) => c.kind === 'timestamp')).some(Boolean)
       ) {
         state.currentPart = 1;
+        this.observePlayback();
       }
       if (!this.deps.state.videoTitle) {
         this.deps.state.videoTitle = this.extractVideoTitle();

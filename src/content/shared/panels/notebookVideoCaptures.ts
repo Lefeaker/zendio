@@ -8,7 +8,10 @@ export interface NotebookVideoCaptures {
   focusTimestamp(id: string): void;
   hideTimestamp(id: string, hidden: boolean): void;
   toggleScreenshot(id: string): void;
-  screenshotRequiresPart?(capture: VideoTimestampCapture): number | undefined;
+  screenshotRequiresPart?(capture: VideoTimestampCapture): number | '?' | undefined;
+  screenshotState?(
+    capture: VideoTimestampCapture
+  ): import('@content/video/application/videoPanelModel').VideoScreenshotState;
 }
 
 export function createFrame(
@@ -24,10 +27,15 @@ export function createFrame(
     capture.screenshotRequested && !capture.screenshotPreparationFailed
       ? (capture.screenshot?.content?.blob ?? capture.screenshot?.dataUrl)
       : undefined;
-  const selected = Boolean(
-    source ||
-    (capture.screenshotRequested && capture.screenshotPreparationFailed && capture.screenshotRef)
-  );
+  const status = model.screenshotState?.(capture);
+  const selected = status
+    ? status !== 'off'
+    : Boolean(
+        source ||
+        (capture.screenshotRequested &&
+          capture.screenshotPreparationFailed &&
+          capture.screenshotRef)
+      );
   const labelKey = selected
     ? 'schemaRuntimeVideoRemoveScreenshotLabel'
     : 'schemaRuntimeVideoCaptureScreenshotLabel';
@@ -37,6 +45,7 @@ export function createFrame(
   const label = required ? `${action} → P${required}` : action;
   const dot = doc.createElement('button');
   dot.className = 'session-notebook-dot';
+  if (status) dot.dataset.screenshotState = status;
   dot.type = 'button';
   dot.disabled = Boolean(required);
   dot.title = label;
@@ -71,6 +80,7 @@ export function notebookMediaState(video: NotebookVideoCaptures | undefined) {
       ?.readCaptures()
       .flatMap((c) => [
         c.id,
+        video.screenshotState?.(c),
         video.screenshotRequiresPart?.(c),
         c.notebookTimestampHidden,
         c.screenshotRequested,
@@ -113,7 +123,7 @@ export function timestampSpans(
     if (!marker || at < 0 || (at > 0 && markdown[at - 1] !== '\n') || !markdown.startsWith(row, at))
       return;
     const from = at + marker.length;
-    const time = /^\[(?:P\d{1,4} )?\d+:[\d:]+\]/u.exec(row.slice(marker.length))?.[0];
+    const time = /^\[(?:P(?:\d{1,4}|\?) )?\d+:[\d:]+\]/u.exec(row.slice(marker.length))?.[0];
     if (!time) return;
     const link = time + '(' + capture.url + ')';
     if (!row.startsWith(link, marker.length)) return;

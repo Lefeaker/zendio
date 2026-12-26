@@ -170,6 +170,10 @@ export class VideoSessionDraftController implements VideoSessionDraftRuntimePort
           mode: 'video',
           pageUrl: this.options.doc.location.href
         });
+    this.options.state.otherTab =
+      this.options.state.platform === 'bilibili' &&
+      selected.outcome === 'conflict' &&
+      selected.code === 'OWNER_ACTIVE';
     if (selected.outcome === 'conflict' && selected.code === 'OWNER_ACTIVE') return false;
     if (selected.outcome === 'conflict' || selected.outcome === 'recovery_failed') {
       throw new Error(selected.code);

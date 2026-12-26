@@ -145,6 +145,10 @@ const controlTargetLifecycle = createVideoPromptControlTargetLifecycle({
       return null;
     }
   },
+  getSubmitBlockReason: () =>
+    getVideoSession<VideoPromptSessionLike>()?.isPartSwitching?.()
+      ? messages.videoPartSwitching
+      : undefined,
   onPrimaryAction: (preferences, payload) => {
     promptSuppressed = true;
     promptMountLifecycle.removePrompt();

@@ -15,6 +15,7 @@ export interface VideoSessionLifecycleDependencies {
   watchNavigation?: (doc: Document, onChange: () => void) => VideoNavigationWatcher;
 }
 
+const BILI_MEDIA_EVENTS = ['loadstart', 'loadedmetadata', 'loadeddata', 'emptied'] as const;
 const VIDEO_ELEMENT_EVENTS = [
   'loadedmetadata',
   'durationchange',
@@ -48,7 +49,8 @@ export class VideoSessionLifecycle {
         callback: this.handleNavigation
       });
       // Non-bubbling media events on a replacement player bypass the old node.
-      this.deps.doc.addEventListener('loadedmetadata', this.handleMetadata, true);
+      for (const event of BILI_MEDIA_EVENTS)
+        this.deps.doc.addEventListener(event, this.handleMetadata, true);
       this.navigation = (view as Window & { navigation?: EventTarget }).navigation;
       this.navigation?.addEventListener('currententrychange', this.handleEntryChange);
     }
@@ -60,7 +62,8 @@ export class VideoSessionLifecycle {
   stop(): void {
     this.stopPartDiscovery?.();
     this.stopPartDiscovery = undefined;
-    this.deps.doc.removeEventListener('loadedmetadata', this.handleMetadata, true);
+    for (const event of BILI_MEDIA_EVENTS)
+      this.deps.doc.removeEventListener(event, this.handleMetadata, true);
     this.navigation?.removeEventListener('currententrychange', this.handleEntryChange);
     this.navigation = undefined;
     this.navigationWatcher?.stop();
@@ -106,7 +109,9 @@ export class VideoSessionLifecycle {
   };
 
   private handleMetadata = (event: Event): void => {
-    if (event.target === this.deps.locateVideoElement()) this.handleNavigation();
+    if (event.target !== this.deps.locateVideoElement()) return;
+    if (event.type === 'loadedmetadata') this.handleNavigation();
+    else this.refreshVideoElement(true);
   };
 
   private handleEntryChange = (event: Event): void => {

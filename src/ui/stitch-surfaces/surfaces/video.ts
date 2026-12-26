@@ -41,7 +41,7 @@ const schema: ResourceSchema = {
     if (surface.currentPart) groups.set(surface.currentPart, []);
     for (const capture of surface.captures) {
       const row = videoCaptureItem(capture, labels, screenshotLabels);
-      if (capture.kind === 'timestamp' && capture.part) {
+      if (capture.kind === 'timestamp' && capture.part !== undefined) {
         const group = groups.get(capture.part) ?? [];
         group.push(row);
         groups.set(capture.part, group);
@@ -54,7 +54,7 @@ const schema: ResourceSchema = {
           className:
             part === surface.currentPart ? 'video-part-heading is-current' : 'video-part-heading',
           dataset: { videoPart: part },
-          text: `P${part}`
+          text: part ? `P${part}` : 'P?'
         }),
         ...rows
       );

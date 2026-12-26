@@ -1,3 +1,4 @@
+import { BilibiliPlayback } from './platforms/bilibiliPlayback';
 import { sortByPartAndTime } from './platforms/bilibiliParts';
 import type { FeatureTimer } from '../../shared/analytics';
 import type { ReaderHighlightTheme } from '../../shared/types/options';
@@ -21,6 +22,14 @@ export class VideoSessionState {
   captures: VideoCapture[] = [];
   commentDrafts: Record<string, string> = {};
   videoElement: HTMLVideoElement | null = null;
+  readonly playback = new BilibiliPlayback();
+  otherTab = false;
+  get captureVideo(): HTMLVideoElement | null {
+    const video = this.videoElement;
+    if (this.platform !== 'bilibili' || !video) return video;
+    if (video.ownerDocument.location?.href !== this.videoUrl) return null;
+    return this.playback.accepts(video) ? video : null;
+  }
   currentPart: number | undefined;
   storageKey: string | null = null;
   videoTitle = '';

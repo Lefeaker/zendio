@@ -27,6 +27,7 @@ interface VideoPromptControlTargetLifecycleOptions {
   getPreferences(): VideoControlBarPreferences;
   setPreferences(preferences: VideoControlBarPreferences): void;
   getIconUrl(): string | null;
+  getSubmitBlockReason?(): string | undefined;
   onPrimaryAction(
     preferences: VideoControlBarPreferences,
     payload?: VideoControlBarNotePayload
@@ -108,6 +109,7 @@ export function createVideoPromptControlTargetLifecycle(
           releasePopoverPlaybackLease(false);
         }
       },
+      getSubmitBlockReason: () => options.getSubmitBlockReason?.(),
       onPrimaryAction: (preferences, payload) => {
         let result: void | PromiseLike<void>;
         try {

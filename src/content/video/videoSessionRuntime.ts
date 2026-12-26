@@ -158,7 +158,7 @@ export class VideoSession {
       doc: this.doc,
       getCaptures: () => this.getTimestampCaptures(),
       getCurrentPart: () => this.state.currentPart,
-      getVisibleVideo: () => this.state.videoElement,
+      getVisibleVideo: () => this.state.captureVideo,
       captureFrame: this.dependencies.captureVideoFrameScreenshot,
       captureVisibleFrame: this.dependencies.captureVisibleVideoFrameScreenshot,
       onScreenshotPrepared: (capture, screenshot) => {
@@ -369,6 +369,12 @@ export class VideoSession {
       resolveHintState: (videoAvailable, captureCount) =>
         resolveVideoHintState(videoAvailable, captureCount)
     });
+    const waiting = this.state.playback.switching;
+    this.platformController.observePlayback();
+    if (waiting !== this.state.playback.switching) {
+      this.syncPanel();
+      if (!this.state.playback.switching) this.screenshotPreparation.requestPendingScreenshots();
+    }
     this.screenshotPreparation.handleVideoElementChange(element);
   }
 
@@ -474,6 +480,10 @@ export class VideoSession {
       comment,
       selectionRange
     );
+  }
+
+  isPartSwitching(): boolean {
+    return this.state.platform === 'bilibili' && !this.state.captureVideo;
   }
 
   async addCurrentTimestamp(

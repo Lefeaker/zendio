@@ -1,5 +1,5 @@
 export type VideoAddCaptureSource = 'button' | 'note-input';
-export type VideoScreenshotState = 'off' | 'pending' | 'on';
+export type VideoScreenshotState = 'off' | 'pending' | 'on' | 'requires-part';
 
 export interface VideoPanelCallbacks {
   notebook?: import('@content/shared/panels/sessionNotebook').NotebookModel;
@@ -22,7 +22,7 @@ export interface VideoPanelCapture {
   index: number;
   kind: 'timestamp' | 'fragment';
   part?: number;
-  screenshotRequiresPart?: number;
+  screenshotRequiresPart?: number | '?';
   timeLabel?: string;
   timeSeconds?: number;
   fragmentLabel?: string;

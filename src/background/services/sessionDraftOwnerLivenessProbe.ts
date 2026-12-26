@@ -134,12 +134,29 @@ export async function selectSessionDraftCandidate(
     )
     .sort(
       (left, right) =>
-        // Preserve separate legacy drafts when more than one part has a record.
-        Number(Draft.matchesSessionDraftPageIdentity(right.record, input)) -
-          Number(Draft.matchesSessionDraftPageIdentity(left.record, input)) ||
         right.record.updatedAt - left.record.updatedAt ||
         Draft.compareSessionDraftText(left.key, right.key)
     );
+  // Apply the same eligibility and owner checks within each address tier.
+  const exact = candidates.filter((c) => Draft.matchesSessionDraftPageIdentity(c.record, input));
+  if (exact.length) {
+    const decision = await selectForAddress(exact, dependencies, now, invalidRemovedCount);
+    if (decision.outcome !== 'none' && decision.outcome !== 'invalid_removed') return decision;
+  }
+  return selectForAddress(
+    candidates.filter((c) => !Draft.matchesSessionDraftPageIdentity(c.record, input)),
+    dependencies,
+    now,
+    invalidRemovedCount
+  );
+}
+
+async function selectForAddress(
+  candidates: SessionDraftSelectionCandidate[],
+  dependencies: SessionDraftSelectionDependencies,
+  now: number,
+  invalidRemovedCount: number
+): Promise<SessionDraftSelectionDecision> {
   const restorable = candidates.find((candidate) => candidate.record.status === 'restorable');
   if (restorable)
     return recheckCandidate(

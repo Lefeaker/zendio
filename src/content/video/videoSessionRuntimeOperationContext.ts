@@ -112,7 +112,10 @@ export function createVideoSessionRuntimeOperationContext({
     hintManager,
     messages,
     updateVideoContext: () => platformController.updateVideoContext(),
-    findVideoElement: () => lifecycle.refreshVideoElement(),
+    findVideoElement: () => {
+      const video = lifecycle.refreshVideoElement();
+      return state.platform === 'bilibili' ? state.captureVideo : video;
+    },
     buildTimestampUrl: (timeSec: number) => platformController.buildTimestampUrl(timeSec),
     applyHint,
     syncPanel,

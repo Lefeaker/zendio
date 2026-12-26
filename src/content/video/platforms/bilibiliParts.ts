@@ -25,6 +25,21 @@ export function currentBilibiliPart(doc: Document, url: URL): number | undefined
   const identity = detectVideoIdentity(url.href);
   if (identity.platform !== 'bilibili') return undefined;
 
+  // Current linkless players expose the active page and total above the
+  // list. The multip marker distinguishes parts from a multi-BV collection.
+  const list = doc.querySelector('.video-pod__list.multip');
+  if (list && !list.querySelector('a[href]')) {
+    const counter = list
+      .closest('.video-pod')
+      ?.querySelector('.video-pod__header .amt')?.textContent;
+    const match = counter?.trim().match(/^[（(]?\s*(\d{1,4})\s*\/\s*(\d{1,4})\s*[）)]?$/u);
+    if (match) {
+      const current = Number(match[1]);
+      const total = Number(match[2]);
+      if (total > 1 && current > 0 && current <= total) return explicit ?? current;
+    }
+  }
+
   const links = doc.querySelectorAll<HTMLAnchorElement>(
     `:is(${partList}) a[href], a.video-episode-card__entry[href]`
   );
@@ -59,18 +74,18 @@ export function currentBilibiliPart(doc: Document, url: URL): number | undefined
   return undefined;
 }
 
-function timestampPart(capture: VideoTimestampCapture): number | undefined {
+export function timestampPart(capture: VideoTimestampCapture): number | undefined {
   if (!capture.url.includes('p=')) return undefined;
   const identity = detectVideoIdentity(capture.url);
   return identity.platform === 'bilibili' ? partNumber(new URL(identity.canonicalUrl)) : undefined;
 }
 
-// Earlier records from the same session may predate the part list loading.
+// Missing historical part evidence must not turn into P1 on navigation.
 export function timestampParts(captures: VideoTimestampCapture[], currentPart?: number) {
   const parts = captures.map(timestampPart);
   if (currentPart || parts.some(Boolean)) {
     captures.forEach((capture, i) => {
-      if (!parts[i] && detectVideoIdentity(capture.url).platform === 'bilibili') parts[i] = 1;
+      if (!parts[i] && detectVideoIdentity(capture.url).platform === 'bilibili') parts[i] = 0;
     });
   }
   return parts;
@@ -79,17 +94,20 @@ export function timestampParts(captures: VideoTimestampCapture[], currentPart?: 
 // A seek or frame capture always uses the video currently loaded in the player.
 export function playingPart(doc: Document) {
   if (!doc.location || !/(^|\.)bilibili\.com$/u.test(doc.location.hostname)) return undefined;
-  return currentBilibiliPart(doc, new URL(doc.location.href)) ?? 1;
+  return currentBilibiliPart(doc, new URL(doc.location.href));
 }
 
-export function unavailableScreenshotPart(capture: VideoTimestampCapture, currentPart?: number) {
+export function unavailableScreenshotPart(
+  capture: VideoTimestampCapture,
+  currentPart?: number
+): number | '?' | undefined {
   if (!currentPart || capture.screenshot || capture.screenshotRequested) return undefined;
-  const part = timestampPart(capture) ?? 1;
+  const part = timestampPart(capture) ?? '?';
   return currentPart === part ? undefined : part;
 }
 
 export function belongsToPart(capture: VideoTimestampCapture, part: number) {
-  return (timestampPart(capture) ?? 1) === part;
+  return timestampPart(capture) === part;
 }
 
 export function sortByPartAndTime<T extends VideoCapture>(captures: T[]): T[] {

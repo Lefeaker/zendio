@@ -219,6 +219,11 @@ export function createVideoSessionControllers(args: {
     storage: dependencies.storage.local,
     state,
     createPlatformContext: () => createPlatformContext(documentMutationHub),
+    onPartResolved: () => {
+      void draftController
+        .scheduleSave()
+        .catch((error) => console.warn('[VideoSession] Failed to persist resolved part', error));
+    },
     onAdapterChange: (adapter) => fragmentHighlightCoordinator.updateAdapter(adapter),
     ensureCaptureHighlight,
     restoreDraftState: async () => {
