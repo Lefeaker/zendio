@@ -25,9 +25,3 @@ export interface PlayerFrame {
   identity: PlayerReading;
   presented: boolean;
 }
-
-// This getter exists only in the extension's isolated world. On other
-// browsers and documents the existing manual verification remains available.
-export type PlayerScope = Window & {
-  __zendioBiliFrame?: (video: HTMLVideoElement) => PlayerFrame;
-};

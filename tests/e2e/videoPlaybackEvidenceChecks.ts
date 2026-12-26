@@ -9,6 +9,7 @@ import {
   youtubeFixtureHtml,
   bilibiliFixtureHtml,
   expandVideoPanel,
+  installDecodedClock,
   startVideoMode,
   readVideoDraftEntries
 } from './utils/videoListenerScopeHarness';
@@ -88,10 +89,12 @@ async function playSegments(
   });
   return page.locator('video').evaluate(
     async (video: HTMLVideoElement, args) => {
-      performance.clearResourceTimings();
-      performance.setResourceTimingBufferSize(args.capacity);
       const player = video as HTMLVideoElement & { media?: MediaSource };
       const reuse = args.order === 'reuse' || args.order === 'prefetched';
+      if (!reuse) {
+        performance.clearResourceTimings();
+        performance.setResourceTimingBufferSize(args.capacity);
+      }
       const source = reuse ? player.media! : new MediaSource();
       player.media = source;
       const once = (target: EventTarget, name: string) =>
@@ -261,6 +264,95 @@ async function playerFixture(page: Page, part: number, fault = '') {
 }
 
 export function registerPlaybackEvidenceChecks() {
+  // The panel may miss the entire replacement. Only the document saw its
+  // resource events, and the player's getters still describe the previous part.
+  for (const [capacity, order] of [
+    [0, 'prefetched'],
+    [0, 'reuse'],
+    [300, 'prefetched']
+  ] as const) {
+    test(
+      'player evidence expires before panel startup with resource capacity ' +
+        capacity +
+        ' ' +
+        order,
+      async ({ context, extensionPage }) => {
+        const { page, add, marks, confirm, start } = await setup(context, extensionPage, 2, true);
+        await playerFixture(page, 2);
+        expect(await playSegments(page, ['22222222'], capacity, 'normal', 42)).toBe('red');
+        if (capacity) {
+          await page.route('https://www.bilibili.com/fill/**', (r) => r.fulfill({ body: 'x' }));
+          await page.evaluate(async (n) => {
+            for (let i = 0; i < n; i += 20)
+              await Promise.all(
+                Array.from({ length: 20 }, (_, j) =>
+                  fetch('/fill/' + (i + j)).then((r) => r.text())
+                )
+              );
+          }, capacity);
+          await expect
+            .poll(() => page.evaluate(() => performance.getEntriesByType('resource').length))
+            .toBe(capacity);
+        }
+        expect(await playSegments(page, ['33333333'], capacity, order)).toBe('blue');
+        expect(
+          await page.evaluate(() =>
+            performance
+              .getEntriesByType('resource')
+              .some((e) => e.name.includes('33333333-1-30080'))
+          )
+        ).toBe(false);
+        await start();
+        await add.click();
+        await expect(marks).toHaveCount(0);
+        expect(await readVideoDraftEntries(extensionPage)).toEqual([]);
+        await playerFixture(page, 3);
+        await page.evaluate(() => history.pushState({}, '', '?p=3'));
+        await expect(confirm).toContainText('P3');
+        await confirm.click();
+        await add.click();
+        await expect(marks).toHaveText(['00:07']);
+        await page.locator('.video-screenshot-toggle').click();
+        await expect
+          .poll(() => readVideoDraftEntries(extensionPage))
+          .toMatchObject([{ captureCount: 1, screenshotRefCount: 1 }]);
+        const { markdown, paths } = await download(page, extensionPage, 1);
+        expect(markdown).toContain('[P3 0:07]');
+        expect(markdown).not.toContain('[P2 ');
+        await expectScreenshot(extensionPage, paths, markdown);
+      }
+    );
+  }
+
+  test('player evidence distinguishes an empty video from decoded time zero', async ({
+    context,
+    extensionPage
+  }) => {
+    await prepareRecoverySession({ context, extensionPage });
+    const { page, tabId } = await openFixtureWithRuntime(
+      context,
+      extensionPage,
+      BILIBILI_URL + '?p=2',
+      bilibiliFixtureHtml()
+    );
+    await playerFixture(page, 2);
+    await startVideoMode(extensionPage, tabId);
+    await expandVideoPanel(page);
+    const add = page.locator('[data-role="add-btn"]');
+    const marks = page.locator('.session-item-marker-time');
+    await expect(page.locator('video')).toHaveJSProperty('readyState', 0);
+    await add.click();
+    await expect(marks).toHaveCount(0);
+    expect(await readVideoDraftEntries(extensionPage)).toEqual([]);
+    expect(await playSegments(page, ['22222222'], 300, 'normal', 0)).toBe('red');
+    await expect(page.locator('[data-video-notice="switching"]')).toHaveCount(0);
+    await add.click();
+    await expect(marks).toHaveText(['00:00']);
+    await expect
+      .poll(() => readVideoDraftEntries(extensionPage))
+      .toMatchObject([{ captureCount: 1 }]);
+  });
+
   test('player evidence captures equal-length parts at the same second without confirmation', async ({
     context,
     extensionPage
@@ -346,6 +438,45 @@ export function registerPlaybackEvidenceChecks() {
         expect(await readVideoDraftEntries(extensionPage)).toHaveLength(0);
       }
     );
+
+  test('player evidence supersedes the initial frame request on an immediate seek', async ({
+    context,
+    extensionPage
+  }) => {
+    const { page, tabId, marks, add, confirm } = await setup(context, extensionPage, 2);
+    await playerFixture(page, 2);
+    // Hold only the isolated world's first callback, not the decoder or
+    // the page's own frame callback. The next frame must be a real one.
+    await extensionPage.evaluate(async (id) => {
+      await chrome.scripting.executeScript({
+        target: { tabId: id },
+        func: () => {
+          const v = document.querySelector('video')!;
+          const request = v.requestVideoFrameCallback.bind(v);
+          v.requestVideoFrameCallback = (callback) => {
+            v.requestVideoFrameCallback = request;
+            return request((now, meta) => {
+              (window as typeof window & { releaseFirst?: () => void }).releaseFirst = () =>
+                callback(now, meta);
+            });
+          };
+        }
+      });
+    }, tabId);
+    expect(await playSegments(page, ['22222222'], 300, 'normal', 7)).toBe('red');
+    await extensionPage.evaluate(async (id) => {
+      await chrome.scripting.executeScript({
+        target: { tabId: id },
+        func: () => {
+          (window as typeof window & { releaseFirst: () => void }).releaseFirst();
+        }
+      });
+    }, tabId);
+    await expect(page.locator('[data-video-notice="switching"]')).toHaveCount(0);
+    await expect(confirm).toHaveCount(0);
+    await add.click();
+    await expect(marks).toHaveText(['00:07']);
+  });
 
   test('player evidence ignores an old frame callback while paused without moving the player', async ({
     context,
@@ -470,6 +601,7 @@ export function registerPlaybackEvidenceChecks() {
         );
         const add = page.locator('[data-role="add-btn"]');
         if (pending) {
+          await installDecodedClock(extensionPage, tabId);
           await startVideoMode(extensionPage, tabId);
           await expandVideoPanel(page);
           await page.locator('video').evaluate((v: HTMLVideoElement) => {
@@ -707,6 +839,7 @@ export function registerPlaybackEvidenceChecks() {
             BILIBILI_URL + '?p=3',
             bilibiliFixtureHtml()
           );
+          await installDecodedClock(extensionPage, tabId);
           await startVideoMode(extensionPage, tabId);
           await expandVideoPanel(page);
           await page.locator('video').evaluate((v: HTMLVideoElement) => {

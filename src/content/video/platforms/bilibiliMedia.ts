@@ -1,10 +1,30 @@
-import type { PlayerScope } from './bilibiliPlayerBridge';
+import type { PlayerFrame, PlayerIdentity } from './bilibiliPlayerBridge';
 import { detectVideoIdentity } from '../utils';
 import { selectedBilibiliEpisode, episodeAtPosition } from './bilibiliParts';
 
-// A video element and even its object URL can outlive a resource selection.
-// Keep only the current load, including loads before the panel is opened.
-const loads = new WeakMap<HTMLVideoElement, MediaLoad>();
+// This getter exists only in the extension's isolated world. On other
+// browsers and documents the existing manual verification remains available.
+export type PlayerScope = Window & {
+  __zendioBiliFrame?: {
+    (video: HTMLVideoElement): PlayerFrame;
+    loads: WeakMap<HTMLVideoElement, MediaLoad>;
+  };
+};
+
+export function documentPlayer(doc: Document) {
+  return (doc.defaultView as PlayerScope | null)?.__zendioBiliFrame;
+}
+
+// The document-start script and lazy session are separately bundled but
+// share one isolated world. No page script receives the load registry.
+const loads =
+  (typeof document !== 'undefined' && documentPlayer(document)?.loads) ||
+  new WeakMap<HTMLVideoElement, MediaLoad>();
+
+export function installPlayerReader(read: (video: HTMLVideoElement) => PlayerFrame) {
+  (window as PlayerScope).__zendioBiliFrame = Object.assign(read, { loads });
+}
+
 export interface MediaLoad {
   src: string;
   stream: HTMLVideoElement['srcObject'];
@@ -18,10 +38,17 @@ export interface MediaLoad {
   hadBuffer?: boolean;
   referenceCid?: string;
   sawOtherCid?: boolean;
-  playerVerified?: boolean;
+  player?: { target: PlayerIdentity; presented: boolean; callback?: number };
+}
+
+export function retireLoad(video: HTMLVideoElement) {
+  const pending = loads.get(video)?.player?.callback;
+  if (pending !== undefined) video.cancelVideoFrameCallback(pending);
+  loads.delete(video);
 }
 
 function createLoad(video: HTMLVideoElement, href: string, start: number): MediaLoad {
+  retireLoad(video);
   const load = { src: video.currentSrc, stream: video.srcObject, href, start };
   loads.set(video, load);
   return load;
@@ -41,7 +68,7 @@ export function mediaLoad(video: HTMLVideoElement) {
     // A seek beyond the currently buffered ranges can temporarily remove
     // every range. Capture remains blocked until seeking ends and the player
     // is checked again. A drain before the seek still retires the binding.
-    if (video.seeking && load.playerVerified && !load.sawOtherCid) return load;
+    if (video.seeking && load.player?.presented && !load.sawOtherCid) return load;
     return replaceBufferedMedia(video, load);
   }
   const doc = video.ownerDocument;
@@ -76,7 +103,7 @@ export function decoded(video: HTMLVideoElement) {
   // readyState can still be HAVE_ENOUGH_DATA after SourceBuffer.remove().
   if (loads.get(video)?.reused && !video.buffered.length) return false;
   return (
-    video.readyState >= 2 || !(video.currentSrc || video.srcObject || video.querySelector('source'))
+    video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA && Number.isFinite(video.currentTime)
   );
 }
 
@@ -114,9 +141,16 @@ function includeSegments(load: MediaLoad, entries: PerformanceEntry[]) {
 export function observeBilibiliSegments(video: HTMLVideoElement) {
   const Observer = video.ownerDocument.defaultView?.PerformanceObserver;
   if (!Observer?.supportedEntryTypes?.includes('resource')) return;
+  // A detached player must not be retained by the document observer.
+  const ref = new WeakRef(video);
   const inspect = (entries: PerformanceEntry[]) => {
     if (!entries.some((entry) => contentId(entry.name))) return;
-    const load = mediaLoad(video);
+    const target = ref.deref();
+    if (!target) {
+      observer.disconnect();
+      return;
+    }
+    const load = mediaLoad(target);
     if (load.src.startsWith('blob:')) includeSegments(load, entries);
   };
   const observer = new Observer((list) => inspect(list.getEntries()));
@@ -125,6 +159,30 @@ export function observeBilibiliSegments(video: HTMLVideoElement) {
     inspect(observer.takeRecords());
     observer.disconnect();
   };
+}
+
+// Freeze initial resource evidence when the frame is first identified.
+// Opening the panel later must not turn preloads into positive matches.
+export function inspectSource(video: HTMLVideoElement, load: MediaLoad) {
+  if (!load.inspected && !load.reused) {
+    if (load.src.startsWith('blob:')) {
+      // Also cover a session started after the media was already playing.
+      includeSegments(
+        load,
+        video.ownerDocument.defaultView?.performance.getEntriesByType?.('resource') ?? []
+      );
+    } else {
+      const id = contentId(load.src);
+      if (id) load.cid = id;
+    }
+    load.inspected = true;
+  }
+}
+
+export function observeMediaEvent(video: HTMLVideoElement, event: Event) {
+  if (event.type === 'loadstart') recordBilibiliLoad(event);
+  if (event.type === 'seeked' || event.type === 'canplay') recordBilibiliFrame(video);
+  if (event.type === 'progress' && !video.buffered.length) mediaLoad(video);
 }
 
 export type EpisodeEvidence =
@@ -141,19 +199,7 @@ export function episodeEvidence(
   part: number | undefined
 ): EpisodeEvidence {
   if (load.src.startsWith('blob:') && video.buffered.length) load.hadBuffer = true;
-  if (!load.inspected && !load.reused) {
-    if (load.src.startsWith('blob:')) {
-      // Also cover a session started after the media was already playing.
-      includeSegments(
-        load,
-        video.ownerDocument.defaultView?.performance.getEntriesByType?.('resource') ?? []
-      );
-    } else {
-      const id = contentId(load.src);
-      if (id) load.cid = id;
-    }
-    load.inspected = true;
-  }
+  inspectSource(video, load);
   const selected = selectedBilibiliEpisode(video.ownerDocument);
   if (selected && selected.part !== part) return 'conflict';
   const row = selected && episodeAtPosition(selected);
@@ -169,7 +215,7 @@ export function episodeEvidence(
   if (load.src.startsWith('blob:')) load.referenceCid = row?.key || load.cid || load.referenceCid;
   if (load.src.startsWith('blob:')) {
     const doc = video.ownerDocument;
-    const bridge = (doc.defaultView as PlayerScope | null)?.__zendioBiliFrame;
+    const bridge = documentPlayer(doc);
     const href = doc.location.href;
     const frame = bridge?.(video);
     const identity = frame?.identity;
@@ -192,7 +238,6 @@ export function episodeEvidence(
         load.cid !== null &&
         (!load.cid || load.cid === identity.cid)
       ) {
-        load.playerVerified = true;
         return 'presented';
       }
     }

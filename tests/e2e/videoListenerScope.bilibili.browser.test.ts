@@ -15,6 +15,7 @@ import {
   dispatchSyntheticVideoPlay,
   dragSelectBilibiliRichText,
   expandVideoPanel,
+  installDecodedClock,
   expectPxWithin,
   installPlaybackFixture,
   installVideoScreenshotProbe,
@@ -156,6 +157,7 @@ export function registerVideoListenerScopeBilibiliTests(): void {
       await context.route(BILIBILI_URL, (route) =>
         route.fulfill({ contentType: 'text/html', body: html })
       );
+      await installDecodedClock(extensionPage, tabId);
       await startVideoMode(extensionPage, tabId);
       await expandVideoPanel(page);
       const add = page.locator('[data-role="add-btn"]');
@@ -179,6 +181,7 @@ export function registerVideoListenerScopeBilibiliTests(): void {
         .poll(() => readVideoDraftEntries(extensionPage))
         .toMatchObject([{ key: original, captureCount: 2 }]);
       await page.reload();
+      await installDecodedClock(extensionPage, tabId);
       await injectContentRuntime(extensionPage, tabId);
       await expandVideoPanel(page);
       await expect(groups).toHaveText(['P1', 'P2']);
@@ -241,6 +244,7 @@ export function registerVideoListenerScopeBilibiliTests(): void {
         BILIBILI_URL,
         bilibiliFixtureHtml()
       );
+      await installDecodedClock(extensionPage, tabId);
       await startVideoMode(extensionPage, tabId);
       await expandVideoPanel(page);
       const add = page.locator('[data-role="add-btn"]');
@@ -272,8 +276,9 @@ export function registerVideoListenerScopeBilibiliTests(): void {
         // An unrelated preview must not win merely because it appears first.
         document.body.prepend(document.createElement('video'));
         next.currentTime = 39;
-        next.dispatchEvent(new Event('loadedmetadata'));
       });
+      await installDecodedClock(extensionPage, tabId);
+      await page.locator('.bpx-player-container video').dispatchEvent('loadedmetadata');
       await add.click();
       await expect(markers).toHaveText(['00:05', '00:39']);
       await expect(dots.first()).toBeDisabled();
@@ -324,6 +329,7 @@ export function registerVideoListenerScopeBilibiliTests(): void {
       await page.locator('video').evaluate((video: HTMLVideoElement) => {
         video.currentTime = 5;
       });
+      await installDecodedClock(extensionPage, tabId);
       await startVideoMode(extensionPage, tabId);
       await expandVideoPanel(page);
       const panel = page.locator('[data-stitch-surface="video"]');
@@ -597,7 +603,7 @@ export function registerVideoListenerScopeBilibiliTests(): void {
   testWithExtension(
     'captures and highlights Bilibili rich text selected by real mouse drag in nested shadow roots',
     async ({ context, extensionPage }) => {
-      const { page } = await openFixtureWithRuntime(
+      const { page, tabId } = await openFixtureWithRuntime(
         context,
         extensionPage,
         BILIBILI_URL,
@@ -611,6 +617,7 @@ export function registerVideoListenerScopeBilibiliTests(): void {
         )
       );
 
+      await installDecodedClock(extensionPage, tabId);
       const seed = 'Bilibili seed capture';
       await openVideoPanelFromControlBar(page, seed);
       const captures = page.locator('[data-role="capture-item"]');
@@ -671,13 +678,14 @@ export function registerVideoListenerScopeBilibiliTests(): void {
   testWithExtension(
     'honors disabled and direct trigger modes for Bilibili shadow-root drag selection',
     async ({ context, extensionPage }) => {
-      const { page: disabledPage } = await openFixtureWithRuntime(
+      const { page: disabledPage, tabId: disabledTabId } = await openFixtureWithRuntime(
         context,
         extensionPage,
         `${BILIBILI_URL}?selection-trigger=disabled`,
         bilibiliFixtureHtml(),
         createOptionsFixture({ selectionTriggerMode: 'disabled' })
       );
+      await installDecodedClock(extensionPage, disabledTabId);
       await openVideoPanelFromControlBar(disabledPage, 'Disabled trigger seed');
       await expandVideoPanel(disabledPage);
       // Surface visibility can precede the first timestamp. Count only after it appears.
@@ -695,13 +703,14 @@ export function registerVideoListenerScopeBilibiliTests(): void {
         .poll(() => countBilibiliRichTextHighlights(disabledPage, 'main-rich-text'))
         .toBe(0);
 
-      const { page: directPage } = await openFixtureWithRuntime(
+      const { page: directPage, tabId: directTabId } = await openFixtureWithRuntime(
         context,
         extensionPage,
         `${BILIBILI_URL}?selection-trigger=direct`,
         bilibiliFixtureHtml(),
         createOptionsFixture({ selectionTriggerMode: 'direct' })
       );
+      await installDecodedClock(extensionPage, directTabId);
       await openVideoPanelFromControlBar(directPage, 'Direct trigger seed');
       await expandVideoPanel(directPage);
       await expect(
@@ -726,12 +735,13 @@ export function registerVideoListenerScopeBilibiliTests(): void {
   testWithExtension(
     'toggles Bilibili timestamp screenshots from the status dot hit area',
     async ({ context, extensionPage }) => {
-      const { page } = await openFixtureWithRuntime(
+      const { page, tabId } = await openFixtureWithRuntime(
         context,
         extensionPage,
         `${BILIBILI_URL}?screenshot-dot-hit-area=1`,
         bilibiliFixtureHtml()
       );
+      await installDecodedClock(extensionPage, tabId);
 
       await openVideoPanelFromControlBar(page, 'Bilibili screenshot dot toggle');
       await expandVideoPanel(page);
@@ -840,13 +850,14 @@ export function registerVideoListenerScopeBilibiliTests(): void {
     async ({ context, extensionPage }) => {
       const options = createOptionsFixture();
       options.video.controlBarScreenshot = false;
-      const { page } = await openFixtureWithRuntime(
+      const { page, tabId } = await openFixtureWithRuntime(
         context,
         extensionPage,
         `${BILIBILI_URL}?screenshot-popover-toggle=1`,
         bilibiliFixtureHtml(),
         options
       );
+      await installDecodedClock(extensionPage, tabId);
 
       await openVideoPanelFromControlBar(page, 'Bilibili checkbox screenshot', {
         captureScreenshotEnabled: true

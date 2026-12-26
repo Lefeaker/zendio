@@ -187,6 +187,29 @@ describe('VideoSession', () => {
     }
   });
 
+  it('persists time zero only after a frame is available', async () => {
+    const video = requireVideoElement();
+    let ready: number = HTMLMediaElement.HAVE_NOTHING;
+    Object.defineProperty(video, 'readyState', { configurable: true, get: () => ready });
+    const deps = createDependencies();
+    const session = new VideoSession(document, deps);
+    const api = toSessionTestApi(session);
+    await session.start();
+    try {
+      await api.handleAddCapture();
+      ready = HTMLMediaElement.HAVE_METADATA;
+      await api.handleAddCapture();
+      expect(await listVideoDraftCandidates(deps)).toHaveLength(0);
+      ready = HTMLMediaElement.HAVE_CURRENT_DATA;
+      await api.handleAddCapture();
+      expect(await listVideoDraftCandidates(deps)).toMatchObject([
+        { payload: { captures: [{ timeSec: 0 }] } }
+      ]);
+    } finally {
+      api.cleanup();
+    }
+  });
+
   it('adds a timestamp capture, persists it, and opens edit mode', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-03-14T10:00:00Z'));

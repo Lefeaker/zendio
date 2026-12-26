@@ -12,6 +12,7 @@ import {
   BILIBILI_URL,
   bilibiliFixtureHtml,
   expandVideoPanel,
+  installDecodedClock,
   startVideoMode,
   readVideoDraftEntries,
   installVideoScreenshotProbe,
@@ -519,6 +520,7 @@ export function registerMultipartChecks() {
       BILIBILI_URL,
       bilibiliFixtureHtml()
     );
+    await installDecodedClock(extensionPage, tabId);
     await startVideoMode(extensionPage, tabId);
     await expandVideoPanel(page);
     await page.locator('video').evaluate((v: HTMLVideoElement) => {
@@ -545,6 +547,7 @@ export function registerMultipartChecks() {
     const other = await openFixturePage(context, BILIBILI_URL + '?p=3', bilibiliFixtureHtml());
     const id = await findCurrentTabId(extensionPage, other.url());
     await injectContentRuntime(extensionPage, id);
+    await installDecodedClock(extensionPage, id);
     await startVideoMode(extensionPage, id);
     await expandVideoPanel(other);
     await expect(other.locator('[data-video-notice="other-tab"]')).toBeVisible();
@@ -566,6 +569,7 @@ export function registerMultipartChecks() {
       BILIBILI_URL + '?p=2',
       bilibiliFixtureHtml()
     );
+    await installDecodedClock(extensionPage, tabId);
     await startVideoMode(extensionPage, tabId);
     await expandVideoPanel(page);
     await page.locator('video').evaluate((v: HTMLVideoElement) => {

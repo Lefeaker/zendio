@@ -1,11 +1,19 @@
 import {
+  installPlayerReader,
+  inspectSource,
+  retireLoad,
+  observeMediaEvent,
+  mediaLoad,
+  observeBilibiliSegments,
+  decoded
+} from './bilibiliMedia';
+import {
   FRAME_AVAILABLE,
   PLAYER_REPLY,
   QUERY_PLAYER,
   parsePlayerReading,
   type PlayerIdentity,
-  type PlayerReading,
-  type PlayerScope
+  type PlayerReading
 } from './bilibiliPlayerBridge';
 
 function query(video: HTMLVideoElement): PlayerReading {
@@ -25,14 +33,7 @@ function query(video: HTMLVideoElement): PlayerReading {
   }
 }
 
-interface FrameLoad {
-  source: string;
-  target: PlayerIdentity;
-  presented: boolean;
-  callback?: number;
-}
-
-const loads = new WeakMap<HTMLVideoElement, FrameLoad>();
+const observers = new WeakMap<HTMLVideoElement, () => void>();
 const seen = new Set<string>();
 function sameTarget(target: PlayerIdentity, identity: PlayerReading) {
   return (
@@ -42,12 +43,6 @@ function sameTarget(target: PlayerIdentity, identity: PlayerReading) {
     identity.part === target.part &&
     identity.cid === target.cid
   );
-}
-
-function invalidate(video: HTMLVideoElement) {
-  const load = loads.get(video);
-  loads.delete(video);
-  if (load?.callback !== undefined) video.cancelVideoFrameCallback(load.callback);
 }
 
 // Observe a fresh load from document_start, before the user pauses or opens
@@ -60,29 +55,55 @@ function onMedia(event: Event) {
     video.hasAttribute('data-aiob-frame-copy')
   )
     return;
-  if (event.type === 'emptied' || event.type === 'loadstart') invalidate(video);
+  // Observe both the positive and the invalidating signals for the whole
+  // load, even when the user has never opened the notebook.
+  if (event.type === 'emptied' || event.type === 'loadstart') {
+    observers.get(video)?.();
+    observers.delete(video);
+    if (event.type === 'emptied') {
+      retireLoad(video);
+      return;
+    }
+  }
+  observeMediaEvent(video, event);
+  if (event.type === 'progress') return;
   const source = video.currentSrc;
-  if (
-    !source.startsWith('blob:https://www.bilibili.com/') ||
-    typeof video.requestVideoFrameCallback !== 'function' ||
-    typeof video.cancelVideoFrameCallback !== 'function'
-  )
-    return;
+  if (!source.startsWith('blob:')) return;
   if (event.type === 'loadstart') {
-    // Bound the per-document history. A repeated Blob URL is not a fresh
-    // source, even if the site detaches it or mounts another video node.
-    if (seen.has(source) || seen.size >= 10000 || source.length > 256) return;
+    const stop = observeBilibiliSegments(video);
+    if (!stop) return;
+    observers.set(video, stop);
+    if (
+      !source.startsWith('blob:https://www.bilibili.com/') ||
+      typeof video.requestVideoFrameCallback !== 'function' ||
+      typeof video.cancelVideoFrameCallback !== 'function' ||
+      seen.has(source) ||
+      seen.size >= 10000 ||
+      source.length > 256
+    )
+      return;
     seen.add(source);
     const target = query(video);
     if (!target || target === 'conflict' || source !== video.currentSrc) return;
-    loads.set(video, { source, target, presented: false });
+    const load = mediaLoad(video);
+    load.referenceCid = target.cid;
+    load.player = { target, presented: false };
   }
-  const load = loads.get(video);
-  if (!load || load.source !== source || load.presented || load.callback !== undefined) return;
-  load.callback = video.requestVideoFrameCallback((_, frame) => {
-    delete load.callback;
+  const load = mediaLoad(video);
+  const player = load.player;
+  if (!player || player.presented) return;
+  // A pending first frame belongs to the position before a seek. It must
+  // neither block the new request nor clear it if its callback arrives late.
+  if (player.callback !== undefined) {
+    if (event.type !== 'seeking') return;
+    video.cancelVideoFrameCallback(player.callback);
+  }
+  const request = video.requestVideoFrameCallback((_, frame) => {
+    if (player.callback !== request) return;
+    delete player.callback;
     if (
-      loads.get(video) !== load ||
+      mediaLoad(video) !== load ||
+      load.player !== player ||
       !video.isConnected ||
       source !== video.currentSrc ||
       !Number.isFinite(frame.mediaTime) ||
@@ -94,32 +115,43 @@ function onMedia(event: Event) {
       !identity ||
       identity === 'conflict' ||
       !identity.media ||
-      !sameTarget(load.target, identity) ||
+      !sameTarget(player.target, identity) ||
       video.currentSrc !== source ||
-      loads.get(video) !== load ||
+      mediaLoad(video) !== load ||
+      load.player !== player ||
       !video.isConnected
     )
       return;
-    load.presented = true;
+    inspectSource(video, load);
+    load.hadBuffer = video.buffered.length > 0;
+    player.presented = true;
     video.dispatchEvent(new Event(FRAME_AVAILABLE));
   });
+  player.callback = request;
 }
 
-for (const name of ['loadstart', 'emptied', 'loadeddata', 'playing', 'seeking', 'seeked'])
+for (const name of [
+  'loadstart',
+  'emptied',
+  'loadeddata',
+  'playing',
+  'seeking',
+  'seeked',
+  'canplay',
+  'progress'
+])
   document.addEventListener(name, onMedia, true);
 
-(window as PlayerScope).__zendioBiliFrame = (video) => {
-  const load = loads.get(video);
+function read(video: HTMLVideoElement) {
+  const load = mediaLoad(video);
   const before = video.currentTime;
   const identity = query(video);
-  if (load && identity && !sameTarget(load.target, identity)) invalidate(video);
+  if (load.player && identity && !sameTarget(load.player.target, identity)) delete load.player;
   const presented = Boolean(
-    load &&
-    loads.get(video) === load &&
-    load.presented &&
-    video.currentSrc === load.source &&
-    video.readyState >= 2 &&
-    !video.seeking &&
+    load.player?.presented &&
+    mediaLoad(video) === load &&
+    video.currentSrc === load.src &&
+    decoded(video) &&
     video.isConnected &&
     Math.abs(video.currentTime - before) < 0.25 &&
     identity &&
@@ -127,4 +159,6 @@ for (const name of ['loadstart', 'emptied', 'loadeddata', 'playing', 'seeking', 
     identity.media
   );
   return { identity, presented };
-};
+}
+
+installPlayerReader(read);

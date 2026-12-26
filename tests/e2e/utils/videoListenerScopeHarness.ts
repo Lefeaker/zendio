@@ -122,6 +122,27 @@ export async function readHostShortcutCounters(page: Page): Promise<HostShortcut
   return counters;
 }
 
+// Clock-only UI fixtures deliberately omit the decoder. Give just that
+// element a ready clock. Any attached media still uses native readiness.
+export async function installDecodedClock(extensionPage: Page, tabId: number) {
+  await extensionPage.evaluate(async (id) => {
+    await chrome.scripting.executeScript({
+      target: { tabId: id },
+      func: () => {
+        const video = document.querySelector('.bpx-player-container video');
+        if (!(video instanceof HTMLVideoElement)) throw Error('Missing fixture video');
+        Object.defineProperty(video, 'readyState', {
+          configurable: true,
+          get: () =>
+            video.src || video.currentSrc || video.srcObject || video.querySelector('source')
+              ? Number(Reflect.get(HTMLMediaElement.prototype, 'readyState', video))
+              : HTMLMediaElement.HAVE_CURRENT_DATA
+        });
+      }
+    });
+  }, tabId);
+}
+
 export async function installPlaybackFixture(
   extensionPage: Page,
   tabId: number,
@@ -136,6 +157,10 @@ export async function installPlaybackFixture(
           if (!(video instanceof HTMLVideoElement)) {
             throw new Error('Missing video element for playback fixture.');
           }
+          Object.defineProperty(video, 'readyState', {
+            value: HTMLMediaElement.HAVE_CURRENT_DATA,
+            configurable: true
+          });
           let paused = initiallyPausedInContentWorld;
           const counters = {
             pause: 0,

@@ -1,8 +1,7 @@
 import { FRAME_AVAILABLE } from './platforms/bilibiliPlayerBridge';
 import {
-  mediaLoad,
-  recordBilibiliFrame,
-  recordBilibiliLoad,
+  documentPlayer,
+  observeMediaEvent,
   observeBilibiliSegments
 } from './platforms/bilibiliMedia';
 import type { DocumentMutationHubApi } from '../runtime/documentMutationTypes';
@@ -98,7 +97,11 @@ export class VideoSessionLifecycle {
     }
     this.detachVideoElement();
     this.currentVideo = video;
-    if (video && /(^|\.)bilibili\.com$/u.test(this.deps.doc.location.hostname))
+    if (
+      video &&
+      !documentPlayer(this.deps.doc) &&
+      /(^|\.)bilibili\.com$/u.test(this.deps.doc.location.hostname)
+    )
       this.stopSegments = observeBilibiliSegments(video);
     for (const eventName of VIDEO_ELEMENT_EVENTS) {
       video?.addEventListener(eventName, this.handleVideoEvent, true);
@@ -137,17 +140,8 @@ export class VideoSessionLifecycle {
       event.target !== this.deps.locateVideoElement()
     )
       return;
-    if (event.type === 'progress') {
-      if (!event.target.buffered.length) mediaLoad(event.target);
-      return;
-    }
-    if (event.type === 'seeked' || event.type === 'canplay') {
-      recordBilibiliFrame(event.target);
-      this.refreshVideoElement(true);
-      return;
-    }
-    if (event.type === 'abort' || event.type === 'error') return;
-    if (event.type === 'loadstart') recordBilibiliLoad(event);
+    if (!documentPlayer(this.deps.doc)) observeMediaEvent(event.target, event);
+    if (event.type === 'progress' || event.type === 'abort' || event.type === 'error') return;
     if (event.type === 'loadedmetadata') this.handleNavigation();
     else this.refreshVideoElement(true);
   };

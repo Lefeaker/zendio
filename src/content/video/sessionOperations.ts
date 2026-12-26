@@ -98,10 +98,7 @@ export async function handleVideoSessionAddCapture(
 
   context.drafts.syncCommentDrafts();
   const video = resolveCaptureVideo(context);
-  if (
-    !video ||
-    (context.state.platform === 'bilibili' && (video.currentSrc || video.src) && !video.readyState)
-  ) {
+  if (!video) {
     context.applyHint('noVideo');
     return null;
   }
@@ -111,7 +108,7 @@ export async function handleVideoSessionAddCapture(
     video.pause();
   }
 
-  const currentTime = Math.floor(video.currentTime || 0);
+  const currentTime = Math.floor(video.currentTime);
   if (!Number.isFinite(currentTime) || currentTime < 0) {
     context.applyHint('failure');
     return null;
