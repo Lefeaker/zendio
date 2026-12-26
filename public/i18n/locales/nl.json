@@ -799,6 +799,7 @@
     "videoCaptureSaveLabel": "Notities opslaan",
     "videoConfigHint": "Toont aanwijzingen op ondersteunde videosites om tijdstempels en notities vast te leggen",
     "videoConfigTitle": "Videomodus",
+    "videoConfirmPart": "Bevestig dat dit beeld bij {part} hoort",
     "videoControlBarAutoPauseLabel": "Video pauzeren tijdens het bewerken",
     "videoControlBarNoteAriaLabel": "Videonotitie toevoegen",
     "videoControlBarNotePlaceholder": "Notitie toevoegen",

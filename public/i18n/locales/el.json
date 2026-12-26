@@ -799,6 +799,7 @@
     "videoCaptureSaveLabel": "Αποθήκευση σημείωσης",
     "videoConfigHint": "Εμφάνιση παραπομπών σε υποστηριζόμενες ιστοσελίδες βίντεο για τη σύλληψη χρονοσφραγίδων και σημειώσεων",
     "videoConfigTitle": "Λειτουργία βίντεο",
+    "videoConfirmPart": "Επιβεβαίωση καρέ για {part}",
     "videoControlBarAutoPauseLabel": "Παύση βίντεο κατά την επεξεργασία",
     "videoControlBarNoteAriaLabel": "Προσθήκη σημείωσης βίντεο",
     "videoControlBarNotePlaceholder": "Προσθήκη σημείωσης",

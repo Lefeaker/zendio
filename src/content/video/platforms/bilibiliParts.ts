@@ -17,6 +17,28 @@ export function addsBilibiliParts(record: MutationRecord) {
   );
 }
 
+export function selectedBilibiliEpisode(doc: Document) {
+  const list = doc.querySelector('.video-pod__list.multip');
+  if (!list || list.querySelector('a[href]')) return;
+  const counter = list.closest('.video-pod')?.querySelector('.video-pod__header .amt')?.textContent;
+  const match = counter?.trim().match(/^[（(]?\s*(\d{1,4})\s*\/\s*(\d{1,4})\s*[）)]?$/u);
+  if (!match) return;
+  const part = Number(match[1]);
+  const total = Number(match[2]);
+  if (total <= 1 || part < 1 || part > total) return;
+  const item = list.querySelector<HTMLElement>('.video-pod__item.active');
+  const cid = item?.dataset.key;
+  const duration = item?.querySelector('.duration')?.textContent?.trim();
+  return {
+    part,
+    cid: cid && /^\d+$/u.test(cid) ? cid : undefined,
+    seconds:
+      duration && /^(?:\d+:){1,2}\d{2}$/u.test(duration)
+        ? duration.split(':').reduce((seconds, n) => seconds * 60 + Number(n), 0)
+        : undefined
+  };
+}
+
 // A position within a collection is not necessarily a part of this BV.
 // A bare p=1 also occurs on single videos.
 export function currentBilibiliPart(doc: Document, url: URL): number | undefined {
@@ -27,18 +49,8 @@ export function currentBilibiliPart(doc: Document, url: URL): number | undefined
 
   // Current linkless players expose the active page and total above the
   // list. The multip marker distinguishes parts from a multi-BV collection.
-  const list = doc.querySelector('.video-pod__list.multip');
-  if (list && !list.querySelector('a[href]')) {
-    const counter = list
-      .closest('.video-pod')
-      ?.querySelector('.video-pod__header .amt')?.textContent;
-    const match = counter?.trim().match(/^[（(]?\s*(\d{1,4})\s*\/\s*(\d{1,4})\s*[）)]?$/u);
-    if (match) {
-      const current = Number(match[1]);
-      const total = Number(match[2]);
-      if (total > 1 && current > 0 && current <= total) return explicit ?? current;
-    }
-  }
+  const selected = selectedBilibiliEpisode(doc);
+  if (selected) return explicit ?? selected.part;
 
   const links = doc.querySelectorAll<HTMLAnchorElement>(
     `:is(${partList}) a[href], a.video-episode-card__entry[href]`
@@ -80,6 +92,36 @@ export function timestampPart(capture: VideoTimestampCapture): number | undefine
   return identity.platform === 'bilibili' ? partNumber(new URL(identity.canonicalUrl)) : undefined;
 }
 
+// Only the session that recorded an unmarked timestamp can attest to
+// continuous playback. This permission must not survive serialization.
+const liveUnmarked = new WeakSet<VideoTimestampCapture>();
+export class UnmarkedTimestamps {
+  private readonly rows = new Set<VideoTimestampCapture>();
+
+  remember(row: VideoTimestampCapture) {
+    this.rows.add(row);
+    liveUnmarked.add(row);
+  }
+
+  detach() {
+    for (const row of this.rows) liveUnmarked.delete(row);
+  }
+
+  release(part?: number) {
+    const changed = this.rows.size > 0 && part !== undefined;
+    for (const row of this.rows) {
+      liveUnmarked.delete(row);
+      if (part) {
+        const url = new URL(row.url);
+        url.searchParams.set('p', String(part));
+        row.url = url.href;
+      }
+    }
+    this.rows.clear();
+    return changed;
+  }
+}
+
 // Missing historical part evidence must not turn into P1 on navigation.
 export function timestampParts(captures: VideoTimestampCapture[], currentPart?: number) {
   const parts = captures.map(timestampPart);
@@ -101,13 +143,18 @@ export function unavailableScreenshotPart(
   capture: VideoTimestampCapture,
   currentPart?: number
 ): number | '?' | undefined {
-  if (!currentPart || capture.screenshot || capture.screenshotRequested) return undefined;
-  const part = timestampPart(capture) ?? '?';
-  return currentPart === part ? undefined : part;
+  if (capture.screenshot || capture.screenshotRequested || belongsToPart(capture, currentPart))
+    return undefined;
+  return timestampPart(capture) ?? '?';
 }
 
-export function belongsToPart(capture: VideoTimestampCapture, part: number) {
-  return timestampPart(capture) === part;
+export function belongsToPart(capture: VideoTimestampCapture, part?: number) {
+  if (part) return timestampPart(capture) === part;
+  return (
+    liveUnmarked.has(capture) ||
+    !/bilibili\.com/iu.test(capture.url) ||
+    detectVideoIdentity(capture.url).platform !== 'bilibili'
+  );
 }
 
 export function sortByPartAndTime<T extends VideoCapture>(captures: T[]): T[] {

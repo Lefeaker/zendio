@@ -19,10 +19,14 @@ export function applyRestoredVideoDraft(
     hydrateDom: true,
     dom: options.dom
   });
-  options.state.platform = hydrated.platform;
-  options.state.videoId = hydrated.videoId;
-  options.state.videoUrl = hydrated.videoUrl || options.doc.location.href;
-  options.state.canonicalUrl = hydrated.canonicalUrl || options.state.videoUrl;
+  // The controller owns the live URL and platform. The claim retains
+  // draft.pageUrl separately so subsequent writes keep the original key.
+  if (options.state.platform !== 'bilibili' || !options.state.storageKey) {
+    options.state.platform = hydrated.platform;
+    options.state.videoId = hydrated.videoId;
+    options.state.videoUrl = hydrated.videoUrl || options.doc.location.href;
+    options.state.canonicalUrl = hydrated.canonicalUrl || options.state.videoUrl;
+  }
   options.state.videoTitle = hydrated.videoTitle || options.state.videoTitle || options.doc.title;
   if (note.notebookMeta?.detached && options.getMessages) {
     const baseline = videoNotebookSource(options.state, options.getMessages());

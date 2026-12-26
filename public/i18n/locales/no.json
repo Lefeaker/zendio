@@ -799,6 +799,7 @@
     "videoCaptureSaveLabel": "Spar notat",
     "videoConfigHint": "Vis prompt på støttet video-nettsteder for å fange timestamper og notater",
     "videoConfigTitle": "Video modus",
+    "videoConfirmPart": "Bekreft at bildet tilhører {part}",
     "videoControlBarAutoPauseLabel": "Slapp av videoen mens du redigerer",
     "videoControlBarNoteAriaLabel": "Legg til video notat",
     "videoControlBarNotePlaceholder": "Legg til notat",

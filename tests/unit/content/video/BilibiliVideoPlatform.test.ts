@@ -60,6 +60,70 @@ describe('BilibiliVideoPlatform', () => {
     expect(currentBilibiliPart(document, url)).toBeUndefined();
   });
 
+  it('checks the selected episode against media requests from the current load only', async () => {
+    const { episodeEvidence } = await import('@content/video/platforms/bilibiliMedia');
+    document.body.innerHTML =
+      '<div class="video-pod"><div class="video-pod__header"><div class="amt">（2/3）</div></div><div class="video-pod__list multip"><div class="video-pod__item active" data-key="22222222"><span class="duration">06:56</span></div></div></div>';
+    const video = document.createElement('video');
+    Object.defineProperty(video, 'duration', { value: 416 });
+    const segment = (cid: string, startTime: number, host = 'media.bilivideo.com') => ({
+      name: 'https://' + host + '/path/' + cid + '-1-30080.m4s?x=1',
+      startTime
+    });
+    const entries = [
+      segment('11111111', 1),
+      segment('11111111', 12, 'unrelated.example'),
+      segment('22222222', 13)
+    ];
+    const source = { src: 'blob:example', stream: null, href: document.location.href, start: 10 };
+    const previous = Object.getOwnPropertyDescriptor(performance, 'getEntriesByType');
+    const read = vi.fn(() => entries);
+    Object.defineProperty(performance, 'getEntriesByType', { configurable: true, value: read });
+    try {
+      const current = { ...source };
+      expect(episodeEvidence(video, current, 2)).toBe(true);
+      expect(episodeEvidence(video, current, 3)).toBe(false);
+      entries.push(segment('33333333', 16));
+      expect(episodeEvidence(video, current, 2)).toBe(true);
+      expect(read).toHaveBeenCalledOnce();
+      expect(episodeEvidence(video, { ...source }, 2)).toBeUndefined();
+      expect(episodeEvidence(video, { ...source, start: 15 }, 2)).toBe(false);
+      document.querySelector('.duration')!.textContent = '07:02';
+      expect(episodeEvidence(video, current, 2)).toBe(false);
+    } finally {
+      if (previous) Object.defineProperty(performance, 'getEntriesByType', previous);
+      else Reflect.deleteProperty(performance, 'getEntriesByType');
+    }
+  });
+
+  it('reads a live segment after the page buffer filled and stops at the first frame', async () => {
+    const { mediaLoad, observeBilibiliSegments } =
+      await import('@content/video/platforms/bilibiliMedia');
+    const video = document.createElement('video');
+    Object.defineProperty(video, 'currentSrc', { value: 'blob:active' });
+    const disconnect = vi.fn();
+    const observe = vi.fn();
+    const entry = { name: 'https://media.bilivideo.com/a/33333333-1-30080.m4s', startTime: 350 };
+    class SegmentObserver {
+      static supportedEntryTypes = ['resource'];
+      observe = observe;
+      disconnect = disconnect;
+      takeRecords() {
+        return [entry];
+      }
+    }
+    vi.stubGlobal('PerformanceObserver', SegmentObserver);
+    try {
+      const stop = observeBilibiliSegments(video);
+      expect(observe).toHaveBeenCalledWith({ entryTypes: ['resource'] });
+      stop?.();
+      expect(disconnect).toHaveBeenCalledOnce();
+      expect(mediaLoad(video).cid).toBe('33333333');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('builds timestamp urls with active episode fallback', () => {
     document.body.innerHTML =
       '<div class="video-episode-card__entry is-active" data-index="2"></div>';

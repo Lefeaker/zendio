@@ -892,6 +892,7 @@
   "saveFailureValidation": "Sjekk innholdet og lagre destinasjon, og prøv igjen.",
   "saveFailureAttachmentCapacity": "For mange eller for store aksjer. Fjern noen skjermbilder eller splitt denne eksporten.",
   "saveFailureClassification": "Innholdsklassifisering mislyktes. Sjekk innstillingene for klassifisering og prøv igjen.",
+  "videoConfirmPart": "Bekreft at bildet tilhører {part}",
   "videoPartSwitching": "Bytter del. Vent litt.",
   "videoDraftOtherTab": "Videonotatene er i en annen fane. Gå tilbake dit for å fortsette med samme utkast.",
   "videoPartMissingFrame": "Skjermbilde mangler. Gå tilbake til denne delen eller slå av skjermbildet med prikken før du lagrer.",

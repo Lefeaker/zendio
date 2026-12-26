@@ -892,6 +892,7 @@
   "saveFailureValidation": "Controlla il contenuto e la destinazione, poi riprova.",
   "saveFailureAttachmentCapacity": "Gli allegati sono troppi o troppo grandi. Rimuovi alcune schermate o suddividi l’esportazione.",
   "saveFailureClassification": "Classificazione non riuscita. Controlla le impostazioni e riprova.",
+  "videoConfirmPart": "Conferma che il fotogramma è di {part}",
   "videoPartSwitching": "Cambio di parte in corso. Attendi.",
   "videoDraftOtherTab": "Le note del video sono in un’altra scheda. Torna lì per continuare la stessa bozza.",
   "videoPartMissingFrame": "Manca la schermata. Torna a questa parte o disattiva la cattura con il pallino prima di salvare.",

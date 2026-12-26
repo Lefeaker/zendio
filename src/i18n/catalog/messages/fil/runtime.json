@@ -892,6 +892,7 @@
   "saveFailureValidation": "Tingnan ang nilalaman at i-save ang destinasyon, pagkatapos ay subukan muli.",
   "saveFailureAttachmentCapacity": "Masyadong maraming o masyadong malaking mga attachment. Alisin ang ilang mga screenshot o hatiin ang export na ito.",
   "saveFailureClassification": "Ang pag-uuri ng nilalaman ay nabigo. Tingnan ang mga setting ng pag-uuri at subukan muli.",
+  "videoConfirmPart": "Kumpirmahing mula sa {part} ang frame",
   "videoPartSwitching": "Nagpapalit ng bahagi. Maghintay.",
   "videoDraftOtherTab": "Nasa ibang tab ang mga tala. Bumalik doon para ituloy ang parehong draft.",
   "videoPartMissingFrame": "Walang screenshot. Bumalik sa bahaging ito o i-off ang screenshot gamit ang tuldok bago i-save.",

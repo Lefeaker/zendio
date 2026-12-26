@@ -799,6 +799,7 @@
     "videoCaptureSaveLabel": "નોંધ સાચવો",
     "videoConfigHint": "ટાઇમસ્ટેમ્પ્સ અને નોંધો મેળવવા માટે સમર્થિત વિડિયો સાઇટ્સ પર સંકેત બતાવો",
     "videoConfigTitle": "વિડિયો સ્થિતિ",
+    "videoConfirmPart": "આ ફ્રેમ {part}ની છે તેની પુષ્ટિ કરો",
     "videoControlBarAutoPauseLabel": "સંપાદન દરમિયાન વિડિયો રોકો",
     "videoControlBarNoteAriaLabel": "વિડિયો નોંધ ઉમેરો",
     "videoControlBarNotePlaceholder": "નોંધ ઉમેરો",

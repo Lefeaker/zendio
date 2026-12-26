@@ -799,6 +799,7 @@
     "videoCaptureSaveLabel": "Desa la nota",
     "videoConfigHint": "Mostra les respostes als llocs de vídeo acceptats per capturar marques de temps i notes",
     "videoConfigTitle": "Mode de vídeo",
+    "videoConfirmPart": "Confirma que el fotograma és de {part}",
     "videoControlBarAutoPauseLabel": "Pausa el vídeo mentre s' edita",
     "videoControlBarNoteAriaLabel": "Afegeix una nota de vídeo",
     "videoControlBarNotePlaceholder": "Afegeix una nota",

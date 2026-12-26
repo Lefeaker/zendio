@@ -799,6 +799,7 @@
     "videoCaptureSaveLabel": "గమనికను భద్రపరచండి",
     "videoConfigHint": "టైమ్స్టాంపులు మరియు గమనికలను సంగ్రహించడానికి మద్దతు ఉన్న వీడియో సైట్లలో ప్రాంప్ట్లను చూపించండి",
     "videoConfigTitle": "వీడియో మోడ్",
+    "videoConfirmPart": "ఈ ఫ్రేమ్ {part}కి చెందినదని నిర్ధారించండి",
     "videoControlBarAutoPauseLabel": "ఎడిట్ చేసేటప్పుడు వీడియోని ఆపండి",
     "videoControlBarNoteAriaLabel": "వీడియో గమనికను జోడించండి",
     "videoControlBarNotePlaceholder": "గమనికను జోడించండి",

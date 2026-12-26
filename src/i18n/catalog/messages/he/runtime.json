@@ -892,6 +892,7 @@
   "saveFailureValidation": "בדוק את התוכן ולשמור את היעד, נסה שוב.",
   "saveFailureAttachmentCapacity": "יותר מדי או יותר מדי החזקות גדולות. להסיר כמה צילומי מסך או פיצול יצוא זה.",
   "saveFailureClassification": "סיווג תוכן נכשל. בדוק את הגדרות הסיווג ולנסות שוב.",
+  "videoConfirmPart": "אישור שהתמונה שייכת ל־{part}",
   "videoPartSwitching": "מחליף חלק. נא להמתין.",
   "videoDraftOtherTab": "ההערות נמצאות בכרטיסייה אחרת. יש לחזור אליה כדי להמשיך באותה טיוטה.",
   "videoPartMissingFrame": "צילום המסך חסר. לפני השמירה יש לחזור לחלק זה או לבטל את הצילום בלחיצה על הנקודה.",

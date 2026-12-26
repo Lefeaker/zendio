@@ -799,6 +799,7 @@
     "videoCaptureSaveLabel": "Shrani opombo",
     "videoConfigHint": "Prikaži pozive na podprtih video straneh za zajemanje časovnih žigov in zapiskov",
     "videoConfigTitle": "Video način",
+    "videoConfirmPart": "Potrdi, da je posnetek iz {part}",
     "videoControlBarAutoPauseLabel": "Premor video med urejanjem",
     "videoControlBarNoteAriaLabel": "Dodaj video noto",
     "videoControlBarNotePlaceholder": "Dodaj opombo",

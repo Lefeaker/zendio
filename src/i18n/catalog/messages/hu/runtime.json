@@ -892,6 +892,7 @@
   "saveFailureValidation": "Ellenőrizze a tartalmat, és mentse a cél, majd próbálja újra.",
   "saveFailureAttachmentCapacity": "Túl sok vagy túl nagy kötődés. Vegyen ki néhány screenshotot, vagy ossza meg ezt az exportot.",
   "saveFailureClassification": "A tartalom osztályozása nem sikerült. Ellenőrizze a besorolási beállításokat, és próbálja újra.",
+  "videoConfirmPart": "A képkocka megerősítése ehhez a részhez: {part}",
   "videoPartSwitching": "Részváltás. Kérjük, várjon.",
   "videoDraftOtherTab": "A jegyzetek másik lapon vannak. Ott folytathatja ugyanazt a piszkozatot.",
   "videoPartMissingFrame": "Hiányzik a képernyőkép. Mentés előtt térjen vissza ehhez a részhez, vagy kapcsolja ki a képet a ponttal.",

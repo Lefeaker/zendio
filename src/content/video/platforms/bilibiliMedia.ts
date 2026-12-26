@@ -1,0 +1,104 @@
+import { selectedBilibiliEpisode } from './bilibiliParts';
+
+// A video element and even its object URL can outlive a resource selection.
+// Keep only the current load, including loads before the panel is opened.
+const loads = new WeakMap<HTMLVideoElement, MediaLoad>();
+export interface MediaLoad {
+  src: string;
+  stream: HTMLVideoElement['srcObject'];
+  href: string;
+  start: number;
+  cid?: string | null;
+  inspected?: boolean;
+}
+
+function createLoad(video: HTMLVideoElement, href: string, start: number): MediaLoad {
+  const load = { src: video.currentSrc, stream: video.srcObject, href, start };
+  loads.set(video, load);
+  return load;
+}
+
+export function recordBilibiliLoad(event: Event) {
+  const video = event.target;
+  if (!(video instanceof HTMLVideoElement) || video.hasAttribute('data-aiob-frame-copy')) return;
+  if (loads.get(video)?.start !== event.timeStamp)
+    createLoad(video, video.ownerDocument.location.href, event.timeStamp);
+}
+
+export function mediaLoad(video: HTMLVideoElement) {
+  const load = loads.get(video);
+  if (load && load.src === video.currentSrc && load.stream === video.srcObject) return load;
+  const doc = video.ownerDocument;
+  const initial = doc.defaultView?.performance.getEntriesByType?.('navigation')[0]?.name;
+  return createLoad(video, initial ?? doc.location.href, 0);
+}
+
+export function decoded(video: HTMLVideoElement) {
+  if (video.src && video.src !== video.currentSrc) return false;
+  return (
+    video.readyState >= 2 || !(video.currentSrc || video.srcObject || video.querySelector('source'))
+  );
+}
+
+function contentId(name: string) {
+  return /\/(\d{6,})-\d+-\d+\.m4s(?:[?#]|$)/u.exec(name)?.[1];
+}
+
+// A Bilibili MediaSource has a blob URL. Read only completed Bilibili
+// segment identifiers for this load, never fetch or retain signed URLs.
+// Mixed traffic (e.g. preloading) is not evidence for a single episode.
+function includeSegments(load: MediaLoad, entries: PerformanceEntry[]) {
+  for (const entry of entries) {
+    if (load.cid === null || load.inspected) return;
+    if (
+      entry.startTime < load.start ||
+      !/^https:\/\/(?:[\w-]+\.)*bilivideo\.(?:com|cn)\//iu.test(entry.name)
+    )
+      continue;
+    const cid = contentId(entry.name);
+    if (cid) load.cid = load.cid && load.cid !== cid ? null : cid;
+  }
+}
+
+// Long courses can fill the page's resource timing buffer before P3.
+// Listen only between loadstart and the first decoded frame, without
+// increasing the page's buffer or changing any network requests.
+export function observeBilibiliSegments(video: HTMLVideoElement) {
+  const load = mediaLoad(video);
+  const Observer = video.ownerDocument.defaultView?.PerformanceObserver;
+  if (!load.src.startsWith('blob:') || !Observer?.supportedEntryTypes?.includes('resource')) return;
+  const observer = new Observer((list) => includeSegments(load, list.getEntries()));
+  observer.observe({ entryTypes: ['resource'] });
+  return () => {
+    includeSegments(load, observer.takeRecords());
+    observer.disconnect();
+  };
+}
+
+export function episodeEvidence(
+  video: HTMLVideoElement,
+  load: MediaLoad,
+  part: number | undefined
+) {
+  const selected = selectedBilibiliEpisode(video.ownerDocument);
+  if (!selected) return;
+  if (part !== selected.part) return false;
+  if (
+    selected.seconds !== undefined &&
+    Number.isFinite(video.duration) &&
+    Math.abs(video.duration - selected.seconds) > 1
+  )
+    return false;
+  if (!selected.cid) return;
+  if (!load.inspected) {
+    if (load.src.startsWith('blob:')) {
+      // Also cover a session started after the media was already playing.
+      includeSegments(
+        load,
+        video.ownerDocument.defaultView?.performance.getEntriesByType?.('resource') ?? []
+      );
+    } else load.cid = contentId(load.src) ?? null;
+    load.inspected = true;
+  }
+  if (load.cid) return load.cid === selected.cid;
+}

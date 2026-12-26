@@ -27,7 +27,7 @@ export function timestampScreenshotState(
   if (!capture.screenshotRequested) return 'off';
   if (capture.screenshot || missingOriginal(capture)) return 'on';
   if (encodings.has(capture)) return 'pending';
-  if (currentPart && (capture.screenshotPreparationFailed || !belongsToPart(capture, currentPart)))
+  if ((currentPart && capture.screenshotPreparationFailed) || !belongsToPart(capture, currentPart))
     return 'requires-part';
   if (capture.screenshotPreparationFailed) return 'off';
   return 'pending';

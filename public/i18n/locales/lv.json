@@ -799,6 +799,7 @@
     "videoCaptureSaveLabel": "Saglabāt piezīmi",
     "videoConfigHint": "Rādīt uzvednes atbalstītajās video vietnēs, lai uzņemtu laika zīmogus un piezīmes",
     "videoConfigTitle": "Video režīms",
+    "videoConfirmPart": "Apstiprināt, ka kadrs pieder {part}",
     "videoControlBarAutoPauseLabel": "Pauzēt video rediģēšanas laikā",
     "videoControlBarNoteAriaLabel": "Pievienot video piezīmi",
     "videoControlBarNotePlaceholder": "Pievienot piezīmi",

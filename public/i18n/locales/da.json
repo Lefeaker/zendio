@@ -799,6 +799,7 @@
     "videoCaptureSaveLabel": "Gem note",
     "videoConfigHint": "Vis instruktioner på understøttede videosider for at indfange tidsstempler og noter",
     "videoConfigTitle": "Videotilstand",
+    "videoConfirmPart": "Bekræft billedet for {part}",
     "videoControlBarAutoPauseLabel": "Pause video under redigering",
     "videoControlBarNoteAriaLabel": "Tilføj videonote",
     "videoControlBarNotePlaceholder": "Tilføj note",

@@ -799,6 +799,7 @@
     "videoCaptureSaveLabel": "노트 저장",
     "videoConfigHint": "지원되는 비디오 사이트에서 타임스탬프와 노트를 캡처하기 위한 프롬프트 표시",
     "videoConfigTitle": "비디오 모드",
+    "videoConfirmPart": "현재 화면이 {part}에 속함을 확인",
     "videoControlBarAutoPauseLabel": "편집하는 동안 동영상 일시정지",
     "videoControlBarNoteAriaLabel": "동영상 메모 추가",
     "videoControlBarNotePlaceholder": "메모 추가",

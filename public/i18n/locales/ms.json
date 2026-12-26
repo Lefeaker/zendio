@@ -799,6 +799,7 @@
     "videoCaptureSaveLabel": "Simpan nota",
     "videoConfigHint": "Menyampaikan prompt pada situs video yang didukung untuk menangkap timestamp dan catatan",
     "videoConfigTitle": "Mode video",
+    "videoConfirmPart": "Sahkan bingkai ini daripada {part}",
     "videoControlBarAutoPauseLabel": "Jeda video ketika menyunting",
     "videoControlBarNoteAriaLabel": "Tambah nota video",
     "videoControlBarNotePlaceholder": "Tambahkan nota",

@@ -892,6 +892,7 @@
   "saveFailureValidation": "Sprawdź zawartość i zapisz cel, a następnie spróbuj ponownie.",
   "saveFailureAttachmentCapacity": "Zbyt wiele lub zbyt duże przywiązania. Usuń kilka zrzutów ekranu lub podzielić ten eksport.",
   "saveFailureClassification": "Klasyfikacja treści nie powiodła się. Sprawdź ustawienia klasyfikacji i spróbuj ponownie.",
+  "videoConfirmPart": "Potwierdź, że kadr pochodzi z {part}",
   "videoPartSwitching": "Zmiana części. Poczekaj.",
   "videoDraftOtherTab": "Notatki do filmu są w innej karcie. Wróć tam, aby kontynuować ten sam szkic.",
   "videoPartMissingFrame": "Brak zrzutu. Wróć do tej części lub wyłącz zrzut kropką przed zapisaniem.",

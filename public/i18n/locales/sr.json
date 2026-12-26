@@ -799,6 +799,7 @@
     "videoCaptureSaveLabel": "Сачувајте белешке",
     "videoConfigHint": "Показати попут на подржаним видео сајтовима за снимање временских ознака и белешка",
     "videoConfigTitle": "Мода видео",
+    "videoConfirmPart": "Потврди да кадар припада делу {part}",
     "videoControlBarAutoPauseLabel": "Прекидање видео током уређивања",
     "videoControlBarNoteAriaLabel": "Додајте видео белешке",
     "videoControlBarNotePlaceholder": "Додајте белешке",

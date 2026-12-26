@@ -799,6 +799,7 @@
     "videoCaptureSaveLabel": "Save note",
     "videoConfigHint": "Show prompts on supported video sites to capture timestamps and notes",
     "videoConfigTitle": "Video mode",
+    "videoConfirmPart": "Confirm this frame belongs to {part}",
     "videoControlBarAutoPauseLabel": "Pause video while editing",
     "videoControlBarNoteAriaLabel": "Add video note",
     "videoControlBarNotePlaceholder": "Add note",

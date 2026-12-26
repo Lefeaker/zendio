@@ -892,6 +892,7 @@
   "saveFailureValidation": "Tarkista sisältö ja tallenna kohde, yritä sitten uudelleen.",
   "saveFailureAttachmentCapacity": "Liian monta tai liian suurta liitettä. Poista joitakin kuvakaappauksia tai jaa tämä vienti.",
   "saveFailureClassification": "Sisältöluokitus epäonnistui. Tarkista luokitteluasetukset ja yritä uudelleen.",
+  "videoConfirmPart": "Vahvista, että kuva kuuluu osaan {part}",
   "videoPartSwitching": "Vaihdetaan osaa. Odota.",
   "videoDraftOtherTab": "Videon muistiinpanot ovat toisella välilehdellä. Jatka samaa luonnosta siellä.",
   "videoPartMissingFrame": "Kuvakaappaus puuttuu. Palaa tähän osaan tai poista kaappaus käytöstä pisteestä ennen tallennusta.",

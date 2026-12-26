@@ -799,6 +799,7 @@
     "videoCaptureSaveLabel": "Lưu chú",
     "videoConfigHint": "Hiện dấu nhắc trên các nơi Mạng được hỗ trợ để ghi chú thời gian",
     "videoConfigTitle": "Chế độ ảnh động",
+    "videoConfirmPart": "Xác nhận khung hình này thuộc {part}",
     "videoControlBarAutoPauseLabel": "Tạm dừng video trong khi biên tập",
     "videoControlBarNoteAriaLabel": "Thêm ghi chú ảnh động",
     "videoControlBarNotePlaceholder": "Thêm chú thích",

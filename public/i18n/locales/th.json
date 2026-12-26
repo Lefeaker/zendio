@@ -799,6 +799,7 @@
     "videoCaptureSaveLabel": "บันทึกจดหมาย",
     "videoConfigHint": "แสดงการแจ้งเตือนบนเว็บไซต์ที่รองรับวิดีโอ เพื่อจับภาพเวลาและบันทึกย่อ",
     "videoConfigTitle": "โหมดวิดีโอ",
+    "videoConfirmPart": "ยืนยันว่าภาพนี้มาจาก {part}",
     "videoControlBarAutoPauseLabel": "หยุดวิดีโอชั่วคราวขณะทําการแก้ไข",
     "videoControlBarNoteAriaLabel": "เพิ่มบันทึกย่อของภาพ",
     "videoControlBarNotePlaceholder": "เพิ่มบันทึกย่อ",

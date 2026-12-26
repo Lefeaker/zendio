@@ -1,6 +1,6 @@
 import { withRequestDeadline } from '../../shared/utils/requestDeadline';
 import { formatPanelTime } from './videoTimeMath';
-import { timestampPart } from './platforms/bilibiliParts';
+import { belongsToPart, timestampPart } from './platforms/bilibiliParts';
 import {
   showSessionExportNotice,
   clearSessionExportNotice
@@ -114,27 +114,34 @@ export async function prepareVideoRecoveryCaptures(
 
 export async function checkPartScreenshots(context: VideoSessionOperationContext) {
   const { state, doc } = context;
-  if (state.platform !== 'bilibili' || state.exportAttempt || !state.currentPart) return true;
+  if (state.platform !== 'bilibili' || state.exportAttempt) return true;
   if (!state.captures.some((c) => c.kind === 'timestamp' && c.screenshotRequested && !c.screenshot))
     return true;
   const captures = state.captures;
-  const pending = referencedScreenshots(context, captures)
-    .map(pendingCanvasEncoding)
-    .filter((encoding) => encoding !== undefined);
+  const required = referencedScreenshots(context, captures);
+  if (
+    !state.currentPart &&
+    !required.some((row) => !belongsToPart(row) || pendingCanvasEncoding(row) !== undefined)
+  )
+    return true;
+  const pending = required.map(pendingCanvasEncoding).filter((encoding) => encoding !== undefined);
   if (pending.length) {
+    // The ending coordinator already owns Finish. Its lock must stay held
+    // across this wait, not cancel the operation that acquired it.
+    const ending = state.ending;
     // Join only frames already copied to a canvas. A stalled encoder must
     // still leave the user a way to finish without that attachment.
     await withRequestDeadline(15_000, {}, () => Promise.allSettled(pending)).catch(() => undefined);
     if (
       state.captures !== captures ||
-      state.ending ||
+      state.ending !== ending ||
       state.disconnected ||
       state.exporting ||
       state.saving
     )
       return false;
   }
-  const missing = referencedScreenshots(context, captures).find(
+  const missing = (pending.length ? referencedScreenshots(context, captures) : required).find(
     (row) => !row.screenshot && !missingOriginal(row)
   );
   if (missing) {

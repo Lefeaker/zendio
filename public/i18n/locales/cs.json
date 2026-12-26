@@ -799,6 +799,7 @@
     "videoCaptureSaveLabel": "Uložit poznámku",
     "videoConfigHint": "Zobrazovat podněty na podporovaných videích pro zachycení časových razítek a poznámek",
     "videoConfigTitle": "Video režim",
+    "videoConfirmPart": "Potvrdit, že snímek patří k {part}",
     "videoControlBarAutoPauseLabel": "Zastavit video při editaci",
     "videoControlBarNoteAriaLabel": "Přidat video poznámku",
     "videoControlBarNotePlaceholder": "Přidat poznámku",

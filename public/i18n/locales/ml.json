@@ -799,6 +799,7 @@
     "videoCaptureSaveLabel": "കുറിപ്പ് സൂക്ഷിക്കുക",
     "videoConfigHint": "ടൈംസ്റ്റാമ്പുകളും കുറിപ്പുകളും പിടിച്ചെടുക്കാൻ പിന്തുണയ്ക്കുന്ന വീഡിയോ സൈറ്റുകളിൽ നിർദ്ദേശങ്ങൾ കാണിക്കുക",
     "videoConfigTitle": "വീഡിയോ മോഡ്",
+    "videoConfirmPart": "ഈ ഫ്രെയിം {part} ൽ നിന്നുള്ളതാണെന്ന് സ്ഥിരീകരിക്കുക",
     "videoControlBarAutoPauseLabel": "എഡിറ്റ് ചെയ്യുമ്പോൾ വീഡിയോ താൽക്കാലികമായി നിർത്തുക",
     "videoControlBarNoteAriaLabel": "വീഡിയോ കുറിപ്പ് ചേർക്കുക",
     "videoControlBarNotePlaceholder": "കുറിപ്പ് ചേർക്കുക",

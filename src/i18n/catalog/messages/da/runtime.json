@@ -892,6 +892,7 @@
   "saveFailureValidation": "Kontroller indholdet og gemme destinationen, så prøv igen.",
   "saveFailureAttachmentCapacity": "For mange eller for store vedhæftede filer. Fjern nogle screenshots eller split denne eksport.",
   "saveFailureClassification": "Indholdsklassificering mislykkedes. Tjek klassificeringsindstillinger og prøv igen.",
+  "videoConfirmPart": "Bekræft billedet for {part}",
   "videoPartSwitching": "Skifter del. Vent venligst.",
   "videoDraftOtherTab": "Noter til videoen er på en anden fane. Gå tilbage dertil for at fortsætte i samme kladde.",
   "videoPartMissingFrame": "Skærmbillede mangler. Gå tilbage til denne del, eller slå skærmbilledet fra med prikken før du gemmer.",

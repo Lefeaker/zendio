@@ -30,7 +30,7 @@ export function focusTimestampCapture(
   }
   const doc = video.ownerDocument;
   const part = context.state.currentPart;
-  if (part && !belongsToPart(capture, part)) {
+  if (!belongsToPart(capture, part)) {
     if (!timestampPart(capture)) return;
     const target = detectVideoIdentity(capture.url);
     if (

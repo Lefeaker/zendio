@@ -799,6 +799,7 @@
     "videoCaptureSaveLabel": "Запис на бележка",
     "videoConfigHint": "Показване на подкани за поддържани видео сайтове за заснемане на времеви печати и бележки",
     "videoConfigTitle": "Видео режим",
+    "videoConfirmPart": "Потвърди кадъра за {part}",
     "videoControlBarAutoPauseLabel": "Пауза на видеото при редактиране",
     "videoControlBarNoteAriaLabel": "Добавяне на видео бележка",
     "videoControlBarNotePlaceholder": "Добавяне на бележка",

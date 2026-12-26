@@ -892,6 +892,7 @@
   "saveFailureValidation": "Patikrinkite turinį ir išsaugokite paskirties vietą, tada bandykite dar kartą.",
   "saveFailureAttachmentCapacity": "Per daug ar per daug priedų. Pašalinti keletą ekrano nuotraukų arba padalinti šį eksportą.",
   "saveFailureClassification": "Turinio klasifikavimas nepavyko. Patikrinkite klasifikavimo nustatymus ir bandykite dar kartą.",
+  "videoConfirmPart": "Patvirtinti, kad kadras priklauso {part}",
   "videoPartSwitching": "Keičiama dalis. Palaukite.",
   "videoDraftOtherTab": "Pastabos yra kitame skirtuke. Grįžkite ten tęsti to paties juodraščio.",
   "videoPartMissingFrame": "Trūksta ekrano kopijos. Prieš įrašydami grįžkite į šią dalį arba išjunkite kopiją tašku.",

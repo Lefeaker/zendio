@@ -1,43 +1,99 @@
+import { UnmarkedTimestamps } from './bilibiliParts';
+import { decoded, episodeEvidence, mediaLoad, type MediaLoad } from './bilibiliMedia';
+import { detectVideoIdentity } from '../utils';
 import type { VideoTimestampCapture } from '../types';
 
-type Media = { video: HTMLVideoElement; src: string; stream: HTMLVideoElement['srcObject'] };
-type Binding = Media & { key: string; href: string; part: number | undefined };
+interface Target {
+  key: string;
+  href: string;
+  part: number | undefined;
+}
+type Binding = Target & { video: HTMLVideoElement; load: MediaLoad };
 
-function decoded(video: HTMLVideoElement) {
-  // A declared source may point at a new resource while currentSrc still
-  // exposes the old decoded frame. Source-less players have no such signal.
-  if (video.src && video.src !== video.currentSrc) return false;
+function sameTarget(a: Target, b: Target) {
+  return a.key === b.key && (a.part ?? 1) === (b.part ?? 1);
+}
+
+function initialRoute(load: MediaLoad, target: Target) {
+  if (load.href === target.href) return true;
+  const origin = detectVideoIdentity(load.href);
+  if (origin.platform !== 'bilibili') return true;
   return (
-    video.readyState >= 2 || !(video.currentSrc || video.srcObject || video.querySelector('source'))
+    origin.storageKey === target.key &&
+    (Number(new URL(load.href).searchParams.get('p')) || 1) === (target.part ?? 1)
   );
 }
 
-function sameMedia(media: Media, video: HTMLVideoElement) {
-  return (
-    media.video === video && media.src === video.currentSrc && media.stream === video.srcObject
-  );
-}
-
-// URL changes and media loads arrive in either order. Keep the last matched
-// pair until the second half arrives. No timer can establish frame ownership.
+// Bind a decoded load, never a reusable player node. A load can be observed
+// before the address changes. A second address without an intervening load
+// leaves multiple possible owners and requires independent evidence.
 export class BilibiliPlayback {
   private bound?: Binding;
-  private loading?: { video: HTMLVideoElement; src: string; part: number | undefined };
-  private readonly unresolved = new Set<VideoTimestampCapture>();
+  private target?: Target;
+  private loading?: { load: MediaLoad; target: Target };
+  private ambiguous = false;
   private waiting = false;
+  private readonly unresolved = new UnmarkedTimestamps();
+  private candidate: Binding | undefined;
 
   get switching() {
     return this.waiting;
   }
+  get confirmation() {
+    return this.candidate;
+  }
 
   remember(capture: VideoTimestampCapture) {
-    if (this.bound && !this.bound.part) this.unresolved.add(capture);
+    if (this.bound && !this.bound.part) this.unresolved.remember(capture);
   }
 
   accepts(video: HTMLVideoElement | null): video is HTMLVideoElement {
     return Boolean(
-      video && !this.waiting && this.bound && sameMedia(this.bound, video) && decoded(video)
+      video &&
+      !this.waiting &&
+      this.bound?.video === video &&
+      this.bound.load === mediaLoad(video) &&
+      decoded(video)
     );
+  }
+
+  confirm(candidate: Binding) {
+    const { video, load, href, part } = candidate;
+    if (
+      this.candidate?.load !== load ||
+      this.candidate.href !== href ||
+      this.candidate.part !== part ||
+      !video.isConnected ||
+      video.ownerDocument.location.href !== href ||
+      mediaLoad(video) !== load ||
+      !decoded(video) ||
+      episodeEvidence(video, load, part) === false
+    )
+      return false;
+    this.bind(candidate);
+    return true;
+  }
+
+  private bind(binding: Binding) {
+    this.bound = binding;
+    this.waiting = false;
+    this.ambiguous = false;
+    this.candidate = undefined;
+    delete this.loading;
+  }
+
+  private retirePrevious(next: Target, continuous: boolean) {
+    const prior = this.bound;
+    if (!prior || (continuous && prior.href === next.href)) return false;
+    // p=1 is not enough to display a group, but remains valid historical
+    // evidence if the same BV later turns out to have more than one part.
+    const first =
+      prior.key === next.key && !prior.part && new URL(prior.href).searchParams.get('p') === '1';
+    if (first && prior.href === next.href && !next.part) {
+      this.unresolved.detach();
+      return false;
+    }
+    return this.unresolved.release(first && next.part ? 1 : undefined);
   }
 
   observe(
@@ -46,62 +102,57 @@ export class BilibiliPlayback {
     part: number | undefined,
     video: HTMLVideoElement | null
   ): boolean {
-    const previous = this.bound;
-    const samePage = previous?.key === key && previous.href === href;
-    const sameSource = Boolean(previous && video && sameMedia(previous, video));
-    // An explicit p=1 only becomes evidence of multipart content once a
-    // second part appears. Never infer this for an unmarked historical link.
-    const firstKnown =
-      previous &&
-      previous.key === key &&
-      !previous.part &&
-      part &&
-      part > 1 &&
-      new URL(previous.href).searchParams.get('p') === '1';
-    const resolvedFirst = firstKnown ? this.resolve(1) : false;
-    if (!samePage || !sameSource) this.unresolved.clear();
-    this.waiting = true;
-    if (!video) return resolvedFirst;
-    const src = video.currentSrc;
-    const stream = video.srcObject;
-    const native = Boolean(src || stream);
-    const moved = Boolean(
-      previous && (previous.key !== key || (previous.part ?? 1) !== (part ?? 1))
-    );
-    const discovery = samePage && !previous?.part && sameSource && Boolean(part);
-    if (!decoded(video)) {
-      // A later navigation can supersede this load before it decodes.
-      const loadingSrc = video.src || src;
-      if (this.loading?.video !== video || this.loading.src !== loadingSrc)
-        this.loading = { video, src: loadingSrc, part: moved ? part : undefined };
-      return resolvedFirst;
-    }
+    const next = { key, href, part };
+    const prior = this.bound;
+    const last = this.target;
+    const load = video ? mediaLoad(video) : undefined;
     if (
-      this.loading?.video === video &&
-      this.loading.src === src &&
-      this.loading.part !== undefined &&
-      this.loading.part !== part
+      last &&
+      !sameTarget(last, next) &&
+      this.waiting &&
+      prior &&
+      !sameTarget(last, prior) &&
+      !this.loading
     )
-      return resolvedFirst;
-    if (previous && (previous.src || previous.stream) && !discovery) {
-      const mediaChanged = previous.src !== src || previous.stream !== stream;
-      if (!native || moved !== mediaChanged) return resolvedFirst;
+      this.ambiguous = true;
+    if (this.candidate?.part && this.candidate.load === load && !sameTarget(this.candidate, next))
+      this.ambiguous = true;
+    this.target = next;
+    this.waiting = true;
+    this.candidate = undefined;
+    const continuous = prior && prior.video === video && prior.load === load;
+    const discovery = continuous && prior.href === href && !prior.part && part;
+    const changed = this.retirePrevious(next, Boolean(continuous));
+    if (!video || !load) return changed;
+    const moved = prior && !sameTarget(prior, next);
+    if (!decoded(video)) {
+      if (moved && !continuous && this.loading?.load !== load)
+        this.loading = { load, target: next };
+      return changed;
     }
-    this.waiting = false;
-    delete this.loading;
-    this.bound = { video, src, stream, key, href, part };
-    return resolvedFirst || Boolean(discovery && part && this.resolve(part));
-  }
 
-  private resolve(part: number) {
-    if (!this.unresolved.size) return false;
-    // Backfill only records made on this exact continuous media instance.
-    for (const capture of this.unresolved) {
-      const target = new URL(capture.url);
-      target.searchParams.set('p', String(part));
-      capture.url = target.href;
+    const binding = { ...next, video, load };
+    if (prior && (prior.load.src || prior.load.stream) && !load.src && !load.stream) return changed;
+    if (continuous && moved && !discovery && (load.src || load.stream)) return changed;
+
+    // A positive content ID match can resolve overlapping navigation. A
+    // mismatch vetoes even user confirmation until a matching frame arrives.
+    const evidence = episodeEvidence(video, load, part);
+    if (evidence === false) return changed;
+    if (evidence === undefined && !discovery && (load.src || load.stream)) {
+      if (this.loading?.load === load && !sameTarget(this.loading.target, next)) return changed;
+      if (!prior && !initialRoute(load, next)) return changed;
+
+      // A decoded replacement with no corresponding route is ambiguous.
+      // A later, unrelated navigation cannot retroactively claim it.
+      const replacement = prior && !continuous && !moved;
+      const unmarkedReload = prior && !part && prior.video === video;
+      if (!continuous && (this.ambiguous || (replacement && !unmarkedReload))) {
+        this.candidate = binding;
+        return changed;
+      }
     }
-    this.unresolved.clear();
-    return true;
+    this.bind(binding);
+    return discovery ? this.unresolved.release(discovery) : changed;
   }
 }

@@ -799,6 +799,7 @@
     "videoCaptureSaveLabel": "Simpan catatan",
     "videoConfigHint": "Tampilkan prompt pada situs video yang didukung untuk menangkap penanda waktu dan catatan",
     "videoConfigTitle": "Mode video",
+    "videoConfirmPart": "Konfirmasi bahwa gambar ini dari {part}",
     "videoControlBarAutoPauseLabel": "Jeda video ketika mengedit",
     "videoControlBarNoteAriaLabel": "Tambah catatan video",
     "videoControlBarNotePlaceholder": "Tambah catatan",

@@ -892,6 +892,7 @@
   "saveFailureValidation": "请检查内容和保存位置后重试。",
   "saveFailureAttachmentCapacity": "附件数量过多或体积过大。请减少截图，或分批导出。",
   "saveFailureClassification": "内容分类失败。请检查分类设置后重试。",
+  "videoConfirmPart": "确认当前画面属于 {part}",
   "videoPartSwitching": "正在切换分 P，请稍候。",
   "videoDraftOtherTab": "此视频已在其他标签页记笔记。请返回原标签页继续编辑同一份草稿。",
   "videoPartMissingFrame": "截图尚未完成。请回到该分 P 补截，或点击对应圆点取消截图后保存。",

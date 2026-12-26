@@ -296,7 +296,8 @@ describe('videoScreenshotPreparationQueue', () => {
     const player = new BilibiliPlayback();
     const url = 'https://www.bilibili.com/video/BV1xx411c7mD';
     const video = createVideoHarness({ currentTime: 42 }).video;
-    document.body.append(video);
+    const { window } = new JSDOM('', { url: url + '?p=1' });
+    window.document.body.append(video);
     let src = 'blob:first';
     let ready = 4;
     Object.defineProperties(video, {
@@ -307,6 +308,7 @@ describe('videoScreenshotPreparationQueue', () => {
     let part = 1;
     const observe = (p: number) => {
       part = p;
+      window.history.replaceState({}, '', url + '?p=' + part);
       player.observe('bv', url + '?p=' + part, part, video);
     };
     observe(1);
@@ -344,7 +346,13 @@ describe('videoScreenshotPreparationQueue', () => {
       src = 'blob:second-again';
       observe(3);
       expect(player.accepts(video)).toBe(false);
+      const stale = player.confirmation!;
       observe(2);
+      queue.requestAll();
+      expect(frame).not.toHaveBeenCalled();
+      expect(player.confirm(stale)).toBe(false);
+      expect(player.confirmation?.part).toBe(2);
+      expect(player.confirm(player.confirmation!)).toBe(true);
       queue.requestAll();
       await flushAsyncWork();
       expect(frame).toHaveBeenCalledTimes(1);
@@ -352,6 +360,7 @@ describe('videoScreenshotPreparationQueue', () => {
     } finally {
       queue.dispose();
       video.remove();
+      window.close();
     }
   });
 

@@ -11,6 +11,7 @@ type RuntimeFallbackMessageKey =
   | 'saveFailureValidation'
   | 'saveFailureAttachmentCapacity'
   | 'saveFailureClassification'
+  | 'videoConfirmPart'
   | 'videoPartSwitching'
   | 'videoDraftOtherTab'
   | 'videoPartMissingFrame'
@@ -126,6 +127,7 @@ export const RUNTIME_FALLBACK_MESSAGES = {
     'Too many or too large attachments. Remove some screenshots or split this export.',
   saveFailureClassification:
     'Content classification failed. Check classification settings and try again.',
+  videoConfirmPart: 'Confirm this frame belongs to {part}',
   videoPartSwitching: 'Switching parts. Please wait.',
   videoDraftOtherTab:
     'This video has notes in another tab. Return there to continue the same draft.',

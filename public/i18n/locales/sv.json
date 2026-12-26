@@ -799,6 +799,7 @@
     "videoCaptureSaveLabel": "Spara note",
     "videoConfigHint": "Visa uppmaningar på stödda videosidor för att fånga tidsstämplar och anteckningar",
     "videoConfigTitle": "Videoläge",
+    "videoConfirmPart": "Bekräfta att bilden hör till {part}",
     "videoControlBarAutoPauseLabel": "Pausa video när du redigerar",
     "videoControlBarNoteAriaLabel": "Lägga till video note",
     "videoControlBarNotePlaceholder": "Lägg till note",

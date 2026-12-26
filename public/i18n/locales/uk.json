@@ -799,6 +799,7 @@
     "videoCaptureSaveLabel": "Зберегти замітку",
     "videoConfigHint": "Показати підказки на підтримуваних відео сайтах для захоплення частампів і нот",
     "videoConfigTitle": "Відеорежим",
+    "videoConfirmPart": "Підтвердити, що кадр із {part}",
     "videoControlBarAutoPauseLabel": "Використовуйте відео під час редагування",
     "videoControlBarNoteAriaLabel": "Додати відео замітку",
     "videoControlBarNotePlaceholder": "Додати замітку",

@@ -799,6 +799,7 @@
     "videoCaptureSaveLabel": "አስቀምጥ",
     "videoConfigHint": "በተሟላቸው የቪዲዮ ድግግሞሾች ላይ ጥያቄዎችን ያሳዩ፤ የጊዜ ምልክቶችን እና ማስታወሻዎችን ለማግኘት",
     "videoConfigTitle": "የቪዲዮ ሞዴል",
+    "videoConfirmPart": "ይህ ምስል የ{part} መሆኑን አረጋግጥ",
     "videoControlBarAutoPauseLabel": "በማስተካከያ ጊዜ ቪዲዮን ይቆጥሩ",
     "videoControlBarNoteAriaLabel": "ቪዲዮ ማስታወሻ ይጨምሩ",
     "videoControlBarNotePlaceholder": "ማስታወሻ ይጨምሩ",

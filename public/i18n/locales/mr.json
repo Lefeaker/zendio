@@ -799,6 +799,7 @@
     "videoCaptureSaveLabel": "नोंद जतन करा",
     "videoConfigHint": "टाइमस्टॅम्प आणि नोट्स घेण्यासाठी समर्थित व्हिडिओ संकेतस्थळांवर संकेत दाखवा",
     "videoConfigTitle": "व्हिडिओ मोड",
+    "videoConfirmPart": "ही फ्रेम {part} ची आहे याची खात्री करा",
     "videoControlBarAutoPauseLabel": "संपादन करताना व्हिडिओ थांबवा",
     "videoControlBarNoteAriaLabel": "व्हिडिओ नोंद जोडा",
     "videoControlBarNotePlaceholder": "नोंद जोडा",

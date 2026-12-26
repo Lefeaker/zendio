@@ -799,6 +799,7 @@
     "videoCaptureSaveLabel": "নোট সংরক্ষণ করুন",
     "videoConfigHint": "টাইমস্ট্যাম্প এবং নোটগুলি ক্যাপচার করার জন্য সমর্থিত ভিডিও সাইটগুলিতে অনুরোধগুলি দেখান",
     "videoConfigTitle": "ভিডিও মোড",
+    "videoConfirmPart": "ফ্রেমটি {part}-এর বলে নিশ্চিত করুন",
     "videoControlBarAutoPauseLabel": "সম্পাদনা করার সময় ভিডিও বিরতি দিন",
     "videoControlBarNoteAriaLabel": "ভিডিও নোট যোগ করুন",
     "videoControlBarNotePlaceholder": "নোট যোগ করুন",

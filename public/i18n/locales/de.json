@@ -799,6 +799,7 @@
     "videoCaptureSaveLabel": "Notiz speichern",
     "videoConfigHint": "Eingabeaufforderungen auf unterstützten Video-Websites anzeigen, um Zeitstempel und Notizen zu erfassen",
     "videoConfigTitle": "Video-Modus",
+    "videoConfirmPart": "Bild für {part} bestätigen",
     "videoControlBarAutoPauseLabel": "Video beim Bearbeiten pausieren",
     "videoControlBarNoteAriaLabel": "Videonotiz hinzufügen",
     "videoControlBarNotePlaceholder": "Notiz hinzufügen",

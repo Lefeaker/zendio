@@ -892,6 +892,7 @@
   "saveFailureValidation": "Provjerite sadržaj i sačuvajte destinaciju, a zatim pokušajte ponovno.",
   "saveFailureAttachmentCapacity": "Previše ili prevelika prijenosa. Uklonite neke snimke ili razdvojite ovaj izvoz.",
   "saveFailureClassification": "Klasifikacija sadržaja nije uspjela. Provjerite postavke klasifikacije i pokušajte ponovno.",
+  "videoConfirmPart": "Potvrdi da kadar pripada dijelu {part}",
   "videoPartSwitching": "Promjena dijela. Pričekajte.",
   "videoDraftOtherTab": "Bilješke su na drugoj kartici. Vratite se tamo za nastavak iste skice.",
   "videoPartMissingFrame": "Nedostaje snimka zaslona. Vratite se na ovaj dio ili isključite snimku točkom prije spremanja.",

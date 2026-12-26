@@ -799,6 +799,7 @@
     "videoCaptureSaveLabel": "نوٹ محفوظ کریں",
     "videoConfigHint": "ٹائم اسٹیمپ اور نوٹ لینے کے لیے سپورٹڈ ویڈیو سائٹس پر پرمپٹس دکھائیں",
     "videoConfigTitle": "ویڈیو موڈ",
+    "videoConfirmPart": "تصدیق کریں کہ یہ فریم {part} کا ہے",
     "videoControlBarAutoPauseLabel": "ترمیم کرتے وقت ویڈیو کو روک دیں",
     "videoControlBarNoteAriaLabel": "ویڈیو نوٹ شامل کریں",
     "videoControlBarNotePlaceholder": "نوٹ شامل کریں",

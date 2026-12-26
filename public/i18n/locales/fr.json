@@ -799,6 +799,7 @@
     "videoCaptureSaveLabel": "Sauvegarder la note",
     "videoConfigHint": "Afficher les invites sur les sites vidéo supportés pour capturer les horodatages et notes",
     "videoConfigTitle": "Mode vidéo",
+    "videoConfirmPart": "Confirmer que cette image vient de {part}",
     "videoControlBarAutoPauseLabel": "Mettre la vidéo en pause pendant la modification",
     "videoControlBarNoteAriaLabel": "Ajouter une note vidéo",
     "videoControlBarNotePlaceholder": "Ajouter une note",

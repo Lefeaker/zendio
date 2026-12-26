@@ -799,6 +799,7 @@
     "videoCaptureSaveLabel": "Išsaugoti raštelį",
     "videoConfigHint": "Rodyti raginimus palaikomuose vaizdo tinklalapiuose užfiksuoti laiko žymes ir užrašus",
     "videoConfigTitle": "Video veiksena",
+    "videoConfirmPart": "Patvirtinti, kad kadras priklauso {part}",
     "videoControlBarAutoPauseLabel": "Pristabdyti vaizdo įrašą redaguojant",
     "videoControlBarNoteAriaLabel": "Pridėti video notą",
     "videoControlBarNotePlaceholder": "Pridėti pastabą",

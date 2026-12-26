@@ -799,6 +799,7 @@
     "videoCaptureSaveLabel": "Megjegyzés",
     "videoConfigHint": "A támogatott videóoldalak időbélyegzői és jegyzetei megjelenítése",
     "videoConfigTitle": "Video mód",
+    "videoConfirmPart": "A képkocka megerősítése ehhez a részhez: {part}",
     "videoControlBarAutoPauseLabel": "A videó szerkesztése közben szüneteltethető",
     "videoControlBarNoteAriaLabel": "Videó hozzáadása",
     "videoControlBarNotePlaceholder": "Megjegyzés hozzáadása",

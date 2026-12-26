@@ -799,6 +799,7 @@
     "videoCaptureSaveLabel": "Hifadhi ya kumbukumbu",
     "videoConfigHint": "Onyesha huchochea kwenye maeneo ya video yanayosaidiwa kukamata timestamps na maelezo",
     "videoConfigTitle": "Njia ya Video",
+    "videoConfirmPart": "Thibitisha kuwa picha hii ni ya {part}",
     "videoControlBarAutoPauseLabel": "Video ya bure wakati wa kuhariri",
     "videoControlBarNoteAriaLabel": "Ongeza ujumbe wa video",
     "videoControlBarNotePlaceholder": "Ongeza maelezo",

@@ -799,6 +799,7 @@
     "videoCaptureSaveLabel": "Zapisz notatkę",
     "videoConfigHint": "Pokaż podpowiedzi na obsługiwanych stronach wideo, aby uchwycić znaczniki czasu i notatki",
     "videoConfigTitle": "Tryb wideo",
+    "videoConfirmPart": "Potwierdź, że kadr pochodzi z {part}",
     "videoControlBarAutoPauseLabel": "Wstrzymaj odtwarzanie wideo podczas edycji",
     "videoControlBarNoteAriaLabel": "Dodaj notatkę wideo",
     "videoControlBarNotePlaceholder": "Dodaj notatkę",

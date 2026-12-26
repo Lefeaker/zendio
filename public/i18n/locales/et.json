@@ -799,6 +799,7 @@
     "videoCaptureSaveLabel": "Salvesta märkus",
     "videoConfigHint": "Nõuandeid näidatakse toetatud videosaitidel ajatemplite ja märkmete jäädvustamiseks",
     "videoConfigTitle": "Videorežiim",
+    "videoConfirmPart": "Kinnita, et kaader kuulub osale {part}",
     "videoControlBarAutoPauseLabel": "Video peatamine redigeerimisel",
     "videoControlBarNoteAriaLabel": "Lisa video märkus",
     "videoControlBarNotePlaceholder": "Lisa märkus",

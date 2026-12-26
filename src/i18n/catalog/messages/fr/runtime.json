@@ -892,6 +892,7 @@
   "saveFailureValidation": "Vérifiez le contenu et la destination puis réessayez.",
   "saveFailureAttachmentCapacity": "Les pièces jointes sont trop nombreuses ou trop volumineuses. Retirez des captures ou exportez en plusieurs fois.",
   "saveFailureClassification": "Échec du classement. Vérifiez ses paramètres puis réessayez.",
+  "videoConfirmPart": "Confirmer que cette image vient de {part}",
   "videoPartSwitching": "Changement de partie en cours. Veuillez patienter.",
   "videoDraftOtherTab": "Des notes sont ouvertes dans un autre onglet. Revenez-y pour continuer le même brouillon.",
   "videoPartMissingFrame": "Capture manquante. Revenez à cette partie ou désactivez la capture avec le point avant d’enregistrer.",

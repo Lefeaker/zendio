@@ -799,6 +799,7 @@
     "videoCaptureSaveLabel": "குறிப்பைச் சேமிக்கவும்",
     "videoConfigHint": "நேர முத்திரைகள் மற்றும் குறிப்புகளைப் பிடிக்க ஆதரிக்கப்படும் வீடியோ தளங்களில் அறிவுறுத்தல்களைக் காட்டு",
     "videoConfigTitle": "வீடியோ முறை",
+    "videoConfirmPart": "இந்தக் காட்சி {part} பகுதியைச் சேர்ந்தது என உறுதிசெய்",
     "videoControlBarAutoPauseLabel": "எடிட் செய்யும் போது வீடியோவை இடைநிறுத்தவும்",
     "videoControlBarNoteAriaLabel": "வீடியோ குறிப்பைச் சேர்க்கவும்",
     "videoControlBarNotePlaceholder": "குறிப்பைச் சேர்க்கவும்",

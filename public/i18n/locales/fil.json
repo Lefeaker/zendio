@@ -799,6 +799,7 @@
     "videoCaptureSaveLabel": "I-save ang tala",
     "videoConfigHint": "Ipakita ang mga prompt sa mga suportadong site ng video upang makuha ang mga timestamp at mga tala",
     "videoConfigTitle": "Modo ng video",
+    "videoConfirmPart": "Kumpirmahing mula sa {part} ang frame",
     "videoControlBarAutoPauseLabel": "I-pause ang video habang nag-e-edit",
     "videoControlBarNoteAriaLabel": "Magdagdag ng video tala",
     "videoControlBarNotePlaceholder": "Magdagdag ng tala",

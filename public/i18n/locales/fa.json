@@ -799,6 +799,7 @@
     "videoCaptureSaveLabel": "یادداشت Save Note",
     "videoConfigHint": "نشان دادن پیشنهادات در سایت های ویدئویی پشتیبانی شده برای ضبط زمان بندی ها و یادداشت ها",
     "videoConfigTitle": "حالت ویدئو Mode",
+    "videoConfirmPart": "تأیید تعلق این فریم به {part}",
     "videoControlBarAutoPauseLabel": "دانلود فیلم Pause در هنگام ویرایش",
     "videoControlBarNoteAriaLabel": "اضافه کردن یادداشت ویدئویی",
     "videoControlBarNotePlaceholder": "Add Note",

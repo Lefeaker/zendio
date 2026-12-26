@@ -362,6 +362,8 @@ export class VideoSession {
   }
 
   private handleVideoElementChange(element: HTMLVideoElement | null): void {
+    const previous = this.state.videoElement;
+    const candidate = this.state.playback.confirmation;
     handleVideoSessionVideoElementChange({
       element,
       state: this.state,
@@ -371,7 +373,11 @@ export class VideoSession {
     });
     const waiting = this.state.playback.switching;
     this.platformController.observePlayback();
-    if (waiting !== this.state.playback.switching) {
+    if (
+      waiting !== this.state.playback.switching ||
+      (this.state.playback.switching &&
+        (previous !== element || candidate?.load !== this.state.playback.confirmation?.load))
+    ) {
       this.syncPanel();
       if (!this.state.playback.switching) this.screenshotPreparation.requestPendingScreenshots();
     }

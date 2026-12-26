@@ -799,6 +799,7 @@
     "videoCaptureSaveLabel": "sačuvaj beležnicu",
     "videoConfigHint": "Prikaz prompts na podržanim web-mjestima za snimanje časova i beležaka",
     "videoConfigTitle": "Video režim",
+    "videoConfirmPart": "Potvrdi da kadar pripada dijelu {part}",
     "videoControlBarAutoPauseLabel": "Odmor videa dok uredite",
     "videoControlBarNoteAriaLabel": "Dodajte video beležnicu",
     "videoControlBarNotePlaceholder": "Dodajte napomene",

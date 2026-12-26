@@ -1,3 +1,4 @@
+import { recordBilibiliLoad, observeBilibiliSegments } from './platforms/bilibiliMedia';
 import type { DocumentMutationHubApi } from '../runtime/documentMutationTypes';
 import { addsBilibiliParts } from './platforms/bilibiliParts';
 import { findVideoControlTarget, isIgnoredVideoMutationNode } from './videoPromptObserver';
@@ -15,7 +16,14 @@ export interface VideoSessionLifecycleDependencies {
   watchNavigation?: (doc: Document, onChange: () => void) => VideoNavigationWatcher;
 }
 
-const BILI_MEDIA_EVENTS = ['loadstart', 'loadedmetadata', 'loadeddata', 'emptied'] as const;
+const BILI_MEDIA_EVENTS = [
+  'loadstart',
+  'loadedmetadata',
+  'loadeddata',
+  'emptied',
+  'error',
+  'abort'
+] as const;
 const VIDEO_ELEMENT_EVENTS = [
   'loadedmetadata',
   'durationchange',
@@ -25,6 +33,7 @@ const VIDEO_ELEMENT_EVENTS = [
 ] as const;
 
 export class VideoSessionLifecycle {
+  private stopSegments: (() => void) | undefined;
   private stopPartDiscovery: (() => void) | undefined;
   private navigation: EventTarget | undefined;
   private navigationWatcher: VideoNavigationWatcher | null = null;
@@ -60,6 +69,8 @@ export class VideoSessionLifecycle {
   }
 
   stop(): void {
+    this.stopSegments?.();
+    this.stopSegments = undefined;
     this.stopPartDiscovery?.();
     this.stopPartDiscovery = undefined;
     for (const event of BILI_MEDIA_EVENTS)
@@ -109,7 +120,20 @@ export class VideoSessionLifecycle {
   };
 
   private handleMetadata = (event: Event): void => {
-    if (event.target !== this.deps.locateVideoElement()) return;
+    if (
+      !(event.target instanceof HTMLVideoElement) ||
+      event.target !== this.deps.locateVideoElement()
+    )
+      return;
+    if (event.type !== 'loadedmetadata') {
+      this.stopSegments?.();
+      this.stopSegments = undefined;
+    }
+    if (event.type === 'abort' || event.type === 'error') return;
+    if (event.type === 'loadstart') {
+      recordBilibiliLoad(event);
+      this.stopSegments = observeBilibiliSegments(event.target);
+    }
     if (event.type === 'loadedmetadata') this.handleNavigation();
     else this.refreshVideoElement(true);
   };

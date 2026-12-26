@@ -892,6 +892,7 @@
   "saveFailureValidation": "Verifique o conteúdo e o destino e tente novamente.",
   "saveFailureAttachmentCapacity": "Há anexos demais ou muito grandes. Remova algumas capturas de tela ou divida a exportação.",
   "saveFailureClassification": "A classificação falhou. Verifique suas configurações e tente novamente.",
+  "videoConfirmPart": "Confirmar que a imagem é de {part}",
   "videoPartSwitching": "Mudando de parte. Aguarde.",
   "videoDraftOtherTab": "Há notas deste vídeo em outra aba. Volte a ela para continuar o mesmo rascunho.",
   "videoPartMissingFrame": "Falta a captura. Volte a esta parte ou desative a captura no ponto antes de salvar.",

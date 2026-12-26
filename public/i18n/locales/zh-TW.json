@@ -799,6 +799,7 @@
     "videoCaptureSaveLabel": "保存筆記",
     "videoConfigHint": "在支援的影片網站上顯示提示以擷取時間戳和筆記",
     "videoConfigTitle": "影片模式",
+    "videoConfirmPart": "確認目前畫面屬於 {part}",
     "videoControlBarAutoPauseLabel": "自動暫停影片",
     "videoControlBarNoteAriaLabel": "新增影片備註",
     "videoControlBarNotePlaceholder": "新增備註",

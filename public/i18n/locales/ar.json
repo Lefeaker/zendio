@@ -799,6 +799,7 @@
     "videoCaptureSaveLabel": "مذكرة إنقاذ",
     "videoConfigHint": "عرض على مواقع الفيديو المدعومة لالتقاط المصابيح ومذكرات",
     "videoConfigTitle": "أسلوب الفيديو",
+    "videoConfirmPart": "تأكيد أن اللقطة تخص {part}",
     "videoControlBarAutoPauseLabel": "شريط فيديو للتوقف أثناء التحرير",
     "videoControlBarNoteAriaLabel": "مطروحة بالفيديو",
     "videoControlBarNotePlaceholder": "ملحق",

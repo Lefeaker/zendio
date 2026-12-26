@@ -1269,6 +1269,7 @@ export const GENERATED_MESSAGE_KEYS = [
   'videoCaptureSaveLabel',
   'videoConfigHint',
   'videoConfigTitle',
+  'videoConfirmPart',
   'videoControlBarAutoPauseLabel',
   'videoControlBarNoteAriaLabel',
   'videoControlBarNotePlaceholder',

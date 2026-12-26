@@ -799,6 +799,7 @@
     "videoCaptureSaveLabel": "Save Note",
     "videoConfigHint": "הצג הודעות על אתרי וידאו נתמך כדי ללכוד דגימות והערות",
     "videoConfigTitle": "מצב וידאו",
+    "videoConfirmPart": "אישור שהתמונה שייכת ל־{part}",
     "videoControlBarAutoPauseLabel": "וידאו בזמן עריכה",
     "videoControlBarNoteAriaLabel": "הוסף וידאו Note",
     "videoControlBarNotePlaceholder": "הוסף Note",

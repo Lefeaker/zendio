@@ -1,3 +1,4 @@
+import { createContentButtonElement } from '@ui/primitives/button';
 import { getContentI18nResource } from '../i18n/context';
 import { RUNTIME_FALLBACK_MESSAGES } from '@i18n/catalog/runtimeFallbackMessages';
 import type { VideoPanelCallbacks, VideoPanelTexts } from './application/videoPanelModel';
@@ -34,7 +35,8 @@ export class VideoSessionDomController {
   constructor(
     private readonly doc: Document,
     private readonly viewFactory: VideoSessionViewFactory,
-    private readonly hintManager: VideoHintManager
+    private readonly hintManager: VideoHintManager,
+    private readonly onPlaybackConfirmed?: () => void
   ) {}
 
   async waitForDocumentReady(): Promise<void> {
@@ -125,23 +127,7 @@ export class VideoSessionDomController {
 
     const root = this.doc.getElementById('aiob-video-panel')?.shadowRoot;
     if (root) {
-      const mode =
-        state.platform === 'bilibili' && state.otherTab
-          ? 'other-tab'
-          : state.platform === 'bilibili' && state.videoElement && state.playback.switching
-            ? 'switching'
-            : undefined;
-      const old = root.querySelector<HTMLElement>('[data-video-notice]');
-      if (mode) {
-        const notice = old ?? this.doc.createElement('aside');
-        notice.className = 'surface-window-footer';
-        notice.setAttribute('role', 'status');
-        notice.dataset.videoNotice = mode;
-        const key = mode === 'other-tab' ? 'videoDraftOtherTab' : 'videoPartSwitching';
-        notice.textContent =
-          getContentI18nResource()?.messages[key] ?? RUNTIME_FALLBACK_MESSAGES[key];
-        if (!old) root.querySelector('.surface-window-body')?.prepend(notice);
-      } else old?.remove();
+      this.syncPlaybackNotice(root, state);
       const notice = root.querySelector<HTMLElement>(
         '[data-session-export-notice][data-notice-capture-id]'
       );
@@ -163,6 +149,48 @@ export class VideoSessionDomController {
       currentPart: state.currentPart,
       commentDrafts: this.commentDrafts
     });
+  }
+
+  private syncPlaybackNotice(root: ShadowRoot, state: VideoSessionState) {
+    const mode =
+      state.platform !== 'bilibili'
+        ? undefined
+        : state.videoElement && state.playback.switching
+          ? 'switching'
+          : state.otherTab
+            ? 'other-tab'
+            : undefined;
+    const old = root.querySelector<HTMLElement>('[data-video-notice]');
+    if (!mode) {
+      old?.remove();
+      return;
+    }
+    const notice = old ?? this.doc.createElement('aside');
+    notice.className = 'surface-window-footer';
+    notice.setAttribute('role', 'status');
+    notice.dataset.videoNotice = mode;
+    const messages = getContentI18nResource()?.messages;
+    const candidate = state.playback.confirmation;
+    if (mode === 'switching' && candidate && this.onPlaybackConfirmed) {
+      const label = messages?.videoConfirmPart ?? RUNTIME_FALLBACK_MESSAGES.videoConfirmPart;
+      notice.replaceChildren(
+        createContentButtonElement({
+          label: label.replace('{part}', 'P' + (candidate.part ?? 1)),
+          variant: 'secondary',
+          size: 'sm',
+          classSlots: ['btn', 'secondary'],
+          dataAttributes: { confirmVideoPart: 'true' },
+          onClick: () => {
+            if (!state.ending && !state.disconnected && state.playback.confirm(candidate))
+              this.onPlaybackConfirmed?.();
+          }
+        })
+      );
+    } else {
+      const key = mode === 'other-tab' ? 'videoDraftOtherTab' : 'videoPartSwitching';
+      notice.textContent = messages?.[key] ?? RUNTIME_FALLBACK_MESSAGES[key];
+    }
+    if (!old) root.querySelector('.surface-window-body')?.prepend(notice);
   }
 
   setCommentDrafts(drafts: Record<string, string>): void {

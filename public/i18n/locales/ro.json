@@ -799,6 +799,7 @@
     "videoCaptureSaveLabel": "Salvează nota",
     "videoConfigHint": "Afișează prompte pe site-urile video acceptate pentru a captura marcaje de timp și note",
     "videoConfigTitle": "Modul video",
+    "videoConfirmPart": "Confirmă că imaginea aparține de {part}",
     "videoControlBarAutoPauseLabel": "Pauză video în timp ce editați",
     "videoControlBarNoteAriaLabel": "Adaugă notă video",
     "videoControlBarNotePlaceholder": "Adaugă notă",

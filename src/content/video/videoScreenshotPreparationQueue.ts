@@ -56,7 +56,7 @@ class BackgroundVideoScreenshotPreparationQueue implements VideoScreenshotPrepar
     const part =
       captures.length &&
       (this.args.getCurrentPart ? this.args.getCurrentPart() : playingPart(this.args.doc));
-    return part ? captures.filter((capture) => belongsToPart(capture, part)) : captures;
+    return captures.filter((capture) => belongsToPart(capture, part));
   }, this.requestStore);
   private readonly hiddenRetry = new VideoScreenshotHiddenRetryController({
     doc: this.args.doc,

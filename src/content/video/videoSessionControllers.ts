@@ -181,7 +181,12 @@ export function createVideoSessionControllers(args: {
       captureId,
       screenshot
     });
-  const dom = new VideoSessionDomController(doc, dependencies.viewFactory, hintManager);
+  const dom = new VideoSessionDomController(
+    doc,
+    dependencies.viewFactory,
+    hintManager,
+    handleUrlChange
+  );
   const draftDestinationState = suppressDraftDestinationRestore
     ? {
         get metadata() {

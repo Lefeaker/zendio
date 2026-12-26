@@ -799,6 +799,7 @@
     "videoCaptureSaveLabel": "Save not",
     "videoConfigHint": "Video sitelerini zamantamps yakalamak ve notları yakalamak için destekledim",
     "videoConfigTitle": "Video modu",
+    "videoConfirmPart": "Görüntünün {part} bölümüne ait olduğunu doğrula",
     "videoControlBarAutoPauseLabel": "Pause video düzenleme yaparken",
     "videoControlBarNoteAriaLabel": "Video notu ekle",
     "videoControlBarNotePlaceholder": "Add not not",

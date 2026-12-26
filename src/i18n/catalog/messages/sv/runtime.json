@@ -892,6 +892,7 @@
   "saveFailureValidation": "Kontrollera innehållet och spara destination, försök sedan igen.",
   "saveFailureAttachmentCapacity": "För många eller för stora bilagor. Ta bort vissa skärmdumpar eller dela denna export.",
   "saveFailureClassification": "Innehållsklassificeringen misslyckades. Kontrollera klassificeringsinställningar och försök igen.",
+  "videoConfirmPart": "Bekräfta att bilden hör till {part}",
   "videoPartSwitching": "Byter del. Vänta lite.",
   "videoDraftOtherTab": "Anteckningar för videon finns på en annan flik. Gå tillbaka dit för att fortsätta med samma utkast.",
   "videoPartMissingFrame": "Skärmbild saknas. Gå tillbaka till den här delen eller stäng av skärmbilden via punkten innan du sparar.",

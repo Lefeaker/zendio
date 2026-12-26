@@ -799,6 +799,7 @@
     "videoCaptureSaveLabel": "メモを保存",
     "videoConfigHint": "対応する動画サイトでメモ用のプロンプトを表示できます",
     "videoConfigTitle": "動画モード",
+    "videoConfirmPart": "この映像が {part} のものだと確認",
     "videoControlBarAutoPauseLabel": "編集中は動画を一時停止",
     "videoControlBarNoteAriaLabel": "動画メモを追加",
     "videoControlBarNotePlaceholder": "メモを追加",

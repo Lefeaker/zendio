@@ -892,6 +892,7 @@
   "saveFailureValidation": "የመደበኛነትን ይሞክሩ እና የመክማት ቦታውን ይሞክሩ፣ ከዚያም ሁለተኛውን ጊዜ ይሞክሩ።",
   "saveFailureAttachmentCapacity": "በርታ ስክሪንሶትስ ወይም በርታ ትልቅ አባሪዎች ናቸው። ምንም አይነት ስክሪንሶትስ ያጠፉ ወይም ይህንን መክማት ይከፋፉ።",
   "saveFailureClassification": "የመደበኛነት ሂደቱ አልተሳካም። የመደበኛነት ስብሰባዎችን ይሞክሩ እና ሁለተኛውን ጊዜ ይሞክሩ።",
+  "videoConfirmPart": "ይህ ምስል የ{part} መሆኑን አረጋግጥ",
   "videoPartSwitching": "ክፍል በመቀየር ላይ። ይጠብቁ።",
   "videoDraftOtherTab": "ማስታወሻዎቹ በሌላ ትር ናቸው። በዚያው ረቂቅ ለመቀጠል ወደዚያ ይመለሱ።",
   "videoPartMissingFrame": "የማያ ገጽ ምስል የለም። ከማስቀመጥ በፊት ወደዚህ ክፍል ይመለሱ ወይም ነጥቡን በመጫን ምስሉን ያጥፉ።",

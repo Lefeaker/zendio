@@ -892,6 +892,7 @@
   "saveFailureValidation": "Skontrolujte obsah a uložte cieľ a skúste to znova.",
   "saveFailureAttachmentCapacity": "Príliš veľa alebo príliš veľké pripútanosti. Odstrániť niektoré screenshoty alebo rozdeliť tento export.",
   "saveFailureClassification": "Klasifikácia obsahu zlyhala. Skontrolujte nastavenia klasifikácie a skúste to znova.",
+  "videoConfirmPart": "Potvrdiť, že snímka patrí k {part}",
   "videoPartSwitching": "Prepína sa časť. Počkajte.",
   "videoDraftOtherTab": "Poznámky k videu sú na inej karte. Vráťte sa tam a pokračujte v rovnakom koncepte.",
   "videoPartMissingFrame": "Chýba snímka. Pred uložením sa vráťte na túto časť alebo vypnite snímku bodkou.",

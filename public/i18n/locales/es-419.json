@@ -799,6 +799,7 @@
     "videoCaptureSaveLabel": "Guardar nota",
     "videoConfigHint": "Mostrar avisos en sitios de video compatibles para capturar marcas de tiempo y notas",
     "videoConfigTitle": "Modo video",
+    "videoConfirmPart": "Confirmar que la imagen es de {part}",
     "videoControlBarAutoPauseLabel": "Pausar el video mientras editas",
     "videoControlBarNoteAriaLabel": "Agregar nota de video",
     "videoControlBarNotePlaceholder": "Agregar nota",

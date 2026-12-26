@@ -892,6 +892,7 @@
   "saveFailureValidation": "Preverite vsebino in shranite cilj, nato poskusite znova.",
   "saveFailureAttachmentCapacity": "Preveč ali prevelikih navezanosti. Odstrani nekaj posnetkov zaslona ali pa razdeli ta izvoz.",
   "saveFailureClassification": "Razvrstitev vsebine ni uspela. Preverite nastavitve razvrščanja in poskusite znova.",
+  "videoConfirmPart": "Potrdi, da je posnetek iz {part}",
   "videoPartSwitching": "Menjava dela. Počakajte.",
   "videoDraftOtherTab": "Opombe so na drugem zavihku. Za nadaljevanje istega osnutka se vrnite tja.",
   "videoPartMissingFrame": "Manjka posnetek zaslona. Pred shranjevanjem se vrnite na ta del ali izklopite posnetek s piko.",

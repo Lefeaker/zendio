@@ -799,6 +799,7 @@
     "videoCaptureSaveLabel": "保存备注",
     "videoConfigHint": "可在视频网站自动提示进入视频笔记模式",
     "videoConfigTitle": "视频模式",
+    "videoConfirmPart": "确认当前画面属于 {part}",
     "videoControlBarAutoPauseLabel": "自动暂停视频",
     "videoControlBarNoteAriaLabel": "添加视频备注",
     "videoControlBarNotePlaceholder": "添加备注",

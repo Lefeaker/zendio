@@ -799,6 +799,7 @@
     "videoCaptureSaveLabel": "Tallenna muistiinpano",
     "videoConfigHint": "Näytä kehotukset tuetuilla videosivustoilla tallentaa aikaleimat ja muistiinpanot",
     "videoConfigTitle": "Videotila",
+    "videoConfirmPart": "Vahvista, että kuva kuuluu osaan {part}",
     "videoControlBarAutoPauseLabel": "Keskeytä video muokkauksen aikana",
     "videoControlBarNoteAriaLabel": "Lisää videomuistiote",
     "videoControlBarNotePlaceholder": "Lisää muistiinpano",

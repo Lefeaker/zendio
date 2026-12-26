@@ -799,6 +799,7 @@
     "videoCaptureSaveLabel": "Salva nota",
     "videoConfigHint": "Mostra prompt sui siti video supportati per catturare timestamp e note",
     "videoConfigTitle": "Modalità video",
+    "videoConfirmPart": "Conferma che il fotogramma è di {part}",
     "videoControlBarAutoPauseLabel": "Metti in pausa il video durante la modifica",
     "videoControlBarNoteAriaLabel": "Aggiungi nota video",
     "videoControlBarNotePlaceholder": "Aggiungi nota",

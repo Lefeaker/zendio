@@ -892,6 +892,7 @@
   "saveFailureValidation": "Verificați conținutul și salvați destinația, apoi încercați din nou.",
   "saveFailureAttachmentCapacity": "Prea multe atașamente sau prea mari. Înlăturați unele capturi de ecran sau împărțiți acest export.",
   "saveFailureClassification": "Clasificarea conținutului a eșuat. Verificați setările de clasificare și încercați din nou.",
+  "videoConfirmPart": "Confirmă că imaginea aparține de {part}",
   "videoPartSwitching": "Se schimbă partea. Așteptați.",
   "videoDraftOtherTab": "Notițele sunt în altă filă. Reveniți acolo pentru a continua aceeași schiță.",
   "videoPartMissingFrame": "Lipsește captura. Reveniți la această parte sau dezactivați captura prin punct înainte de salvare.",
