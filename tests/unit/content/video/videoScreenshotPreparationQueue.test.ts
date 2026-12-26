@@ -219,6 +219,77 @@ describe('videoScreenshotPreparationQueue', () => {
     expect(store.hasHiddenAttempt('missing-id')).toBe(false);
   });
 
+  it('does not walk the part list on playback progress once the screenshot is complete', async () => {
+    const url = 'https://www.bilibili.com/video/BV1xx411c7mD';
+    const { window } = new JSDOM(
+      '<div id="multi_page"><ul class="cur-list"><li><a href="?p=2">B</a></li></ul></div>',
+      { url }
+    );
+    const visible = createVideoHarness({ currentTime: 5 });
+    const capture = {
+      ...createTimestampCapture('ready', 5),
+      url: url + '?p=1&t=5',
+      screenshot: createScreenshot(5)
+    };
+    const queue = createVideoScreenshotPreparationQueue({
+      doc: window.document,
+      getCaptures: () => [capture],
+      getVisibleVideo: () => visible.video,
+      syncPanel: vi.fn()
+    });
+    try {
+      queue.handleVideoElementChange(visible.video);
+      queue.requestAll();
+      const search = vi.spyOn(window.document, 'querySelector');
+      const list = vi.spyOn(window.document, 'querySelectorAll');
+      for (let i = 0; i < 10; i++) visible.video.dispatchEvent(new Event('timeupdate'));
+      await flushAsyncWork();
+      expect(search).not.toHaveBeenCalled();
+      expect(list).not.toHaveBeenCalled();
+    } finally {
+      queue.dispose();
+      window.close();
+    }
+  });
+
+  it('drops a frame completed after navigation and retries only on its own part', async () => {
+    const capture = {
+      ...createTimestampCapture('first', 5),
+      url: 'https://www.bilibili.com/video/BV1xx411c7mD?p=1&t=5'
+    };
+    const video = createVideoHarness({ currentTime: 5 }).video;
+    document.body.append(video);
+    let part = 1;
+    const delayed = createDeferred<VideoCaptureScreenshot>();
+    const frame = vi
+      .fn()
+      .mockReturnValueOnce(delayed.promise)
+      .mockReturnValueOnce(createScreenshot(9));
+    const queue = createVideoScreenshotPreparationQueue({
+      doc: document,
+      getVisibleVideo: () => video,
+      getCaptures: () => [capture],
+      getCurrentPart: () => part,
+      captureFrame: frame,
+      syncPanel: vi.fn()
+    });
+    try {
+      queue.request('first');
+      expect(frame).toHaveBeenCalledTimes(1);
+      part = 2;
+      queue.requestAll();
+      delayed.resolve(createScreenshot(5));
+      await flushAsyncWork();
+      expect(capture.screenshot).toBeUndefined();
+      part = 1;
+      queue.requestAll();
+      await flushAsyncWork();
+      expect(capture.screenshot?.id).toBe('shot-9');
+    } finally {
+      queue.dispose();
+    }
+  });
+
   it('only captures frames from the currently playing Bilibili part at the same second', async () => {
     const url = 'https://www.bilibili.com/video/BV1xx411c7mD';
     const { window } = new JSDOM('', { url: url + '?p=2' });

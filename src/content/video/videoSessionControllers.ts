@@ -159,6 +159,7 @@ export function createVideoSessionControllers(args: {
   const lifecycle = new VideoSessionLifecycle(
     {
       doc,
+      documentMutationHub,
       locateVideoElement: findVideoElement
     },
     {

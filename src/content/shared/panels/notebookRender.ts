@@ -90,18 +90,30 @@ export function renderNotebook(editor: HTMLElement, markdown: string, options: R
     anchor.textContent = label || '↗';
     anchor.title = url;
     anchor.draggable = false;
-    if (/^(?:P\d{1,4} )?(?:\d+:)?\d+:\d{2}$/u.test(label)) {
+    const span = options.timestamps.get(range.from);
+    const owned = span?.end === range.to ? span.id : undefined;
+    // Ordinary clock links keep their existing editing behavior. Only a
+    // generated capture owns playback, regardless of its display label.
+    if (owned || /^(?:\d+:)?\d+:\d{2}$/u.test(label)) {
       anchor.className = 'session-notebook-link';
-      const span = options.timestamps.get(range.from);
-      if (span?.end === range.to) anchor.dataset.notebookCaptureId = span.id;
-
-      anchor.onclick = (event) => {
-        if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-        event.preventDefault();
-        anchor.focus();
-        const id = anchor.dataset.notebookCaptureId;
-        if (id) options.video?.focusTimestamp(id);
-      };
+      if (owned) {
+        anchor.dataset.notebookCaptureId = owned;
+        anchor.onclick = (event) => {
+          const id = anchor.dataset.notebookCaptureId;
+          if (
+            !id ||
+            !options.video ||
+            event.ctrlKey ||
+            event.metaKey ||
+            event.shiftKey ||
+            event.altKey
+          )
+            return;
+          event.preventDefault();
+          anchor.focus();
+          options.video.focusTimestamp(id);
+        };
+      }
       anchor.onkeydown = (event) => {
         if (event.isComposing || !['Delete', 'Backspace'].includes(event.key)) return;
         event.preventDefault();

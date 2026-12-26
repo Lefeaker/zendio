@@ -1,4 +1,4 @@
-import { detectVideoIdentity } from './utils';
+import { matchesSessionDraftRestorePage } from '@shared/sessionDrafts';
 import { unpackLargeComments } from '@shared/sessionDrafts/largeComments';
 import { applyRestoredVideoDraft } from './videoSessionDraftRestore';
 import { DraftPayloadRejected } from '../sessionDrafts/sessionDraftPersister';
@@ -83,8 +83,8 @@ export class VideoSessionDraftController implements VideoSessionDraftRuntimePort
   });
   private initialClaimedDraft: PersistedSessionDraftEnvelope | undefined;
   constructor(private readonly options: VideoSessionDraftControllerOptions) {
-    this.activeDraftPageUrl = this.options.doc.location.href;
-    assertSessionDraftRestorePage(options.initialClaimedDraft, this.activeDraftPageUrl);
+    assertSessionDraftRestorePage(options.initialClaimedDraft, options.doc.location.href);
+    this.activeDraftPageUrl = options.initialClaimedDraft?.pageUrl ?? options.doc.location.href;
     if (options.initialClaimedDraft) {
       if (!hasPersistedSessionDraftRevision(options.initialClaimedDraft)) {
         throw new Error('SESSION_DRAFT_REVISION_INVALID');
@@ -114,13 +114,9 @@ export class VideoSessionDraftController implements VideoSessionDraftRuntimePort
     void this.draftPersister.dispose().catch(() => undefined);
   }
   isTrackingPageUrl(url: string): boolean {
-    if (this.activeDraftPageUrl === url) return true;
-    // Keep the original draft key and its lease while switching parts in this tab.
-    const active = detectVideoIdentity(this.activeDraftPageUrl);
-    return (
-      active.platform === 'bilibili' &&
-      active.storageKey === detectVideoIdentity(url).storageKey &&
-      new URL(this.activeDraftPageUrl).origin === new URL(url).origin
+    return matchesSessionDraftRestorePage(
+      { mode: 'video', pageUrl: this.activeDraftPageUrl },
+      { mode: 'video', pageUrl: url }
     );
   }
   updateActivePageUrl(url: string): void {
@@ -197,6 +193,7 @@ export class VideoSessionDraftController implements VideoSessionDraftRuntimePort
       this.options.destinationState.applyMetadata(hydrated.destination);
       // An editor mounted from a claim owns that exact revision. A new
       // runtime is not a new draft, even on the first edit after restore.
+      this.activeDraftPageUrl = draft.pageUrl;
       this.draftId = draft.draftId;
       if (!hasPersistedSessionDraftRevision(draft)) {
         throw new Error('SESSION_DRAFT_REVISION_INVALID');

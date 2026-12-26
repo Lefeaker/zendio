@@ -13,10 +13,10 @@ export function planVideoNotebook(
   messages: VideoSessionMessages,
   url: string,
   title: string,
-  note: NotebookDraft
+  note: NotebookDraft & { currentPart?: number | undefined }
 ) {
   const ids = sorted.filter((c) => c.kind === 'fragment').map((c) => c.id);
-  const source = videoBody(sorted, messages, url, title);
+  const source = videoBody(sorted, messages, url, title, note.currentPart);
   return expandFrames(
     notebookBody(source, note, ids),
     sorted.filter((c) => c.kind === 'timestamp')
@@ -42,7 +42,8 @@ export function videoBody(
   sorted: VideoCapture[],
   messages: VideoSessionMessages,
   pageUrl: string,
-  title: string
+  title: string,
+  currentPart?: number
 ) {
   const timestampCaptures = sorted.filter((c) => c.kind === 'timestamp');
   const fragmentCaptures = sorted.filter((c) => c.kind === 'fragment');
@@ -58,7 +59,7 @@ export function videoBody(
   );
   if (visibleTimestamps.length) {
     bodyLines.push(`## ${messages.timestampSectionTitle ?? 'Video timestamps'}`, '');
-    const parts = timestampParts(visibleTimestamps);
+    const parts = timestampParts(visibleTimestamps, currentPart);
     visibleTimestamps.forEach((capture, index) => {
       const part = parts[index];
       const label = (part ? 'P' + part + ' ' : '') + formatTime(capture.timeSec);
@@ -143,6 +144,12 @@ export function videoNotebookSource(
   const sorted = sortForExport(captures);
   return {
     ids: sorted.filter((c) => c.kind === 'fragment').map((c) => c.id),
-    body: videoBody(sorted, messages, state.canonicalUrl || state.videoUrl, state.videoTitle)
+    body: videoBody(
+      sorted,
+      messages,
+      state.canonicalUrl || state.videoUrl,
+      state.videoTitle,
+      state.currentPart
+    )
   };
 }

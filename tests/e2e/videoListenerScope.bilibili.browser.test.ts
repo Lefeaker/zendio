@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { expect, type BrowserContext, type Page } from '@playwright/test';
-import { openFixtureWithRuntime } from './utils/contentRuntime';
+import { injectContentRuntime, openFixtureWithRuntime } from './utils/contentRuntime';
 import { prepareRecoverySession, recoveryDrafts } from './utils/sessionRecoveryHarness';
 import { testWithExtension } from './utils/extensionFixture';
 import { createOptionsFixture } from './utils/extensionOptions';
@@ -146,6 +146,160 @@ async function installDelayedVideoDraftStorageWrites(
 }
 
 export function registerVideoListenerScopeBilibiliTests(): void {
+  testWithExtension(
+    'restores one Bilibili multipart draft after reloading another part and saves back to the original record',
+    async ({ context, extensionPage }) => {
+      await prepareRecoverySession({ context, extensionPage });
+      const first = BILIBILI_URL + '?p=2';
+      const html = bilibiliFixtureHtml();
+      const { page, tabId } = await openFixtureWithRuntime(context, extensionPage, first, html);
+      await context.route(BILIBILI_URL, (route) =>
+        route.fulfill({ contentType: 'text/html', body: html })
+      );
+      await startVideoMode(extensionPage, tabId);
+      await expandVideoPanel(page);
+      const add = page.locator('[data-role="add-btn"]');
+      const groups = page.locator('.session-item-list h2');
+      const markers = page.locator('.session-item-marker-time');
+      await page.locator('video').evaluate((video: HTMLVideoElement) => {
+        video.currentTime = 12;
+      });
+      await add.click();
+      await expect
+        .poll(() => readVideoDraftEntries(extensionPage))
+        .toMatchObject([{ pageUrl: first, captureCount: 1 }]);
+      const original = (await readVideoDraftEntries(extensionPage))[0].key;
+      await page.evaluate(() => history.pushState({}, '', location.pathname));
+      await expect(groups).toHaveText(['P1', 'P2']);
+      await page.locator('video').evaluate((video: HTMLVideoElement) => {
+        video.currentTime = 6;
+      });
+      await add.click();
+      await expect
+        .poll(() => readVideoDraftEntries(extensionPage))
+        .toMatchObject([{ key: original, captureCount: 2 }]);
+      await page.reload();
+      await injectContentRuntime(extensionPage, tabId);
+      await expandVideoPanel(page);
+      await expect(groups).toHaveText(['P1', 'P2']);
+      await expect(markers).toHaveText(['00:06', '00:12']);
+      await add.click();
+      await expect
+        .poll(() => readVideoDraftEntries(extensionPage))
+        .toMatchObject([{ key: original, pageUrl: first, captureCount: 3 }]);
+      await expect(markers).toHaveText(['00:00', '00:06', '00:12']);
+    }
+  );
+
+  testWithExtension(
+    'reuses a cached Bilibili multipart screenshot across navigation and reload',
+    async ({ context, extensionPage }) => {
+      const html = bilibiliFixtureHtml();
+      const initial = BILIBILI_URL + '?p=2';
+      const { page, tabId } = await openFixtureWithRuntime(context, extensionPage, initial, html);
+      await context.route(BILIBILI_URL, (route) =>
+        route.fulfill({ contentType: 'text/html', body: html })
+      );
+      await installVideoScreenshotProbe(extensionPage, tabId);
+      await startVideoMode(extensionPage, tabId);
+      await expandVideoPanel(page);
+      await page.locator('[data-role="add-btn"]').click();
+      await expect
+        .poll(() => readVideoScreenshotProbe(extensionPage, tabId))
+        .toMatchObject({ pendingBlobCallbacks: 1 });
+      await releasePendingVideoScreenshotBlobs(extensionPage, tabId, 'success');
+      await expect
+        .poll(() => readVideoDraftEntries(extensionPage))
+        .toMatchObject([{ screenshotRefCount: 1 }]);
+      await page.evaluate(() => history.pushState({}, '', location.pathname));
+      const dot = page.locator('.video-screenshot-toggle');
+      await expect(page.locator('h2.is-current')).toHaveText('P1');
+      await expect(dot).toBeEnabled();
+      await dot.click();
+      await expect(dot).toHaveAttribute('data-screenshot-state', 'on');
+      await expect
+        .poll(() => readVideoDraftEntries(extensionPage))
+        .toMatchObject([{ pageUrl: initial, screenshotRefCount: 1, requestedScreenshotCount: 1 }]);
+      expect((await readVideoScreenshotProbe(extensionPage, tabId)).drawImageCalls).toBe(1);
+      await page.reload();
+      await injectContentRuntime(extensionPage, tabId);
+      await expandVideoPanel(page);
+      await expect(dot).toHaveAttribute('data-screenshot-state', 'on');
+      await dot.click();
+      await expect(dot).toHaveAttribute('data-screenshot-state', 'off');
+      await expect(dot).toBeEnabled();
+    }
+  );
+
+  testWithExtension(
+    'rebinds a replaced Bilibili multipart player and keeps uncached screenshots on their own part',
+    async ({ context, extensionPage }) => {
+      await prepareRecoverySession({ context, extensionPage });
+      const { page, tabId } = await openFixtureWithRuntime(
+        context,
+        extensionPage,
+        BILIBILI_URL,
+        bilibiliFixtureHtml()
+      );
+      await startVideoMode(extensionPage, tabId);
+      await expandVideoPanel(page);
+      const add = page.locator('[data-role="add-btn"]');
+      const markers = page.locator('.session-item-marker-time');
+      const dots = page.locator('.video-screenshot-toggle');
+      const notebook = page.locator('.session-notebook-toggle');
+      await page.locator('video').evaluate((video: HTMLVideoElement) => {
+        video.currentTime = 5;
+      });
+      await add.click();
+      await expect(markers).toHaveText(['00:05']);
+      await page.evaluate(() => {
+        document
+          .querySelector('main')
+          ?.insertAdjacentHTML(
+            'beforeend',
+            '<div id="multi_page"><ul class="cur-list"><li><a href="?p=2">Second</a></li></ul></div>'
+          );
+      });
+      await expect(page.locator('.video-part-heading')).toHaveText('P1');
+      await notebook.click();
+      await expect(page.locator('.session-notebook-link')).toHaveText('P1 0:05');
+      await notebook.click();
+      await page.evaluate(() => history.pushState({}, '', '?p=2'));
+      await expect(page.locator('h2.is-current')).toHaveText('P2');
+      await page.locator('video').evaluate((old) => {
+        const next = document.createElement('video');
+        old.replaceWith(next);
+        // An unrelated preview must not win merely because it appears first.
+        document.body.prepend(document.createElement('video'));
+        next.currentTime = 39;
+        next.dispatchEvent(new Event('loadedmetadata'));
+      });
+      await add.click();
+      await expect(markers).toHaveText(['00:05', '00:39']);
+      await expect(dots.first()).toBeDisabled();
+      await expect(dots.last()).toBeEnabled();
+      await notebook.click();
+      await expect(page.locator('.session-notebook-dot').first()).toBeDisabled();
+      await notebook.click();
+      await expect
+        .poll(() => readVideoDraftEntries(extensionPage))
+        .toMatchObject([{ captureCount: 2, requestedScreenshotCount: 0 }]);
+      await page.locator('.export-destination-row summary').click();
+      await page.locator('[data-destination-id="downloads"]').click();
+      await page.locator('[data-action-id="video:finish"]').click();
+      const notes = () =>
+        extensionPage.evaluate(async () =>
+          (await chrome.downloads.search({ state: 'complete' }))
+            .filter((f) => f.filename.endsWith('.md'))
+            .map((f) => f.filename)
+        );
+      await expect.poll(notes, { timeout: 30000 }).toHaveLength(1);
+      const saved = await readFile((await notes())[0], 'utf8');
+      expect(saved).toContain('[P1 0:05]');
+      expect(saved).toContain('[P2 0:39](https://www.bilibili.com/video/BV1browser?p=2&t=39)');
+    }
+  );
+
   testWithExtension(
     'shows Bilibili multipart timestamps before export and follows part changes',
     async ({ context, extensionPage }, testInfo) => {

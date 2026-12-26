@@ -32,6 +32,18 @@ describe('BilibiliVideoPlatform', () => {
     platform.dispose();
   });
 
+  it('rejects a playlist position as a part and distinguishes an isolated p=1 from a same-BV list', async () => {
+    const { currentBilibiliPart } = await import('@content/video/platforms/bilibiliParts');
+    const base = 'https://www.bilibili.com/video/BV1xx411c7mD';
+    expect(currentBilibiliPart(document, new URL(base + '?p=1'))).toBeUndefined();
+    document.body.innerHTML = `<div class="video-episode-card__entry" data-index="0"><a href="${base}X">Other BV</a></div>
+    <div class="video-episode-card__entry is-active" data-index="1"><a href="${base}">Current</a></div>`;
+    expect(currentBilibiliPart(document, new URL(base))).toBeUndefined();
+    document.body.innerHTML = `<div id="multi_page"><ul class="cur-list"><li class="on"><a href="${base}?p=1">A</a></li><li><a href="${base}?p=2">B</a></li></ul></div>`;
+    expect(currentBilibiliPart(document, new URL(base))).toBe(1);
+    expect(currentBilibiliPart(document, new URL(base + '?p=2'))).toBe(2);
+  });
+
   it('builds timestamp urls with active episode fallback', () => {
     document.body.innerHTML =
       '<div class="video-episode-card__entry is-active" data-index="2"></div>';

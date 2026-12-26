@@ -21,6 +21,7 @@ export class VideoSessionState {
   captures: VideoCapture[] = [];
   commentDrafts: Record<string, string> = {};
   videoElement: HTMLVideoElement | null = null;
+  currentPart: number | undefined;
   storageKey: string | null = null;
   videoTitle = '';
   videoUrl = '';

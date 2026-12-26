@@ -1,3 +1,4 @@
+import { unavailableScreenshotPart } from './platforms/bilibiliParts';
 import { videoNotebookSource } from './videoNotebookBody';
 import { projectComments } from '../shared/panels/notebookComments';
 import { notebookModel } from '../shared/panels/notebookDocument';
@@ -51,6 +52,7 @@ export function createVideoNotebook(
     video: {
       readCaptures: () => state.captures.filter((capture) => capture.kind === 'timestamp'),
       toggleScreenshot,
+      screenshotRequiresPart: (capture) => unavailableScreenshotPart(capture, state.currentPart),
       focusTimestamp: (id) => focusVideoSessionCapture(context(), id),
       // Visibility is part of the editor's next Markdown write. A separate
       // queued capture mutation can persist an earlier undo after a redo.

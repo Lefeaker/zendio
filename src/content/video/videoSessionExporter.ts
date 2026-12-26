@@ -37,6 +37,7 @@ export interface ExportPayload {
 }
 
 export interface BuildPayloadContext extends NotebookDraft {
+  currentPart?: number | undefined;
   onPrepared?: (payload: VideoClipData) => void | Promise<void>;
   attachmentProgress?: ClipAttachmentProgress;
   operationId?: string;

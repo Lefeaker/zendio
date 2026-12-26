@@ -8,6 +8,7 @@ export interface NotebookVideoCaptures {
   focusTimestamp(id: string): void;
   hideTimestamp(id: string, hidden: boolean): void;
   toggleScreenshot(id: string): void;
+  screenshotRequiresPart?(capture: VideoTimestampCapture): number | undefined;
 }
 
 export function createFrame(
@@ -31,10 +32,13 @@ export function createFrame(
     ? 'schemaRuntimeVideoRemoveScreenshotLabel'
     : 'schemaRuntimeVideoCaptureScreenshotLabel';
   const translate = createContentI18nTranslator(getContentI18nResource());
-  const label = translate?.(labelKey, messages[labelKey]) ?? messages[labelKey];
+  const action = translate?.(labelKey, messages[labelKey]) ?? messages[labelKey];
+  const required = model.screenshotRequiresPart?.(capture);
+  const label = required ? `${action} → P${required}` : action;
   const dot = doc.createElement('button');
   dot.className = 'session-notebook-dot';
   dot.type = 'button';
+  dot.disabled = Boolean(required);
   dot.title = label;
   dot.setAttribute('aria-label', label);
   dot.setAttribute('aria-pressed', String(selected));
@@ -67,6 +71,7 @@ export function notebookMediaState(video: NotebookVideoCaptures | undefined) {
       ?.readCaptures()
       .flatMap((c) => [
         c.id,
+        video.screenshotRequiresPart?.(c),
         c.notebookTimestampHidden,
         c.screenshotRequested,
         c.screenshot?.content?.blob,

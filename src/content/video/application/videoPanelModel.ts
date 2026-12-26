@@ -22,6 +22,7 @@ export interface VideoPanelCapture {
   index: number;
   kind: 'timestamp' | 'fragment';
   part?: number;
+  screenshotRequiresPart?: number;
   timeLabel?: string;
   timeSeconds?: number;
   fragmentLabel?: string;

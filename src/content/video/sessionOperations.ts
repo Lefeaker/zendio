@@ -79,8 +79,11 @@ export async function handleVideoSessionAddCapture(
   context.drafts.syncCommentDrafts();
   context.updateVideoContext();
 
-  const video = context.state.videoElement ?? context.findVideoElement();
-  if (!video) {
+  const video = context.findVideoElement();
+  if (
+    !video ||
+    (context.state.platform === 'bilibili' && (video.currentSrc || video.src) && !video.readyState)
+  ) {
     context.applyHint('noVideo');
     return null;
   }
@@ -398,6 +401,7 @@ export async function finishVideoSession(
         ...(recoveryAction === 'continue' && attempt.attachmentProgress
           ? { attachmentProgress: attempt.attachmentProgress }
           : {}),
+        currentPart: context.state.currentPart,
         videoTitle: context.state.videoTitle,
         canonicalUrl: context.state.canonicalUrl || '',
         videoUrl: context.state.videoUrl,

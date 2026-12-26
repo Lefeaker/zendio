@@ -112,7 +112,7 @@ export function createVideoSessionRuntimeOperationContext({
     hintManager,
     messages,
     updateVideoContext: () => platformController.updateVideoContext(),
-    findVideoElement: () => doc.querySelector('video'),
+    findVideoElement: () => lifecycle.refreshVideoElement(),
     buildTimestampUrl: (timeSec: number) => platformController.buildTimestampUrl(timeSec),
     applyHint,
     syncPanel,

@@ -48,7 +48,9 @@ class BackgroundVideoScreenshotPreparationQueue implements VideoScreenshotPrepar
     );
   private readonly captureIndex = new VideoScreenshotPreparationCaptureIndex(() => {
     const captures = this.args.getCaptures();
-    const part = captures.length && playingPart(this.args.doc);
+    const part =
+      captures.length &&
+      (this.args.getCurrentPart ? this.args.getCurrentPart() : playingPart(this.args.doc));
     return part ? captures.filter((capture) => belongsToPart(capture, part)) : captures;
   }, this.requestStore);
   private readonly hiddenRetry = new VideoScreenshotHiddenRetryController({
@@ -130,7 +132,7 @@ class BackgroundVideoScreenshotPreparationQueue implements VideoScreenshotPrepar
     this.hiddenRetry.schedule(operationTime);
   }
   private async captureFromVisibleVideo(reason: 'manual' | 'ready' | 'time'): Promise<void> {
-    if (this.disposed) return;
+    if (this.disposed || !this.requestStore.getTrackedIds().length) return;
     const visibleVideo = this.resolveVisibleVideo();
     if (!visibleVideo) {
       return;
@@ -178,6 +180,7 @@ class BackgroundVideoScreenshotPreparationQueue implements VideoScreenshotPrepar
         if (
           this.disposed ||
           this.resolveVisibleVideo() !== visibleVideo ||
+          visibleVideo.currentSrc !== src ||
           !this.captureIndex.hasTrackedPending(capture.id)
         ) {
           shouldReprocess = this.shouldReprocessAfterVisibleCaptureDrop(capture.id, visibleVideo);
@@ -306,7 +309,8 @@ class BackgroundVideoScreenshotPreparationQueue implements VideoScreenshotPrepar
     }
   }
   private resolveVisibleVideo(): HTMLVideoElement | null {
-    return this.args.getVisibleVideo() ?? this.visibleVideo;
+    const current = this.args.getVisibleVideo() ?? this.visibleVideo;
+    return this.args.getCurrentPart?.() && !current?.isConnected ? null : current;
   }
   private shouldKeepHiddenDuplicateCapture(
     captureId: string,

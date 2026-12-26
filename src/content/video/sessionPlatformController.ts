@@ -1,3 +1,4 @@
+import { currentBilibiliPart, timestampParts } from './platforms/bilibiliParts';
 import {
   deserializeStoredCaptures,
   loadStoredCaptureData,
@@ -60,14 +61,19 @@ export class VideoSessionPlatformController {
   updateVideoContext(): void {
     const rawUrl = this.deps.doc.location.href;
     const identity = this.detectIdentity(rawUrl);
-    const sameVideo = identity.storageKey === this.deps.state.storageKey;
-    this.deps.state.videoUrl = rawUrl;
-    this.deps.state.platform = identity.platform;
-    this.deps.state.videoId = identity.videoId;
-    this.deps.state.canonicalUrl = identity.canonicalUrl || rawUrl;
-    this.deps.state.storageKey = identity.storageKey;
-    this.deps.state.videoTitle =
-      this.extractVideoTitle() || (sameVideo ? this.deps.state.videoTitle : '');
+    const { state } = this.deps;
+    const sameVideo = identity.storageKey === state.storageKey;
+    const previousPart = sameVideo ? state.currentPart : undefined;
+    state.currentPart =
+      identity.platform === 'bilibili'
+        ? (currentBilibiliPart(this.deps.doc, new URL(rawUrl)) ?? (previousPart ? 1 : undefined))
+        : undefined;
+    state.videoUrl = rawUrl;
+    state.platform = identity.platform;
+    state.videoId = identity.videoId;
+    state.canonicalUrl = identity.canonicalUrl || rawUrl;
+    state.storageKey = identity.storageKey;
+    state.videoTitle = this.extractVideoTitle() || (sameVideo ? state.videoTitle : '');
   }
 
   syncPlatformAdapter(): void {
@@ -175,6 +181,14 @@ export class VideoSessionPlatformController {
         }
       }
 
+      const state = this.deps.state;
+      if (
+        state.platform === 'bilibili' &&
+        !state.currentPart &&
+        timestampParts(state.captures.filter((c) => c.kind === 'timestamp')).some(Boolean)
+      ) {
+        state.currentPart = 1;
+      }
       if (!this.deps.state.videoTitle) {
         this.deps.state.videoTitle = this.extractVideoTitle();
       }
@@ -207,7 +221,10 @@ export class VideoSessionPlatformController {
     const ctx: TimestampBuildContext = {
       canonicalUrl: this.deps.state.canonicalUrl || '',
       currentUrl: this.deps.doc.location.href,
-      videoId: this.deps.state.videoId
+      videoId: this.deps.state.videoId,
+      ...(this.deps.state.platform === 'bilibili'
+        ? { currentPart: this.deps.state.currentPart ?? null }
+        : {})
     };
 
     const platformUrl = this.deps.state.platformAdapter?.buildTimestampUrl(timeSec, ctx);

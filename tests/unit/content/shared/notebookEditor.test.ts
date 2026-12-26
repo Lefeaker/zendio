@@ -160,6 +160,32 @@ describe('notebook Markdown editing', () => {
     editor.dispose();
   });
 
+  it('keeps pasted part links navigable without a generated video capture', () => {
+    for (const model of [
+      undefined,
+      {
+        readCaptures: () => [],
+        focusTimestamp: vi.fn(),
+        hideTimestamp: vi.fn(),
+        toggleScreenshot: vi.fn()
+      }
+    ]) {
+      const { element, editor } = mount('[P2 0:05](https://example.org/chapter)', model);
+      const anchor = element.querySelector('a');
+      if (!anchor) throw new Error('Missing handwritten link');
+      const inspect = vi.fn((event: MouseEvent) => {
+        const prevented = event.defaultPrevented;
+        event.preventDefault();
+        return prevented;
+      });
+      element.addEventListener('click', inspect, { once: true });
+      anchor.click();
+      expect(inspect).toHaveReturnedWith(false);
+      expect(anchor.classList.contains('session-notebook-link')).toBe(false);
+      editor.dispose();
+    }
+  });
+
   it('arms a timestamp once, ignores key repeat and restores the entire link on undo', () => {
     const markdown = 'start [0:07](https://example.org/video?t=7)';
     const { element, key, input, write } = mount(markdown);

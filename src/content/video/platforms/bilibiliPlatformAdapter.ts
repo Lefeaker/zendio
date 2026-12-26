@@ -136,8 +136,12 @@ export class BilibiliVideoPlatform extends BaseVideoPlatform {
       const baseUrl = new URL(ctx.canonicalUrl || ctx.currentUrl);
       baseUrl.searchParams.set('t', String(timeSec));
 
-      const part = currentBilibiliPart(this.document, baseUrl);
+      const part =
+        ctx.currentPart === undefined
+          ? currentBilibiliPart(this.document, baseUrl)
+          : ctx.currentPart;
       if (part) baseUrl.searchParams.set('p', String(part));
+      else baseUrl.searchParams.delete('p');
       return baseUrl.toString();
     } catch {
       return null;

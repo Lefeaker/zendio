@@ -1,3 +1,4 @@
+import { findVideoControlObserverRoot } from './videoPromptObserver';
 import type { SessionExportRecoveryAction } from '@shared/sessionDrafts/exportAttempt';
 import { isDraftTooLarge } from '../sessionDrafts/sessionDraftPersister';
 import { createVideoNotebook } from './videoNotebookModel';
@@ -156,6 +157,7 @@ export class VideoSession {
     this.screenshotPreparation = new VideoScreenshotPreparationCoordinator({
       doc: this.doc,
       getCaptures: () => this.getTimestampCaptures(),
+      getCurrentPart: () => this.state.currentPart,
       getVisibleVideo: () => this.state.videoElement,
       captureFrame: this.dependencies.captureVideoFrameScreenshot,
       captureVisibleFrame: this.dependencies.captureVisibleVideoFrameScreenshot,
@@ -210,7 +212,15 @@ export class VideoSession {
           onSelectionAccepted: ({ selectedHtml, selectedText, range }) => {
             this.ingestTextCapture(selectedHtml, selectedText, '', range ?? undefined);
           },
-          findVideoElement: () => this.doc.querySelector('video'),
+          findVideoElement: () => {
+            const root =
+              this.state.platform === 'bilibili'
+                ? findVideoControlObserverRoot(this.doc, this.doc.location.href)
+                : null;
+            return (root ?? this.doc).querySelector<HTMLVideoElement>(
+              'video:not([data-aiob-frame-copy])'
+            );
+          },
           handleUrlChange: () => void this.handleUrlChange(),
           handleVideoElementChange: (element) => this.handleVideoElementChange(element)
         });

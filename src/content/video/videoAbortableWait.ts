@@ -125,6 +125,7 @@ export function configureHiddenDuplicateVideo(
     playsInline: true,
     tabIndex: -1
   });
+  duplicateVideo.setAttribute('data-aiob-frame-copy', '');
   duplicateVideo.setAttribute('playsinline', 'true');
   duplicateVideo.setAttribute('aria-hidden', 'true');
   Object.assign(duplicateVideo.style, {

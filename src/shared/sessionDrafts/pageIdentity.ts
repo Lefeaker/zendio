@@ -1,3 +1,4 @@
+import { parseLegacyVideoCaptureIdentity } from './legacyVideoCaptureKey';
 import { z } from 'zod';
 export const SESSION_DRAFT_LEASE_DURATION_MS = 30 * 1000;
 export const SESSION_DRAFT_LEASE_RENEWAL_INTERVAL_MS = 10 * 1000;
@@ -230,6 +231,22 @@ export function matchesSessionDraftPageIdentity(
     left.mode === right.mode &&
     normalizeSessionDraftPageUrl(left.mode, left.pageUrl) ===
       normalizeSessionDraftPageUrl(right.mode, right.pageUrl)
+  );
+}
+
+// Recovery may follow another part of the same video. Writes, lease ownership
+// and storage keys still use the exact URL of the record that was claimed.
+export function matchesSessionDraftRestorePage(
+  left: SessionDraftPageReference,
+  right: SessionDraftPageReference
+): boolean {
+  if (matchesSessionDraftPageIdentity(left, right)) return true;
+  if (left.mode !== 'video' || right.mode !== 'video') return false;
+  const video = parseLegacyVideoCaptureIdentity(left.pageUrl);
+  return (
+    video?.platform === 'bilibili' &&
+    parseLegacyVideoCaptureIdentity(right.pageUrl)?.storageKey === video.storageKey &&
+    new URL(left.pageUrl).origin === new URL(right.pageUrl).origin
   );
 }
 

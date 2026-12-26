@@ -1,10 +1,10 @@
-import { belongsToPart, playingPart } from './platforms/bilibiliParts';
+import { belongsToPart } from './platforms/bilibiliParts';
 import { detectVideoIdentity } from './utils';
 import type { VideoFragmentCapture, VideoTimestampCapture } from './types';
 
 interface VideoSessionCaptureFocusContext {
   state: {
-    videoElement: HTMLVideoElement | null;
+    currentPart: number | undefined;
   };
   fragmentHighlighter: {
     getElementByIdDeep(wrapperId: string): HTMLElement | null;
@@ -23,13 +23,13 @@ export function focusTimestampCapture(
   context: VideoSessionCaptureFocusContext,
   capture: VideoTimestampCapture
 ): void {
-  const video = context.state.videoElement ?? context.findVideoElement();
+  const video = context.findVideoElement();
   if (!video) {
     context.applyHint('noVideo');
     return;
   }
   const doc = video.ownerDocument;
-  const part = doc && playingPart(doc);
+  const part = context.state.currentPart;
   if (part && !belongsToPart(capture, part)) {
     const target = detectVideoIdentity(capture.url);
     if (

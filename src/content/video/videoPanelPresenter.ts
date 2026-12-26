@@ -1,4 +1,4 @@
-import { timestampParts } from './platforms/bilibiliParts';
+import { timestampParts, unavailableScreenshotPart } from './platforms/bilibiliParts';
 import { missingOriginal } from './screenshotIntent';
 import type {
   VideoPanelCapture,
@@ -33,6 +33,7 @@ export class VideoPanelPresenter extends BasePanelPresenter<VideoSessionView> {
       const draft = commentDrafts?.[capture.id];
       const part = parts[index];
       const screenshotState = this.resolveScreenshotState(capture);
+      const requiredPart = unavailableScreenshotPart(capture, currentPart);
       items.push({
         id: capture.id,
         index: items.length + 1,
@@ -43,6 +44,7 @@ export class VideoPanelPresenter extends BasePanelPresenter<VideoSessionView> {
         shareUrl: capture.url,
         hasScreenshot: screenshotState === 'on',
         screenshotState,
+        ...(requiredPart ? { screenshotRequiresPart: requiredPart } : {}),
         comment: capture.comment,
         commentPreview: this.buildCommentPreview(capture.comment),
         ...(draft !== undefined ? { draft } : {})

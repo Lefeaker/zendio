@@ -52,13 +52,13 @@ export type SessionDraftSelectionDecision =
   | { outcome: 'invalid_removed'; invalidRemovedCount: number }
   | { outcome: 'conflict'; code: SessionDraftSelectionConflictCode };
 
-function isExactCandidate(
+function isRestoreCandidate(
   candidate: SessionDraftSelectionCandidate,
   input: Pick<SessionDraftSelectionInput, 'mode' | 'pageUrl'>
 ): boolean {
   return (
     Draft.matchesSessionDraftStorageRecord(candidate.key, candidate.record) &&
-    Draft.matchesSessionDraftPageIdentity(candidate.record, input)
+    Draft.matchesSessionDraftRestorePage(candidate.record, input)
   );
 }
 
@@ -129,11 +129,14 @@ export async function selectSessionDraftCandidate(
   const candidates = input.candidates
     .filter(
       (candidate) =>
-        isExactCandidate(candidate, input) &&
+        isRestoreCandidate(candidate, input) &&
         Draft.getSessionDraftEffectiveExpiresAt(candidate.record, policy) > now
     )
     .sort(
       (left, right) =>
+        // Preserve separate legacy drafts when more than one part has a record.
+        Number(Draft.matchesSessionDraftPageIdentity(right.record, input)) -
+          Number(Draft.matchesSessionDraftPageIdentity(left.record, input)) ||
         right.record.updatedAt - left.record.updatedAt ||
         Draft.compareSessionDraftText(left.key, right.key)
     );

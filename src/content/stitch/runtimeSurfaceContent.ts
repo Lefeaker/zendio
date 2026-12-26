@@ -212,6 +212,9 @@ export function createVideoSurfaceContent(input: {
         id: capture.id,
         index: capture.index,
         kind: capture.kind,
+        ...(capture.screenshotRequiresPart
+          ? { screenshotRequiresPart: capture.screenshotRequiresPart }
+          : {}),
         ...(capture.part ? { part: capture.part } : {}),
         markerLabel: capture.timeLabel || capture.fragmentLabel || String(capture.index),
         summary: capture.selectionPreview || capture.timeLabel || capture.fragmentLabel || '',
