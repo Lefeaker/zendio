@@ -13,6 +13,13 @@
       "128": "icons/bannerlogo-128.png"
     }
   },
+  "commands": {
+    "_execute_action": {
+      "suggested_key": {
+        "default": "Alt+Shift+Z"
+      }
+    }
+  },
   "icons": {
     "16": "icons/bannerlogo-16.png",
     "32": "icons/bannerlogo-32.png",

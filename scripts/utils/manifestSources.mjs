@@ -22,6 +22,7 @@ const SHARED_PERMISSIONS = [
 ];
 
 const SHARED_HOST_PERMISSIONS = ['<all_urls>', 'http://127.0.0.1/*', 'https://127.0.0.1/*'];
+const CLIP_PAGE_SUGGESTED_KEY = 'Alt+Shift+Z';
 const WEB_ACCESSIBLE_RESOURCE_MATCHES = ['http://*/*', 'https://*/*'];
 const BACKGROUND_ENTRYPOINT = 'background/index.js';
 const FIREFOX_MIN_VERSION = '142.0';
@@ -69,6 +70,11 @@ function createBaseManifest(options = {}) {
     action: {
       default_title: '__MSG_clipFullPage__',
       default_icon: clone(SHARED_ACTION_ICONS)
+    },
+    commands: {
+      _execute_action: {
+        suggested_key: { default: CLIP_PAGE_SUGGESTED_KEY }
+      }
     },
     icons: clone(SHARED_ICONS),
     permissions: [...SHARED_PERMISSIONS],

@@ -59,6 +59,7 @@ Vivaldi、Opera、Perplexity Comet 和 Brave 桌面版可使用 Chrome 应用商
 ### 网页剪藏
 
 - 右键保存选中文本或整篇文章。
+- 按 **Alt+Shift+Z**（macOS 为 **Option+Shift+Z**）保存整篇文章，效果与点击工具栏中的 Zendio 按钮相同。如果快捷键未生效或与自定义视频快捷键冲突，可在浏览器中修改。Chrome 打开 `chrome://extensions/shortcuts`，Edge 打开 `edge://extensions/shortcuts`，Firefox 在 `about:addons` 的齿轮菜单中选择“管理扩展快捷键”。
 - 自动提取标题、URL、作者、捕获时间等元数据。
 - 基于 Mozilla Readability 清洗正文，并保留任务列表、代码块、数学公式和表格。
 - 生成 Text Fragment URL，便于一键回到原文位置。

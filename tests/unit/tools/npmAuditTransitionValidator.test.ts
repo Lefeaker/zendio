@@ -17,6 +17,17 @@ describe('portable R02 transition manifest', () => {
     expect(source).not.toContain('git show');
   });
 
+  it('reads npm lock bytes for baseline capture and rejects additional metadata', async () => {
+    const { createPackageStateFromBytes } = await loadTransitionValidator();
+    const pkg = { name: 'fixture', version: '1.0.0' };
+    const lock = { ...pkg, lockfileVersion: 3, requires: true, packages: { '': pkg } };
+    const bytes = (value: object) => Buffer.from(JSON.stringify(value, null, 2) + '\n');
+    const read = (value: object) =>
+      createPackageStateFromBytes('fixture', bytes(pkg), bytes(value));
+    expect(read(lock).lockSha256).toBe(sha256(bytes(lock)));
+    expect(() => read({ ...lock, extra: 1 })).toThrow('unexpected or missing fields');
+  });
+
   it('binds the accepted corrected-R01 base and portable runtime policy', async () => {
     const { R02_TRANSITION_ARTIFACT_SHA256, getR02ImmutableTransition } =
       await loadTransitionValidator();

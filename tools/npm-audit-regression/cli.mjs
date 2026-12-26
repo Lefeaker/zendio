@@ -5,7 +5,7 @@ import { compareAuditReports } from './audit-report.mjs';
 import { readJsonFileBounded, sha256File } from './canonical-json.mjs';
 import { EXPECTED_NODE_VERSION } from './transition-validator.mjs';
 import { assertClosedRuntimeEnvironment, validateAuditLevel } from './runtime-discovery.mjs';
-import { cliEvidenceOperations } from './evidence-chain.mjs';
+import { R02_ORIGIN_PATHS, cliEvidenceOperations } from './evidence-chain.mjs';
 
 const {
   ACCEPTED_R01_COMMIT,

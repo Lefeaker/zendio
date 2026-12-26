@@ -415,6 +415,25 @@ describe('context menu listeners', () => {
     consoleErrorSpy.mockRestore();
   });
 
+  it('dispatches one full-page clip for the browser action shared by button and shortcut', async () => {
+    vi.useFakeTimers();
+    try {
+      const { rig, register } = await loadModule();
+      register();
+      await flush();
+
+      expect(rig.actionListeners).toHaveLength(1);
+      const click = rig.actionListeners[0]?.(tabData({ id: 41, url: 'https://example.com/page' }));
+      await vi.advanceTimersByTimeAsync(60);
+      await click;
+
+      expect(rig.sendMessage).toHaveBeenCalledTimes(1);
+      expect(rig.sendMessage).toHaveBeenCalledWith(41, { action: 'clipFull' });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('warns for non-chrome removeAll failures and notifies action click dispatch failures', async () => {
     vi.useFakeTimers();
     const consoleWarnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
