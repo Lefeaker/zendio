@@ -20,6 +20,23 @@ export function pendingCanvasEncoding(capture: VideoTimestampCapture) {
   return encodings.get(capture);
 }
 
+// A frame is visible before the cache reference used by draft recovery
+// is durable. Track the exact screenshot, not a reusable capture ID.
+type Frame = NonNullable<VideoTimestampCapture['screenshot']>;
+const writes = new WeakMap<Frame, Promise<void>>();
+
+export function trackScreenshotWrite(frame: Frame, write: Promise<void>) {
+  writes.set(frame, write);
+  const clear = () => {
+    if (writes.get(frame) === write) writes.delete(frame);
+  };
+  void write.then(clear, clear);
+}
+
+export function pendingScreenshotWrite(capture: VideoTimestampCapture) {
+  return capture.screenshot && writes.get(capture.screenshot);
+}
+
 export function timestampScreenshotState(
   capture: VideoTimestampCapture,
   currentPart?: number

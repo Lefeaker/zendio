@@ -1,4 +1,4 @@
-import { belongsToPart, timestampPart } from './platforms/bilibiliParts';
+import { timestampPart } from './platforms/bilibiliParts';
 import { detectVideoIdentity } from './utils';
 import type { VideoFragmentCapture, VideoTimestampCapture } from './types';
 
@@ -13,7 +13,6 @@ interface VideoSessionCaptureFocusContext {
   fragmentHighlightCoordinator: {
     scheduleRestore(): void;
   };
-  findVideoElement(): HTMLVideoElement | null;
   applyHint(state: 'noVideo'): void;
   ensureCaptureHighlight(capture: VideoFragmentCapture): void;
   highlightFragmentText(text: string): void;
@@ -21,17 +20,18 @@ interface VideoSessionCaptureFocusContext {
 
 export function focusTimestampCapture(
   context: VideoSessionCaptureFocusContext,
-  capture: VideoTimestampCapture
+  capture: VideoTimestampCapture,
+  video: HTMLVideoElement | null
 ): void {
-  const video = context.findVideoElement();
   if (!video) {
     context.applyHint('noVideo');
     return;
   }
   const doc = video.ownerDocument;
   const part = context.state.currentPart;
-  if (!belongsToPart(capture, part)) {
-    if (!timestampPart(capture)) return;
+  // An explicit seek on the original unnumbered page is allowed after
+  // reload. It does not authorize automatic frame capture for the old row.
+  if (timestampPart(capture) !== part) {
     const target = detectVideoIdentity(capture.url);
     if (
       target.platform === 'bilibili' &&

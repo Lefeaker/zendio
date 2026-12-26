@@ -4,7 +4,7 @@ import { notebookFields, notebookBody } from '@content/shared/panels/notebookDoc
 import { snapshotVideoExportCaptures } from './videoSessionExporter';
 import {
   canContinueVideoExport,
-  checkPartScreenshots,
+  prepareVideoExportScreenshots,
   hasVideoExportSource,
   needsOriginalScreenshot,
   screenshotRecoveryNotice,
@@ -62,6 +62,25 @@ export function beginVideoSessionAnalytics(
   });
 }
 
+// Both quick submit and the panel must sample current selection metadata.
+// A late counter or data-key update need not add a DOM element.
+export function resolveCaptureVideo(context: VideoSessionOperationContext) {
+  const { state } = context;
+  const waiting = state.playback?.switching;
+  const part = state.currentPart;
+  const candidate = state.playback?.confirmation;
+  context.updateVideoContext();
+  const video = context.findVideoElement();
+  if (
+    state.platform === 'bilibili' &&
+    (waiting !== state.playback?.switching ||
+      part !== state.currentPart ||
+      candidate?.load !== state.playback?.confirmation?.load)
+  )
+    context.syncPanel();
+  return video;
+}
+
 export async function handleVideoSessionAddCapture(
   context: VideoSessionOperationContext,
   options: {
@@ -78,9 +97,7 @@ export async function handleVideoSessionAddCapture(
   }
 
   context.drafts.syncCommentDrafts();
-  context.updateVideoContext();
-
-  const video = context.findVideoElement();
+  const video = resolveCaptureVideo(context);
   if (
     !video ||
     (context.state.platform === 'bilibili' && (video.currentSrc || video.src) && !video.readyState)
@@ -256,7 +273,11 @@ export function focusVideoSessionCapture(context: VideoSessionOperationContext, 
     return;
   }
   if (target.kind === 'timestamp') {
-    focusTimestampCapture(context, target);
+    const video =
+      context.state.platform === 'bilibili'
+        ? resolveCaptureVideo(context)
+        : context.findVideoElement();
+    focusTimestampCapture(context, target, video);
   } else {
     focusFragmentCapture(context, target);
   }
@@ -347,7 +368,7 @@ export async function finishVideoSession(
   if (!context.state.exportDispatched && showMissingScreenshot(context)) return;
   if (
     !context.state.exportDispatched &&
-    (!(await checkPartScreenshots(context)) || state.exporting)
+    (!(await prepareVideoExportScreenshots(context)) || state.exporting)
   )
     return;
   clearSessionExportNotice(context.doc, 'video');

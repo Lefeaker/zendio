@@ -8,6 +8,7 @@ export interface MediaLoad {
   stream: HTMLVideoElement['srcObject'];
   href: string;
   start: number;
+  // null is reserved for more than one observed CID. No ID is undefined.
   cid?: string | null;
   inspected?: boolean;
 }
@@ -75,21 +76,13 @@ export function observeBilibiliSegments(video: HTMLVideoElement) {
   };
 }
 
+export type EpisodeEvidence = 'match' | 'conflict' | 'missing' | 'mixed';
+
 export function episodeEvidence(
   video: HTMLVideoElement,
   load: MediaLoad,
   part: number | undefined
-) {
-  const selected = selectedBilibiliEpisode(video.ownerDocument);
-  if (!selected) return;
-  if (part !== selected.part) return false;
-  if (
-    selected.seconds !== undefined &&
-    Number.isFinite(video.duration) &&
-    Math.abs(video.duration - selected.seconds) > 1
-  )
-    return false;
-  if (!selected.cid) return;
+): EpisodeEvidence {
   if (!load.inspected) {
     if (load.src.startsWith('blob:')) {
       // Also cover a session started after the media was already playing.
@@ -97,8 +90,23 @@ export function episodeEvidence(
         load,
         video.ownerDocument.defaultView?.performance.getEntriesByType?.('resource') ?? []
       );
-    } else load.cid = contentId(load.src) ?? null;
+    } else {
+      const id = contentId(load.src);
+      if (id) load.cid = id;
+    }
     load.inspected = true;
   }
-  if (load.cid) return load.cid === selected.cid;
+  const selected = selectedBilibiliEpisode(video.ownerDocument);
+  if (
+    selected &&
+    (part !== selected.part ||
+      (selected.seconds !== undefined &&
+        Number.isFinite(video.duration) &&
+        Math.abs(video.duration - selected.seconds) > 1))
+  )
+    return 'conflict';
+  // The order of media requests cannot tell us which response was appended.
+  if (load.cid === null) return 'mixed';
+  if (!load.cid || !selected?.cid) return 'missing';
+  return load.cid === selected.cid ? 'match' : 'conflict';
 }

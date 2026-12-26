@@ -20,6 +20,8 @@ const BILI_MEDIA_EVENTS = [
   'loadstart',
   'loadedmetadata',
   'loadeddata',
+  'canplay',
+  'seeked',
   'emptied',
   'error',
   'abort'
@@ -125,6 +127,11 @@ export class VideoSessionLifecycle {
       event.target !== this.deps.locateVideoElement()
     )
       return;
+    if (event.type === 'seeked' || event.type === 'canplay') {
+      // Seeking can briefly drop readyState without starting a new load.
+      this.refreshVideoElement(true);
+      return;
+    }
     if (event.type !== 'loadedmetadata') {
       this.stopSegments?.();
       this.stopSegments = undefined;

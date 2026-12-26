@@ -21,7 +21,7 @@ import {
 
 // Two tiny silent fixtures, generated per color with:
 // ffmpeg -f lavfi -i color=c=red:s=160x90:d=46:r=1 -an -c:v libvpx-vp9 -g 5 -speed 7 -bitexact bili-red.webm
-async function loadMedia(page: Page, color: 'red' | 'blue', time: number) {
+export async function loadMedia(page: Page, color: 'red' | 'blue', time: number) {
   const bytes = await readFile('tests/e2e/fixtures/bili-' + color + '.webm');
   await page.locator('video').evaluate(
     async (video: HTMLVideoElement, args) => {
@@ -46,7 +46,14 @@ async function loadMedia(page: Page, color: 'red' | 'blue', time: number) {
   );
 }
 
-async function download(
+async function confirmOpaqueLoad(page: Page, part: number) {
+  const confirm = page.locator('[data-confirm-video-part]');
+  await expect(confirm).toContainText('P' + part);
+  await confirm.click();
+  await expect(confirm).toHaveCount(0);
+}
+
+export async function download(
   page: Page,
   extension: Page,
   images: number,
@@ -95,7 +102,7 @@ export function registerMultipartChecks() {
     await expect(page.locator('.session-item-marker-time')).toHaveText(['00:07']);
   });
 
-  test('multipart provenance separates a single video reload from the next navigation and accepts a fresh load at the same URL', async ({
+  test('multipart provenance requires verification for anonymous replacements and a reload of the previous resource', async ({
     context,
     extensionPage
   }) => {
@@ -114,6 +121,7 @@ export function registerMultipartChecks() {
     const marks = page.locator('.session-item-marker-time');
     await expect(marks).toHaveText(['00:42']);
     await loadMedia(page, 'red', 36);
+    await confirmOpaqueLoad(page, 1);
     await add.click();
     await expect(marks).toHaveText(['00:36', '00:42']);
     await page.evaluate(() => history.pushState({}, '', '?p=2'));
@@ -121,6 +129,7 @@ export function registerMultipartChecks() {
     await add.click();
     await expect(marks).toHaveCount(2);
     await loadMedia(page, 'blue', 7);
+    await confirmOpaqueLoad(page, 2);
     await add.click();
     await expect(marks).toHaveText(['00:36', '00:42', '00:07']);
     await page.evaluate(() => history.pushState({}, '', '?p=3'));
@@ -129,7 +138,11 @@ export function registerMultipartChecks() {
       v.load();
       await new Promise<void>((r) => v.addEventListener('loadeddata', () => r(), { once: true }));
     });
-    await expect(page.locator('[data-video-notice="switching"]')).toHaveCount(0);
+    await add.click();
+    await expect(marks).toHaveText(['00:36', '00:42', '00:07']);
+    await expect(page.locator('[data-confirm-video-part]')).toContainText('P3');
+    await loadMedia(page, 'red', 0);
+    await confirmOpaqueLoad(page, 3);
     await add.click();
     await expect(marks).toHaveText(['00:36', '00:42', '00:07', '00:00']);
   });
@@ -230,6 +243,7 @@ export function registerMultipartChecks() {
     await add.click();
     await expect(page.locator('.session-item-marker-time')).toHaveCount(1);
     await loadMedia(page, 'blue', 7);
+    await confirmOpaqueLoad(page, 3);
     await add.click();
     await expect(page.locator('.session-item-marker-time')).toHaveText(['00:36', '00:07']);
   });
@@ -351,6 +365,9 @@ export function registerMultipartChecks() {
     );
     expect(result.markdown).toContain('[P2 0:42]');
     expect(result.markdown).toContain('![Screenshot]');
+    await expect(page.locator('#aiob-video-panel')).toHaveCount(0);
+    await expect.poll(() => readVideoDraftEntries(extensionPage)).toEqual([]);
+    expect(await extensionPage.evaluate(() => chrome.downloads.search({}))).toHaveLength(2);
   });
 
   test('multipart binding never exports the previous decoded frame under a new part', async ({
@@ -387,6 +404,9 @@ export function registerMultipartChecks() {
     await quick.press('Escape');
     await expect(rows).toHaveCount(0);
     await loadMedia(page, 'blue', 7);
+    await add.click();
+    await expect(rows).toHaveCount(0);
+    await confirmOpaqueLoad(page, 2);
     await expect(notice).toHaveCount(0);
     await add.click();
     await expect(rows).toHaveCount(1);

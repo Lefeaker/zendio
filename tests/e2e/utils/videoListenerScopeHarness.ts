@@ -631,9 +631,17 @@ export async function startVideoMode(extensionPage: Page, tabId: number): Promis
     try {
       const response = await extensionPage.evaluate(
         async (targetTabId): Promise<StartVideoModeResponse> => {
-          const result: unknown = await chrome.tabs.sendMessage(targetTabId, {
-            action: 'startVideoMode'
-          });
+          // Mirror the context-menu action. Broadcasting can start an
+          // additional empty video session in an injected child frame.
+          const result: unknown = await chrome.tabs.sendMessage(
+            targetTabId,
+            {
+              action: 'startVideoMode',
+              frameId: 0,
+              tabId: targetTabId
+            },
+            { frameId: 0 }
+          );
           if (result && typeof result === 'object' && 'success' in result) {
             const payload = result as { success?: unknown; alreadyActive?: unknown };
             return {

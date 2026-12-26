@@ -175,7 +175,13 @@ export class VideoSessionDomController {
       const label = messages?.videoConfirmPart ?? RUNTIME_FALLBACK_MESSAGES.videoConfirmPart;
       notice.replaceChildren(
         createContentButtonElement({
-          label: label.replace('{part}', 'P' + (candidate.part ?? 1)),
+          label: label.replace('{part}', () =>
+            candidate.part
+              ? 'P' + candidate.part
+              : new URL(candidate.href).searchParams.get('p') === '1'
+                ? 'P1'
+                : state.videoTitle || this.doc.title
+          ),
           variant: 'secondary',
           size: 'sm',
           classSlots: ['btn', 'secondary'],

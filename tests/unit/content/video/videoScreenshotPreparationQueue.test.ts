@@ -342,6 +342,8 @@ describe('videoScreenshotPreparationQueue', () => {
       expect(player.accepts(video)).toBe(false);
       src = 'blob:third';
       observe(3);
+      expect(player.accepts(video)).toBe(false);
+      expect(player.confirm(player.confirmation!)).toBe(true);
       expect(player.accepts(video)).toBe(true);
       src = 'blob:second-again';
       observe(3);
@@ -381,7 +383,8 @@ describe('videoScreenshotPreparationQueue', () => {
     player.observe('bv', url, undefined, next);
     expect(player.accepts(next)).toBe(false);
     player.observe('bv', url + '?p=2', 2, next);
-    expect(player.accepts(next)).toBe(true);
+    expect(player.accepts(next)).toBe(false);
+    expect(player.confirmation?.part).toBe(2);
     expect(old.url).toBe(url + '?t=5');
     expect(timestampParts([old], 2)).toEqual([0]);
     delete (old as VideoTimestampCapture).screenshotRequested;

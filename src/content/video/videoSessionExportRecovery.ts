@@ -5,7 +5,7 @@ import {
   showSessionExportNotice,
   clearSessionExportNotice
 } from '../shared/panels/sessionPanelRecovery';
-import { missingOriginal, pendingCanvasEncoding } from './screenshotIntent';
+import { missingOriginal, pendingCanvasEncoding, pendingScreenshotWrite } from './screenshotIntent';
 import { notebookFields } from '@content/shared/panels/notebookDocument';
 import { snapshotVideoExportCaptures } from './videoSessionExporter';
 import { sessionExportSnapshotId } from '../../shared/sessionDrafts/exportAttempt';
@@ -40,10 +40,7 @@ export function videoExportSnapshotId(context: SnapshotContext): string {
     true
   );
   const { state } = context;
-  if (
-    state.notebookBase !== undefined &&
-    state.captures.some((c) => c.kind === 'timestamp' && c.screenshotRef)
-  ) {
+  if (state.captures.some((c) => c.kind === 'timestamp' && c.screenshotRef)) {
     // Keep previously issued snapshot IDs valid. A dropped preview cache ref
     // must not invalidate a new export that never included those bytes.
     const previous = state.exportAttempt?.snapshotId;
@@ -112,26 +109,35 @@ export async function prepareVideoRecoveryCaptures(
   return captures;
 }
 
-export async function checkPartScreenshots(context: VideoSessionOperationContext) {
+export async function prepareVideoExportScreenshots(context: VideoSessionOperationContext) {
   const { state, doc } = context;
-  if (state.platform !== 'bilibili' || state.exportAttempt) return true;
-  if (!state.captures.some((c) => c.kind === 'timestamp' && c.screenshotRequested && !c.screenshot))
-    return true;
-  const captures = state.captures;
-  const required = referencedScreenshots(context, captures);
+  const { captures, ending } = state;
   if (
-    !state.currentPart &&
-    !required.some((row) => !belongsToPart(row) || pendingCanvasEncoding(row) !== undefined)
+    state.exportAttempt ||
+    !captures.some(
+      (c) =>
+        c.kind === 'timestamp' &&
+        c.screenshotRequested &&
+        (!c.screenshot || pendingScreenshotWrite(c) !== undefined)
+    )
   )
     return true;
-  const pending = required.map(pendingCanvasEncoding).filter((encoding) => encoding !== undefined);
+  const required = referencedScreenshots(context, captures);
+  const pending = required.filter(
+    (row) => pendingCanvasEncoding(row) !== undefined || pendingScreenshotWrite(row) !== undefined
+  );
   if (pending.length) {
-    // The ending coordinator already owns Finish. Its lock must stay held
-    // across this wait, not cancel the operation that acquired it.
-    const ending = state.ending;
-    // Join only frames already copied to a canvas. A stalled encoder must
-    // still leave the user a way to finish without that attachment.
-    await withRequestDeadline(15_000, {}, () => Promise.allSettled(pending)).catch(() => undefined);
+    // Encoding completion publishes the image and starts its cache write.
+    // Re-read the write after the encoder settles, before freezing the ID.
+    await withRequestDeadline(15_000, {}, () =>
+      Promise.allSettled(
+        pending.map(async (row) => {
+          const encoding = pendingCanvasEncoding(row);
+          if (encoding) await encoding;
+          await pendingScreenshotWrite(row);
+        })
+      )
+    ).catch(() => undefined);
     if (
       state.captures !== captures ||
       state.ending !== ending ||
@@ -140,9 +146,17 @@ export async function checkPartScreenshots(context: VideoSessionOperationContext
       state.saving
     )
       return false;
+    if (pending.some((row) => pendingScreenshotWrite(row) !== undefined)) {
+      showSessionExportNotice(doc, 'video', 'saveFailureGeneric');
+      return false;
+    }
   }
+  if (state.platform !== 'bilibili') return true;
   const missing = (pending.length ? referencedScreenshots(context, captures) : required).find(
-    (row) => !row.screenshot && !missingOriginal(row)
+    (row) =>
+      !row.screenshot &&
+      !missingOriginal(row) &&
+      (state.currentPart || !belongsToPart(row) || pending.includes(row))
   );
   if (missing) {
     const label = 'P' + (timestampPart(missing) ?? '?') + ' ' + formatPanelTime(missing.timeSec);

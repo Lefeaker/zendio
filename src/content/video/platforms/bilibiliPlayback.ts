@@ -24,14 +24,10 @@ function initialRoute(load: MediaLoad, target: Target) {
   );
 }
 
-// Bind a decoded load, never a reusable player node. A load can be observed
-// before the address changes. A second address without an intervening load
-// leaves multiple possible owners and requires independent evidence.
+// Readiness, resource identity and episode ownership are separate facts.
+// The only reusable authorization is for this exact load on this target.
 export class BilibiliPlayback {
   private bound?: Binding;
-  private target?: Target;
-  private loading?: { load: MediaLoad; target: Target };
-  private ambiguous = false;
   private waiting = false;
   private readonly unresolved = new UnmarkedTimestamps();
   private candidate: Binding | undefined;
@@ -67,7 +63,7 @@ export class BilibiliPlayback {
       video.ownerDocument.location.href !== href ||
       mediaLoad(video) !== load ||
       !decoded(video) ||
-      episodeEvidence(video, load, part) === false
+      episodeEvidence(video, load, part) === 'conflict'
     )
       return false;
     this.bind(candidate);
@@ -77,9 +73,7 @@ export class BilibiliPlayback {
   private bind(binding: Binding) {
     this.bound = binding;
     this.waiting = false;
-    this.ambiguous = false;
     this.candidate = undefined;
-    delete this.loading;
   }
 
   private retirePrevious(next: Target, continuous: boolean) {
@@ -104,54 +98,32 @@ export class BilibiliPlayback {
   ): boolean {
     const next = { key, href, part };
     const prior = this.bound;
-    const last = this.target;
     const load = video ? mediaLoad(video) : undefined;
-    if (
-      last &&
-      !sameTarget(last, next) &&
-      this.waiting &&
-      prior &&
-      !sameTarget(last, prior) &&
-      !this.loading
-    )
-      this.ambiguous = true;
-    if (this.candidate?.part && this.candidate.load === load && !sameTarget(this.candidate, next))
-      this.ambiguous = true;
-    this.target = next;
     this.waiting = true;
     this.candidate = undefined;
     const continuous = prior && prior.video === video && prior.load === load;
     const discovery = continuous && prior.href === href && !prior.part && part;
     const changed = this.retirePrevious(next, Boolean(continuous));
-    if (!video || !load) return changed;
-    const moved = prior && !sameTarget(prior, next);
-    if (!decoded(video)) {
-      if (moved && !continuous && this.loading?.load !== load)
-        this.loading = { load, target: next };
-      return changed;
-    }
-
+    if (!video || !load || !decoded(video)) return changed;
     const binding = { ...next, video, load };
-    if (prior && (prior.load.src || prior.load.stream) && !load.src && !load.stream) return changed;
-    if (continuous && moved && !discovery && (load.src || load.stream)) return changed;
+    const native = Boolean(load.src || load.stream);
+    const previousMedia = prior && (prior.load.src || prior.load.stream);
+    if (previousMedia && !native) return changed;
+    // An address change cannot reassign the already bound frame.
+    if (native && continuous && !sameTarget(prior, next) && !discovery) return changed;
 
-    // A positive content ID match can resolve overlapping navigation. A
-    // mismatch vetoes even user confirmation until a matching frame arrives.
     const evidence = episodeEvidence(video, load, part);
-    if (evidence === false) return changed;
-    if (evidence === undefined && !discovery && (load.src || load.stream)) {
-      if (this.loading?.load === load && !sameTarget(this.loading.target, next)) return changed;
-      if (!prior && !initialRoute(load, next)) return changed;
-
-      // A decoded replacement with no corresponding route is ambiguous.
-      // A later, unrelated navigation cannot retroactively claim it.
-      const replacement = prior && !continuous && !moved;
-      const unmarkedReload = prior && !part && prior.video === video;
-      if (!continuous && (this.ambiguous || (replacement && !unmarkedReload))) {
+    if (evidence === 'conflict') return changed;
+    if (native && !continuous && evidence !== 'match') {
+      // Only a first observation on its own route can bootstrap without
+      // an episode ID. Reloading the same URL is also a new media load.
+      const initial = !previousMedia && initialRoute(load, next);
+      if (evidence === 'mixed' || !initial) {
         this.candidate = binding;
         return changed;
       }
     }
+
     this.bind(binding);
     return discovery ? this.unresolved.release(discovery) : changed;
   }

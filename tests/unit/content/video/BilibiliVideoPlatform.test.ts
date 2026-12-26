@@ -81,15 +81,16 @@ describe('BilibiliVideoPlatform', () => {
     Object.defineProperty(performance, 'getEntriesByType', { configurable: true, value: read });
     try {
       const current = { ...source };
-      expect(episodeEvidence(video, current, 2)).toBe(true);
-      expect(episodeEvidence(video, current, 3)).toBe(false);
+      expect(episodeEvidence(video, current, 2)).toBe('match');
+      expect(episodeEvidence(video, current, 3)).toBe('conflict');
       entries.push(segment('33333333', 16));
-      expect(episodeEvidence(video, current, 2)).toBe(true);
+      expect(episodeEvidence(video, current, 2)).toBe('match');
       expect(read).toHaveBeenCalledOnce();
-      expect(episodeEvidence(video, { ...source }, 2)).toBeUndefined();
-      expect(episodeEvidence(video, { ...source, start: 15 }, 2)).toBe(false);
+      expect(episodeEvidence(video, { ...source }, 2)).toBe('mixed');
+      expect(episodeEvidence(video, { ...source, start: 20 }, 2)).toBe('missing');
+      expect(episodeEvidence(video, { ...source, start: 15 }, 2)).toBe('conflict');
       document.querySelector('.duration')!.textContent = '07:02';
-      expect(episodeEvidence(video, current, 2)).toBe(false);
+      expect(episodeEvidence(video, current, 2)).toBe('conflict');
     } finally {
       if (previous) Object.defineProperty(performance, 'getEntriesByType', previous);
       else Reflect.deleteProperty(performance, 'getEntriesByType');

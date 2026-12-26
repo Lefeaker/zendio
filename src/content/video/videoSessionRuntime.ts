@@ -35,6 +35,7 @@ import {
   showVideoExportRecovery,
   syncHydratedVideoPanel,
   handleVideoSessionAddCapture,
+  resolveCaptureVideo,
   ingestVideoSessionTextCapture
 } from './sessionOperations';
 import {
@@ -80,7 +81,11 @@ import {
   countRequestedDraftScreenshots
 } from './videoSessionDraftSync';
 import { createVideoSessionDestinationPayload } from './videoSessionDestinationPayload';
-import { missingOriginal, setTimestampScreenshotRef } from './screenshotIntent';
+import {
+  missingOriginal,
+  setTimestampScreenshotRef,
+  trackScreenshotWrite
+} from './screenshotIntent';
 import { VideoSessionMutationCoordinator } from './videoSessionMutationCoordinator';
 import { emitVideoUsageEvent } from './videoCaptureMutationTransaction';
 import { acquireDocumentMutationHub } from '../runtime/documentMutationHub';
@@ -162,7 +167,7 @@ export class VideoSession {
       captureFrame: this.dependencies.captureVideoFrameScreenshot,
       captureVisibleFrame: this.dependencies.captureVisibleVideoFrameScreenshot,
       onScreenshotPrepared: (capture, screenshot) => {
-        void this.persistPreparedScreenshot(capture, screenshot);
+        trackScreenshotWrite(screenshot, this.persistPreparedScreenshot(capture, screenshot));
       },
       syncPanel: () => this.syncPanel()
     });
@@ -489,7 +494,7 @@ export class VideoSession {
   }
 
   isPartSwitching(): boolean {
-    return this.state.platform === 'bilibili' && !this.state.captureVideo;
+    return this.state.platform === 'bilibili' && !resolveCaptureVideo(this.operationContext);
   }
 
   async addCurrentTimestamp(

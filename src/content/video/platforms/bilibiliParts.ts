@@ -9,7 +9,14 @@ function partNumber(url: URL) {
 const partList = '#multi_page .cur-list, .video-pod__list, .video-episode-card__entry';
 
 export function addsBilibiliParts(record: MutationRecord) {
-  // Text changes (e.g. a clock) cannot introduce a new part.
+  // A late selection counter can be a text-only update. Exclude unrelated
+  // clocks, comment text and other high-frequency player updates.
+  if (
+    record.target instanceof Element &&
+    record.target.classList.contains('amt') &&
+    record.target.matches('.video-pod__header .amt')
+  )
+    return true;
   return Array.from(record.addedNodes).some(
     (node) =>
       node instanceof Element &&
