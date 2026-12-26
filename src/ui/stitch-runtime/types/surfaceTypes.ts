@@ -94,6 +94,7 @@ export interface VideoSurfaceCapture {
   id: string;
   index: number;
   kind: 'timestamp' | 'fragment';
+  part?: number;
   markerLabel?: string;
   summary: string;
   fullText?: string;

@@ -148,7 +148,7 @@ async function installDelayedVideoDraftStorageWrites(
 export function registerVideoListenerScopeBilibiliTests(): void {
   testWithExtension(
     'shows Bilibili multipart timestamps before export and follows part changes',
-    async ({ context, extensionPage }) => {
+    async ({ context, extensionPage }, testInfo) => {
       await prepareRecoverySession({ context, extensionPage });
       await extensionPage.evaluate(() => chrome.storage.sync.set({ language: 'zh-CN' }));
       const html = bilibiliFixtureHtml()
@@ -175,18 +175,26 @@ export function registerVideoListenerScopeBilibiliTests(): void {
       const panel = page.locator('[data-stitch-surface="video"]');
       const title = panel.locator('.surface-window-title');
       const markers = panel.locator('.session-item-marker-time');
-      await expect(title).toContainText('P1');
+      const headings = panel.locator('.session-item-list h2');
+      await expect(title).toHaveText('视频片段捕捉');
+      await expect(headings).toHaveText(['P1']);
       await panel.locator('[data-action-id="session:dismissFirstUseGuide"]').click();
       const comments = panel.locator('[data-capture-input]');
       await panel.locator('[data-role="add-btn"]').click();
-      await expect(markers).toHaveText(['P1 00:05']);
+      await expect(markers).toHaveText(['00:05']);
       await comments.first().fill('变量的定义');
       await comments.first().press('Enter');
       await page.evaluate(() => history.pushState({}, '', '?p=2'));
-      await expect(title).toContainText('P2');
-      await expect(markers).toHaveText(['P1 00:05']);
+      await expect(title).toHaveText('视频片段捕捉');
+      await expect(headings).toHaveText(['P1', 'P2']);
+      await expect(markers).toHaveText(['00:05']);
       await panel.locator('[data-role="add-btn"]').click();
-      await expect(markers).toHaveText(['P1 00:05', 'P2 00:05']);
+      await expect(panel.locator('.session-item-list h2, .session-item-marker-time')).toHaveText([
+        'P1',
+        '00:05',
+        'P2',
+        '00:05'
+      ]);
       await comments.nth(1).fill('函数的定义');
       await comments.nth(1).press('Enter');
       await expect
@@ -199,14 +207,39 @@ export function registerVideoListenerScopeBilibiliTests(): void {
       await expect(links.nth(1)).toHaveAttribute('href', /p=2&t=5/);
       await panel.locator('.session-notebook-toggle').click();
       await page.goBack();
-      await expect(title).toContainText('P1');
-      await expect(markers).toHaveText(['P1 00:05', 'P2 00:05']);
+      await expect(title).toHaveText('视频片段捕捉');
+      await expect(panel.locator('h2.is-current')).toHaveText('P1');
+      await expect(panel.locator('.session-item-list h2, .session-item-marker-time')).toHaveText([
+        'P1',
+        '00:05',
+        'P2',
+        '00:05'
+      ]);
+      await page.locator('video').evaluate((video: HTMLVideoElement) => {
+        video.currentTime = 38;
+      });
+      await panel.locator('[data-role="add-btn"]').click();
+      await expect(panel.locator('.session-item-list h2, .session-item-marker-time')).toHaveText([
+        'P1',
+        '00:05',
+        '00:38',
+        'P2',
+        '00:05'
+      ]);
+      await comments.nth(1).fill('常用数据类型');
+      await comments.nth(1).press('Enter');
+      await expect(comments.nth(2)).toHaveValue('函数的定义');
+      await expect(panel.locator('[data-session-status]')).toHaveText('3');
+      await title.click();
+      await panel
+        .locator('.video-surface-window')
+        .screenshot({ path: testInfo.outputPath('grouped-parts.png') });
       const partTwo = 'https://www.bilibili.com/video/BV1browser?p=2&t=5';
       await context.route(partTwo, (route) =>
         route.fulfill({ contentType: 'text/html', body: '<main>Part two</main>' })
       );
       const opened = context.waitForEvent('page');
-      await markers.nth(1).click();
+      await markers.nth(2).click();
       const target = await opened;
       await expect(target).toHaveURL(partTwo);
       await target.close();
@@ -224,6 +257,9 @@ export function registerVideoListenerScopeBilibiliTests(): void {
       const markdown = await readFile((await notes())[0], 'utf8');
       expect(markdown).toContain(
         '[P1 0:05](https://www.bilibili.com/video/BV1browser?t=5&p=1) 变量的定义'
+      );
+      expect(markdown).toContain(
+        '[P1 0:38](https://www.bilibili.com/video/BV1browser?t=38&p=1) 常用数据类型'
       );
       expect(markdown).toContain(
         '[P2 0:05](https://www.bilibili.com/video/BV1browser?p=2&t=5) 函数的定义'

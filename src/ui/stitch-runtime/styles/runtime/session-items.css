@@ -88,6 +88,33 @@
   background: light-dark(#f3c55d47, #f7bd4850);
 }
 
+.video-part-heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  padding: 8px 0 2px;
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 20px;
+  font-variant-numeric: tabular-nums;
+}
+
+.video-part-heading.is-current {
+  color: var(--accent);
+}
+
+.video-part-heading::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--runtime-line);
+}
+
+.video-part-heading + .session-item-card:not(.session-add-capture-card) {
+  border-top: 0;
+}
+
 .video-timestamp-marker {
   gap: 0;
   width: var(--session-video-marker-track-width, 40px);
@@ -232,9 +259,6 @@
 }
 
 .session-item-card[data-capture-kind='timestamp'] .session-item-marker-time {
-  white-space: pre-line;
-  text-align: center;
-  direction: ltr;
   width: var(--session-video-timestamp-chip-width, auto);
   min-width: var(--session-video-timestamp-chip-width, auto);
   justify-content: center;
