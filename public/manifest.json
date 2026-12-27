@@ -61,5 +61,19 @@
       "matches": ["http://*/*", "https://*/*"]
     }
   ],
-  "incognito": "spanning"
+  "incognito": "spanning",
+  "content_scripts": [
+    {
+      "matches": ["https://www.bilibili.com/video/BV*"],
+      "js": ["bridge/bilibili-player.js"],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": ["https://www.bilibili.com/video/BV*"],
+      "js": ["bridge/bilibili-frame.js"],
+      "run_at": "document_start",
+      "world": "ISOLATED"
+    }
+  ]
 }

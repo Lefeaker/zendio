@@ -25,11 +25,16 @@ export function videoTimestampMarker(
 ): NodeSchema {
   const screenshotState = capture.screenshotState ?? (capture.hasScreenshot ? 'on' : 'off');
   const hasScreenshotIntent = screenshotState !== 'off';
+  const label = hasScreenshotIntent ? screenshotLabels.remove : screenshotLabels.capture;
+  const required = capture.screenshotRequiresPart
+    ? `${label} → P${capture.screenshotRequiresPart}`
+    : undefined;
   return div([classNames.session.marker, 'video-timestamp-marker'].join(' '), [
     element('button', {
       className: ['video-screenshot-toggle', `is-${screenshotState}`].join(' '),
       type: 'button',
-      ariaLabel: hasScreenshotIntent ? screenshotLabels.remove : screenshotLabels.capture,
+      ariaLabel: required ?? label,
+      ...(required ? { disabled: true, title: required } : {}),
       ariaPressed: hasScreenshotIntent ? 'true' : 'false',
       dataset: {
         actionId: 'video:toggle-screenshot',

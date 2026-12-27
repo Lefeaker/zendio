@@ -207,6 +207,12 @@ vi.mock('../../../../src/content/video/videoSessionExporter', async () => {
 });
 
 export function resetVideoSessionHarnessMocks(): void {
+  // JSDOM has no decoder. Session tests start with a usable media clock
+  // unless they explicitly exercise loading or replace the video.
+  Object.defineProperty(requireVideoElement(), 'readyState', {
+    value: HTMLMediaElement.HAVE_CURRENT_DATA,
+    configurable: true
+  });
   disposePlatformHubSubscriptions();
   vi.clearAllMocks();
   saveCaptureDataMock.mockResolvedValue(undefined);
@@ -316,7 +322,7 @@ export type SessionTestApi = {
       resumePlayback?: boolean;
       collapseAfterCapture?: boolean;
     }
-  ) => Promise<void>;
+  ) => Promise<boolean>;
   finish: () => Promise<void>;
   cancel: () => void;
   state: Pick<VideoSessionState, 'highlightTheme' | 'fragmentConfig' | 'stopLanguageWatcher'> & {

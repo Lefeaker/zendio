@@ -7,6 +7,11 @@ import { TextDecoder } from 'node:util';
 const ROOT = process.cwd();
 
 export const MAX_LINE_BUDGETS = new Map([
+  // First crossing of 250 lines for multipart playback, controls and recovery.
+  ['src/content/shared/panels/sessionPanelRecovery.ts', 254],
+  ['src/content/video/platforms/bilibiliMedia.ts', 297],
+  ['src/content/video/sessionDom.ts', 327],
+  ['src/content/video/videoSessionControllers.ts', 260],
   // Two-step timestamp deletion uses the same durable capture mutation transaction.
   ['src/content/video/videoSessionCaptureMutations.ts', 261],
   // Notebook editing shares the existing panel, draft and export owners.
@@ -59,7 +64,8 @@ export const MAX_LINE_BUDGETS = new Map([
   // Compact review and first-run navigation add three catalog labels.
   // Options topics add 18 labels/descriptions; existing shell/navigation owners
   // below forward explicit section navigation to the guide.
-  ['src/i18n/generated/messages.generated.ts', 1390],
+  // Four generated multipart labels for confirmation, switching, ownership and missing frames.
+  ['src/i18n/generated/messages.generated.ts', 1394],
   ['src/i18n/generated/locales/fr.generated.ts', 785],
   ['src/i18n/generated/locales/es-419.generated.ts', 777],
   ['src/i18n/generated/locales/es-ES.generated.ts', 777],

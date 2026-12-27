@@ -138,7 +138,9 @@ export function refreshSessionPanelRecovery(doc: Document, surface: Surface): vo
 export function showSessionExportNotice(
   doc: Document,
   surface: Surface,
-  messageKey: string,
+  message:
+    | string
+    | { key: keyof typeof RUNTIME_FALLBACK_MESSAGES; detail: string; captureId: string },
   recover?: (action: SessionExportRecoveryAction) => void,
   attempt?: SessionExportAttempt,
   hasFrozenPayload = false
@@ -150,6 +152,7 @@ export function showSessionExportNotice(
   const messages = getContentI18nResource()?.messages ?? RUNTIME_FALLBACK_MESSAGES;
   const text = (key: keyof typeof RUNTIME_FALLBACK_MESSAGES): string =>
     messages[key] ?? RUNTIME_FALLBACK_MESSAGES[key];
+  const messageKey = typeof message === 'string' ? message : message.key;
   const key = Object.prototype.hasOwnProperty.call(RUNTIME_FALLBACK_MESSAGES, messageKey)
     ? (messageKey as keyof typeof RUNTIME_FALLBACK_MESSAGES)
     : 'saveFailureGeneric';
@@ -158,7 +161,9 @@ export function showSessionExportNotice(
   notice.className = 'surface-window-footer';
   const description = doc.createElement('p');
   description.setAttribute('role', 'status');
-  description.textContent = text(key);
+  if (typeof message === 'object') notice.dataset.noticeCaptureId = message.captureId;
+  description.textContent =
+    typeof message === 'string' ? text(key) : message.detail + ' · ' + text(key);
   notice.append(description);
   const progress = attempt?.attachmentProgress;
   const canContinue = Boolean(progress && !progress.blocked && hasFrozenPayload);

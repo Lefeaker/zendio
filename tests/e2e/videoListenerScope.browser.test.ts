@@ -1,3 +1,5 @@
+import { registerPlaybackEvidenceChecks } from './videoPlaybackEvidenceChecks';
+import { registerMultipartChecks } from './videoMultipartChecks';
 import { registerVideoListenerScopeBilibiliTests } from './videoListenerScope.bilibili.browser.test';
 import { registerVideoListenerScopeLifecycleTests } from './videoListenerScope.lifecycle.browser.test';
 import { registerVideoListenerScopeYouTubeTests } from './videoListenerScope.youtube.browser.test';
@@ -9,5 +11,7 @@ testWithExtension.describe('video listener scope browser runtime', () => {
 
   registerVideoListenerScopeYouTubeTests();
   registerVideoListenerScopeBilibiliTests();
+  registerMultipartChecks();
+  registerPlaybackEvidenceChecks();
   registerVideoListenerScopeLifecycleTests();
 });

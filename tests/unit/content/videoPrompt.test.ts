@@ -166,7 +166,11 @@ const ensureVideoControlBarButtonMock = vi.hoisted(() =>
           captureScreenshotEnabled: boolean;
         },
         payload?: { comment?: string; source?: string }
-      ): void | PromiseLike<void>;
+      ): boolean | PromiseLike<boolean>;
+      onPopoverClose?(
+        reason: 'submit',
+        preferences: { autoPauseEnabled: boolean; captureScreenshotEnabled: boolean }
+      ): void;
     }) => {
       const button = options.doc.createElement('button');
       button.className = 'aiob-video-control-bar-button';
@@ -235,8 +239,8 @@ const addCurrentTimestampMock = vi.hoisted(() =>
           collapseAfterCapture?: boolean;
         }
       ]
-    ) => Promise<void>
-  >(() => Promise.resolve())
+    ) => Promise<boolean>
+  >(() => Promise.resolve(true))
 );
 const videoSessionFactoryMock = vi.hoisted(() =>
   vi.fn(() => ({
@@ -803,8 +807,8 @@ describe('video prompt', () => {
     let resolveCapture = (): void => {
       throw new Error('control-bar capture promise was not initialized');
     };
-    const capturePromise = new Promise<void>((resolve) => {
-      resolveCapture = () => resolve();
+    const capturePromise = new Promise<boolean>((resolve) => {
+      resolveCapture = () => resolve(true);
     });
     addCurrentTimestampMock.mockImplementationOnce(() => capturePromise);
     const module = await loadPromptModule();
@@ -836,7 +840,7 @@ describe('video prompt', () => {
     });
     expect(pauseSpy).toHaveBeenCalledTimes(1);
 
-    controlOptions?.onPrimaryAction(
+    const saved = controlOptions?.onPrimaryAction(
       {
         autoPauseEnabled: true,
         captureScreenshotEnabled: true
@@ -856,8 +860,12 @@ describe('video prompt', () => {
     expect(playSpy).not.toHaveBeenCalled();
 
     resolveCapture();
-    await capturePromise;
-    await flushMicrotasks();
+    expect(await saved).toBe(true);
+    expect(playSpy).not.toHaveBeenCalled();
+    controlOptions?.onPopoverClose?.('submit', {
+      autoPauseEnabled: true,
+      captureScreenshotEnabled: true
+    });
 
     expect(playSpy).toHaveBeenCalledTimes(1);
   });

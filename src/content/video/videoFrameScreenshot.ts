@@ -1,5 +1,11 @@
+import { trackCanvasEncoding } from './screenshotIntent';
+import type { VideoScreenshotFrameCapture } from './videoScreenshotPreparationQueueTypes';
 import { hasUsableVideoFrame } from './videoAbortableWait';
-import type { VideoCaptureScreenshot, VideoCaptureScreenshotContent } from './types';
+import type {
+  VideoCaptureScreenshot,
+  VideoCaptureScreenshotContent,
+  VideoTimestampCapture
+} from './types';
 import {
   encodeCanvasToBudgetedBlob,
   encodeCanvasToBudgetedDataUrl,
@@ -185,4 +191,14 @@ function formatTimestampSlug(timestamp: number): string {
   const ss = String(date.getSeconds()).padStart(2, '0');
   const ms = String(date.getMilliseconds()).padStart(3, '0');
   return `${yyyy}${mm}${dd}${hh}${min}${ss}${ms}`;
+}
+
+export function beginFrameCapture(
+  capture: VideoTimestampCapture,
+  video: HTMLVideoElement,
+  provider?: VideoScreenshotFrameCapture
+) {
+  const frame = (provider ?? captureVideoFrameScreenshotAsync)(video, capture.timeSec);
+  if (provider || !(frame instanceof Promise)) return { frame };
+  return { frame, release: trackCanvasEncoding(capture, frame) };
 }

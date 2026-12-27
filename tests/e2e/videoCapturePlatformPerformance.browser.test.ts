@@ -355,7 +355,9 @@ testWithExtension(
       const { page, tabId } = await openProbedFixture(
         context,
         extensionPage,
-        `${BILIBILI_URL}?latency-sample=${sample}`,
+        // A query change can restore the same BV's last draft. Each
+        // latency sample measures startup and two captures in a fresh video.
+        'https://www.bilibili.com/video/BV1capturePerformance' + sample + '/',
         bilibiliFixtureHtml()
       );
       try {

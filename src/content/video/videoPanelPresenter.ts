@@ -1,14 +1,13 @@
-import { missingOriginal } from './screenshotIntent';
-import type {
-  VideoPanelCapture,
-  VideoPanelTexts,
-  VideoScreenshotState
-} from './application/videoPanelModel';
+import { formatPanelTime } from './videoTimeMath';
+import { timestampParts, unavailableScreenshotPart } from './platforms/bilibiliParts';
+import { timestampScreenshotState } from './screenshotIntent';
+import type { VideoPanelCapture, VideoPanelTexts } from './application/videoPanelModel';
 import type { VideoSessionView } from './application/videoSessionView';
 import type { VideoFragmentCapture, VideoTimestampCapture } from './types';
 import { BasePanelPresenter } from '../shared/panels/basePanelPresenter';
 
 interface RenderOptions {
+  currentPart?: number | undefined;
   timestamps: VideoTimestampCapture[];
   fragments: VideoFragmentCapture[];
   commentDrafts?: Record<string, string>;
@@ -23,21 +22,26 @@ export class VideoPanelPresenter extends BasePanelPresenter<VideoSessionView> {
     this.view.updateTexts(texts);
   }
 
-  render({ timestamps, fragments, commentDrafts }: RenderOptions): number {
+  render({ timestamps, fragments, commentDrafts, currentPart }: RenderOptions): number {
     const items: VideoPanelCapture[] = [];
 
-    for (const capture of timestamps) {
+    const parts = timestampParts(timestamps, currentPart);
+    for (const [index, capture] of timestamps.entries()) {
       const draft = commentDrafts?.[capture.id];
-      const screenshotState = this.resolveScreenshotState(capture);
+      const part = parts[index];
+      const screenshotState = timestampScreenshotState(capture, currentPart);
+      const requiredPart = unavailableScreenshotPart(capture, currentPart);
       items.push({
         id: capture.id,
         index: items.length + 1,
         kind: 'timestamp',
-        timeLabel: this.formatTime(capture.timeSec),
+        ...(part !== undefined ? { part } : {}),
+        timeLabel: formatPanelTime(capture.timeSec),
         timeSeconds: capture.timeSec,
         shareUrl: capture.url,
         hasScreenshot: screenshotState === 'on',
         screenshotState,
+        ...(requiredPart ? { screenshotRequiresPart: requiredPart } : {}),
         comment: capture.comment,
         commentPreview: this.buildCommentPreview(capture.comment),
         ...(draft !== undefined ? { draft } : {})
@@ -60,21 +64,9 @@ export class VideoPanelPresenter extends BasePanelPresenter<VideoSessionView> {
     });
 
     this.view.updateCount(items.length);
-    this.view.setCaptures(items);
+    if (currentPart || parts.some(Boolean)) this.view.setCaptures(items, currentPart ?? 1);
+    else this.view.setCaptures(items);
     return items.length;
-  }
-
-  private formatTime(seconds: number): string {
-    const clamped = Math.max(0, Math.floor(seconds));
-    const hours = Math.floor(clamped / 3600);
-    const minutes = Math.floor((clamped % 3600) / 60);
-    const secs = clamped % 60;
-
-    if (hours > 0) {
-      return `${this.pad(hours)}:${this.pad(minutes)}:${this.pad(secs)}`;
-    }
-
-    return `${this.pad(minutes)}:${this.pad(secs)}`;
   }
 
   private buildFragmentLabel(text: string, limit = 80): string {
@@ -86,20 +78,5 @@ export class VideoPanelPresenter extends BasePanelPresenter<VideoSessionView> {
       return normalized;
     }
     return `${normalized.slice(0, limit - 3)}...`;
-  }
-
-  private pad(value: number): string {
-    return value < 10 ? `0${value}` : String(value);
-  }
-
-  private resolveScreenshotState(capture: VideoTimestampCapture): VideoScreenshotState {
-    if (missingOriginal(capture) && capture.screenshotRequested) return 'on';
-    if (capture.screenshotPreparationFailed) {
-      return 'off';
-    }
-    if (capture.screenshotRequested) {
-      return capture.screenshot ? 'on' : 'pending';
-    }
-    return 'off';
   }
 }

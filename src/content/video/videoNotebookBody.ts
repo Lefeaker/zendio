@@ -1,3 +1,4 @@
+import { sortByPartAndTime, timestampParts } from './platforms/bilibiliParts';
 import { frameToken, replaceFrameSlots } from '../shared/panels/notebookFrames';
 import { notebookBody, type NotebookDraft } from '../shared/panels/notebookDocument';
 export { frameToken };
@@ -5,26 +6,17 @@ import { readerClipBody } from '../reader/utils/markdownBuilder';
 import type { VideoCapture, VideoTimestampCapture, VideoFragmentCapture } from './types';
 import type { VideoSessionMessages } from './sessionMessages';
 
-export function sortForExport(captures: VideoCapture[]) {
-  return captures.sort((a, b) => {
-    const aTime = typeof a.timeSec === 'number' ? a.timeSec : Number.MAX_SAFE_INTEGER;
-    const bTime = typeof b.timeSec === 'number' ? b.timeSec : Number.MAX_SAFE_INTEGER;
-    if (aTime === bTime) {
-      return a.createdAt - b.createdAt;
-    }
-    return aTime - bTime;
-  });
-}
+export const sortForExport = sortByPartAndTime;
 
 export function planVideoNotebook(
   sorted: VideoCapture[],
   messages: VideoSessionMessages,
   url: string,
   title: string,
-  note: NotebookDraft
+  note: NotebookDraft & { currentPart?: number | undefined }
 ) {
   const ids = sorted.filter((c) => c.kind === 'fragment').map((c) => c.id);
-  const source = videoBody(sorted, messages, url, title);
+  const source = videoBody(sorted, messages, url, title, note.currentPart);
   return expandFrames(
     notebookBody(source, note, ids),
     sorted.filter((c) => c.kind === 'timestamp')
@@ -50,7 +42,8 @@ export function videoBody(
   sorted: VideoCapture[],
   messages: VideoSessionMessages,
   pageUrl: string,
-  title: string
+  title: string,
+  currentPart?: number
 ) {
   const timestampCaptures = sorted.filter((c) => c.kind === 'timestamp');
   const fragmentCaptures = sorted.filter((c) => c.kind === 'fragment');
@@ -66,8 +59,11 @@ export function videoBody(
   );
   if (visibleTimestamps.length) {
     bodyLines.push(`## ${messages.timestampSectionTitle ?? 'Video timestamps'}`, '');
+    const parts = timestampParts(visibleTimestamps, currentPart);
     visibleTimestamps.forEach((capture, index) => {
-      const label = formatTime(capture.timeSec);
+      const part = parts[index];
+      const label =
+        (part === 0 ? 'P? ' : part ? 'P' + part + ' ' : '') + formatTime(capture.timeSec);
       const comment = capture.comment ? ` ${capture.comment}` : '';
       if (!capture.notebookTimestampHidden)
         bodyLines.push(`${index + 1}. [${label}](${capture.url})${comment}`);
@@ -149,6 +145,12 @@ export function videoNotebookSource(
   const sorted = sortForExport(captures);
   return {
     ids: sorted.filter((c) => c.kind === 'fragment').map((c) => c.id),
-    body: videoBody(sorted, messages, state.canonicalUrl || state.videoUrl, state.videoTitle)
+    body: videoBody(
+      sorted,
+      messages,
+      state.canonicalUrl || state.videoUrl,
+      state.videoTitle,
+      state.currentPart
+    )
   };
 }

@@ -23,6 +23,7 @@ export const SESSION_DRAFT_QUARANTINE_KEY = `${SESSION_DRAFT_INDEX_KEY}.quaranti
 export const SESSION_DRAFT_OWNER_PROBE_MESSAGE_TYPE = 'AIIOB_SESSION_DRAFT_OWNER_PROBE_V2' as const;
 
 export * from './pageIdentity';
+export * from './restorePage';
 
 export function createSessionDraftStorageKey(input: {
   mode: SessionDraftMode;

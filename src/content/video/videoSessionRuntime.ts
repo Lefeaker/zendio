@@ -1,9 +1,14 @@
+import { findSessionVideo } from './videoPromptObserver';
 import type { SessionExportRecoveryAction } from '@shared/sessionDrafts/exportAttempt';
 import { isDraftTooLarge } from '../sessionDrafts/sessionDraftPersister';
 import { createVideoNotebook } from './videoNotebookModel';
 import { assertSessionDraftRestorePage } from '../sessionDrafts/sessionDraftClientState';
 import { createSessionEndingCoordinator } from '../sessionMutations/sessionEndingCoordinator';
-import { showMissingScreenshot, clearMissingScreenshotNotice } from './videoSessionExportRecovery';
+import {
+  showVideoExportRecovery,
+  showMissingScreenshot,
+  clearMissingScreenshotNotice
+} from './videoSessionExportRecovery';
 import {
   setSessionPanelRecovery,
   showSessionExportNotice
@@ -18,11 +23,7 @@ import { VideoHintManager, type VideoHintState } from './videoHintManager';
 import type { VideoSessionAddCaptureOptions, VideoSessionDependencies } from './sessionTypes';
 import type { VideoSessionStartOptions } from './application/videoSessionPort';
 import { VideoSessionState } from './sessionState';
-import {
-  getVideoDocumentSelection,
-  isVideoRangeInsideUi,
-  resolveVideoHintState
-} from './videoSessionSelection';
+import { getVideoDocumentSelection, isVideoRangeInsideUi } from './videoSessionSelection';
 import { isVideoSessionActive, registerVideoSession } from '../runtime/contentSessionRegistry';
 import {
   applyVideoSessionHighlightTheme,
@@ -31,7 +32,6 @@ import {
   cleanupVideoSession,
   finishVideoSession,
   focusVideoSessionCapture,
-  showVideoExportRecovery,
   syncHydratedVideoPanel,
   handleVideoSessionAddCapture,
   ingestVideoSessionTextCapture
@@ -55,8 +55,9 @@ import {
   syncVideoSessionPanel
 } from './videoSessionPanelState';
 import {
-  handleVideoSessionUrlChange,
   handleVideoSessionVideoElementChange,
+  handleVideoNavigation,
+  resolveCaptureVideo,
   refreshVideoSessionContext
 } from './videoSessionContextRefresh';
 import { createVideoSessionPlatformContext } from './videoSessionPlatformContext';
@@ -79,7 +80,11 @@ import {
   countRequestedDraftScreenshots
 } from './videoSessionDraftSync';
 import { createVideoSessionDestinationPayload } from './videoSessionDestinationPayload';
-import { missingOriginal, setTimestampScreenshotRef } from './screenshotIntent';
+import {
+  missingOriginal,
+  setTimestampScreenshotRef,
+  trackScreenshotWrite
+} from './screenshotIntent';
 import { VideoSessionMutationCoordinator } from './videoSessionMutationCoordinator';
 import { emitVideoUsageEvent } from './videoCaptureMutationTransaction';
 import { acquireDocumentMutationHub } from '../runtime/documentMutationHub';
@@ -156,11 +161,12 @@ export class VideoSession {
     this.screenshotPreparation = new VideoScreenshotPreparationCoordinator({
       doc: this.doc,
       getCaptures: () => this.getTimestampCaptures(),
-      getVisibleVideo: () => this.state.videoElement,
+      getCurrentPart: () => this.state.currentPart,
+      getVisibleVideo: () => this.state.captureVideo,
       captureFrame: this.dependencies.captureVideoFrameScreenshot,
       captureVisibleFrame: this.dependencies.captureVisibleVideoFrameScreenshot,
       onScreenshotPrepared: (capture, screenshot) => {
-        void this.persistPreparedScreenshot(capture, screenshot);
+        trackScreenshotWrite(screenshot, this.persistPreparedScreenshot(capture, screenshot));
       },
       syncPanel: () => this.syncPanel()
     });
@@ -210,8 +216,8 @@ export class VideoSession {
           onSelectionAccepted: ({ selectedHtml, selectedText, range }) => {
             this.ingestTextCapture(selectedHtml, selectedText, '', range ?? undefined);
           },
-          findVideoElement: () => this.doc.querySelector('video'),
-          handleUrlChange: () => void this.handleUrlChange(),
+          findVideoElement: () => findSessionVideo(this.doc, this.state.platform),
+          handleUrlChange: () => void handleVideoNavigation(this.refreshOptions),
           handleVideoElementChange: (element) => this.handleVideoElementChange(element)
         });
         this.fragmentHighlighter = controllers.fragmentHighlighter;
@@ -324,7 +330,7 @@ export class VideoSession {
           }
         },
         applyHint: (state) => this.applyHint(state),
-        refreshContext: () => this.refreshContext()
+        refreshContext: () => refreshVideoSessionContext(this.refreshOptions)
       });
       this.draftController.bindPersistence();
       this.screenshotPreparation.requestPendingScreenshots();
@@ -340,50 +346,24 @@ export class VideoSession {
     beginVideoSessionAnalytics(this.operationContext);
   }
 
-  private async handleUrlChange(): Promise<void> {
-    if (!this.draftController.isTrackingPageUrl(this.doc.location.href)) {
-      await this.draftController.flushNow('restorable');
-    }
-    await handleVideoSessionUrlChange({
-      platformController: this.platformController,
+  private get refreshOptions() {
+    return {
+      doc: this.doc,
       state: this.state,
-      refreshContext: () => this.refreshContext()
-    });
-  }
-
-  private handleVideoElementChange(element: HTMLVideoElement | null): void {
-    handleVideoSessionVideoElementChange({
-      element,
-      state: this.state,
-      applyHint: (state) => this.applyHint(state),
-      resolveHintState: (videoAvailable, captureCount) =>
-        resolveVideoHintState(videoAvailable, captureCount)
-    });
-    this.screenshotPreparation.handleVideoElementChange(element);
-  }
-
-  private async refreshContext(): Promise<void> {
-    const result = await refreshVideoSessionContext({
       platformController: this.platformController,
-      applyHint: (state) => this.applyHint(state),
+      fragmentHighlightCoordinator: this.fragmentHighlightCoordinator,
+      draftController: this.draftController,
+      screenshotPreparation: this.screenshotPreparation,
+      dom: this.dom,
+      applyHint: (hint: VideoHintState) => this.applyHint(hint),
       syncPanel: () => this.syncPanel(),
-      fragmentHighlightCoordinator: this.fragmentHighlightCoordinator
-    });
-    this.draftController.updateActivePageUrl(this.doc.location.href);
-    if (result.restoreSource === 'legacy') {
-      applyVideoSessionCommentDrafts(this.state, {}, { hydrateDom: true, dom: this.dom });
-      void this.draftController.scheduleSave();
-      this.screenshotPreparation.requestPendingScreenshots();
-      await this.refreshDestinationPreview();
-      return;
-    }
-    if (result.restoreSource === 'none') {
-      if (!this.state.captures.length) {
-        applyVideoSessionCommentDrafts(this.state, {}, { hydrateDom: true, dom: this.dom });
-      }
-    }
-    this.screenshotPreparation.requestPendingScreenshots();
-    await this.refreshDestinationPreview();
+      waitForIdle: () => this.mutationCoordinator.waitForIdle(),
+      refreshDestination: () => this.refreshDestinationPreview()
+    };
+  }
+
+  private handleVideoElementChange(element: HTMLVideoElement | null) {
+    handleVideoSessionVideoElementChange(this.refreshOptions, element);
   }
 
   private async refreshDestinationPreview(): Promise<void> {
@@ -466,11 +446,23 @@ export class VideoSession {
     );
   }
 
+  isPartSwitching(): boolean {
+    if (
+      !this.state.switchingVideo &&
+      (this.state.platform !== 'bilibili' || resolveCaptureVideo(this.operationContext))
+    )
+      return false;
+    this.dom.expandPanel();
+    return true;
+  }
+
   async addCurrentTimestamp(
     source: VideoAddCaptureSource = 'button',
     options: VideoSessionAddCaptureOptions = {}
-  ): Promise<void> {
-    await this.handleAddCapture(source, options);
+  ): Promise<boolean> {
+    const saved = await this.handleAddCapture(source, options);
+    if (!saved && source === 'note-input' && !this.state.disconnected) this.dom.expandPanel();
+    return saved !== undefined;
   }
 
   async toggleCaptureScreenshot(id: string): Promise<void> {
@@ -557,11 +549,13 @@ export class VideoSession {
 
   private readonly cleanupAfterEnding = (): void => void this.cleanup();
   private finish(recovery?: SessionExportRecoveryAction): Promise<void> {
+    if (this.state.switchingVideo) return Promise.resolve();
     const finish = () => finishVideoSession(this.operationContext, this.cleanupAfterEnding);
     return this.runEnding(finish, { recovery });
   }
 
   private cancel(source?: 'button'): void {
+    if (this.state.switchingVideo) return;
     void this.runEnding(() =>
       cancelVideoSession(this.operationContext, this.cleanupAfterEnding, source)
     );

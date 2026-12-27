@@ -39,7 +39,7 @@ export interface VideoSessionOperationContext {
   platformController: VideoSessionPlatformController;
   hintManager: VideoHintManager;
   messages: VideoSessionMessages;
-  updateVideoContext: () => void;
+  updateVideoContext: () => boolean;
   findVideoElement: () => HTMLVideoElement | null;
   buildTimestampUrl: (timeSec: number) => string | null;
   applyHint: (state: VideoHintState) => void;

@@ -6,6 +6,8 @@ export type {
   VideoCaptureScreenshotContent
 } from '../../shared/videoScreenshotCache/types';
 
+export type VideoScreenshotState = 'off' | 'pending' | 'on' | 'requires-part';
+
 export interface VideoTimestampCapture {
   kind: 'timestamp';
   id: string;

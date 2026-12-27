@@ -1,4 +1,5 @@
 import { isAppError } from '../../shared/errors';
+import { pendingDraftRestore } from './contentSessionRegistry';
 import { queueNextClipAnalyticsSource } from './clipFlow';
 import type { ClipAnalyticsSource } from './clipFlowTypes';
 import type {
@@ -78,7 +79,10 @@ export function handleContentAction(
   }
 
   if (action === 'startVideoMode') {
-    return startVideoMode(context);
+    // A restore can own the draft before it registers its panel. Recheck
+    // the session after that handoff, just as the control-bar shortcut does.
+    const restore = pendingDraftRestore(context.document);
+    return restore ? restore.then(() => startVideoMode(context)) : startVideoMode(context);
   }
   if (action === 'clipSelection') {
     queueNextClipAnalyticsSource(deriveClipAnalyticsSource(message) ?? 'unknown');

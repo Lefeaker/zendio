@@ -88,6 +88,19 @@ describe('report-performance-hotspots', () => {
 
   it('keeps the exact normalized budget transitions and every other budget unchanged', () => {
     const registeredBudgets = readRegisteredBudgets();
+    // The multipart change adds four generated messages and four new hotspots.
+    expect(registeredBudgets.get('src/i18n/generated/messages.generated.ts')).toBe(1394);
+    registeredBudgets.set('src/i18n/generated/messages.generated.ts', 1390);
+    const multipartOwners: Array<[string, number]> = [
+      ['src/content/shared/panels/sessionPanelRecovery.ts', 254],
+      ['src/content/video/platforms/bilibiliMedia.ts', 297],
+      ['src/content/video/sessionDom.ts', 327],
+      ['src/content/video/videoSessionControllers.ts', 260]
+    ];
+    for (const [file, limit] of multipartOwners) {
+      expect(registeredBudgets.get(file)).toBe(limit);
+      registeredBudgets.delete(file);
+    }
     // v0.4.1 adds one summary and three bullets to each generated dictionary.
     expect(registeredBudgets.get('src/i18n/generated/schemaCore.generated.ts')).toBe(492);
     registeredBudgets.set('src/i18n/generated/schemaCore.generated.ts', 488);

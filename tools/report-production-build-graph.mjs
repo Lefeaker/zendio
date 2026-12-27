@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
+import { BILIBILI_ENTRYPOINTS } from '../scripts/utils/manifestSources.mjs';
 import { cssTextPlugin } from '../scripts/plugins/cssTextPlugin.mjs';
 
 const REPORT_PATH = 'build/reports/production-build-graph.json';
@@ -19,7 +20,8 @@ const REQUIRED_ENTRYPOINTS = [
 ];
 
 const BACKGROUND_ENTRYPOINTS = {
-  'background/index': 'src/background/index.ts'
+  'background/index': 'src/background/index.ts',
+  ...BILIBILI_ENTRYPOINTS
 };
 
 const APP_ENTRYPOINTS = {
@@ -113,7 +115,7 @@ async function createMetafile() {
     ...shared,
     entryPoints: BACKGROUND_ENTRYPOINTS,
     format: 'iife',
-    outfile: 'build/audit/background/index.js'
+    outdir: 'build/audit'
   });
   const app = await build({
     ...shared,

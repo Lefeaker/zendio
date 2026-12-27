@@ -77,6 +77,23 @@ function exportInput(captures: VideoTimestampCapture[]): BuildPayloadContext {
 }
 
 describe('VideoSessionExporter', () => {
+  it('keeps Bilibili timestamps in part order and distinguishes identical seconds in one note', async () => {
+    const url = 'https://www.bilibili.com/video/BV1xx411c7mD';
+    const payload = await new VideoSessionExporter(createRepository()).buildPayload({
+      ...exportInput([
+        createTimestampCapture('demo', 5, { url: url + '?p=2&t=5', comment: 'Demo' }),
+        createTimestampCapture('end', 38, { url: url + '?p=1&t=38', comment: 'End' }),
+        createTimestampCapture('intro', 5, { url: url + '?p=1&t=5', comment: 'Intro' })
+      ]),
+      platform: 'bilibili',
+      canonicalUrl: url + '?p=2'
+    });
+    expect(payload.markdown.split('\n').filter((line) => /^\d+\. /u.test(line))).toEqual([
+      `1. [P1 0:05](${url}?p=1&t=5) Intro`,
+      `2. [P1 0:38](${url}?p=1&t=38) End`,
+      `3. [P2 0:05](${url}?p=2&t=5) Demo`
+    ]);
+  });
   it('includes pasted images in the screenshot preflight and keeps both attachment types', async () => {
     const screenshot = createScreenshot('shot', 'frame');
     const capture = createTimestampCapture('t', 3, { screenshot, screenshotRequested: true });

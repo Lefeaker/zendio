@@ -11,6 +11,7 @@ export type VideoScreenshotFrameCapture = (
 export interface CreateVideoScreenshotPreparationQueueArgs {
   doc: Document;
   getCaptures: () => VideoTimestampCapture[];
+  getCurrentPart?: () => number | undefined;
   getVisibleVideo: () => HTMLVideoElement | null;
   captureFrame?: VideoScreenshotFrameCapture;
   captureVisibleFrame?: VideoScreenshotFrameCapture | undefined;

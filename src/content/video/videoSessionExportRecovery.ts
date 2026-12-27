@@ -1,8 +1,11 @@
+import { withRequestDeadline } from '../../shared/utils/requestDeadline';
+import { formatPanelTime } from './videoTimeMath';
+import { belongsToPart, timestampPart } from './platforms/bilibiliParts';
 import {
   showSessionExportNotice,
   clearSessionExportNotice
 } from '../shared/panels/sessionPanelRecovery';
-import { missingOriginal } from './screenshotIntent';
+import { missingOriginal, pendingCanvasEncoding, pendingScreenshotWrite } from './screenshotIntent';
 import { notebookFields } from '@content/shared/panels/notebookDocument';
 import { snapshotVideoExportCaptures } from './videoSessionExporter';
 import { sessionExportSnapshotId } from '../../shared/sessionDrafts/exportAttempt';
@@ -37,10 +40,7 @@ export function videoExportSnapshotId(context: SnapshotContext): string {
     true
   );
   const { state } = context;
-  if (
-    state.notebookBase !== undefined &&
-    state.captures.some((c) => c.kind === 'timestamp' && c.screenshotRef)
-  ) {
+  if (state.captures.some((c) => c.kind === 'timestamp' && c.screenshotRef)) {
     // Keep previously issued snapshot IDs valid. A dropped preview cache ref
     // must not invalidate a new export that never included those bytes.
     const previous = state.exportAttempt?.snapshotId;
@@ -109,6 +109,67 @@ export async function prepareVideoRecoveryCaptures(
   return captures;
 }
 
+export async function prepareVideoExportScreenshots(context: VideoSessionOperationContext) {
+  const { state, doc } = context;
+  const { captures, ending } = state;
+  if (
+    state.exportAttempt ||
+    !captures.some(
+      (c) =>
+        c.kind === 'timestamp' &&
+        c.screenshotRequested &&
+        (!c.screenshot || pendingScreenshotWrite(c) !== undefined)
+    )
+  )
+    return true;
+  const required = referencedScreenshots(context, captures);
+  const pending = required.filter(
+    (row) => pendingCanvasEncoding(row) !== undefined || pendingScreenshotWrite(row) !== undefined
+  );
+  if (pending.length) {
+    // Encoding completion publishes the image and starts its cache write.
+    // Re-read the write after the encoder settles, before freezing the ID.
+    await withRequestDeadline(15_000, {}, () =>
+      Promise.allSettled(
+        pending.map(async (row) => {
+          const encoding = pendingCanvasEncoding(row);
+          if (encoding) await encoding;
+          await pendingScreenshotWrite(row);
+        })
+      )
+    ).catch(() => undefined);
+    if (
+      state.captures !== captures ||
+      state.ending !== ending ||
+      state.disconnected ||
+      state.exporting ||
+      state.saving
+    )
+      return false;
+    if (pending.some((row) => pendingScreenshotWrite(row) !== undefined)) {
+      showSessionExportNotice(doc, 'video', 'saveFailureGeneric');
+      return false;
+    }
+  }
+  if (state.platform !== 'bilibili') return true;
+  const missing = (pending.length ? referencedScreenshots(context, captures) : required).find(
+    (row) =>
+      !row.screenshot &&
+      !missingOriginal(row) &&
+      (state.currentPart || !belongsToPart(row) || pending.includes(row))
+  );
+  if (missing) {
+    const label = 'P' + (timestampPart(missing) ?? '?') + ' ' + formatPanelTime(missing.timeSec);
+    showSessionExportNotice(doc, 'video', {
+      key: 'videoPartMissingFrame',
+      detail: label,
+      captureId: missing.id
+    });
+    return false;
+  }
+  return true;
+}
+
 export function showMissingScreenshot(context: VideoSessionOperationContext): boolean {
   if (context.state.exportAttempt || !needsOriginalScreenshot(context)) return false;
   showSessionExportNotice(context.doc, 'video', screenshotRecoveryNotice(context));
@@ -123,4 +184,15 @@ export function screenshotRecoveryNotice(context: VideoSessionOperationContext) 
   return context.dependencies.screenshotCacheRepository?.requiresReload
     ? 'videoCacheReloadRequired'
     : 'videoOriginalScreenshotUnavailable';
+}
+
+export function showVideoExportRecovery(context: VideoSessionOperationContext): void {
+  showSessionExportNotice(
+    context.doc,
+    'video',
+    'saveResultUnknown',
+    context.resumeExport,
+    context.state.exportAttempt,
+    canContinueVideoExport(context)
+  );
 }

@@ -134,7 +134,16 @@ describe('VideoSessionPlatformController', () => {
       canonicalUrl: 'https://www.bilibili.com/video/BV1changed',
       storageKey: 'video:changed'
     });
-    setup.controller.updateVideoContext();
+    expect(setup.controller.updateVideoContext()).toBe(false);
+    expect(setup.state.storageKey).toBe('video:test');
+    expect(setup.state.videoTitle).toBe('Video Title');
+    setup.detectVideoIdentity.mockReturnValueOnce({
+      platform: 'bilibili',
+      videoId: 'BV1changed',
+      canonicalUrl: 'https://www.bilibili.com/video/BV1changed',
+      storageKey: 'video:changed'
+    });
+    await setup.controller.refreshContext();
     expect(setup.state.videoTitle).toBe('');
   });
 
@@ -233,10 +242,9 @@ describe('VideoSessionPlatformController', () => {
     );
   });
 
-  it('falls back to a URL-based timestamp when the platform adapter cannot build one', () => {
+  it('falls back to a URL-based timestamp when the platform adapter cannot build one', async () => {
     const setup = createController();
-    setup.controller.updateVideoContext();
-    setup.controller.syncPlatformAdapter();
+    await setup.controller.refreshContext();
 
     expect(setup.controller.buildTimestampUrl(135)).toBe(
       'https://www.bilibili.com/video/BV1xx411c7mD?t=135'
@@ -269,10 +277,9 @@ describe('VideoSessionPlatformController', () => {
     );
   });
 
-  it('uses heading, og:title, and formatted document title in fallback order', () => {
+  it('uses heading, og:title, and formatted document title in fallback order', async () => {
     const setup = createController();
-    setup.controller.updateVideoContext();
-    setup.controller.syncPlatformAdapter();
+    await setup.controller.refreshContext();
 
     expect(setup.controller.extractVideoTitle()).toBe('Video Title');
 

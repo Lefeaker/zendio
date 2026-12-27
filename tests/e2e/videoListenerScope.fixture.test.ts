@@ -152,12 +152,13 @@ describe('video listener scope jsdom fixtures', () => {
       const panel = document.createElement('section');
       panel.dataset.stitchSurface = 'video';
       document.body.appendChild(panel);
+      return true;
     });
 
     expect(
       ensureVideoControlBarButton({
         doc: document,
-        url: 'https://www.youtube.com/watch?v=abc',
+        getUrl: () => 'https://www.youtube.com/watch?v=abc',
         label: 'Clip video',
         shortcut: 'Alt+V',
         preferences: {
@@ -240,7 +241,7 @@ describe('video listener scope jsdom fixtures', () => {
 
     ensureVideoControlBarButton({
       doc: document,
-      url: 'https://www.bilibili.com/video/BV1abc/',
+      getUrl: () => 'https://www.bilibili.com/video/BV1abc/',
       label: 'Clip video',
       shortcut: '',
       onPrimaryAction

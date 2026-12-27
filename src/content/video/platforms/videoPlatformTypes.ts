@@ -39,6 +39,7 @@ export interface VideoPlatformContext {
 }
 
 export interface TimestampBuildContext {
+  currentPart?: number | null;
   canonicalUrl: string;
   currentUrl: string;
   videoId: string | null;

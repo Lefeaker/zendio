@@ -1,3 +1,4 @@
+import { documentPlayer, recordBilibiliLoad } from './platforms/bilibiliMedia';
 export interface VideoNavigationWatcher {
   stop(): void;
 }
@@ -54,6 +55,8 @@ export function watchVideoPromptContext(
   onChange: () => void
 ): VideoNavigationWatcher {
   const navigation = watchVideoNavigation(doc, onChange);
+  if (!documentPlayer(doc) && /(^|\.)bilibili\.com$/u.test(doc.location.hostname))
+    doc.addEventListener('loadstart', recordBilibiliLoad, true);
   const observer = new MutationObserver(onChange);
   observer.observe(doc.documentElement, {
     attributes: true,
@@ -62,6 +65,7 @@ export function watchVideoPromptContext(
   return {
     stop() {
       observer.disconnect();
+      doc.removeEventListener('loadstart', recordBilibiliLoad, true);
       navigation.stop();
     }
   };

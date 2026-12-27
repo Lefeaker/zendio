@@ -14,6 +14,14 @@ describe('manifestSources', () => {
     expect(manifest.options_ui?.page).toBe('options/index.html');
     expect(manifest.permissions).toContain('offscreen');
     expect(manifest.incognito).toBe('spanning');
+    expect(manifest.content_scripts).toEqual(
+      ['MAIN', 'ISOLATED'].map((world) => ({
+        matches: ['https://www.bilibili.com/video/BV*'],
+        run_at: 'document_start',
+        world,
+        js: [world === 'MAIN' ? 'bridge/bilibili-player.js' : 'bridge/bilibili-frame.js']
+      }))
+    );
     expect(manifest.action?.default_popup).toBeUndefined();
     expect(manifest.browser_specific_settings).toBeUndefined();
     const war = (manifest as { web_accessible_resources?: unknown }).web_accessible_resources;

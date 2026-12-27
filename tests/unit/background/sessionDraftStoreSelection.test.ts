@@ -149,6 +149,54 @@ function indexEntry(key: string, updatedAt: number, expiresAt: number): SessionD
 }
 
 describe('session draft store selection', () => {
+  it('claims an existing same-origin Bilibili video draft across parts without changing its key or owner checks', async () => {
+    const pageUrl = 'https://www.bilibili.com/video/BV1xx411c7mD/?p=2';
+    const first = candidate(v2Record({ mode: 'video', pageUrl, draftId: 'part2' }));
+    const second = candidate(
+      v2Record({
+        mode: 'video',
+        pageUrl: pageUrl.replace('p=2', 'p=3'),
+        draftId: 'part3',
+        updatedAt: NOW - 1
+      })
+    );
+    const claim = (
+      target: string,
+      records: SessionDraftSelectionCandidate[],
+      mode: 'video' | 'reader' = 'video'
+    ) =>
+      selectSessionDraftClaimCandidate(
+        { ...input(records), pageUrl: target, mode },
+        dependencies(records)
+      );
+    expect(await claim(pageUrl.split('?')[0], [first])).toMatchObject({
+      outcome: 'selected',
+      key: first.key,
+      record: { pageUrl }
+    });
+    expect(await claim(pageUrl, [first, second])).toMatchObject({
+      outcome: 'selected',
+      key: first.key
+    });
+    expect(await claim(pageUrl.replace('www.', 'm.'), [first])).toMatchObject({ outcome: 'none' });
+    expect(await claim(pageUrl.replace('7mD', '7mE'), [first])).toMatchObject({ outcome: 'none' });
+    const reader = candidate(v2Record({ pageUrl, draftId: 'reader' }));
+    expect(await claim(pageUrl + '0', [reader], 'reader')).toMatchObject({ outcome: 'none' });
+    const busy = candidate(v2Record({ mode: 'video', pageUrl, draftId: 'busy', status: 'active' }));
+    expect(await claim(pageUrl, [second, busy])).toMatchObject({
+      outcome: 'selected',
+      key: busy.key
+    });
+    const probe = vi.fn<SessionDraftOwnerLivenessProbe>().mockResolvedValue('active');
+    expect(
+      await selectSessionDraftClaimCandidate(
+        { ...input([busy]), mode: 'video', pageUrl: pageUrl + '0' },
+        dependencies([busy], probe)
+      )
+    ).toMatchObject({ outcome: 'conflict', code: 'OWNER_ACTIVE' });
+    expect(probe).toHaveBeenCalledOnce();
+  });
+
   it('selects by full normalized identity when legacy page keys collide', async () => {
     const [leftUrl, rightUrl] = COLLIDING_PAGE_URLS;
     const left = candidate(

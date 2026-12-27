@@ -1,5 +1,5 @@
 import { frameToken, notebookRows, replaceFrameSlots } from './notebookFrames';
-import type { VideoTimestampCapture } from '@content/video/types';
+import type { VideoScreenshotState, VideoTimestampCapture } from '@content/video/types';
 import { createContentI18nTranslator, getContentI18nResource } from '@content/i18n/context';
 import { RUNTIME_SURFACE_FALLBACK_MESSAGES as messages } from '@i18n/catalog/runtimeSurfaceFallbackMessages';
 
@@ -8,6 +8,8 @@ export interface NotebookVideoCaptures {
   focusTimestamp(id: string): void;
   hideTimestamp(id: string, hidden: boolean): void;
   toggleScreenshot(id: string): void;
+  screenshotRequiresPart?(capture: VideoTimestampCapture): number | '?' | undefined;
+  screenshotState?(capture: VideoTimestampCapture): VideoScreenshotState;
 }
 
 export function createFrame(
@@ -23,18 +25,27 @@ export function createFrame(
     capture.screenshotRequested && !capture.screenshotPreparationFailed
       ? (capture.screenshot?.content?.blob ?? capture.screenshot?.dataUrl)
       : undefined;
-  const selected = Boolean(
-    source ||
-    (capture.screenshotRequested && capture.screenshotPreparationFailed && capture.screenshotRef)
-  );
+  const status = model.screenshotState?.(capture);
+  const selected = status
+    ? status !== 'off'
+    : Boolean(
+        source ||
+        (capture.screenshotRequested &&
+          capture.screenshotPreparationFailed &&
+          capture.screenshotRef)
+      );
   const labelKey = selected
     ? 'schemaRuntimeVideoRemoveScreenshotLabel'
     : 'schemaRuntimeVideoCaptureScreenshotLabel';
   const translate = createContentI18nTranslator(getContentI18nResource());
-  const label = translate?.(labelKey, messages[labelKey]) ?? messages[labelKey];
+  const action = translate?.(labelKey, messages[labelKey]) ?? messages[labelKey];
+  const required = model.screenshotRequiresPart?.(capture);
+  const label = required ? `${action} → P${required}` : action;
   const dot = doc.createElement('button');
   dot.className = 'session-notebook-dot';
+  if (status) dot.dataset.screenshotState = status;
   dot.type = 'button';
+  dot.disabled = Boolean(required);
   dot.title = label;
   dot.setAttribute('aria-label', label);
   dot.setAttribute('aria-pressed', String(selected));
@@ -67,6 +78,8 @@ export function notebookMediaState(video: NotebookVideoCaptures | undefined) {
       ?.readCaptures()
       .flatMap((c) => [
         c.id,
+        video.screenshotState?.(c),
+        video.screenshotRequiresPart?.(c),
         c.notebookTimestampHidden,
         c.screenshotRequested,
         c.screenshot?.content?.blob,
@@ -108,7 +121,7 @@ export function timestampSpans(
     if (!marker || at < 0 || (at > 0 && markdown[at - 1] !== '\n') || !markdown.startsWith(row, at))
       return;
     const from = at + marker.length;
-    const time = /^\[\d+:[\d:]+\]/u.exec(row.slice(marker.length))?.[0];
+    const time = /^\[(?:P(?:\d{1,4}|\?) )?\d+:[\d:]+\]/u.exec(row.slice(marker.length))?.[0];
     if (!time) return;
     const link = time + '(' + capture.url + ')';
     if (!row.startsWith(link, marker.length)) return;

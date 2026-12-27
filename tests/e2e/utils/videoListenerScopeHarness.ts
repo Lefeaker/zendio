@@ -122,6 +122,27 @@ export async function readHostShortcutCounters(page: Page): Promise<HostShortcut
   return counters;
 }
 
+// Clock-only UI fixtures deliberately omit the decoder. Give just that
+// element a ready clock. Any attached media still uses native readiness.
+export async function installDecodedClock(extensionPage: Page, tabId: number) {
+  await extensionPage.evaluate(async (id) => {
+    await chrome.scripting.executeScript({
+      target: { tabId: id },
+      func: () => {
+        const video = document.querySelector('.bpx-player-container video');
+        if (!(video instanceof HTMLVideoElement)) throw Error('Missing fixture video');
+        Object.defineProperty(video, 'readyState', {
+          configurable: true,
+          get: () =>
+            video.src || video.currentSrc || video.srcObject || video.querySelector('source')
+              ? Number(Reflect.get(HTMLMediaElement.prototype, 'readyState', video))
+              : HTMLMediaElement.HAVE_CURRENT_DATA
+        });
+      }
+    });
+  }, tabId);
+}
+
 export async function installPlaybackFixture(
   extensionPage: Page,
   tabId: number,
@@ -136,6 +157,10 @@ export async function installPlaybackFixture(
           if (!(video instanceof HTMLVideoElement)) {
             throw new Error('Missing video element for playback fixture.');
           }
+          Object.defineProperty(video, 'readyState', {
+            value: HTMLMediaElement.HAVE_CURRENT_DATA,
+            configurable: true
+          });
           let paused = initiallyPausedInContentWorld;
           const counters = {
             pause: 0,
@@ -338,11 +363,11 @@ export async function installVideoScreenshotProbe(
     await chrome.scripting.executeScript({
       target: { tabId: targetTabId },
       func: () => {
-        const runtimeGlobal = globalThis as typeof globalThis & {
+        const runtimeGlobal: typeof globalThis & {
           __aiobP09VideoScreenshotProbe?: Omit<VideoScreenshotProbeState, 'pendingBlobCallbacks'>;
           __aiobP09VideoScreenshotPendingResolvers?: Array<(blob: Blob | null) => void>;
           __aiobP09CanvasPatched?: boolean;
-        };
+        } = globalThis;
 
         const video = document.querySelector('video');
         if (!(video instanceof HTMLVideoElement)) {
@@ -427,10 +452,10 @@ export async function readVideoScreenshotProbe(
     return await chrome.scripting.executeScript({
       target: { tabId: targetTabId },
       func: () => {
-        const runtimeGlobal = globalThis as typeof globalThis & {
+        const runtimeGlobal: typeof globalThis & {
           __aiobP09VideoScreenshotProbe?: Omit<VideoScreenshotProbeState, 'pendingBlobCallbacks'>;
           __aiobP09VideoScreenshotPendingResolvers?: Array<(blob: Blob | null) => void>;
-        };
+        } = globalThis;
         const probe = runtimeGlobal.__aiobP09VideoScreenshotProbe;
         if (!probe) {
           return null;
@@ -460,9 +485,9 @@ export async function releasePendingVideoScreenshotBlobs(
       await chrome.scripting.executeScript({
         target: { tabId: targetTabId },
         func: (blobOutcome) => {
-          const runtimeGlobal = globalThis as typeof globalThis & {
+          const runtimeGlobal: typeof globalThis & {
             __aiobP09VideoScreenshotPendingResolvers?: Array<(blob: Blob | null) => void>;
-          };
+          } = globalThis;
           const pending = runtimeGlobal.__aiobP09VideoScreenshotPendingResolvers ?? [];
           const blob =
             blobOutcome === 'success'
@@ -631,14 +656,23 @@ export async function startVideoMode(extensionPage: Page, tabId: number): Promis
     try {
       const response = await extensionPage.evaluate(
         async (targetTabId): Promise<StartVideoModeResponse> => {
-          const result: unknown = await chrome.tabs.sendMessage(targetTabId, {
-            action: 'startVideoMode'
-          });
+          // Mirror the context-menu action. Broadcasting can start an
+          // additional empty video session in an injected child frame.
+          const result: unknown = await chrome.tabs.sendMessage(
+            targetTabId,
+            {
+              action: 'startVideoMode',
+              frameId: 0,
+              tabId: targetTabId
+            },
+            { frameId: 0 }
+          );
           if (result && typeof result === 'object' && 'success' in result) {
-            const payload = result as { success?: unknown; alreadyActive?: unknown };
             return {
-              success: payload.success === true,
-              ...(payload.alreadyActive === true ? { alreadyActive: true } : {})
+              success: result.success === true,
+              ...('alreadyActive' in result && result.alreadyActive === true
+                ? { alreadyActive: true }
+                : {})
             };
           }
           return { success: false };
