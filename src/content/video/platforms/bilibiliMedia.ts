@@ -39,7 +39,7 @@ export interface MediaLoad {
   seekPending?: boolean;
   referenceCid?: string;
   sawOtherCid?: boolean;
-  player?: { target: PlayerIdentity; presented: boolean; callback?: number };
+  player?: { target: PlayerIdentity; presented: boolean; callback?: number; seekTime?: number };
 }
 
 export function retireLoad(video: HTMLVideoElement) {

@@ -1,3 +1,4 @@
+import type { PlayerScope } from '@content/video/platforms/bilibiliMedia';
 import { basename } from 'node:path';
 import { readFile } from 'node:fs/promises';
 import { expect, type BrowserContext, type Page } from '@playwright/test';
@@ -78,6 +79,7 @@ async function showSelection(page: Page, part: number) {
 
 type SegmentOrder =
   | 'normal'
+  | 'hold-first'
   | 'overlap'
   | 'cached'
   | 'timeline'
@@ -132,12 +134,12 @@ async function playSegments(
           target.addEventListener(name, () => resolve(), { once: true })
         );
       const ready = reuse ? undefined : once(video, 'loadeddata');
-      const displayed =
-        !reuse && args.order === 'normal'
-          ? new Promise<void>((resolve) => {
-              video.requestVideoFrameCallback(() => resolve());
-            })
-          : undefined;
+      const nextFrame = () =>
+        new Promise<VideoFrameCallbackMetadata>((resolve) =>
+          video.requestVideoFrameCallback((_, metadata) => resolve(metadata))
+        );
+      const normal = args.order === 'normal' || args.order === 'hold-first';
+      const displayed = normal ? nextFrame() : undefined;
       const observed = new Set<string>();
       const recorded = new Promise<void>((resolve) => {
         const observer = new PerformanceObserver((list) => {
@@ -154,8 +156,7 @@ async function playSegments(
         (await fetch('https://media.bilivideo.com/path/' + cid + '-1-30080.m4s')).arrayBuffer();
       // Vary when the decoder's bytes are fetched independently of the
       // target preload. Never feed the preload to appendBuffer.
-      const early =
-        args.order === 'normal' || args.order === 'reuse' ? undefined : request(args.ids[0]);
+      const early = normal || args.order === 'reuse' ? undefined : request(args.ids[0]);
       if (args.order === 'overlap') {
         const win: PlaybackFixtureWindow = window;
         if (!win.waitForPrimary) throw new Error('Missing primary segment barrier');
@@ -192,10 +193,19 @@ async function playSegments(
       if (args.order === 'timeline') source.duration = 49;
       else source.endOfStream();
       await ready;
-      await displayed;
+      const first = await displayed;
       const playable = parent ? once(video, 'canplay') : undefined;
+      // Only the held-callback test requires an independent witness for the
+      // target. Normal loads must work without any extra page subscription.
+      const target = args.order === 'hold-first' ? nextFrame() : undefined;
+      const seeked = once(video, 'seeked');
       video.currentTime = args.time;
-      await once(video, 'seeked');
+      await seeked;
+      if (first && target) {
+        const frame = await target;
+        if (frame.mediaTime !== args.time || frame.presentedFrames <= first.presentedFrames)
+          throw new Error('Missing newly presented fixture frame at ' + args.time);
+      }
       if (parent) {
         await playable;
         parent.prepend(video);
@@ -356,6 +366,50 @@ async function holdPendingScreenshot(page: Page, extensionPage: Page, tabId: num
     .toMatchObject([{ requestedScreenshotCount: 1, screenshotRefCount: 0 }]);
 }
 
+// Failure-only snapshot. Never query the player or arm another frame while
+// diagnosing a missing presentation. Keep media URLs and page data out of CI.
+async function expectAutomaticPart(page: Page, extensionPage: Page, tabId: number) {
+  const notice = page.locator('[data-video-notice="switching"]');
+  try {
+    await expect(notice).toHaveCount(0);
+  } catch (error) {
+    const state = await extensionPage
+      .evaluate(async (id) => {
+        const [result] = await chrome.scripting.executeScript({
+          target: { tabId: id },
+          func: () => {
+            const video = document.querySelector('video');
+            const scope: PlayerScope = window;
+            const bridge = scope.__zendioBiliFrame;
+            const load = video && bridge?.loads.get(video);
+            return {
+              visible: document.visibilityState,
+              focused: document.hasFocus(),
+              readyState: video?.readyState,
+              time: video?.currentTime,
+              seeking: video?.seeking,
+              bridge: Boolean(bridge),
+              load: Boolean(load),
+              reused: Boolean(load?.reused),
+              seekPending: Boolean(load?.seekPending),
+              player: Boolean(load?.player),
+              framePending: load?.player?.callback !== undefined,
+              presented: load?.player?.presented
+            };
+          }
+        });
+        return result.result;
+      }, tabId)
+      .catch(() => null);
+    const confirmation = await notice
+      .locator('[data-confirm-video-part]')
+      .count()
+      .catch(() => null);
+    console.warn('[video] Automatic part check failed', JSON.stringify({ state, confirmation }));
+    throw error;
+  }
+}
+
 export function registerPlaybackEvidenceChecks() {
   test('player evidence holds a restored pending screenshot through timeupdate before seeked', async ({
     context,
@@ -364,7 +418,7 @@ export function registerPlaybackEvidenceChecks() {
     const { page, tabId, marks, confirm } = await setup(context, extensionPage, 2);
     await playerFixture(page, 2);
     expect(await playSegments(page, ['22222222'], 0, 'normal', 7)).toBe('red');
-    await expect(page.locator('[data-video-notice="switching"]')).toHaveCount(0);
+    await expectAutomaticPart(page, extensionPage, tabId);
     await holdPendingScreenshot(page, extensionPage, tabId);
     await page.reload();
     await playerFixture(page, 2);
@@ -526,14 +580,14 @@ export function registerPlaybackEvidenceChecks() {
     context,
     extensionPage
   }) => {
-    const { page, navigate, marks, add, confirm } = await setup(context, extensionPage, 2);
+    const { page, tabId, navigate, marks, add, confirm } = await setup(context, extensionPage, 2);
     for (const part of [2, 3]) {
       if (part === 3) await navigate(3);
       await playerFixture(page, part);
       expect(await playSegments(page, [String(part).repeat(8)], 300)).toBe(
         part === 2 ? 'red' : 'blue'
       );
-      await expect(page.locator('[data-video-notice="switching"]')).toHaveCount(0);
+      await expectAutomaticPart(page, extensionPage, tabId);
       await expect(confirm).toHaveCount(0);
       await add.click();
       await expect(marks).toHaveCount(part - 1);
@@ -566,10 +620,10 @@ export function registerPlaybackEvidenceChecks() {
     context,
     extensionPage
   }) => {
-    const { page, navigate, marks, add, confirm } = await setup(context, extensionPage, 2);
+    const { page, tabId, navigate, marks, add, confirm } = await setup(context, extensionPage, 2);
     await playerFixture(page, 2);
     await playSegments(page, ['22222222'], 300);
-    await expect(page.locator('[data-video-notice="switching"]')).toHaveCount(0);
+    await expectAutomaticPart(page, extensionPage, tabId);
     await playerFixture(page, 3);
     await add.click();
     await expect(marks).toHaveCount(0);
@@ -633,7 +687,7 @@ export function registerPlaybackEvidenceChecks() {
         }
       });
     }, tabId);
-    expect(await playSegments(page, ['22222222'], 300, 'normal', 7)).toBe('red');
+    expect(await playSegments(page, ['22222222'], 300, 'hold-first', 7)).toBe('red');
     await extensionPage.evaluate(async (id) => {
       await chrome.scripting.executeScript({
         target: { tabId: id },
@@ -644,7 +698,7 @@ export function registerPlaybackEvidenceChecks() {
         }
       });
     }, tabId);
-    await expect(page.locator('[data-video-notice="switching"]')).toHaveCount(0);
+    await expectAutomaticPart(page, extensionPage, tabId);
     await expect(confirm).toHaveCount(0);
     await add.click();
     await expect(marks).toHaveText(['00:07']);

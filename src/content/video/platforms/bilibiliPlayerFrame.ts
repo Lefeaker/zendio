@@ -100,39 +100,52 @@ function onMedia(event: Event) {
   // A pending first frame belongs to the position before a seek. It must
   // neither block the new request nor clear it if its callback arrives late.
   if (player.callback !== undefined) {
-    if (event.type !== 'seeking') return;
+    if (event.type !== 'seeking' || player.seekTime === video.currentTime) return;
     video.cancelVideoFrameCallback(player.callback);
   }
-  const request = video.requestVideoFrameCallback((_, frame) => {
-    if (player.callback !== request) return;
-    delete player.callback;
-    if (
-      mediaLoad(video) !== load ||
-      load.player !== player ||
-      !video.isConnected ||
-      source !== video.currentSrc ||
-      !Number.isFinite(frame.mediaTime) ||
-      Math.abs(frame.mediaTime - video.currentTime) > 1
-    )
-      return;
-    const identity = query(video);
-    if (
-      !identity ||
-      identity === 'conflict' ||
-      !identity.media ||
-      !sameTarget(player.target, identity) ||
-      video.currentSrc !== source ||
-      mediaLoad(video) !== load ||
-      load.player !== player ||
-      !video.isConnected
-    )
-      return;
-    inspectSource(video, load);
-    load.hadBuffer = video.buffered.length > 0;
-    player.presented = true;
-    video.dispatchEvent(new Event(FRAME_AVAILABLE));
-  });
-  player.callback = request;
+  const requestFrame = (seekTime?: number) => {
+    const request = video.requestVideoFrameCallback((_, frame) => {
+      if (player.callback !== request) return;
+      delete player.callback;
+      delete player.seekTime;
+      if (
+        mediaLoad(video) !== load ||
+        load.player !== player ||
+        !video.isConnected ||
+        source !== video.currentSrc ||
+        !Number.isFinite(frame.mediaTime)
+      )
+        return;
+      if (Math.abs(frame.mediaTime - video.currentTime) > 1) {
+        // A page can seek between two callbacks for the same presented frame.
+        // The paused target may be submitted before seeking is dispatched.
+        // Re-arm once for that position, never accept the old frame.
+        if (seekTime === undefined && video.seeking && !load.seekPending)
+          requestFrame(video.currentTime);
+        return;
+      }
+      const identity = query(video);
+      if (
+        !identity ||
+        identity === 'conflict' ||
+        !identity.media ||
+        !sameTarget(player.target, identity) ||
+        video.currentSrc !== source ||
+        mediaLoad(video) !== load ||
+        load.player !== player ||
+        !video.isConnected
+      )
+        return;
+      inspectSource(video, load);
+      load.hadBuffer = video.buffered.length > 0;
+      player.presented = true;
+      video.dispatchEvent(new Event(FRAME_AVAILABLE));
+    });
+    player.callback = request;
+    if (seekTime === undefined) delete player.seekTime;
+    else player.seekTime = seekTime;
+  };
+  requestFrame();
 }
 
 for (const name of BILIBILI_MEDIA_EVENTS) document.addEventListener(name, onMedia, true);
