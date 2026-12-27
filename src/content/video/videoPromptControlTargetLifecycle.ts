@@ -7,7 +7,7 @@ import {
   ensureVideoControlBarButton,
   removeVideoControlBarButton,
   type VideoControlBarButtonTexts,
-  type VideoControlBarNotePayload,
+  type VideoControlBarButtonOptions,
   type VideoControlBarPopoverCloseReason,
   type VideoControlBarPreferences
 } from './videoControlBarButton';
@@ -20,17 +20,15 @@ import { CONTROL_TARGET_RETRY_DELAYS_MS } from './videoPromptState';
 interface VideoPromptControlTargetLifecycleOptions {
   getDocument(): Document;
   getWindow(): Window;
-  getUrl(): string;
+  getUrl(this: void): string;
   getLabel(): string;
   getShortcut(): string;
   getTexts(): VideoControlBarButtonTexts;
   getPreferences(): VideoControlBarPreferences;
   setPreferences(preferences: VideoControlBarPreferences): void;
   getIconUrl(): string | null;
-  onPrimaryAction(
-    preferences: VideoControlBarPreferences,
-    payload?: VideoControlBarNotePayload
-  ): void | PromiseLike<void>;
+  getSubmitBlockReason?(): string | undefined;
+  onPrimaryAction: VideoControlBarButtonOptions['onPrimaryAction'];
   onTargetObserved(): void;
   incrementSyncCount(): void;
 }
@@ -46,10 +44,6 @@ export function createVideoPromptControlTargetLifecycle(
   function releasePopoverPlaybackLease(restorePlayback: boolean): void {
     popoverPlaybackLease?.release({ restorePlayback });
     popoverPlaybackLease = null;
-  }
-
-  function isPromiseLike(value: void | PromiseLike<void>): value is PromiseLike<void> {
-    return value !== undefined && typeof value.then === 'function';
   }
 
   function clearObserver(): void {
@@ -87,7 +81,7 @@ export function createVideoPromptControlTargetLifecycle(
     options.incrementSyncCount();
     ensureVideoControlBarButton({
       doc,
-      url: options.getUrl(),
+      getUrl: options.getUrl,
       label: options.getLabel(),
       shortcut: options.getShortcut(),
       texts: options.getTexts(),
@@ -103,33 +97,12 @@ export function createVideoPromptControlTargetLifecycle(
       onPopoverDismiss: (preferences) => {
         releasePopoverPlaybackLease(preferences.autoPauseEnabled);
       },
-      onPopoverClose: (reason: VideoControlBarPopoverCloseReason) => {
-        if (reason === 'owner-removal') {
-          releasePopoverPlaybackLease(false);
-        }
+      onPopoverClose: (reason: VideoControlBarPopoverCloseReason, preferences) => {
+        if (reason === 'owner-removal') releasePopoverPlaybackLease(false);
+        if (reason === 'submit') releasePopoverPlaybackLease(preferences.autoPauseEnabled);
       },
-      onPrimaryAction: (preferences, payload) => {
-        let result: void | PromiseLike<void>;
-        try {
-          result = options.onPrimaryAction(preferences, payload);
-        } catch (error) {
-          releasePopoverPlaybackLease(preferences.autoPauseEnabled);
-          throw error;
-        }
-        if (isPromiseLike(result)) {
-          return result.then(
-            () => {
-              releasePopoverPlaybackLease(preferences.autoPauseEnabled);
-            },
-            (error: Error) => {
-              releasePopoverPlaybackLease(preferences.autoPauseEnabled);
-              throw error;
-            }
-          );
-        }
-        releasePopoverPlaybackLease(preferences.autoPauseEnabled);
-        return undefined;
-      }
+      getSubmitBlockReason: () => options.getSubmitBlockReason?.(),
+      onPrimaryAction: options.onPrimaryAction
     });
   }
 

@@ -72,6 +72,28 @@ function recoveryContext() {
 }
 
 describe('Video reopened export preparation', () => {
+  it('keeps a preview cache fill out of the snapshot while protecting comments and requested attachments', () => {
+    const { context, capture, ref } = recoveryContext();
+    context.state.exportAttempt = undefined;
+    delete capture.screenshotRequested;
+    delete capture.screenshotRef;
+    const preview = videoExportSnapshotId(context);
+    capture.screenshotRef = ref;
+    expect(videoExportSnapshotId(context)).toBe(preview);
+    capture.screenshotRequested = true;
+    const withFrame = videoExportSnapshotId(context);
+    expect(withFrame).not.toBe(preview);
+    capture.screenshotRef = {
+      ...ref,
+      key: 'aiob.videoScreenshotCache.v1.page.capture.next',
+      id: 'next'
+    };
+    expect(videoExportSnapshotId(context)).not.toBe(withFrame);
+    capture.screenshotRef = ref;
+    capture.comment = 'edited during export';
+    expect(videoExportSnapshotId(context)).not.toBe(withFrame);
+  });
+
   it('loads original cache bytes on a copy while initial screenshot hydration is still pending', async () => {
     const { context, cache, screenshot, ref } = recoveryContext();
     let resolve!: (value: VideoCaptureScreenshot) => void;

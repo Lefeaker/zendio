@@ -1,6 +1,6 @@
 import { conflictError, exactKey } from './sessionDraftRequestIdentity';
 import {
-  matchesSessionDraftPageIdentity,
+  matchesSessionDraftRestorePage,
   type SessionDraftEnvelope,
   type SessionDraftEnvelopeMutationResult,
   type SessionDraftRenewLeaseRequest,
@@ -109,7 +109,7 @@ export function assertSessionDraftRestorePage(
   draft: { mode: SessionDraftMode; pageUrl: string } | undefined,
   pageUrl: string
 ): void {
-  if (draft && !matchesSessionDraftPageIdentity(draft, { mode: draft.mode, pageUrl })) {
+  if (draft && !matchesSessionDraftRestorePage(draft, { mode: draft.mode, pageUrl })) {
     throw new Error('SESSION_DRAFT_RESTORE_PAGE_CHANGED');
   }
 }

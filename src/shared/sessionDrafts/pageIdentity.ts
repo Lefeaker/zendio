@@ -98,7 +98,7 @@ export interface SessionDraftPageIdentity {
   pageKey: string;
 }
 
-interface SessionDraftPageReference {
+export interface SessionDraftPageReference {
   mode: SessionDraftMode;
   pageUrl: string;
 }

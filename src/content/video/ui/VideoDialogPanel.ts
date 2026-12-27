@@ -1,4 +1,3 @@
-import { VIDEO_MODE_PANEL_ICON_PATH } from '@shared/assets/iconPaths';
 import { SessionPanelController } from '@content/shared/panels/sessionPanelController';
 import type {
   VideoPanelCallbacks,
@@ -54,6 +53,7 @@ export class VideoDialogPanel implements UiMountable<
   private texts: VideoPanelTexts;
   private captures: VideoPanelCapture[] = [];
   private destination: ExportDestinationSurfacePreview | undefined;
+  private currentPart: number | undefined;
   private captureCount = 0;
   private editingCaptureId: string | null = null;
   private keepCollapsedForNextCaptureUpdate = false;
@@ -148,7 +148,8 @@ export class VideoDialogPanel implements UiMountable<
     this.texts = { ...this.texts, hint: text };
     this.controller.updateHint(text, this.captures.length, this.texts.status);
   }
-  setCaptures(captures: VideoPanelCapture[]): void {
+  setCaptures(captures: VideoPanelCapture[], currentPart?: number): void {
+    this.currentPart = currentPart;
     this.applyCaptures(captures);
     this.rerender({ captureDrafts: false });
   }
@@ -176,6 +177,10 @@ export class VideoDialogPanel implements UiMountable<
     this.commentDrafts.hydrate(drafts);
     this.rerender({ captureDrafts: false });
   }
+  expand(): void {
+    this.keepCollapsedForNextCaptureUpdate = false;
+    this.collapsePersistence.set(false);
+  }
   collapse(): void {
     this.collapsePersistence.set(true, { rerender: false });
     this.keepCollapsedForNextCaptureUpdate = true;
@@ -200,7 +205,8 @@ export class VideoDialogPanel implements UiMountable<
       texts: this.texts,
       captures: this.captures.map((item) => this.commentDrafts.withDraft(item)),
       counter: this.formatCounter(this.captureCount),
-      iconUrl: this.resolveAssetUrl(VIDEO_MODE_PANEL_ICON_PATH),
+      resolveAssetUrl: this.options.resolveAssetUrl,
+      currentPart: this.currentPart,
       destination: this.destination,
       editingCaptureId: this.editingCaptureId
     });
@@ -249,13 +255,6 @@ export class VideoDialogPanel implements UiMountable<
     this.options.callbacks.onCaptureEditorCancel?.(id);
     this.commentDrafts.clear(id);
     this.editingCaptureId = null;
-  }
-  private resolveAssetUrl(path: string): string {
-    try {
-      return this.options.resolveAssetUrl?.(path) ?? path;
-    } catch {
-      return path;
-    }
   }
   private formatCounter(count: number): string {
     return count <= 0

@@ -4,7 +4,7 @@ import {
   createSessionDraftStorageKey,
   DEFAULT_SESSION_DRAFT_STORAGE_POLICY,
   isSessionDraftStorageKey,
-  matchesSessionDraftPageIdentity,
+  matchesSessionDraftRestorePage,
   SessionDraftEnvelopeSchema,
   type ReaderSessionDraftEnvelope,
   type SessionDraftEnvelope,
@@ -86,7 +86,7 @@ export function startSessionDraftAutoRestore(
     options.isReaderSessionActive() || options.isVideoSessionActive();
 
   const isCurrentPage = (mode: 'reader' | 'video', pageUrl: string): boolean =>
-    matchesSessionDraftPageIdentity({ mode, pageUrl }, { mode, pageUrl: options.currentUrl() });
+    matchesSessionDraftRestorePage({ mode, pageUrl }, { mode, pageUrl: options.currentUrl() });
 
   const queueRestore = (): void => {
     if (stopped) {

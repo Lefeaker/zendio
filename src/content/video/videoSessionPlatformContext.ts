@@ -1,4 +1,4 @@
-import type { VideoPlatformContext } from './platforms';
+import type { VideoPlatformAdapter, VideoPlatformContext } from './platforms';
 import type { FragmentHighlighter } from './fragmentHighlighter';
 import type { FragmentHighlightCoordinator } from './fragmentHighlightCoordinator';
 import type { ShadowSelectionBridge } from './shadowSelectionBridge';
@@ -36,4 +36,22 @@ export function createVideoSessionPlatformContext(args: {
     unregisterShadowSelectionBridge: (root) => shadowSelectionBridge.unregister(root),
     ensureHighlightStyles: (root) => fragmentHighlighter.ensureHighlightStyles(root)
   };
+}
+
+// Title precedence is shared by initial discovery and navigation refreshes.
+export function readVideoTitle(doc: Document, adapter: VideoPlatformAdapter | null) {
+  for (const selector of [
+    'ytd-watch-metadata #title h1',
+    'h1.title',
+    '#viewbox h1',
+    '#video-title',
+    'h1'
+  ]) {
+    const title = doc.querySelector(selector)?.textContent?.trim();
+    if (title) return title;
+  }
+  const metadata = doc.querySelector('meta[property="og:title"]')?.getAttribute('content')?.trim();
+  if (metadata) return metadata;
+  const title = doc.title || '';
+  return adapter?.formatVideoTitle(title)?.trim() || title.trim();
 }

@@ -49,6 +49,22 @@ const SHARED_WEB_ACCESSIBLE_RESOURCES = [
   }
 ];
 
+const BILIBILI_BRIDGES = [
+  {
+    world: 'MAIN',
+    name: 'bridge/bilibili-player',
+    source: 'src/content/video/platforms/bilibiliPlayerMain.ts'
+  },
+  {
+    world: 'ISOLATED',
+    name: 'bridge/bilibili-frame',
+    source: 'src/content/video/platforms/bilibiliPlayerFrame.ts'
+  }
+];
+export const BILIBILI_ENTRYPOINTS = Object.fromEntries(
+  BILIBILI_BRIDGES.map(({ name, source }) => [name, source])
+);
+
 export const MANIFEST_BROWSERS = ['chrome', 'firefox'];
 
 function clone(value) {
@@ -95,7 +111,13 @@ function applyBrowserOverrides(manifest, browser) {
     return {
       ...manifest,
       permissions: [...manifest.permissions, 'offscreen'],
-      incognito: 'spanning'
+      incognito: 'spanning',
+      content_scripts: BILIBILI_BRIDGES.map(({ name, world }) => ({
+        matches: ['https://www.bilibili.com/video/BV*'],
+        js: [name + '.js'],
+        run_at: 'document_start',
+        world
+      }))
     };
   }
 

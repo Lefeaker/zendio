@@ -1,3 +1,6 @@
+import { resolveDuplicableVideoSource } from './videoAbortableWait';
+import { approximatelyEqualVideoTime } from './videoTimeMath';
+import { belongsToPart } from './platforms/bilibiliParts';
 import type { VideoTimestampCapture } from './types';
 
 interface VideoScreenshotPreparationRequestIndexPort {
@@ -9,7 +12,8 @@ interface VideoScreenshotPreparationRequestIndexPort {
 export class VideoScreenshotPreparationCaptureIndex {
   constructor(
     private readonly getCaptures: () => VideoTimestampCapture[],
-    private readonly requestStore: VideoScreenshotPreparationRequestIndexPort
+    private readonly requestStore: VideoScreenshotPreparationRequestIndexPort,
+    private readonly getPart?: () => number | undefined
   ) {}
 
   findPending(id: string): VideoTimestampCapture | null {
@@ -20,10 +24,19 @@ export class VideoScreenshotPreparationCaptureIndex {
     return this.requestStore.hasTracked(captureId) && Boolean(this.findPending(captureId));
   }
 
+  // A canvas already drawn for this row may finish encoding on another part.
+  ownsFrame(capture: VideoTimestampCapture) {
+    return this.getCaptures().includes(capture) && !capture.screenshot && !capture.screenshotRef;
+  }
+
   listPending(): VideoTimestampCapture[] {
-    return this.getCaptures().filter(
+    const captures = this.getCaptures();
+    if (!captures.length) return [];
+    const part = this.getPart?.();
+    return captures.filter(
       // Only a confirmed miss may authorize replacing a previously cached frame.
       (capture) =>
+        (!this.getPart || belongsToPart(capture, part)) &&
         !capture.screenshot &&
         !capture.screenshotRef &&
         capture.screenshotPreparationFailed !== true
@@ -41,4 +54,28 @@ export class VideoScreenshotPreparationCaptureIndex {
   pruneTracked(): void {
     this.requestStore.pruneTracked(new Set(this.listPending().map((capture) => capture.id)));
   }
+}
+
+// An explicit request may target the paused frame within its whole second.
+// Only a non-duplicable player may use the wider manual/ready tolerance.
+export function visibleCaptureTime(
+  video: HTMLVideoElement,
+  timeSec: number,
+  criteria: {
+    explicit: boolean;
+    reason: 'manual' | 'ready' | 'time';
+    tolerance: number;
+    pageUrl: string;
+  }
+): number | null {
+  const now = video.currentTime;
+  if (criteria.explicit && Math.floor(now) === timeSec) return now;
+  if (approximatelyEqualVideoTime(now, timeSec, criteria.tolerance)) return now;
+  if (
+    !criteria.explicit ||
+    criteria.reason === 'time' ||
+    resolveDuplicableVideoSource(video, criteria.pageUrl)
+  )
+    return null;
+  return approximatelyEqualVideoTime(now, timeSec, Math.max(criteria.tolerance, 2)) ? now : null;
 }

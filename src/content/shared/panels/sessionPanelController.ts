@@ -231,7 +231,9 @@ function collectItems(list: HTMLElement, mode: RuntimeSessionSurfaceId): Session
   return Array.from(list.children).flatMap((element) => {
     if (!(element instanceof HTMLElement)) return [];
     const id = mode === 'reader' ? element.dataset.highlightId : element.dataset.captureId;
-    return id ? [{ id, element }] : [];
+    if (mode === 'video' && element.dataset.videoPart)
+      return [{ id: 'part:' + element.dataset.videoPart, element }];
+    return id ? [{ id: 'item:' + id, element }] : [];
   });
 }
 

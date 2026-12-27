@@ -10,6 +10,7 @@ export type VideoPromptRuntimeTheme = 'dark' | 'light';
 
 export interface VideoPromptSessionLike {
   start(options?: { initialCollapsed?: boolean }): Promise<void>;
+  isPartSwitching?(): boolean;
   addCurrentTimestamp?(
     source?: 'button' | 'note-input',
     options?: {
@@ -20,7 +21,7 @@ export interface VideoPromptSessionLike {
       resumePlayback?: boolean;
       collapseAfterCapture?: boolean;
     }
-  ): Promise<void>;
+  ): Promise<boolean>;
 }
 
 export interface VideoPromptDependencies {

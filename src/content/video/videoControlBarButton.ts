@@ -1,3 +1,4 @@
+import { bindQuickNoteDraft } from './videoQuickNoteDraft';
 import { DEFAULT_RUNTIME_MESSAGES } from '@i18n';
 import { createVideoControlBarPopoverSurfaceContent } from '@content/stitch/runtimeSurfaceContent';
 import { renderStitchRuntimeSurface } from '@content/stitch/runtimeSurfaceRenderer';
@@ -33,7 +34,7 @@ export interface VideoControlBarButtonTexts {
 
 export interface VideoControlBarButtonOptions {
   doc: Document;
-  url: string;
+  getUrl(): string;
   label: string;
   shortcut: string;
   texts?: VideoControlBarButtonTexts;
@@ -46,10 +47,11 @@ export interface VideoControlBarButtonOptions {
     reason: VideoControlBarPopoverCloseReason,
     preferences: VideoControlBarPreferences
   ) => void;
+  getSubmitBlockReason?(): string | undefined;
   onPrimaryAction: (
     preferences: VideoControlBarPreferences,
     payload?: VideoControlBarNotePayload
-  ) => void | PromiseLike<void>;
+  ) => boolean | PromiseLike<boolean>;
 }
 
 const DEFAULT_PREFERENCES: VideoControlBarPreferences = {
@@ -111,12 +113,6 @@ function resolveTexts(texts: VideoControlBarButtonOptions['texts']): VideoContro
   };
 }
 
-const pendingNotes = new WeakMap<Document, { url: string; text: string }>();
-
-function isPromiseLike(value: void | PromiseLike<void>): value is PromiseLike<void> {
-  return value !== undefined && typeof value.then === 'function';
-}
-
 function queryRequired<T extends Element>(root: ParentNode, selector: string): T {
   const node = root.querySelector<T>(selector);
   if (!node) {
@@ -147,8 +143,7 @@ function openPopover(button: HTMLButtonElement, options: VideoControlBarButtonOp
     getPreferences: () => preferences,
     onPopoverDismiss: options.onPopoverDismiss,
     onPopoverClose: (reason, prefs) => {
-      if (reason === 'submit' || reason === 'owner-removal') pendingNotes.delete(doc);
-      else pendingNotes.set(doc, { url: options.url, text: noteInput.value });
+      note.close(reason === 'submit');
       options.onPopoverClose?.(reason, prefs);
     }
   });
@@ -164,7 +159,11 @@ function openPopover(button: HTMLButtonElement, options: VideoControlBarButtonOp
   const surface = renderStitchRuntimeSurface({
     surfaceId: 'video-control-bar-popover',
     appData: createVideoControlBarPopoverSurfaceContent({ texts, preferences }),
-    actions: { 'video-control-bar-popover:submit': submitNote }
+    actions: {
+      'video-control-bar-popover:submit': () => {
+        void note.submit();
+      }
+    }
   });
   for (const child of Array.from(surface.childNodes)) {
     popover.append(child);
@@ -174,9 +173,12 @@ function openPopover(button: HTMLButtonElement, options: VideoControlBarButtonOp
     popover,
     `.${CONTROL_POPOVER_CLASS}__note-input`
   );
-  const draft = pendingNotes.get(doc);
-  if (draft?.url === options.url) noteInput.value = draft.text;
-  pendingNotes.delete(doc);
+  const note = bindQuickNoteDraft(noteInput, {
+    getUrl: () => options.getUrl(),
+    blockReason: () => options.getSubmitBlockReason?.(),
+    save: (comment) => options.onPrimaryAction(preferences, { comment, source: 'note-input' }),
+    close: (reason) => popoverController.close(reason)
+  });
   noteInput.placeholder = texts.notePlaceholder;
   noteInput.setAttribute('aria-label', texts.noteAriaLabel);
 
@@ -196,28 +198,6 @@ function openPopover(button: HTMLButtonElement, options: VideoControlBarButtonOp
     onToggle('captureScreenshotEnabled', screenshot.checked)
   );
 
-  function submitNote(): void {
-    popoverController.close('submit');
-    const result = options.onPrimaryAction(preferences, {
-      comment: noteInput.value.trim(),
-      source: 'note-input'
-    });
-    if (isPromiseLike(result)) {
-      void Promise.resolve(result).catch((error: Error) => {
-        console.warn('[VideoControlBarButton] Primary action failed:', error);
-      });
-    }
-  }
-
-  noteInput.addEventListener('keydown', (event) => {
-    if (event.key !== 'Enter' || event.isComposing || event.repeat) {
-      return;
-    }
-    event.preventDefault();
-    event.stopPropagation();
-    submitNote();
-  });
-
   (doc.body ?? doc.documentElement).appendChild(popover);
   popoverController.trackPosition();
   options.onPopoverOpen?.(preferences);
@@ -227,7 +207,7 @@ function openPopover(button: HTMLButtonElement, options: VideoControlBarButtonOp
 }
 
 function updateButton(button: HTMLButtonElement, options: VideoControlBarButtonOptions): void {
-  const platform = resolvePlatform(options.url);
+  const platform = resolvePlatform(options.getUrl());
   button.classList.toggle(`${CONTROL_BUTTON_CLASS}--youtube`, platform === 'youtube');
   button.classList.toggle(`${CONTROL_BUTTON_CLASS}--bilibili`, platform === 'bilibili');
   button.setAttribute('aria-label', options.label);
@@ -257,7 +237,7 @@ function updateButton(button: HTMLButtonElement, options: VideoControlBarButtonO
 }
 
 export function ensureVideoControlBarButton(options: VideoControlBarButtonOptions): boolean {
-  const target = findVideoControlTarget(options.doc, options.url);
+  const target = findVideoControlTarget(options.doc, options.getUrl());
   if (!target) {
     removeVideoControlBarButton(options.doc);
     return false;

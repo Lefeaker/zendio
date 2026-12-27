@@ -1,3 +1,5 @@
+import { readVideoTitle } from './videoSessionPlatformContext';
+import { currentBilibiliPart, timestampParts } from './platforms/bilibiliParts';
 import {
   deserializeStoredCaptures,
   loadStoredCaptureData,
@@ -22,6 +24,7 @@ export interface VideoSessionPlatformControllerDependencies {
   createPlatformContext(): VideoPlatformContext;
   onAdapterChange(adapter: VideoPlatformAdapter | null): void;
   ensureCaptureHighlight(capture: VideoFragmentCapture): void;
+  onPartResolved?: () => void;
   restoreDraftState?(): Promise<boolean>;
   onLegacyRestore?(capture: LoadedStoredVideoCaptureData): void;
   detectVideoIdentity?: typeof detectVideoIdentity;
@@ -57,17 +60,49 @@ export class VideoSessionPlatformController {
     return this.deps.state.platformAdapter;
   }
 
-  updateVideoContext(): void {
+  // Capture preflight may refresh a title or part. Only refreshContext
+  // can switch the storage key and restore the corresponding collection.
+  updateVideoContext(): boolean {
+    const { state, doc } = this.deps;
+    const identity = this.detectIdentity(doc.location.href);
+    if (state.switchingVideo || identity.storageKey !== state.storageKey) return false;
+    this.applyVideoContext(identity);
+    return true;
+  }
+
+  private applyVideoContext(identity: ReturnType<typeof detectVideoIdentity>) {
     const rawUrl = this.deps.doc.location.href;
-    const identity = this.detectIdentity(rawUrl);
-    const sameVideo = identity.storageKey === this.deps.state.storageKey;
-    this.deps.state.videoUrl = rawUrl;
-    this.deps.state.platform = identity.platform;
-    this.deps.state.videoId = identity.videoId;
-    this.deps.state.canonicalUrl = identity.canonicalUrl || rawUrl;
-    this.deps.state.storageKey = identity.storageKey;
-    this.deps.state.videoTitle =
-      this.extractVideoTitle() || (sameVideo ? this.deps.state.videoTitle : '');
+    const { state } = this.deps;
+    const sameVideo = identity.storageKey === state.storageKey;
+    const previousPart = sameVideo ? state.currentPart : undefined;
+    state.currentPart =
+      identity.platform === 'bilibili'
+        ? (currentBilibiliPart(this.deps.doc, new URL(rawUrl)) ?? (previousPart ? 1 : undefined))
+        : undefined;
+    state.videoUrl = rawUrl;
+    state.platform = identity.platform;
+    state.videoId = identity.videoId;
+    state.canonicalUrl = identity.canonicalUrl || rawUrl;
+    state.storageKey = identity.storageKey;
+    state.videoTitle = this.extractVideoTitle() || (sameVideo ? state.videoTitle : '');
+    this.observePlayback();
+  }
+
+  observePlayback(): void {
+    const { state } = this.deps;
+    if (
+      state.platform === 'bilibili' &&
+      state.videoUrl === this.deps.doc.location.href &&
+      state.storageKey &&
+      state.playback.observe(
+        state.storageKey,
+        state.videoUrl,
+        state.currentPart,
+        state.videoElement
+      )
+    ) {
+      this.deps.onPartResolved?.();
+    }
   }
 
   syncPlatformAdapter(): void {
@@ -89,48 +124,23 @@ export class VideoSessionPlatformController {
   }
 
   extractVideoTitle(): string {
-    const titleSelectors = [
-      'ytd-watch-metadata #title h1',
-      'h1.title',
-      '#viewbox h1',
-      '#video-title',
-      'h1'
-    ];
-
-    for (const selector of titleSelectors) {
-      const node = this.deps.doc.querySelector(selector);
-      if (node?.textContent) {
-        const text = node.textContent.trim();
-        if (text) {
-          return text;
-        }
-      }
-    }
-
-    const ogTitle = this.deps.doc
-      .querySelector<HTMLMetaElement>('meta[property="og:title"]')
-      ?.getAttribute('content');
-    if (ogTitle && ogTitle.trim()) {
-      return ogTitle.trim();
-    }
-
-    const rawTitle = this.deps.doc.title || '';
-    const platformTitle = this.deps.state.platformAdapter?.formatVideoTitle(rawTitle);
-    if (platformTitle && platformTitle.trim()) {
-      return platformTitle.trim();
-    }
-
-    return rawTitle.trim();
+    return readVideoTitle(this.deps.doc, this.adapter);
   }
 
   async refreshContext(): Promise<RefreshContextResult> {
     const previousKey = this.deps.state.storageKey;
-    this.updateVideoContext();
+    this.applyVideoContext(this.detectIdentity(this.deps.doc.location.href));
     this.syncPlatformAdapter();
     const currentKey = this.deps.state.storageKey;
 
     if (currentKey !== previousKey)
       Object.assign(this.deps.state, {
+        captures: [],
+        commentDrafts: {},
+        exportAttempt: undefined,
+        exportDispatched: false,
+        exportRecoveryAction: undefined,
+        frozenExportPayload: undefined,
         notebook: '',
         notebookMeta: undefined,
         notebookBase: undefined,
@@ -175,6 +185,15 @@ export class VideoSessionPlatformController {
         }
       }
 
+      const state = this.deps.state;
+      if (
+        state.platform === 'bilibili' &&
+        !state.currentPart &&
+        timestampParts(state.captures.filter((c) => c.kind === 'timestamp')).some(Boolean)
+      ) {
+        state.currentPart = 1;
+        this.observePlayback();
+      }
       if (!this.deps.state.videoTitle) {
         this.deps.state.videoTitle = this.extractVideoTitle();
       }
@@ -207,7 +226,10 @@ export class VideoSessionPlatformController {
     const ctx: TimestampBuildContext = {
       canonicalUrl: this.deps.state.canonicalUrl || '',
       currentUrl: this.deps.doc.location.href,
-      videoId: this.deps.state.videoId
+      videoId: this.deps.state.videoId,
+      ...(this.deps.state.platform === 'bilibili'
+        ? { currentPart: this.deps.state.currentPart ?? null }
+        : {})
     };
 
     const platformUrl = this.deps.state.platformAdapter?.buildTimestampUrl(timeSec, ctx);

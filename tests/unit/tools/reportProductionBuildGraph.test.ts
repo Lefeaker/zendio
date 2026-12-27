@@ -42,6 +42,14 @@ describe('report-production-build-graph', () => {
     const json = JSON.parse(
       readFileSync(join(fixture.cwd, 'graph.json'), 'utf8')
     ) as ProductionBuildGraphFixtureReport;
+    expect(
+      json.reachableSources['src/content/video/platforms/bilibiliPlayerBridge.ts'].entrypointOwners
+    ).toEqual(
+      expect.arrayContaining([
+        'src/content/video/platforms/bilibiliPlayerMain.ts',
+        'src/content/video/platforms/bilibiliPlayerFrame.ts'
+      ])
+    );
     expect(json.reachableSources['src/options/index.ts'].entrypointOwners).toContain(
       'src/options/index.ts'
     );

@@ -11,6 +11,10 @@ type RuntimeFallbackMessageKey =
   | 'saveFailureValidation'
   | 'saveFailureAttachmentCapacity'
   | 'saveFailureClassification'
+  | 'videoConfirmPart'
+  | 'videoPartSwitching'
+  | 'videoDraftOtherTab'
+  | 'videoPartMissingFrame'
   | 'videoOriginalScreenshotUnavailable'
   | 'videoCacheReloadRequired'
   | 'readerUnlocatedHighlights'
@@ -123,6 +127,12 @@ export const RUNTIME_FALLBACK_MESSAGES = {
     'Too many or too large attachments. Remove some screenshots or split this export.',
   saveFailureClassification:
     'Content classification failed. Check classification settings and try again.',
+  videoConfirmPart: 'Confirm this frame belongs to {part}',
+  videoPartSwitching: 'Switching parts. Please wait.',
+  videoDraftOtherTab:
+    'This video has notes in another tab. Return there to continue the same draft.',
+  videoPartMissingFrame:
+    'Screenshot missing. Return to this part or turn off the screenshot dot before saving.',
   videoOriginalScreenshotUnavailable:
     'Original screenshot unavailable. Select its dot to omit it. Select again to capture a new frame.',
   videoCacheReloadRequired:

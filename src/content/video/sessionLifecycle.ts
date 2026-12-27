@@ -1,4 +1,14 @@
-import { findVideoControlTarget } from './videoPromptObserver';
+import { FRAME_AVAILABLE } from './platforms/bilibiliPlayerBridge';
+import {
+  documentPlayer,
+  mediaLoad,
+  retireLoad,
+  observeMediaEvent,
+  observeBilibiliMedia
+} from './platforms/bilibiliMedia';
+import type { DocumentMutationHubApi } from '../runtime/documentMutationTypes';
+import { addsBilibiliParts } from './platforms/bilibiliParts';
+import { findVideoControlTarget, isIgnoredVideoMutationNode } from './videoPromptObserver';
 import { watchVideoNavigation, type VideoNavigationWatcher } from './videoNavigationWatcher';
 
 export interface VideoSessionLifecycleHandlers {
@@ -8,10 +18,24 @@ export interface VideoSessionLifecycleHandlers {
 
 export interface VideoSessionLifecycleDependencies {
   doc: Document;
+  documentMutationHub?: DocumentMutationHubApi;
   locateVideoElement(): HTMLVideoElement | null;
   watchNavigation?: (doc: Document, onChange: () => void) => VideoNavigationWatcher;
 }
 
+const BILI_MEDIA_EVENTS = [
+  FRAME_AVAILABLE,
+  'loadstart',
+  'loadedmetadata',
+  'loadeddata',
+  'canplay',
+  'progress',
+  'seeking',
+  'seeked',
+  'emptied',
+  'error',
+  'abort'
+] as const;
 const VIDEO_ELEMENT_EVENTS = [
   'loadedmetadata',
   'durationchange',
@@ -21,6 +45,9 @@ const VIDEO_ELEMENT_EVENTS = [
 ] as const;
 
 export class VideoSessionLifecycle {
+  private stopMediaObservation: (() => void) | undefined;
+  private stopPartDiscovery: (() => void) | undefined;
+  private navigation: EventTarget | undefined;
   private navigationWatcher: VideoNavigationWatcher | null = null;
   private currentVideo: HTMLVideoElement | null = null;
   private playerObserver: MutationObserver | null = null;
@@ -31,19 +58,35 @@ export class VideoSessionLifecycle {
   ) {}
 
   start(): void {
-    const handleNavigation = (): void => this.handlers.onUrlChange();
     this.navigationWatcher =
-      this.deps.watchNavigation?.(this.deps.doc, handleNavigation) ??
-      watchVideoNavigation(this.deps.doc, handleNavigation);
-    const video = this.deps.locateVideoElement();
-    this.attachVideoElement(video);
-    this.handlers.onVideoElementChange(video);
-    if (!video) {
+      this.deps.watchNavigation?.(this.deps.doc, this.handleNavigation) ??
+      watchVideoNavigation(this.deps.doc, this.handleNavigation);
+    // Bilibili switches parts with pushState/replaceState, without a popstate event.
+    const view = this.deps.doc.defaultView;
+    if (view && /(^|\.)bilibili\.com$/u.test(view.location.hostname)) {
+      this.stopPartDiscovery = this.deps.documentMutationHub?.subscribe({
+        subscriberId: 'bilibili-part-list',
+        filter: (record) => !isIgnoredVideoMutationNode(record.target) && addsBilibiliParts(record),
+        callback: this.handleNavigation
+      });
+      // Non-bubbling media events on a replacement player bypass the old node.
+      for (const event of BILI_MEDIA_EVENTS)
+        this.deps.doc.addEventListener(event, this.handleMetadata, true);
+      this.navigation = (view as Window & { navigation?: EventTarget }).navigation;
+      this.navigation?.addEventListener('currententrychange', this.handleEntryChange);
+    }
+    if (!this.refreshVideoElement(true)) {
       this.startPlayerObserver();
     }
   }
 
   stop(): void {
+    this.stopPartDiscovery?.();
+    this.stopPartDiscovery = undefined;
+    for (const event of BILI_MEDIA_EVENTS)
+      this.deps.doc.removeEventListener(event, this.handleMetadata, true);
+    this.navigation?.removeEventListener('currententrychange', this.handleEntryChange);
+    this.navigation = undefined;
     this.navigationWatcher?.stop();
     this.navigationWatcher = null;
     this.detachVideoElement();
@@ -57,6 +100,19 @@ export class VideoSessionLifecycle {
     }
     this.detachVideoElement();
     this.currentVideo = video;
+    if (
+      video &&
+      !documentPlayer(this.deps.doc) &&
+      /(^|\.)bilibili\.com$/u.test(this.deps.doc.location.hostname)
+    ) {
+      const observer = observeBilibiliMedia(video, (event) => observeMediaEvent(video, event));
+      this.stopMediaObservation = () => {
+        observer.stop();
+        // With no document observer, seeked can arrive while detached.
+        // Drop the incomplete load so a later session must check it anew.
+        if (mediaLoad(video).seekPending) retireLoad(video);
+      };
+    }
     for (const eventName of VIDEO_ELEMENT_EVENTS) {
       video?.addEventListener(eventName, this.handleVideoEvent, true);
     }
@@ -69,13 +125,54 @@ export class VideoSessionLifecycle {
     for (const eventName of VIDEO_ELEMENT_EVENTS) {
       this.currentVideo.removeEventListener(eventName, this.handleVideoEvent, true);
     }
+    this.stopMediaObservation?.();
+    this.stopMediaObservation = undefined;
     this.currentVideo = null;
   }
 
-  private handleVideoEvent = (): void => {
+  refreshVideoElement(notify = false): HTMLVideoElement | null {
     const video = this.deps.locateVideoElement();
-    this.attachVideoElement(video);
-    this.handlers.onVideoElementChange(video);
+    if (notify || video !== this.currentVideo) {
+      this.attachVideoElement(video);
+      this.handlers.onVideoElementChange(video);
+    }
+    return video;
+  }
+
+  private handleNavigation = (): void => {
+    this.handlers.onUrlChange();
+    this.refreshVideoElement();
+  };
+
+  private handleMetadata = (event: Event): void => {
+    if (
+      !(event.target instanceof HTMLVideoElement) ||
+      event.target !== this.deps.locateVideoElement()
+    )
+      return;
+    if (!documentPlayer(this.deps.doc)) observeMediaEvent(event.target, event);
+    if (
+      event.type === 'progress' ||
+      event.type === 'seeking' ||
+      event.type === 'abort' ||
+      event.type === 'error'
+    )
+      return;
+    if (event.type === 'loadedmetadata') this.handleNavigation();
+    else this.refreshVideoElement(true);
+  };
+
+  private handleEntryChange = (event: Event): void => {
+    if (
+      'navigationType' in event &&
+      (event.navigationType === 'push' || event.navigationType === 'replace')
+    ) {
+      this.handleNavigation();
+    }
+  };
+
+  private handleVideoEvent = (): void => {
+    this.refreshVideoElement(true);
   };
 
   private startPlayerObserver(): void {
@@ -90,14 +187,9 @@ export class VideoSessionLifecycle {
     }
 
     this.playerObserver = new MutationObserver(() => {
-      const video = this.deps.locateVideoElement();
-      if (!video) {
-        return;
-      }
+      if (!this.refreshVideoElement()) return;
       this.playerObserver?.disconnect();
       this.playerObserver = null;
-      this.attachVideoElement(video);
-      this.handlers.onVideoElementChange(video);
     });
 
     try {

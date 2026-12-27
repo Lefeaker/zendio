@@ -145,6 +145,10 @@ const controlTargetLifecycle = createVideoPromptControlTargetLifecycle({
       return null;
     }
   },
+  getSubmitBlockReason: () =>
+    getVideoSession<VideoPromptSessionLike>()?.isPartSwitching?.()
+      ? messages.videoPartSwitching
+      : undefined,
   onPrimaryAction: (preferences, payload) => {
     promptSuppressed = true;
     promptMountLifecycle.removePrompt();
@@ -260,49 +264,43 @@ function evaluatePrompt(force = false): void {
 async function startVideoSession(
   preferences?: VideoControlBarPreferences,
   payload?: VideoControlBarNotePayload
-): Promise<void> {
+): Promise<boolean> {
+  const generation = watcherGeneration;
+  const url = window.location.href;
   const restore = pendingDraftRestore(document);
-  if (restore) {
-    const generation = watcherGeneration;
-    const url = window.location.href;
-    await restore;
-    if (generation !== watcherGeneration || url !== window.location.href) return;
-  }
-
-  if (sessionStarting) return;
-  const existing = getVideoSession<VideoPromptSessionLike>();
-  if (existing) {
-    if (preferences) {
-      await existing.addCurrentTimestamp?.(
-        payload?.source ?? 'button',
-        toControlBarCaptureOptions(preferences, payload)
-      );
+  if (restore) await restore;
+  if (sessionStarting || generation !== watcherGeneration || url !== window.location.href)
+    return false;
+  let session = getVideoSession<VideoPromptSessionLike>();
+  const starting = !session;
+  if (!session) {
+    sessionStarting = true;
+    try {
+      session = getVideoPromptDependencies().createVideoSession(document);
+      if (preferences) await session.start({ initialCollapsed: true });
+      else await session.start();
+      evaluatePrompt(true);
+    } catch (error) {
+      console.warn('[VideoPrompt] Failed to start video session:', error);
+      if (session) clearVideoSession(session, document);
+      promptSuppressed = false;
+      evaluatePrompt(true);
+      return false;
+    } finally {
+      sessionStarting = false;
     }
-    return;
   }
-
-  sessionStarting = true;
-  let created: VideoPromptSessionLike | undefined;
-  try {
-    created = getVideoPromptDependencies().createVideoSession(document);
-    if (preferences) {
-      await created.start({ initialCollapsed: true });
-      await created.addCurrentTimestamp?.(payload?.source ?? 'button', {
-        ...toControlBarCaptureOptions(preferences, payload),
-        collapseAfterCapture: false
-      });
-    } else {
-      await created.start();
-    }
-    evaluatePrompt(true);
-  } catch (error) {
-    console.warn('[VideoPrompt] Failed to start video session or capture a note:', error);
-    if (created) clearVideoSession(created, document);
-    promptSuppressed = false;
-    evaluatePrompt(true);
-  } finally {
-    sessionStarting = false;
-  }
+  if (!preferences) return true;
+  // Session startup and draft restoration can span a navigation. Never
+  // consume a note on behalf of another page or an unsuccessful capture.
+  if (generation !== watcherGeneration || url !== window.location.href) return false;
+  const options = toControlBarCaptureOptions(preferences, payload);
+  return (
+    (await session.addCurrentTimestamp?.(
+      payload?.source ?? 'button',
+      starting ? { ...options, collapseAfterCapture: false } : options
+    )) === true
+  );
 }
 
 function setupVideoConfigListener(onApplied: () => void): void {

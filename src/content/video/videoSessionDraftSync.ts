@@ -7,7 +7,7 @@ import type {
   SessionDraftStatus,
   VideoSessionDraftEnvelope
 } from '@shared/sessionDrafts';
-import type { VideoSessionState } from './sessionState';
+import { ownsVideoCaptures, type VideoSessionState } from './sessionState';
 import type { VideoHintState } from './videoHintManager';
 import type { VideoCapture } from './types';
 import type { VideoSessionDraftControllerOptions } from './videoSessionRuntimePorts';
@@ -116,6 +116,8 @@ export function buildVideoDraftEnvelopeFromRuntime(
     allowEmpty?: boolean;
   } = {}
 ): VideoSessionDraftEnvelope | null {
+  const pageUrl = identity.activePageUrl || runtime.doc.location.href;
+  if (!ownsVideoCaptures(runtime.state, pageUrl)) throw new Error('VIDEO_DRAFT_OWNER_MISMATCH');
   if (
     !options.allowEmpty &&
     !runtime.state.notebook &&
@@ -125,7 +127,6 @@ export function buildVideoDraftEnvelopeFromRuntime(
     runtime.destinationState.metadata === undefined
   )
     return null;
-  const pageUrl = identity.activePageUrl || runtime.doc.location.href;
   const title = runtime.state.videoTitle || runtime.doc.title || VIDEO_TITLE_FALLBACK;
   return createVideoSessionDraftEnvelope({
     draftId: identity.draftId,

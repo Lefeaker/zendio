@@ -17,7 +17,11 @@ import {
 } from './utils/contentRuntime';
 import { testWithExtension } from './utils/extensionFixture';
 import { createOptionsFixture } from './utils/extensionOptions';
-import { expandVideoPanel, openVideoPanelFromControlBar } from './utils/videoListenerScopeHarness';
+import {
+  expandVideoPanel,
+  loadMedia,
+  openVideoPanelFromControlBar
+} from './utils/videoListenerScopeHarness';
 
 type PlainStorageValue =
   | string
@@ -404,6 +408,17 @@ function b10VideoFixtureHtml(): string {
     </html>`;
 }
 
+// A visible panel can still be waiting for media. Only timestamp-based
+// cases need a decoded player. Clipper selection tests use the empty fixture.
+async function openB10VideoWithNote(page: Page, note: string) {
+  await loadMedia(page, 'red', 7);
+  await openVideoPanelFromControlBar(page, note);
+  await expect(
+    page.locator('[data-stitch-surface="video"] [data-capture-kind="timestamp"]')
+  ).toHaveCount(1);
+  await expandVideoPanel(page);
+}
+
 function createB10StoredOptions(vaultName?: string) {
   return {
     ...createOptionsFixture(),
@@ -660,8 +675,7 @@ testWithExtension(
       b10VideoFixtureHtml(),
       initialOptions
     );
-    await openVideoPanelFromControlBar(video.page, 'Live runtime projection');
-    await expandVideoPanel(video.page);
+    await openB10VideoWithNote(video.page, 'Live runtime projection');
 
     await markB10DestinationRow(clipper.page, 'clipper-row');
     await markB10DestinationRow(reader.page, 'reader-row');
@@ -1185,8 +1199,7 @@ async function openContentCorrectionSurface(
   extensionPage: Page
 ): Promise<void> {
   if (surface === 'video') {
-    await openVideoPanelFromControlBar(page, 'Content correction video note');
-    await expandVideoPanel(page);
+    await openB10VideoWithNote(page, 'Content correction video note');
     return;
   }
   await openB10Clipper(page, extensionPage);

@@ -1,9 +1,12 @@
+import { resolveCaptureVideo } from './videoSessionContextRefresh';
 import { waitForRestoredFrames } from './videoSessionDraftScreenshotHydration';
 import { videoSaveReceipt } from '../runtime/supportProgress';
 import { notebookFields, notebookBody } from '@content/shared/panels/notebookDocument';
 import { snapshotVideoExportCaptures } from './videoSessionExporter';
 import {
+  showVideoExportRecovery,
   canContinueVideoExport,
+  prepareVideoExportScreenshots,
   hasVideoExportSource,
   needsOriginalScreenshot,
   screenshotRecoveryNotice,
@@ -27,7 +30,7 @@ import {
 import { generateTextFragmentUrl } from '../clipper/utils/textFragment';
 import { bucketCount, createFeatureTimer, type AnalyticsSource } from '../../shared/analytics';
 import type { VideoFragmentCapture, VideoTimestampCapture } from './types';
-import type { VideoSessionState } from './sessionState';
+import { ownsVideoCaptures, type VideoSessionState } from './sessionState';
 import type { FragmentHighlighter } from './fragmentHighlighter';
 import { clearVideoSession } from '../runtime/contentSessionRegistry';
 import type { ReaderHighlightTheme } from '../../shared/types/options';
@@ -77,9 +80,7 @@ export async function handleVideoSessionAddCapture(
   }
 
   context.drafts.syncCommentDrafts();
-  context.updateVideoContext();
-
-  const video = context.state.videoElement ?? context.findVideoElement();
+  const video = resolveCaptureVideo(context);
   if (!video) {
     context.applyHint('noVideo');
     return null;
@@ -90,7 +91,7 @@ export async function handleVideoSessionAddCapture(
     video.pause();
   }
 
-  const currentTime = Math.floor(video.currentTime || 0);
+  const currentTime = Math.floor(video.currentTime);
   if (!Number.isFinite(currentTime) || currentTime < 0) {
     context.applyHint('failure');
     return null;
@@ -110,6 +111,7 @@ export async function handleVideoSessionAddCapture(
     captureScreenshot: options.captureScreenshot
   });
 
+  if (context.state.platform === 'bilibili') context.state.playback.remember(capture);
   const saved = await runVideoSessionCaptureMutation(context, {
     apply: () => {
       context.state.captures.push(capture);
@@ -168,7 +170,7 @@ export function ingestVideoSessionTextCapture(
 ): void {
   if (context.state.ending || context.state.disconnected || context.state.exporting) return;
   context.drafts.syncCommentDrafts();
-  context.updateVideoContext();
+  if (!context.updateVideoContext()) return;
   const normalizedText = selectedText.replace(/\s+/g, ' ').trim();
   if (!normalizedText) {
     return;
@@ -251,7 +253,11 @@ export function focusVideoSessionCapture(context: VideoSessionOperationContext, 
     return;
   }
   if (target.kind === 'timestamp') {
-    focusTimestampCapture(context, target);
+    const video =
+      context.state.platform === 'bilibili'
+        ? resolveCaptureVideo(context)
+        : context.findVideoElement();
+    focusTimestampCapture(context, target, video);
   } else {
     focusFragmentCapture(context, target);
   }
@@ -272,17 +278,6 @@ export function syncHydratedVideoPanel(context: VideoSessionOperationContext): v
   }
 }
 
-export function showVideoExportRecovery(context: VideoSessionOperationContext): void {
-  showSessionExportNotice(
-    context.doc,
-    'video',
-    'saveResultUnknown',
-    context.resumeExport,
-    context.state.exportAttempt,
-    canContinueVideoExport(context)
-  );
-}
-
 async function persistVideoExportAttempt(context: VideoSessionOperationContext): Promise<void> {
   if ((await context.drafts.flushNow('active')) === 'failure')
     throw new Error('SESSION_DRAFT_SAVE_FAILED');
@@ -300,7 +295,11 @@ export async function finishVideoSession(
   }
 
   context.drafts.syncCommentDrafts();
-  context.updateVideoContext();
+  if (!context.updateVideoContext() || !ownsVideoCaptures(state)) {
+    context.applyHint('failure');
+    return;
+  }
+  const owner = state.storageKey;
   const exportDestination = context.getExportDestinationMetadata?.();
   const previousAttempt = context.state.exportAttempt;
   const recoveryAction = context.state.exportRecoveryAction;
@@ -340,6 +339,15 @@ export async function finishVideoSession(
     }
   }
   if (!context.state.exportDispatched && showMissingScreenshot(context)) return;
+  if (
+    !context.state.exportDispatched &&
+    (!(await prepareVideoExportScreenshots(context)) || state.exporting)
+  )
+    return;
+  if (owner !== state.storageKey || !context.updateVideoContext() || !ownsVideoCaptures(state)) {
+    context.applyHint('failure');
+    return;
+  }
   clearSessionExportNotice(context.doc, 'video');
   let writeRequested = false;
   let receipt: ReturnType<typeof videoSaveReceipt>;
@@ -398,6 +406,7 @@ export async function finishVideoSession(
         ...(recoveryAction === 'continue' && attempt.attachmentProgress
           ? { attachmentProgress: attempt.attachmentProgress }
           : {}),
+        currentPart: context.state.currentPart,
         videoTitle: context.state.videoTitle,
         canonicalUrl: context.state.canonicalUrl || '',
         videoUrl: context.state.videoUrl,

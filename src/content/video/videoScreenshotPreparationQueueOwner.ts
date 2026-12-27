@@ -22,6 +22,7 @@ interface VideoScreenshotPreparationQueueModule {
 export interface VideoScreenshotPreparationQueueOwnerArgs {
   doc: Document;
   getCaptures: () => VideoTimestampCapture[];
+  getCurrentPart?: () => number | undefined;
   getVisibleVideo: () => HTMLVideoElement | null;
   syncPanel: () => void;
   onScreenshotPrepared?: VideoScreenshotPreparedCallback;
@@ -87,6 +88,7 @@ export class VideoScreenshotPreparationQueueOwner {
     return {
       doc: this.args.doc,
       getCaptures: this.args.getCaptures,
+      ...(this.args.getCurrentPart ? { getCurrentPart: this.args.getCurrentPart } : {}),
       getVisibleVideo: this.args.getVisibleVideo,
       onScreenshotPrepared: (capture, screenshot, source) =>
         this.args.onScreenshotPrepared?.(capture, screenshot, source),

@@ -897,6 +897,36 @@ describe('VideoDialogPanel', () => {
     panel.destroy();
   });
 
+  it('groups times under one heading per part without replacing the edited row', () => {
+    const panel = new VideoDialogPanel({ callbacks, texts });
+    panel.show();
+    const first = createCapture({ id: 'a', part: 1, timeLabel: '00:05' });
+    const second = createCapture({ id: 'b', part: 2, timeLabel: '00:05' });
+    panel.setCaptures([first, second], 2);
+    const root = panel.element.shadowRoot;
+    if (!root) throw new Error('Missing panel shadow root');
+    const order = () =>
+      Array.from(
+        root.querySelectorAll('.session-item-list h2, .session-item-marker-time'),
+        (node) => node.textContent
+      );
+    expect(order()).toEqual(['P1', '00:05', 'P2', '00:05']);
+    const input = root.querySelector<HTMLTextAreaElement>('[data-capture-input="b"]');
+    if (!input) throw new Error('Missing P2 editor');
+    input.focus();
+    input.value = 'Still editing';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    panel.setCaptures([first, createCapture({ id: 'c', part: 1, timeLabel: '00:42' }), second], 1);
+    expect(order()).toEqual(['P1', '00:05', '00:42', 'P2', '00:05']);
+    expect(root.querySelector('[data-capture-input="b"]')).toBe(input);
+    expect(input.value).toBe('Still editing');
+    panel.setCaptures([second], 2);
+    expect(order()).toEqual(['P2', '00:05']);
+    panel.setCaptures([createCapture({ timeLabel: '00:07' })]);
+    expect(order()).toEqual(['00:07']);
+    panel.destroy();
+  });
+
   it('preserves unsaved capture note drafts when additional captures render', () => {
     const panel = new VideoDialogPanel({ callbacks, texts });
     const first = createCapture({ id: 'capture-1', index: 1, timeLabel: '00:42' });

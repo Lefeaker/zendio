@@ -1,3 +1,4 @@
+import { unavailableScreenshotPart } from './platforms/bilibiliParts';
 import { bucketCount } from '../../shared/analytics';
 import type { VideoCapture, VideoTimestampCapture } from './types';
 import type { VideoCaptureMutationTransaction } from './videoCaptureMutationTypes';
@@ -13,7 +14,7 @@ import {
 import {
   clearRequestedTimestampScreenshot,
   missingOriginal,
-  hasRequestedTimestampScreenshot,
+  timestampScreenshotState,
   setRequestedTimestampScreenshot
 } from './screenshotIntent';
 import {
@@ -27,7 +28,8 @@ export function runVideoSessionCaptureMutation<Result>(
   context: VideoSessionOperationContext,
   transaction: VideoCaptureMutationTransaction<Result>
 ): Promise<boolean> {
-  if (context.state.ending || context.state.disconnected) return Promise.resolve(false);
+  if (context.state.switchingVideo || context.state.ending || context.state.disconnected)
+    return Promise.resolve(false);
   return context.runCaptureMutation(transaction);
 }
 
@@ -205,9 +207,16 @@ export async function toggleVideoSessionCaptureScreenshot(
       }
       const previousScreenshotState = snapshotTimestampScreenshotState(target);
       const missing = missingOriginal(target);
-      const shouldPrepareScreenshot = missing
-        ? !target.screenshotRequested
-        : !hasRequestedTimestampScreenshot(target);
+      const shouldPrepareScreenshot =
+        timestampScreenshotState(target, context.state.currentPart) === 'off';
+      // Recheck inside the queued mutation: the player may have moved
+      // since the user clicked. Existing screenshots can still be toggled.
+      if (
+        shouldPrepareScreenshot &&
+        ((context.state.playback?.switching && !target.screenshot) ||
+          unavailableScreenshotPart(target, context.state.currentPart))
+      )
+        return null;
       if (shouldPrepareScreenshot) {
         if (missing) delete target.screenshotRef;
         setRequestedTimestampScreenshot(target, null);

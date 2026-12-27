@@ -1,5 +1,8 @@
 /* @vitest-environment jsdom */
 
+import { BilibiliPlayback } from '@content/video/platforms/bilibiliPlayback';
+import { timestampParts, unavailableScreenshotPart } from '@content/video/platforms/bilibiliParts';
+import { JSDOM } from 'jsdom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createVideoScreenshotPreparationQueue } from '@content/video/videoScreenshotPreparationQueue';
 import { VideoScreenshotPreparationRequestStore } from '@content/video/videoScreenshotPreparationRequestStore';
@@ -216,6 +219,212 @@ describe('videoScreenshotPreparationQueue', () => {
     const store = new VideoScreenshotPreparationRequestStore();
 
     expect(store.hasHiddenAttempt('missing-id')).toBe(false);
+  });
+
+  it('does not walk the part list on playback progress once the screenshot is complete', async () => {
+    const url = 'https://www.bilibili.com/video/BV1xx411c7mD';
+    const { window } = new JSDOM(
+      '<div id="multi_page"><ul class="cur-list"><li><a href="?p=2">B</a></li></ul></div>',
+      { url }
+    );
+    const visible = createVideoHarness({ currentTime: 5 });
+    const capture = {
+      ...createTimestampCapture('ready', 5),
+      url: url + '?p=1&t=5',
+      screenshot: createScreenshot(5)
+    };
+    const queue = createVideoScreenshotPreparationQueue({
+      doc: window.document,
+      getCaptures: () => [capture],
+      getVisibleVideo: () => visible.video,
+      syncPanel: vi.fn()
+    });
+    try {
+      queue.handleVideoElementChange(visible.video);
+      queue.requestAll();
+      const search = vi.spyOn(window.document, 'querySelector');
+      const list = vi.spyOn(window.document, 'querySelectorAll');
+      for (let i = 0; i < 10; i++) visible.video.dispatchEvent(new Event('timeupdate'));
+      await flushAsyncWork();
+      expect(search).not.toHaveBeenCalled();
+      expect(list).not.toHaveBeenCalled();
+    } finally {
+      queue.dispose();
+      window.close();
+    }
+  });
+
+  it('drops a frame completed after navigation and retries only on its own part', async () => {
+    const capture = {
+      ...createTimestampCapture('first', 5),
+      url: 'https://www.bilibili.com/video/BV1xx411c7mD?p=1&t=5'
+    };
+    const video = createVideoHarness({ currentTime: 5 }).video;
+    document.body.append(video);
+    let part = 1;
+    const delayed = createDeferred<VideoCaptureScreenshot>();
+    const frame = vi
+      .fn()
+      .mockReturnValueOnce(delayed.promise)
+      .mockReturnValueOnce(createScreenshot(9));
+    const queue = createVideoScreenshotPreparationQueue({
+      doc: document,
+      getVisibleVideo: () => video,
+      getCaptures: () => [capture],
+      getCurrentPart: () => part,
+      captureFrame: frame,
+      syncPanel: vi.fn()
+    });
+    try {
+      queue.request('first');
+      expect(frame).toHaveBeenCalledTimes(1);
+      part = 2;
+      queue.requestAll();
+      delayed.resolve(createScreenshot(5));
+      await flushAsyncWork();
+      expect(capture.screenshot).toBeUndefined();
+      part = 1;
+      queue.requestAll();
+      await flushAsyncWork();
+      expect(capture.screenshot?.id).toBe('shot-9');
+    } finally {
+      queue.dispose();
+    }
+  });
+
+  it('blocks automatic same-second requests until the new media and route agree', async () => {
+    const player = new BilibiliPlayback();
+    const url = 'https://www.bilibili.com/video/BV1xx411c7mD';
+    const video = createVideoHarness({ currentTime: 42 }).video;
+    const { window } = new JSDOM('', { url: url + '?p=1' });
+    window.document.body.append(video);
+    let src = 'blob:first';
+    let ready = 4;
+    Object.defineProperties(video, {
+      currentSrc: { get: () => src, configurable: true },
+      src: { get: () => src, configurable: true },
+      readyState: { get: () => ready, configurable: true }
+    });
+    let part = 1;
+    const observe = (p: number) => {
+      part = p;
+      window.history.replaceState({}, '', url + '?p=' + part);
+      player.observe('bv', url + '?p=' + part, part, video);
+    };
+    function requireConfirmation() {
+      const candidate = player.confirmation;
+      if (!candidate) throw new Error('Expected a pending part confirmation');
+      return candidate;
+    }
+    observe(1);
+    expect(player.accepts(video)).toBe(false);
+    expect(player.confirm(requireConfirmation())).toBe(true);
+    const row = { ...createTimestampCapture('second', 42), url: url + '?p=2&t=42' };
+    const frame = vi.fn(() => createScreenshot(42));
+    const queue = createVideoScreenshotPreparationQueue({
+      doc: document,
+      getCaptures: () => [row],
+      getCurrentPart: () => part,
+      getVisibleVideo: () => (player.accepts(video) ? video : null),
+      captureFrame: frame,
+      syncPanel: vi.fn()
+    });
+    try {
+      queue.handleVideoElementChange(video);
+      observe(2);
+      queue.requestAll();
+      video.dispatchEvent(new Event('timeupdate'));
+      expect(frame).not.toHaveBeenCalled();
+      observe(1);
+      expect(player.accepts(video)).toBe(true);
+      observe(2);
+      src = 'blob:second';
+      ready = 1;
+      observe(2);
+      queue.requestAll();
+      expect(frame).not.toHaveBeenCalled();
+      observe(3);
+      ready = 4;
+      observe(3);
+      expect(player.accepts(video)).toBe(false);
+      src = 'blob:third';
+      observe(3);
+      expect(player.accepts(video)).toBe(false);
+      expect(player.confirm(requireConfirmation())).toBe(true);
+      expect(player.accepts(video)).toBe(true);
+      src = 'blob:second-again';
+      observe(3);
+      expect(player.accepts(video)).toBe(false);
+      const stale = requireConfirmation();
+      observe(2);
+      queue.requestAll();
+      expect(frame).not.toHaveBeenCalled();
+      expect(player.confirm(stale)).toBe(false);
+      expect(player.confirmation?.part).toBe(2);
+      expect(player.confirm(requireConfirmation())).toBe(true);
+      queue.requestAll();
+      await flushAsyncWork();
+      expect(frame).toHaveBeenCalledTimes(1);
+      expect(row.screenshot?.id).toBe('shot-42');
+    } finally {
+      queue.dispose();
+      video.remove();
+      window.close();
+    }
+  });
+
+  it('does not assign a late part to unknown history from a different player', () => {
+    const player = new BilibiliPlayback();
+    const url = 'https://www.bilibili.com/video/BV1xx411c7mD';
+    const old: VideoTimestampCapture = {
+      ...createTimestampCapture('unknown', 5),
+      url: url + '?t=5'
+    };
+    const first = document.createElement('video');
+    const next = document.createElement('video');
+    for (const element of [first, next]) {
+      Object.defineProperty(element, 'readyState', { value: 4 });
+      Object.defineProperty(element, 'currentSrc', {
+        value: element === first ? 'blob:a' : 'blob:b'
+      });
+    }
+    player.observe('bv', url, undefined, first);
+    player.remember(old);
+    player.observe('bv', url, undefined, next);
+    expect(player.accepts(next)).toBe(false);
+    player.observe('bv', url + '?p=2', 2, next);
+    expect(player.accepts(next)).toBe(false);
+    expect(player.confirmation?.part).toBe(2);
+    expect(old.url).toBe(url + '?t=5');
+    expect(timestampParts([old], 2)).toEqual([0]);
+    delete old.screenshotRequested;
+    expect(unavailableScreenshotPart(old, 2)).toBe('?');
+  });
+
+  it('only captures frames from the currently playing Bilibili part at the same second', async () => {
+    const url = 'https://www.bilibili.com/video/BV1xx411c7mD';
+    const { window } = new JSDOM('', { url: url + '?p=2' });
+    const doc = window.document;
+    const captures = [1, 2].map((part) => ({
+      ...createTimestampCapture(String(part), 5),
+      url: url + '?p=' + part + '&t=5'
+    }));
+    const visible = createVideoHarness({ currentTime: 5 });
+    const queue = createVideoScreenshotPreparationQueue({
+      doc,
+      getCaptures: () => captures,
+      getVisibleVideo: () => visible.video,
+      captureFrame: () => createScreenshot(5),
+      syncPanel: vi.fn()
+    });
+    try {
+      queue.requestAll();
+      await flushAsyncWork();
+      expect(captures.map((c) => c.screenshot?.id)).toEqual([undefined, 'shot-5']);
+    } finally {
+      queue.dispose();
+      window.close();
+    }
   });
 
   it.each([42.1, 42.71])(

@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { expect, type Locator, type Page } from '@playwright/test';
 import { SESSION_DRAFT_STORAGE_PREFIX, SESSION_DRAFT_INDEX_KEY } from './extensionOptions';
 import { selectFixtureText } from './contentRuntime';
@@ -122,6 +123,54 @@ export async function readHostShortcutCounters(page: Page): Promise<HostShortcut
   return counters;
 }
 
+// Two tiny silent fixtures, generated per color with:
+// ffmpeg -f lavfi -i color=c=red:s=160x90:d=46:r=1 -an -c:v libvpx-vp9 -g 5 -speed 7 -bitexact bili-red.webm
+export async function loadMedia(page: Page, color: 'red' | 'blue', time: number) {
+  const bytes = await readFile('tests/e2e/fixtures/bili-' + color + '.webm');
+  await page.locator('video').evaluate(
+    async (video: HTMLVideoElement, args) => {
+      const src = URL.createObjectURL(
+        new Blob([Uint8Array.from(atob(args.data), (char) => char.charCodeAt(0))], {
+          type: 'video/webm'
+        })
+      );
+      const ready = new Promise<void>((resolve, reject) => {
+        video.addEventListener('loadeddata', () => resolve(), { once: true });
+        video.addEventListener('error', () => reject(new Error('Decode failed')), { once: true });
+      });
+      video.src = src;
+      await ready;
+      const seeked = new Promise<void>((resolve) =>
+        video.addEventListener('seeked', () => resolve(), { once: true })
+      );
+      video.currentTime = args.time;
+      await seeked;
+    },
+    { data: bytes.toString('base64'), time }
+  );
+}
+
+// Clock-only UI fixtures deliberately omit the decoder. Give just that
+// element a ready clock. Any attached media still uses native readiness.
+export async function installDecodedClock(extensionPage: Page, tabId: number) {
+  await extensionPage.evaluate(async (id) => {
+    await chrome.scripting.executeScript({
+      target: { tabId: id },
+      func: () => {
+        const video = document.querySelector('.bpx-player-container video');
+        if (!(video instanceof HTMLVideoElement)) throw Error('Missing fixture video');
+        Object.defineProperty(video, 'readyState', {
+          configurable: true,
+          get: () =>
+            video.src || video.currentSrc || video.srcObject || video.querySelector('source')
+              ? Number(Reflect.get(HTMLMediaElement.prototype, 'readyState', video))
+              : HTMLMediaElement.HAVE_CURRENT_DATA
+        });
+      }
+    });
+  }, tabId);
+}
+
 export async function installPlaybackFixture(
   extensionPage: Page,
   tabId: number,
@@ -136,6 +185,10 @@ export async function installPlaybackFixture(
           if (!(video instanceof HTMLVideoElement)) {
             throw new Error('Missing video element for playback fixture.');
           }
+          Object.defineProperty(video, 'readyState', {
+            value: HTMLMediaElement.HAVE_CURRENT_DATA,
+            configurable: true
+          });
           let paused = initiallyPausedInContentWorld;
           const counters = {
             pause: 0,
@@ -338,11 +391,11 @@ export async function installVideoScreenshotProbe(
     await chrome.scripting.executeScript({
       target: { tabId: targetTabId },
       func: () => {
-        const runtimeGlobal = globalThis as typeof globalThis & {
+        const runtimeGlobal: typeof globalThis & {
           __aiobP09VideoScreenshotProbe?: Omit<VideoScreenshotProbeState, 'pendingBlobCallbacks'>;
           __aiobP09VideoScreenshotPendingResolvers?: Array<(blob: Blob | null) => void>;
           __aiobP09CanvasPatched?: boolean;
-        };
+        } = globalThis;
 
         const video = document.querySelector('video');
         if (!(video instanceof HTMLVideoElement)) {
@@ -427,10 +480,10 @@ export async function readVideoScreenshotProbe(
     return await chrome.scripting.executeScript({
       target: { tabId: targetTabId },
       func: () => {
-        const runtimeGlobal = globalThis as typeof globalThis & {
+        const runtimeGlobal: typeof globalThis & {
           __aiobP09VideoScreenshotProbe?: Omit<VideoScreenshotProbeState, 'pendingBlobCallbacks'>;
           __aiobP09VideoScreenshotPendingResolvers?: Array<(blob: Blob | null) => void>;
-        };
+        } = globalThis;
         const probe = runtimeGlobal.__aiobP09VideoScreenshotProbe;
         if (!probe) {
           return null;
@@ -460,9 +513,9 @@ export async function releasePendingVideoScreenshotBlobs(
       await chrome.scripting.executeScript({
         target: { tabId: targetTabId },
         func: (blobOutcome) => {
-          const runtimeGlobal = globalThis as typeof globalThis & {
+          const runtimeGlobal: typeof globalThis & {
             __aiobP09VideoScreenshotPendingResolvers?: Array<(blob: Blob | null) => void>;
-          };
+          } = globalThis;
           const pending = runtimeGlobal.__aiobP09VideoScreenshotPendingResolvers ?? [];
           const blob =
             blobOutcome === 'success'
@@ -631,14 +684,23 @@ export async function startVideoMode(extensionPage: Page, tabId: number): Promis
     try {
       const response = await extensionPage.evaluate(
         async (targetTabId): Promise<StartVideoModeResponse> => {
-          const result: unknown = await chrome.tabs.sendMessage(targetTabId, {
-            action: 'startVideoMode'
-          });
+          // Mirror the context-menu action. Broadcasting can start an
+          // additional empty video session in an injected child frame.
+          const result: unknown = await chrome.tabs.sendMessage(
+            targetTabId,
+            {
+              action: 'startVideoMode',
+              frameId: 0,
+              tabId: targetTabId
+            },
+            { frameId: 0 }
+          );
           if (result && typeof result === 'object' && 'success' in result) {
-            const payload = result as { success?: unknown; alreadyActive?: unknown };
             return {
-              success: payload.success === true,
-              ...(payload.alreadyActive === true ? { alreadyActive: true } : {})
+              success: result.success === true,
+              ...('alreadyActive' in result && result.alreadyActive === true
+                ? { alreadyActive: true }
+                : {})
             };
           }
           return { success: false };

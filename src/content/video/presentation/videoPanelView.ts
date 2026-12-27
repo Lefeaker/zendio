@@ -22,8 +22,8 @@ class VideoPanelViewAdapter implements VideoSessionView {
     this.panel.updateCount(count);
   }
 
-  setCaptures(captures: VideoPanelCapture[]): void {
-    this.panel.setCaptures(captures);
+  setCaptures(captures: VideoPanelCapture[], currentPart?: number): void {
+    this.panel.setCaptures(captures, currentPart);
   }
 
   updateDestination(destination: ExportDestinationSurfacePreview | undefined): void {
@@ -52,6 +52,10 @@ class VideoPanelViewAdapter implements VideoSessionView {
 
   hydrateCommentDrafts(drafts: Record<string, string>): void {
     this.panel.hydrateCommentDrafts(drafts);
+  }
+
+  expand(): void {
+    this.panel.expand();
   }
 
   collapse(): void {

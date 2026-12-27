@@ -13,7 +13,10 @@ vi.mock('../../../../src/content/video/video-control-bar.css?inline', async () =
   };
 });
 
-import { ensureVideoControlBarButton } from '@content/video/videoControlBarButton';
+import {
+  ensureVideoControlBarButton,
+  removeVideoControlBarButton
+} from '@content/video/videoControlBarButton';
 import { toControlBarCaptureOptions } from '@content/video/videoPromptControlBarAdapter';
 import { createVideoPromptControlTargetLifecycle } from '@content/video/videoPromptControlTargetLifecycle';
 import type { RuntimeSurfaceRenderOptions } from '@content/stitch/runtimeSurfaceRenderer';
@@ -239,7 +242,7 @@ describe('ensureVideoControlBarButton', () => {
 
     ensureVideoControlBarButton({
       doc: document,
-      url: 'https://www.youtube.com/watch?v=abc123',
+      getUrl: () => 'https://www.youtube.com/watch?v=abc123',
       label: '开启视频笔记',
       shortcut: '',
       preferences: {
@@ -268,7 +271,7 @@ describe('ensureVideoControlBarButton', () => {
     mountYoutubeControls();
     const options = {
       doc: document,
-      url: 'https://www.youtube.com/watch?v=abc123',
+      getUrl: () => 'https://www.youtube.com/watch?v=abc123',
       label: '开启视频笔记',
       shortcut: '',
       preferences: {
@@ -300,7 +303,7 @@ describe('ensureVideoControlBarButton', () => {
 
     ensureVideoControlBarButton({
       doc: document,
-      url: 'https://www.youtube.com/watch?v=abc123',
+      getUrl: () => 'https://www.youtube.com/watch?v=abc123',
       label: '开启视频笔记',
       shortcut: '',
       preferences: {
@@ -324,7 +327,7 @@ describe('ensureVideoControlBarButton', () => {
 
   it('renders the popover inner content through the Stitch runtime surface and binds returned nodes', async () => {
     mountYoutubeControls();
-    const onPrimaryAction = vi.fn();
+    const onPrimaryAction = vi.fn(() => true);
     const onPreferencesChange = vi.fn();
     const renderStitchRuntimeSurface = vi.fn(
       (_options: RuntimeSurfaceRenderOptions): HTMLElement => createMockPopoverSurfaceRoot()
@@ -341,7 +344,7 @@ describe('ensureVideoControlBarButton', () => {
 
       ensureVideoControlBarButtonWithSurface({
         doc: document,
-        url: 'https://www.youtube.com/watch?v=abc123',
+        getUrl: () => 'https://www.youtube.com/watch?v=abc123',
         label: '开启视频笔记',
         shortcut: '',
         texts: CUSTOM_CONTROL_BAR_TEXTS,
@@ -410,7 +413,7 @@ describe('ensureVideoControlBarButton', () => {
 
     ensureVideoControlBarButton({
       doc: document,
-      url: 'https://www.youtube.com/watch?v=abc123',
+      getUrl: () => 'https://www.youtube.com/watch?v=abc123',
       label: '开启视频笔记',
       shortcut: '',
       preferences: {
@@ -441,7 +444,7 @@ describe('ensureVideoControlBarButton', () => {
 
     ensureVideoControlBarButton({
       doc: document,
-      url: 'https://www.youtube.com/watch?v=abc123',
+      getUrl: () => 'https://www.youtube.com/watch?v=abc123',
       label: '开启视频笔记',
       shortcut: '',
       preferences: {
@@ -459,7 +462,7 @@ describe('ensureVideoControlBarButton', () => {
 
     ensureVideoControlBarButton({
       doc: document,
-      url: 'https://www.youtube.com/watch?v=abc123',
+      getUrl: () => 'https://www.youtube.com/watch?v=abc123',
       label: '开启视频笔记',
       shortcut: '',
       preferences: {
@@ -483,7 +486,7 @@ describe('ensureVideoControlBarButton', () => {
 
     ensureVideoControlBarButton({
       doc: document,
-      url: 'https://www.bilibili.com/video/BV1abc/',
+      getUrl: () => 'https://www.bilibili.com/video/BV1abc/',
       label: '开启视频笔记',
       shortcut: '',
       preferences: {
@@ -513,7 +516,7 @@ describe('ensureVideoControlBarButton', () => {
     mountYoutubeControls();
     ensureVideoControlBarButton({
       doc: document,
-      url: 'https://www.youtube.com/watch?v=abc123',
+      getUrl: () => 'https://www.youtube.com/watch?v=abc123',
       label: '开启视频笔记',
       shortcut: '',
       preferences: {
@@ -558,7 +561,7 @@ describe('ensureVideoControlBarButton', () => {
     mountYoutubeControls();
     ensureVideoControlBarButton({
       doc: document,
-      url: 'https://www.youtube.com/watch?v=abc123',
+      getUrl: () => 'https://www.youtube.com/watch?v=abc123',
       label: '开启视频笔记',
       shortcut: '',
       preferences: {
@@ -591,10 +594,10 @@ describe('ensureVideoControlBarButton', () => {
 
   it('captures the typed note once from the inline Enter button', () => {
     mountYoutubeControls();
-    const onPrimaryAction = vi.fn();
+    const onPrimaryAction = vi.fn(() => true);
     ensureVideoControlBarButton({
       doc: document,
-      url: 'https://www.youtube.com/watch?v=abc123',
+      getUrl: () => 'https://www.youtube.com/watch?v=abc123',
       label: '开启视频笔记',
       shortcut: '',
       preferences: { autoPauseEnabled: false, captureScreenshotEnabled: true },
@@ -614,13 +617,13 @@ describe('ensureVideoControlBarButton', () => {
 
   it('submits the typed note on Enter with current preferences', () => {
     mountYoutubeControls();
-    const onPrimaryAction = vi.fn();
+    const onPrimaryAction = vi.fn(() => true);
     const hostKeydown = vi.fn();
     document.addEventListener('keydown', hostKeydown);
 
     ensureVideoControlBarButton({
       doc: document,
-      url: 'https://www.youtube.com/watch?v=abc123',
+      getUrl: () => 'https://www.youtube.com/watch?v=abc123',
       label: '开启视频笔记',
       shortcut: '',
       preferences: {
@@ -654,6 +657,108 @@ describe('ensureVideoControlBarButton', () => {
     document.removeEventListener('keydown', hostKeydown);
   });
 
+  it('keeps failed submissions and newer edits while one save is in flight', async () => {
+    mountYoutubeControls();
+    let finish!: (ok: boolean) => void;
+    const save = new Promise<boolean>((r) => {
+      finish = r;
+    });
+    const submit = vi.fn(() => save).mockResolvedValueOnce(false);
+    ensureVideoControlBarButton({
+      doc: document,
+      getUrl: () => 'https://www.youtube.com/watch?v=delayed',
+      label: 'Note',
+      shortcut: '',
+      onPrimaryAction: submit
+    });
+    clickControlBarButton();
+    const { input, popover } = getPopoverNoteInput();
+    const enter = () =>
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    input.value = 'original';
+    enter();
+    await Promise.resolve();
+    expect(input.value).toBe('original');
+    expect(popover.isConnected).toBe(true);
+    enter();
+    enter();
+    expect(submit).toHaveBeenCalledTimes(2);
+    input.value = 'newer';
+    input.dispatchEvent(new Event('input'));
+    finish(true);
+    await save;
+    expect(popover.isConnected).toBe(true);
+    expect(input.value).toBe('newer');
+    enter();
+    await Promise.resolve();
+    expect(popover.isConnected).toBe(false);
+  });
+
+  it('rechecks the live owner before submit even if navigation emitted no event', () => {
+    mountYoutubeControls();
+    const first = 'https://www.youtube.com/watch?v=first';
+    let url = first;
+    const submit = vi.fn(() => true);
+    ensureVideoControlBarButton({
+      doc: document,
+      getUrl: () => url,
+      label: 'Note',
+      shortcut: '',
+      onPrimaryAction: submit
+    });
+    clickControlBarButton();
+    const { input } = getPopoverNoteInput();
+    input.value = 'keep A';
+    url = 'https://www.youtube.com/watch?v=second';
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    expect(submit).not.toHaveBeenCalled();
+    expect(input.isConnected).toBe(false);
+    clickControlBarButton();
+    const second = getPopoverNoteInput().input;
+    expect(second.value).toBe('');
+    second.value = 'keep B';
+    url = first;
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    clickControlBarButton();
+    expect(getPopoverNoteInput().input.value).toBe('keep A');
+    removeVideoControlBarButton(document);
+  });
+
+  it('retains a dismissed pending note within the same BV but never shares it with another video', async () => {
+    mountYoutubeControls();
+    let done!: (ok: boolean) => void;
+    const result = new Promise<boolean>((resolve) => {
+      done = resolve;
+    });
+    const open = (url: string) => {
+      document.body.innerHTML =
+        '<div class="bpx-player-container"><div class="bpx-player-control-bottom-right"></div></div>';
+      ensureVideoControlBarButton({
+        doc: document,
+        getUrl: () => url,
+        label: 'Note',
+        shortcut: '',
+        onPrimaryAction: () => result
+      });
+      clickControlBarButton();
+      return getPopoverNoteInput().input;
+    };
+    const original = 'https://www.bilibili.com/video/BV1xx411c7mD';
+    const field = open(original + '?p=2');
+    field.value = 'uncommitted';
+    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    document.body.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
+    const reopened = open(original + '?p=3');
+    expect(reopened.value).toBe('uncommitted');
+    reopened.value = 'later edit';
+    reopened.dispatchEvent(new Event('input'));
+    done(true);
+    await result;
+    expect(reopened.value).toBe('later edit');
+    document.body.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
+    expect(open('https://www.bilibili.com/video/BV1xx411c7mE?p=2').value).toBe('');
+  });
+
   it('keeps ordinary note input keys from reaching host page shortcuts', () => {
     mountYoutubeControls();
     const hostKeydown = vi.fn();
@@ -665,7 +770,7 @@ describe('ensureVideoControlBarButton', () => {
 
     ensureVideoControlBarButton({
       doc: document,
-      url: 'https://www.youtube.com/watch?v=abc123',
+      getUrl: () => 'https://www.youtube.com/watch?v=abc123',
       label: '开启视频笔记',
       shortcut: '',
       preferences: {
@@ -700,7 +805,7 @@ describe('ensureVideoControlBarButton', () => {
 
     ensureVideoControlBarButton({
       doc: document,
-      url: 'https://www.youtube.com/watch?v=abc123',
+      getUrl: () => 'https://www.youtube.com/watch?v=abc123',
       label: '开启视频笔记',
       shortcut: '',
       preferences: {
@@ -744,7 +849,7 @@ describe('ensureVideoControlBarButton', () => {
 
     ensureVideoControlBarButton({
       doc: document,
-      url: 'https://www.youtube.com/watch?v=abc123',
+      getUrl: () => 'https://www.youtube.com/watch?v=abc123',
       label: '开启视频笔记',
       shortcut: '',
       preferences: {
@@ -789,7 +894,7 @@ describe('ensureVideoControlBarButton', () => {
 
     ensureVideoControlBarButton({
       doc: document,
-      url: 'https://www.youtube.com/watch?v=abc123',
+      getUrl: () => 'https://www.youtube.com/watch?v=abc123',
       label: '开启视频笔记',
       shortcut: '',
       preferences: {
@@ -834,7 +939,7 @@ describe('ensureVideoControlBarButton', () => {
 
     ensureVideoControlBarButton({
       doc: document,
-      url: 'https://www.youtube.com/watch?v=abc123',
+      getUrl: () => 'https://www.youtube.com/watch?v=abc123',
       label: '开启视频笔记',
       shortcut: '',
       preferences: {
@@ -865,7 +970,7 @@ describe('ensureVideoControlBarButton', () => {
 
     ensureVideoControlBarButton({
       doc: document,
-      url: 'https://www.youtube.com/watch?v=abc123',
+      getUrl: () => 'https://www.youtube.com/watch?v=abc123',
       label: '开启视频笔记',
       shortcut: '',
       preferences: {
@@ -953,7 +1058,7 @@ describe('ensureVideoControlBarButton', () => {
   });
 
   it('restores playback after submitting a popover note when auto pause paused playback', () => {
-    const onPrimaryAction = vi.fn();
+    const onPrimaryAction = vi.fn(() => true);
     mountYoutubeControls();
     const lifecycle = createVideoPromptControlTargetLifecycle({
       getDocument: () => document,
@@ -1005,8 +1110,8 @@ describe('ensureVideoControlBarButton', () => {
     let resolvePrimaryAction = (): void => {
       throw new Error('primary action promise was not initialized');
     };
-    const primaryActionPromise = new Promise<void>((resolve) => {
-      resolvePrimaryAction = () => resolve();
+    const primaryActionPromise = new Promise<boolean>((resolve) => {
+      resolvePrimaryAction = () => resolve(true);
     });
     const onPrimaryAction = vi.fn(() => primaryActionPromise);
     mountYoutubeControls();

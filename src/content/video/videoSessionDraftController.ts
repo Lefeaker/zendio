@@ -1,3 +1,4 @@
+import { matchesSessionDraftRestorePage } from '@shared/sessionDrafts';
 import { unpackLargeComments } from '@shared/sessionDrafts/largeComments';
 import { applyRestoredVideoDraft } from './videoSessionDraftRestore';
 import { DraftPayloadRejected } from '../sessionDrafts/sessionDraftPersister';
@@ -13,7 +14,6 @@ import {
   createVideoSessionDraftId,
   createVideoSessionDraftStorageKey,
   hydrateVideoSessionDraft,
-  pickVideoSessionDraftCandidate,
   type VideoSessionDraftPayloadShape
 } from './sessionDrafts';
 import type {
@@ -48,7 +48,6 @@ import {
 import {
   hasPersistedSessionDraftRevision,
   SessionDraftEnvelopeSchema,
-  type SessionDraftSelectAndClaimResult,
   type SessionDraftStatus,
   type SessionDraftTerminalStatus,
   type VideoSessionDraftEnvelope,
@@ -82,8 +81,8 @@ export class VideoSessionDraftController implements VideoSessionDraftRuntimePort
   });
   private initialClaimedDraft: PersistedSessionDraftEnvelope | undefined;
   constructor(private readonly options: VideoSessionDraftControllerOptions) {
-    this.activeDraftPageUrl = this.options.doc.location.href;
-    assertSessionDraftRestorePage(options.initialClaimedDraft, this.activeDraftPageUrl);
+    assertSessionDraftRestorePage(options.initialClaimedDraft, options.doc.location.href);
+    this.activeDraftPageUrl = options.initialClaimedDraft?.pageUrl ?? options.doc.location.href;
     if (options.initialClaimedDraft) {
       if (!hasPersistedSessionDraftRevision(options.initialClaimedDraft)) {
         throw new Error('SESSION_DRAFT_REVISION_INVALID');
@@ -113,10 +112,13 @@ export class VideoSessionDraftController implements VideoSessionDraftRuntimePort
     void this.draftPersister.dispose().catch(() => undefined);
   }
   isTrackingPageUrl(url: string): boolean {
-    return this.activeDraftPageUrl === url;
+    return matchesSessionDraftRestorePage(
+      { mode: 'video', pageUrl: this.activeDraftPageUrl },
+      { mode: 'video', pageUrl: url }
+    );
   }
   updateActivePageUrl(url: string): void {
-    this.activeDraftPageUrl = url;
+    if (!this.isTrackingPageUrl(url)) this.activeDraftPageUrl = url;
   }
   syncCommentDrafts(): Record<string, string> {
     return syncVideoSessionCommentDraftsFromDom(this.options.state, this.options.dom);
@@ -149,14 +151,8 @@ export class VideoSessionDraftController implements VideoSessionDraftRuntimePort
     const initialClaimedDraft = this.initialClaimedDraft;
     assertSessionDraftRestorePage(initialClaimedDraft, this.options.doc.location.href);
     this.initialClaimedDraft = undefined;
-    const selected: SessionDraftSelectAndClaimResult = initialClaimedDraft
-      ? {
-          outcome: 'claimed',
-          revision: initialClaimedDraft.revision,
-          envelope: initialClaimedDraft,
-          selectionReason: 'restorable',
-          invalidRemovedCount: 0
-        }
+    const selected = initialClaimedDraft
+      ? undefined
       : await this.draftRepository.selectAndClaim({
           operation: 'selectAndClaim',
           requestId:
@@ -166,16 +162,15 @@ export class VideoSessionDraftController implements VideoSessionDraftRuntimePort
           mode: 'video',
           pageUrl: this.options.doc.location.href
         });
-    if (selected.outcome === 'conflict' && selected.code === 'OWNER_ACTIVE') return false;
-    if (selected.outcome === 'conflict' || selected.outcome === 'recovery_failed') {
+    const activeOwner = selected?.outcome === 'conflict' && selected.code === 'OWNER_ACTIVE';
+    this.options.state.otherTab = this.options.state.platform === 'bilibili' && activeOwner;
+    if (activeOwner) return false;
+    if (selected?.outcome === 'conflict' || selected?.outcome === 'recovery_failed') {
       throw new Error(selected.code);
     }
-    const candidates =
-      selected.outcome === 'claimed' && selected.envelope?.mode === 'video'
-        ? [selected.envelope]
-        : [];
-    const draft = pickVideoSessionDraftCandidate(candidates);
-    if (!draft) {
+    const draft =
+      initialClaimedDraft ?? (selected?.outcome === 'claimed' ? selected.envelope : undefined);
+    if (draft?.mode !== 'video') {
       this.draftId = createVideoSessionDraftId();
       this.screenshotHydrationGeneration += 1;
       return false;
@@ -189,6 +184,7 @@ export class VideoSessionDraftController implements VideoSessionDraftRuntimePort
       this.options.destinationState.applyMetadata(hydrated.destination);
       // An editor mounted from a claim owns that exact revision. A new
       // runtime is not a new draft, even on the first edit after restore.
+      this.activeDraftPageUrl = draft.pageUrl;
       this.draftId = draft.draftId;
       if (!hasPersistedSessionDraftRevision(draft)) {
         throw new Error('SESSION_DRAFT_REVISION_INVALID');

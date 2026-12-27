@@ -2,7 +2,7 @@ import { build, context } from 'esbuild';
 import { mkdir, cp, readdir, rm, writeFile } from 'fs/promises';
 import { join } from 'path';
 import { applyRestHostPermissions } from './utils/manifestHosts.mjs';
-import { createBrowserManifest } from './utils/manifestSources.mjs';
+import { BILIBILI_ENTRYPOINTS, createBrowserManifest } from './utils/manifestSources.mjs';
 import { readPackageVersion } from './utils/packageMetadata.mjs';
 import { cssTextPlugin } from './plugins/cssTextPlugin.mjs';
 import { runQualityChecks } from './quality-check.mjs';
@@ -128,7 +128,8 @@ const sharedBuildOptions = {
 const backgroundBuildOptions = {
   ...sharedBuildOptions,
   entryPoints: {
-    'background/index': 'src/background/index.ts'
+    'background/index': 'src/background/index.ts',
+    ...(!firefox && BILIBILI_ENTRYPOINTS)
   },
   format: 'iife'
 };

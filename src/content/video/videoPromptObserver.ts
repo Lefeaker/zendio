@@ -78,6 +78,12 @@ export function findVideoControlTarget(doc: Document, url: string): Element | nu
   return null;
 }
 
+export function findSessionVideo(doc: Document, platform: string) {
+  const root =
+    platform === 'bilibili' ? findVideoControlObserverRoot(doc, doc.location.href) : null;
+  return (root ?? doc).querySelector<HTMLVideoElement>('video:not([data-aiob-frame-copy])');
+}
+
 export function findVideoControlObserverRoot(doc: Document, url: string): Element | null {
   try {
     const hostname = new URL(url).hostname.toLowerCase();

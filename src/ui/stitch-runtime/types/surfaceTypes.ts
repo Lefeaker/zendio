@@ -94,6 +94,8 @@ export interface VideoSurfaceCapture {
   id: string;
   index: number;
   kind: 'timestamp' | 'fragment';
+  part?: number;
+  screenshotRequiresPart?: number | '?';
   markerLabel?: string;
   summary: string;
   fullText?: string;
@@ -102,7 +104,7 @@ export interface VideoSurfaceCapture {
   draft?: string;
   meta: string;
   hasScreenshot?: boolean;
-  screenshotState?: 'off' | 'pending' | 'on';
+  screenshotState?: 'off' | 'pending' | 'on' | 'requires-part';
   editing?: boolean;
 }
 
@@ -146,6 +148,7 @@ export interface RuntimeSurfaceContent {
     actions: SurfaceAction[];
   };
   video: {
+    currentPart?: number;
     hero: HeroData;
     iconUrl: string;
     labels: RuntimeSessionLabels & { addLabel: string; emptyCapturePlaceholder: string };

@@ -159,6 +159,7 @@ export function createVideoSessionControllers(args: {
   const lifecycle = new VideoSessionLifecycle(
     {
       doc,
+      documentMutationHub,
       locateVideoElement: findVideoElement
     },
     {
@@ -180,7 +181,12 @@ export function createVideoSessionControllers(args: {
       captureId,
       screenshot
     });
-  const dom = new VideoSessionDomController(doc, dependencies.viewFactory, hintManager);
+  const dom = new VideoSessionDomController(
+    doc,
+    dependencies.viewFactory,
+    hintManager,
+    handleUrlChange
+  );
   const draftDestinationState = suppressDraftDestinationRestore
     ? {
         get metadata() {
@@ -218,6 +224,11 @@ export function createVideoSessionControllers(args: {
     storage: dependencies.storage.local,
     state,
     createPlatformContext: () => createPlatformContext(documentMutationHub),
+    onPartResolved: () => {
+      void draftController
+        .scheduleSave()
+        .catch((error) => console.warn('[VideoSession] Failed to persist resolved part', error));
+    },
     onAdapterChange: (adapter) => fragmentHighlightCoordinator.updateAdapter(adapter),
     ensureCaptureHighlight,
     restoreDraftState: async () => {
