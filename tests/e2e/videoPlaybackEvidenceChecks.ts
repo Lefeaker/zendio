@@ -11,11 +11,12 @@ import {
   bilibiliFixtureHtml,
   expandVideoPanel,
   installDecodedClock,
+  loadMedia,
   startVideoMode,
   readVideoDraftEntries
 } from './utils/videoListenerScopeHarness';
 import { installDelayedVideoDraftStorageWrites } from './videoListenerScope.bilibili.browser.test';
-import { loadMedia, download } from './videoMultipartChecks';
+import { download } from './videoMultipartChecks';
 
 interface PlaybackFixtureWindow extends Window {
   player?: unknown;

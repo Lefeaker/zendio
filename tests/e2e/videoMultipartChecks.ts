@@ -14,39 +14,13 @@ import {
   bilibiliFixtureHtml,
   expandVideoPanel,
   installDecodedClock,
+  loadMedia,
   startVideoMode,
   readVideoDraftEntries,
   installVideoScreenshotProbe,
   readVideoScreenshotProbe,
   releasePendingVideoScreenshotBlobs
 } from './utils/videoListenerScopeHarness';
-
-// Two tiny silent fixtures, generated per color with:
-// ffmpeg -f lavfi -i color=c=red:s=160x90:d=46:r=1 -an -c:v libvpx-vp9 -g 5 -speed 7 -bitexact bili-red.webm
-export async function loadMedia(page: Page, color: 'red' | 'blue', time: number) {
-  const bytes = await readFile('tests/e2e/fixtures/bili-' + color + '.webm');
-  await page.locator('video').evaluate(
-    async (video: HTMLVideoElement, args) => {
-      const src = URL.createObjectURL(
-        new Blob([Uint8Array.from(atob(args.data), (char) => char.charCodeAt(0))], {
-          type: 'video/webm'
-        })
-      );
-      const ready = new Promise<void>((resolve, reject) => {
-        video.addEventListener('loadeddata', () => resolve(), { once: true });
-        video.addEventListener('error', () => reject(new Error('Decode failed')), { once: true });
-      });
-      video.src = src;
-      await ready;
-      const seeked = new Promise<void>((resolve) =>
-        video.addEventListener('seeked', () => resolve(), { once: true })
-      );
-      video.currentTime = args.time;
-      await seeked;
-    },
-    { data: bytes.toString('base64'), time }
-  );
-}
 
 async function confirmOpaqueLoad(page: Page, part: number) {
   const confirm = page.locator('[data-confirm-video-part]');
