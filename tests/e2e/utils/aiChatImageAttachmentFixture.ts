@@ -194,13 +194,15 @@ export async function createImageOutputSink(
       const { options } = await chrome.storage.sync.get<{ options: StoredOptions }>('options');
       if (!options.rest || !options.vaultRouter?.vaults)
         throw new Error('Image output sink was not configured');
-      const receiver = endpoint ?? options.rest.httpUrl ?? options.rest.baseUrl;
-      if (!receiver) throw new Error('Missing test-owned REST endpoint');
-      const connection = {
-        baseUrl: receiver,
-        httpUrl: receiver,
-        httpsUrl: receiver.replace(/^http:/u, 'https:')
-      };
+      // Only the REST case replaces the receiver. Inventing an HTTPS address
+      // after the local folder was granted would change the authorized target.
+      const connection = endpoint
+        ? {
+            baseUrl: endpoint,
+            httpUrl: endpoint,
+            httpsUrl: endpoint.replace(/^http:/u, 'https:')
+          }
+        : {};
       await chrome.storage.sync.set({
         language: 'en',
         options: {

@@ -6,7 +6,7 @@ import type {
   SupportPromptMessages,
   SupportPromptOptions
 } from './supportPrompt/types';
-import type { PopupCoordinator } from '../runtime/popupCoordinator';
+import type { PopupCoordinator, PopupLifecycle } from '../runtime/popupCoordinator';
 import { resolveContentPopupCoordinator } from '../runtime/popupCoordinatorAccess';
 import { createTaskSuccessSurfaceContent } from '@content/stitch/runtimeSurfaceContent';
 import {
@@ -42,6 +42,7 @@ export class SupportPrompt implements UiMountable<
   SupportPromptOptions | undefined,
   Promise<void>
 > {
+  readonly popupLifecycle: PopupLifecycle = {};
   private activeMount: { host: HTMLElement; style: StyleAttachmentHandle } | null = null;
   private readonly deps: SupportPromptDependencies;
   private readonly popupCoordinator: PopupCoordinator | null;
@@ -191,7 +192,15 @@ export class SupportPrompt implements UiMountable<
       return;
     }
     if (!this.unregisterPopup && this.popupCoordinator) {
-      this.unregisterPopup = this.popupCoordinator.register(this);
+      this.popupLifecycle.kind =
+        promptStatus === 'progress' ||
+        resolvedError?.code === 'FOLDER_REVIEW' ||
+        progress?.message?.key === 'folderReview'
+          ? 'save-progress'
+          : 'transient-popup';
+      const unregister = this.popupCoordinator.register(this);
+      if (renderId !== this.renderSequence) return unregister();
+      this.unregisterPopup = unregister;
     }
     queueMicrotask(() => host.focus());
     await this.toastLifecycle.preload();

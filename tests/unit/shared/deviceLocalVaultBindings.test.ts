@@ -203,6 +203,41 @@ describe('device-local vault authorization identity', () => {
       composeDeviceLocalVaultBindings(changed, approved).vaultRouter?.vaults[0]
     ).not.toHaveProperty('localFolderId');
   });
+  it('retains a local folder only for a local edit clearing unused default addresses', () => {
+    const initial = {
+      ...row,
+      httpsUrl: DEFAULT_OPTIONS.rest.httpsUrl ?? '',
+      httpUrl: DEFAULT_OPTIONS.rest.httpUrl ?? '',
+      apiKey: ''
+    };
+    const start = runtime(initial);
+    const local = captureDeviceLocalVaultBindings(start, 'vaultRouter');
+    const cleared = runtime({ ...initial, httpsUrl: '', httpUrl: '' });
+    const request = captureDeviceLocalVaultBindings(cleared, 'vaultRouter');
+    expect(request).not.toEqual(local);
+    expect(retainVaultAuthorizations(cleared, local, local, request, start)).toEqual(request);
+    // Neither a remote update, a replacement, nor a dormant grant can do this.
+    expect(reconcileDeviceLocalVaultBindings(cleared, local).bindings).toEqual({});
+    expect(retainVaultAuthorizations(cleared, local, local, request)).toEqual(local);
+    expect(
+      retainVaultAuthorizations(cleared, local, { version: 1, bindings: {} }, request, start)
+    ).toEqual(local);
+    for (const change of [
+      { name: 'Other' },
+      { vault: 'Other' },
+      { httpsUrl: 'https://other.invalid' },
+      { apiKey: 'new' }
+    ]) {
+      const changed = runtime({ ...initial, httpsUrl: '', httpUrl: '', ...change });
+      const echoed = captureDeviceLocalVaultBindings(changed, 'vaultRouter');
+      expect(retainVaultAuthorizations(changed, local, local, echoed, start)).toEqual(local);
+    }
+    for (const changed of [{ apiKey: 'configured' }, { httpsUrl: 'https://custom.invalid' }]) {
+      const source = runtime({ ...initial, ...changed });
+      const bound = captureDeviceLocalVaultBindings(source, 'vaultRouter');
+      expect(retainVaultAuthorizations(cleared, bound, bound, request, source)).toEqual(bound);
+    }
+  });
   it('never treats an echoed old folder as a fresh authorization for another target', () => {
     const other = runtime({ ...row, vault: 'Other' });
     const echoed = captureDeviceLocalVaultBindings(other, 'vaultRouter');

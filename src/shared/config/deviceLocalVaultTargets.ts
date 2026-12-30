@@ -2,6 +2,7 @@ import { sha256Hex } from '../sessionDrafts/pageIdentity';
 import type { CompleteOptions } from '../types/options';
 import type { VaultConfig } from '../types/vault';
 import { restEndpointsForVault } from '../vaultConnection';
+import { resolveRestUrls } from './appConfig';
 import { resolveCanonicalVaultId } from './vaultRouterIdentity';
 import type { DeviceLocalVaultBindingSnapshot } from './deviceLocalVaultRecoverySchema';
 
@@ -99,6 +100,33 @@ export function keepExistingVaultIds(
   };
 }
 
+// A local-only setup can clear the two prefilled addresses in separate saves.
+// Recheck the old authorization against the proposed row with only those
+// addresses put back. A changed identity or duplicate family still fails.
+function clearedUnusedDefaults(
+  before: CompleteOptions,
+  after: CompleteOptions,
+  id: string,
+  folderId: string
+) {
+  const old = vaultTarget(before, id);
+  const next = vaultTarget(after, id);
+  const router = after.vaultRouter;
+  if (!old || !next || !router || old.apiKey !== '' || next.apiKey !== '') return false;
+  const defaults = resolveRestUrls();
+  for (const key of ['httpsUrl', 'httpUrl'] as const) {
+    if (old[key] !== '' && old[key] !== defaults[key]) return false;
+    if (next[key] !== '' && next[key] !== old[key]) return false;
+  }
+  const vaults = router.vaults.map((row) =>
+    row === next ? { ...row, httpsUrl: old.httpsUrl, httpUrl: old.httpUrl } : row
+  );
+  return (
+    vaultTargetDigest(before, id, folderId) ===
+    vaultTargetDigest({ ...after, vaultRouter: { ...router, vaults } }, id, folderId)
+  );
+}
+
 // A settings patch can echo composed fields back to the coordinator. It cannot
 // authorize a known directory for a different vault. A fresh picker selection
 // has a fresh folderId. Preserve dormant entries until explicitly replaced.
@@ -106,7 +134,8 @@ export function retainVaultAuthorizations(
   options: CompleteOptions,
   previous: DeviceLocalVaultBindingSnapshot,
   active: DeviceLocalVaultBindingSnapshot,
-  requested: DeviceLocalVaultBindingSnapshot
+  requested: DeviceLocalVaultBindingSnapshot,
+  patchedFrom?: CompleteOptions
 ): DeviceLocalVaultBindingSnapshot {
   const bindings = new Map(Object.entries(requested.bindings));
   const known = new Set(Object.values(previous.bindings).map((b) => b.folderId));
@@ -115,6 +144,17 @@ export function retainVaultAuthorizations(
   }
   for (const [id, binding] of Object.entries(keepExistingVaultIds(options, previous).bindings)) {
     if (bindings.has(id)) continue;
+    const proposed = requested.bindings[id];
+    if (
+      patchedFrom &&
+      active.bindings[id]?.folderId === binding.folderId &&
+      proposed?.folderId === binding.folderId &&
+      proposed.targetDigest !== binding.targetDigest &&
+      clearedUnusedDefaults(patchedFrom, options, id, binding.folderId)
+    ) {
+      bindings.set(id, proposed);
+      continue;
+    }
     if (
       !Object.prototype.hasOwnProperty.call(active.bindings, id) ||
       requested.bindings[id]?.folderId === binding.folderId ||

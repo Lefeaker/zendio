@@ -34,7 +34,7 @@ import {
   normalizeDialogComment
 } from './dialogShortcuts';
 import type { DragController } from '../shared/dragController';
-import type { PopupCoordinator } from '../../runtime/popupCoordinator';
+import type { PopupCoordinator, PopupLifecycle } from '../../runtime/popupCoordinator';
 import {
   cancelHostMount,
   mountClipperDialogHost,
@@ -81,7 +81,7 @@ export interface ClipperDialogOptions extends DialogSessionOptions {
   errorHandler?: ErrorHandler;
 }
 export class ClipperDialog {
-  readonly popupLifecycle = { preserveOnTransientClose: true };
+  readonly popupLifecycle: PopupLifecycle = { preserveOnTransientClose: true };
   private host: HTMLElement | null = null;
   private shadowRoot: ShadowRoot | null = null;
   private dialogSurface: HTMLDivElement | null = null;
@@ -153,6 +153,7 @@ export class ClipperDialog {
     }
     this.sessionState.applyOptions(options);
     this.dialogRegistry = options?.dialogRegistry ?? null;
+    this.popupLifecycle.kind = options?.pagePayload ? 'destination-review' : 'transient-popup';
     this.selectedText = selectedText;
     this.exportIdentity = createClipperExportIdentity();
     this.destinationState = new ContentExportDestinationState(

@@ -97,14 +97,18 @@ export async function executeDeviceLocalVaultBindingMutation(
   let lostGrant = false;
   let freshGrant = false;
   const apply = (raw: PlainStructuredObject, queued: OptionsMutationCommand) => {
-    const active = reconcileDeviceLocalVaultBindings(decodeStoredOptions(raw).runtime, previous);
+    const before = decodeStoredOptions(raw).runtime;
+    const active = reconcileDeviceLocalVaultBindings(before, previous);
     const mutation = applyCommand(composeRaw(raw, active), queued);
     const runtime = decodeStoredOptions(mutation.next).runtime;
     next = retainVaultAuthorizations(
       runtime,
       previous,
       active,
-      captureDeviceLocalVaultBindings(runtime, source)
+      captureDeviceLocalVaultBindings(runtime, source),
+      queued.kind === 'patch' && queued.patches.some(({ path }) => path[0] === 'vaultRouter')
+        ? before
+        : undefined
     );
     bindingsChanged = !sameDeviceLocalVaultBindings(previous, next);
     // Another valid directory cannot stand in for the one removed by sync.
