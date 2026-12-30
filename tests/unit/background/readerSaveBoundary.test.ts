@@ -1,3 +1,4 @@
+import { resolveExportPath } from '@shared/exportDestination';
 import type { ClipResultResponse } from '../../../src/shared/types';
 /* @vitest-environment jsdom */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -20,13 +21,11 @@ import {
   resetClipProcessorHarnessMocks,
   resolvePathMock,
   selectVaultMock,
-  templateOptions,
   writeMarkdownMock
 } from './clipTestHarness';
 import { handleClipResult } from '../../../src/background/pipelines/clipPipeline';
 import type { MessagingService } from '../../../src/platform/interfaces/messaging';
 import { createMemoryStorageService } from '../../../src/platform/preview/memoryStorage';
-import { MockOptionsRepository } from '../../utils/repositories/MockOptionsRepository';
 
 vi.mock('@shared/di/serviceRegistry', () => ({ resolveRepository: () => ({}) }));
 
@@ -35,18 +34,13 @@ describe('Reader save through the production background pipeline', () => {
     __resetContentSessionRegistryForTests(document);
     resetClipProcessorHarnessMocks();
     vi.useFakeTimers();
-    getOptionsMock.mockResolvedValue({
-      templates: templateOptions,
-      domainMappings: {},
-      rest: { vault: 'Test', apiKey: 'fixture', baseUrl: 'http://localhost' }
-    });
     classifyClipMock.mockResolvedValue({
       type: 'article',
       topics: [],
       tags: [],
       status: 'success'
     });
-    resolvePathMock.mockReturnValue('Reading/note.md');
+    resolvePathMock.mockImplementation(resolveExportPath);
     selectVaultMock.mockReturnValue({
       vault: null,
       restConfig: { vault: 'Test', apiKey: 'fixture', baseUrl: 'http://localhost' },
@@ -60,6 +54,8 @@ describe('Reader save through the production background pipeline', () => {
 
   it('keeps an uncertain write and requires an explicit new save, then retries cleanup without rewriting', async () => {
     const context = createSessionContext();
+    // Exercise acknowledgement loss with the same target that the Reader previewed.
+    getOptionsMock.mockImplementation(() => context.optionsRepository.get());
     const acknowledgementReply = vi.fn<() => Promise<ClipResultResponse>>();
     const messaging: Pick<MessagingService, 'send'> = {
       // MessagingService lets the caller choose TResult; this fixture supplies only the
@@ -67,7 +63,7 @@ describe('Reader save through the production background pipeline', () => {
       send: async <TResult>() => (await acknowledgementReply()) as TResult
     };
     const runtime = createReaderSessionDependencies({
-      optionsRepository: new MockOptionsRepository(),
+      optionsRepository: context.optionsRepository,
       storage: createMemoryStorageService(),
       runtime: { getURL: (path) => path },
       messaging

@@ -88,7 +88,10 @@ export class ReaderSession {
       lifecycle: this.lifecycle,
       dependencies: this.dependencies,
       getExportDestinationMetadata: () => this.destinationState.metadata,
-      getExportTargetPreview: () => this.destinationState.currentPreview,
+      requireExportTarget: () =>
+        this.destinationState.checkedTarget((preview) =>
+          this.panelCoordinator.updateDestination(preview)
+        ),
       refreshDestinationPreview: () => this.refreshDestinationPreview(),
       persistDraftMutation: () => this.persistDraftMutation(),
       persistExportAttempt: async () => {
@@ -394,7 +397,7 @@ export class ReaderSession {
 
         Object.assign(this.state, note);
         this.state.exportAttempt = loadedDraft.payload.exportAttempt;
-        this.destinationState.applyMetadata(loadedDraft.payload.destination);
+        this.destinationState.applyMetadata(loadedDraft.payload.destination, true);
         this.panelCoordinator.hydrateCommentDrafts(loadedDraft.payload.commentDrafts);
         this.state.highlights = [...restored.highlights, ...this.state.highlights];
         this.syncHighlightsUi();
@@ -512,25 +515,15 @@ export class ReaderSession {
   }
   private async selectDestination(id: string): Promise<void> {
     if (this.state.ending || this.state.disconnected) return;
-    const previousMetadata = this.destinationState.metadata;
-    const previousPreview = this.destinationState.currentPreview;
-
     await this.runDraftMutation({
-      apply: () => {
-        this.destinationState.select(id);
-        return { previousMetadata, previousPreview };
-      },
+      apply: () => this.destinationState.selectWithRollback(id),
       save: async () => {
         await this.refreshDestinationPreview();
         await this.persistDraftMutation();
       },
-      rollback: async ({ previousMetadata, previousPreview }) => {
-        this.destinationState.applyMetadata(previousMetadata);
-        if (previousMetadata) {
-          await this.refreshDestinationPreview();
-        } else {
-          this.panelCoordinator.updateDestination(previousPreview);
-        }
+      rollback: async (restoreSelection) => {
+        restoreSelection();
+        await this.refreshDestinationPreview();
         this.panelCoordinator.applyHint('failure', this.state.highlights.length);
       },
       onSaveError: (error) => {

@@ -221,6 +221,8 @@ export const StoredOptionsSchema = z
  * CompleteOptions Schema（合并默认值后的完整配置）
  */
 export const CompleteOptionsSchema = z.strictObject({
+  // Runtime projection only. Never part of the portable settings schema.
+  localFolderReview: z.literal(true).optional(),
   interfaceTheme: InterfaceThemeSchema.optional(),
   rest: CompleteRestOptionsSchema,
   templates: TemplateOptionsSchema,

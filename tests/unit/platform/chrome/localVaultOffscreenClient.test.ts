@@ -1,3 +1,4 @@
+import { runUrlWorker } from '../../../../src/platform/shared/vaultUrlWorker';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   ensureLocalVaultOffscreenDocument,
@@ -216,4 +217,37 @@ it('keeps discovery alive for a second caller when the first aborts', async () =
   await second;
   expect(getContexts).toHaveBeenCalledOnce();
   expect(sendMessage).toHaveBeenCalledOnce();
+});
+
+describe('offscreen URL expression worker lifetime', () => {
+  it('terminates a stalled worker and accepts a later request without reusing its result', async () => {
+    vi.useFakeTimers();
+    const terminate = vi.fn();
+    let reply = false;
+    vi.stubGlobal(
+      'Worker',
+      class {
+        onmessage?: (event: MessageEvent<number>) => void;
+        terminate = terminate;
+        postMessage() {
+          if (reply) this.onmessage?.(new MessageEvent('message', { data: 0 }));
+        }
+      }
+    );
+    const batch = { url: 'https://example.test/docs/3', patterns: ['docs/[0-9]+'] };
+    try {
+      const expires = expect(runUrlWorker('worker.js', batch)).rejects.toThrow(
+        'ROUTING_WORKER_FAILED'
+      );
+      await vi.advanceTimersByTimeAsync(750);
+      await expires;
+      expect(terminate).toHaveBeenCalledTimes(1);
+      reply = true;
+      await expect(runUrlWorker('worker.js', batch)).resolves.toBe(0);
+      expect(terminate).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
+  });
 });

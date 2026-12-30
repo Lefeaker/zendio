@@ -22,11 +22,25 @@ function renderPackedArray(values: string[], indent = '  ', groupSize = 6): stri
   return lines;
 }
 
-export function emitGeneratedTypes(compiled: CompiledCatalog): string {
+export function emitGeneratedTypes(compiled: CompiledCatalog, schema?: CompiledCatalog): string {
+  // The runtime catalog includes the schema catalog. Reuse its ordered tuple
+  // when contiguous, preserving exact order for partial and custom catalogs.
+  const keys = compiled.messageKeys;
+  const shared = schema?.messageKeys ?? [];
+  const start = shared[0] ? keys.indexOf(shared[0]) : -1;
+  const reuse = start >= 0 && shared.every((key, i) => keys[start + i] === key);
+
   return [
     FILE_HEADER,
+    ...(reuse ? ["import { GENERATED_SCHEMA_MESSAGE_KEYS } from './schemaCore.generated';"] : []),
     'export const GENERATED_MESSAGE_KEYS = [',
-    ...renderPackedArray(compiled.messageKeys),
+    ...(reuse
+      ? [
+          ...renderPackedArray(keys.slice(0, start)),
+          (start ? ', ' : '') + '...GENERATED_SCHEMA_MESSAGE_KEYS,',
+          ...renderPackedArray(keys.slice(start + shared.length))
+        ]
+      : renderPackedArray(keys)),
     '] as const;',
     'export type GeneratedMessageKey = (typeof GENERATED_MESSAGE_KEYS)[number];',
     'export type GeneratedMessages = Record<GeneratedMessageKey, string>;',

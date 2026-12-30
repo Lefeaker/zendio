@@ -790,6 +790,15 @@ describe('VideoSession export', () => {
       requireMountedPanelCallbacks(mountedCallbacks).onSubmitCaptureEdit('ts-1', 'committed note')
     );
 
+    const panel = requireMountedPanelCallbacks(mountedCallbacks);
+    await requirePromise(panel.onFinish());
+    expect(exportMock).not.toHaveBeenCalled();
+    expect(failTerminalRemoval).toBe(true);
+    expect(view.destroy).not.toHaveBeenCalled();
+    const selected = panel.onSelectDestination?.('downloads');
+    await vi.advanceTimersByTimeAsync(200);
+    await selected;
+
     const beforeFinish = await listVideoDraftCandidates(deps, document.location.href, null);
     expect(beforeFinish).toHaveLength(1);
     const currentDraft = beforeFinish[0];

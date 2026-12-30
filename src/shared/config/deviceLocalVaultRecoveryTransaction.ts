@@ -1,3 +1,13 @@
+import { publishRoutingRecovery } from './publishRoutingRecovery';
+import type { StorageService } from '../../platform/interfaces/storage';
+import { plainStructuredDataEqual } from './losslessObjectBoundary';
+import {
+  encodeLegacyRoutingPreimage,
+  decodeRoutingStorage,
+  fitsPortableOptions,
+  SYNC_ITEM_BYTES,
+  SyncedOptionsStorage
+} from './routingStorage';
 import type { PlainStructuredObject, PlainStructuredValue } from './losslessObjectBoundaryTypes';
 import type { PrivacyPreferencesOptions } from '../types/options';
 import {
@@ -30,10 +40,13 @@ export {
 } from './deviceLocalVaultRecoverySchema';
 
 export interface DeviceLocalVaultBindingRepository {
+  readFolderReview?(): Promise<boolean | undefined>;
+  setFolderReview?(needed: boolean): Promise<void>;
   readVaultBindings(): Promise<DeviceLocalVaultBindingSnapshot>;
   writeVaultBindings(snapshot: DeviceLocalVaultBindingSnapshot): Promise<void>;
 }
 export interface OptionsRawStorageRepository {
+  readForMutation?(): Promise<{ raw: PlainStructuredValue; pages?: PlainStructuredObject }>;
   readRaw(): Promise<PlainStructuredValue | null>;
   writeRaw(value: PlainStructuredObject): Promise<void>;
 }
@@ -57,12 +70,14 @@ export interface DeviceLocalVaultPortableAttempt {
   readonly privacyWriteRequired: boolean;
 }
 export interface DeviceLocalVaultRecoveryObservation {
+  readonly observedConflict?: boolean;
   readonly portableState: 'proposal' | 'preimage' | 'third';
   readonly privacyState: 'forward' | 'restore' | 'third';
   readonly portableRaw: PlainStructuredObject;
   readonly privacy: PrivacyPreferencesOptions;
 }
 export interface DeviceLocalPrivacyCommitter {
+  resolveRouting?(choice: import('./routingCopies').RoutingChoice, quota: number): Promise<void>;
   recover?(): Promise<void>;
   execute(
     command: OptionsMutationCommand,
@@ -79,6 +94,7 @@ export interface DeviceLocalPrivacyCommitter {
     raw: PlainStructuredObject;
     privacy?: PrivacyPreferencesOptions;
     didWrite: boolean;
+    restoredBindings?: DeviceLocalVaultBindingSnapshot;
   }>;
   observe?(
     transaction: DeviceLocalVaultRecoveryTransactionV3,
@@ -123,6 +139,54 @@ export async function decodeDeviceLocalVaultRecoveryTransaction<T>(
   return decoded;
 }
 
+// A compensation may undo only its own durable proposal. Recheck the actual
+// root and page slots after both async digest verification and the journal read.
+export async function replayRoutingPreimage(
+  storage: StorageService,
+  expected: DeviceLocalVaultRecoveryTransactionV3
+): Promise<void> {
+  const key = DEVICE_LOCAL_VAULT_CLEANUP_JOURNAL_KEY;
+  const persisted = await storage.local.get(key);
+  const decoded = await decodeDeviceLocalVaultRecoveryTransaction(persisted);
+  if (
+    decoded.kind !== 'v3-transaction' ||
+    decoded.transaction.phase !== 'compensating' ||
+    !decoded.transaction.portable.writeRequired
+  )
+    throw new OptionsMutationError('OPTIONS_STORAGE_FAILURE');
+  const transaction = decoded.transaction;
+  const conflict = new OptionsMutationError('EXTERNAL_SYNC_CONFLICT');
+  const same = plainStructuredDataEqual(transaction, expected);
+  if (!same.ok || !same.equal) throw conflict;
+  const { preimage, proposedIdentity } = transaction.portable;
+  const batch = fitsPortableOptions(preimage, SYNC_ITEM_BYTES)
+    ? { options: preimage }
+    : await encodeLegacyRoutingPreimage(preimage);
+  const sync = new SyncedOptionsStorage(storage.sync);
+  const before = await sync.pageSnapshot();
+  await publishRoutingRecovery(
+    storage,
+    sync,
+    before,
+    batch,
+    { transaction },
+    async () => {
+      const current = await decodeRoutingStorage(before.options, before);
+      if (
+        !current ||
+        typeof current !== 'object' ||
+        Array.isArray(current) ||
+        (await portableOptionsIdentity(current)) !== proposedIdentity
+      )
+        throw conflict;
+      const latest = await storage.local.get(key);
+      const unchanged = plainStructuredDataEqual(latest, persisted);
+      if (!unchanged.ok || !unchanged.equal) throw conflict;
+    },
+    key
+  );
+}
+
 export async function createPreparedDeviceLocalVaultRecoveryTransaction(input: {
   readonly transactionId: string;
   readonly previousBindings: DeviceLocalVaultBindingSnapshot;
@@ -134,6 +198,11 @@ export async function createPreparedDeviceLocalVaultRecoveryTransaction(input: {
   readonly privacyForwardTarget: PrivacyPreferencesOptions;
   readonly privacyWriteRequired: boolean;
 }): Promise<DeviceLocalVaultRecoveryTransactionV3> {
+  if (
+    !fitsPortableOptions(input.portablePreimage, SYNC_ITEM_BYTES) ||
+    !fitsPortableOptions(input.portableProposal, SYNC_ITEM_BYTES)
+  )
+    throw new OptionsMutationError('OPTIONS_QUOTA_EXCEEDED');
   const proposedIds = new Set(
     Object.values(input.proposedBindings.bindings).map(({ folderId }) => folderId)
   );

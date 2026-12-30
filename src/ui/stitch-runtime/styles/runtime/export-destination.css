@@ -169,3 +169,8 @@
     font-size: 11.8px;
   }
 }
+
+.export-destination-copy:has(.export-destination-path:empty) .export-destination-label {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

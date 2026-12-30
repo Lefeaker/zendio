@@ -1,12 +1,14 @@
+export interface PopupLifecycle {
+  preserveOnTransientClose?: boolean;
+  kind?: 'session-panel' | 'transient-popup' | 'destination-review' | 'save-progress';
+}
+
 export type ContentPopupHandle = {
   close?: () => void;
   hide?: () => void;
   remove?: () => void;
   destroy?: () => void;
-  popupLifecycle?: {
-    preserveOnTransientClose?: boolean;
-    kind?: 'session-panel' | 'transient-popup';
-  };
+  popupLifecycle?: PopupLifecycle;
 } & object;
 
 export interface PopupCoordinator {
@@ -46,6 +48,20 @@ export class DefaultPopupCoordinator implements PopupCoordinator {
   private readonly activePopups: ContentPopupHandle[] = [];
 
   register(popup: ContentPopupHandle): () => void {
+    // A destination choice replaces its progress overlay. Background delivery
+    // and lazy rendering can also finish after the choice is already open.
+    const kind = popup.popupLifecycle?.kind;
+    if (kind === 'destination-review') {
+      for (const pending of [...this.activePopups]) {
+        if (pending.popupLifecycle?.kind === 'save-progress') closePopup(pending);
+      }
+    } else if (
+      kind === 'save-progress' &&
+      this.activePopups.some((entry) => entry.popupLifecycle?.kind === 'destination-review')
+    ) {
+      closePopup(popup);
+      return () => {};
+    }
     if (!this.activePopups.includes(popup)) {
       this.activePopups.push(popup);
     }

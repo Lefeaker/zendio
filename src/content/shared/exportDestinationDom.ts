@@ -1,4 +1,5 @@
-import type { ExportDestinationSurfacePreview } from '@ui/stitch-runtime';
+import { captureInteraction, getActiveElement } from './exportDestinationInteraction';
+import { el, type ExportDestinationSurfacePreview } from '@ui/stitch-runtime';
 import { RUNTIME_SURFACE_FALLBACK_MESSAGES } from '@i18n/catalog/runtimeSurfaceFallbackMessages';
 import { createContentI18nTranslator, getContentI18nResource } from '@content/i18n/context';
 
@@ -23,28 +24,6 @@ function syncText(
   element.textContent = value;
   if (withTooltip) element.title = value;
   return true;
-}
-function getActiveElement(row: HTMLElement): Element | null {
-  const root = row.getRootNode();
-  return root instanceof Document || root instanceof ShadowRoot ? root.activeElement : null;
-}
-function captureInteraction(row: HTMLElement) {
-  const details = row.querySelector<HTMLDetailsElement>('.export-destination-menu');
-  const summary = details?.querySelector<HTMLElement>('.export-destination-summary');
-  if (!details || !summary) return null;
-  const active = getActiveElement(row);
-  const focusedOption =
-    active instanceof HTMLButtonElement &&
-    row.contains(active) &&
-    active.classList.contains('export-destination-option')
-      ? active
-      : null;
-  return {
-    details,
-    summary,
-    focusedOption,
-    focusedByKeyboard: focusedOption?.matches(':focus-visible') ?? false
-  };
 }
 function hasOptionContent(button: HTMLButtonElement): boolean {
   return Boolean(
@@ -81,7 +60,16 @@ function reconcileOptions(
   const currentButtons = Array.from(
     container.querySelectorAll<HTMLButtonElement>('.export-destination-option')
   );
-  const fallback = currentButtons.find(hasOptionContent);
+  const fallback =
+    currentButtons.find(hasOptionContent) ??
+    (currentButtons.length === 0
+      ? el(
+          'button',
+          { type: 'button', dataset: { actionId: 'export-destination:select' } },
+          el('span', { className: 'export-destination-option-label' }),
+          el('span', { className: 'export-destination-option-path' })
+        )
+      : undefined);
   const buttonsById = new Map<string, HTMLButtonElement[]>();
   currentButtons.forEach((button) => {
     const id = button.dataset.destinationId;

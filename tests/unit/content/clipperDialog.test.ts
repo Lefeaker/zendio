@@ -244,6 +244,8 @@ beforeAll(() => {
   }
 });
 
+const manualPreviewKey: unknown = expect.stringMatching(/^manual:[a-f0-9]{64}$/u);
+
 describe('ClipperDialog UI', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -589,9 +591,133 @@ describe('ClipperDialog UI', () => {
     expect(result).toEqual({
       action: 'reader',
       comment: 'Keep this comment',
-      destination: { kind: 'vault', vaultId: 'vault-a' }
+      destination: {
+        kind: 'vault',
+        vaultId: 'vault-a',
+        previewKey: manualPreviewKey
+      }
     });
     expect(result.destinationSelectionIsExplicit).toBe(true);
+  });
+
+  it.each(['cancel', 'edit', 'double'])(
+    'owns one pending confirmation and preserves the live comment on %s',
+    async (mode) => {
+      const { ClipperDialog } = await import('../../../src/content/clipper/components/dialog');
+      const deps = createDialogDeps();
+      if (!deps.optionsRepository) throw new Error('Missing repository');
+      const dialog = new ClipperDialog(deps);
+      const result = dialog.show('Selection');
+      await vi.waitFor(() => expect(getHost()).not.toBeNull());
+      const root = getDialogRoot();
+      const input = root?.querySelector('textarea');
+      const submit = root?.querySelector<HTMLButtonElement>('[data-action-id="clip"]');
+      if (!input || !submit) throw new Error('Missing controls');
+      const gate = createDeferred();
+      const get = vi.mocked(deps.optionsRepository.get);
+      const options = await get();
+      get.mockClear();
+      get.mockImplementationOnce(async () => {
+        await gate.promise;
+        return options;
+      });
+      input.value = 'original';
+      submit.click();
+      expect(input.readOnly).toBe(true);
+      submit.click();
+      if (mode === 'edit') input.value = 'updated';
+      if (mode === 'cancel') dialog.close();
+      gate.resolve();
+      await flushPromises();
+      expect(get).toHaveBeenCalledOnce();
+      if (mode === 'cancel') {
+        expect((await result).action).toBe('cancel');
+        return;
+      }
+      if (mode === 'edit') {
+        expect(input.isConnected).toBe(true);
+        expect(input.readOnly).toBe(false);
+        submit.click();
+      }
+      expect((await result).comment).toBe(mode === 'edit' ? 'updated' : 'original');
+    }
+  );
+
+  it('rebuilds empty choices on retry without sending or losing the comment', async () => {
+    const { ClipperDialog } = await import('../../../src/content/clipper/components/dialog');
+    const deps = createDialogDeps();
+    if (!deps.optionsRepository) throw new Error('Missing repository');
+    const get = vi.mocked(deps.optionsRepository.get);
+    get.mockRejectedValue(new Error('temporary failure'));
+    const result = new ClipperDialog(deps).show('Selection');
+    await vi.waitFor(() => expect(getHost()).not.toBeNull());
+    const root = getDialogRoot();
+    const comment = root?.querySelector('textarea');
+    const submit = root?.querySelector<HTMLButtonElement>('[data-action-id="clip"]');
+    if (!root || !comment || !submit) throw new Error('Missing controls');
+    expect(root.querySelector('[data-destination-id]')).toBeNull();
+    comment.value = 'Retained';
+    get.mockResolvedValue(createVaultOptions());
+    submit.click();
+    await vi.waitFor(() =>
+      expect(root.querySelector('[data-destination-id="vault:research"]')).not.toBeNull()
+    );
+    expect(comment.value).toBe('Retained');
+    expect(root.isConnected).toBe(true);
+    expect(root.querySelector('.export-destination-option.is-selected')).toBeNull();
+    root.querySelector<HTMLButtonElement>('[data-destination-id="vault:research"]')?.click();
+    await vi.waitFor(() =>
+      expect(root.querySelector('.export-destination-option.is-selected')).not.toBeNull()
+    );
+    submit.click();
+    await expect(result).resolves.toMatchObject({
+      action: 'clip',
+      comment: 'Retained',
+      destination: { kind: 'vault', vaultId: 'research' }
+    });
+  });
+
+  it('keeps a blocked clip and its comment open until a destination is selected', async () => {
+    const { ClipperDialog } = await import('../../../src/content/clipper/components/dialog');
+    const deps = createDialogDeps();
+    const options = createVaultOptions();
+    if (!deps.optionsRepository || !options.vaultRouter) throw new Error('Missing fixture');
+    options.vaultRouter.rules = [
+      {
+        id: 'over-limit',
+        type: 'url-pattern',
+        pattern: 'a'.repeat(4097),
+        enabled: true,
+        priority: 1,
+        vaultId: 'research'
+      }
+    ];
+    vi.mocked(deps.optionsRepository.get).mockResolvedValue(options);
+    const result = new ClipperDialog(deps).show('Selection');
+    await vi.waitFor(() => expect(getHost()).not.toBeNull());
+    const root = getDialogRoot();
+    const submit = root?.querySelector<HTMLButtonElement>('[data-action-id="clip"]');
+    const comment = root?.querySelector('textarea');
+    const downloads = root?.querySelector<HTMLButtonElement>('[data-destination-id="downloads"]');
+    if (!root || !submit || !comment || !downloads) throw new Error('Missing clipper controls');
+    comment.value = 'Keep this comment';
+    submit.click();
+    expect(getHost()).not.toBeNull();
+    expect(root.querySelector('details.export-destination-menu[open]')).not.toBeNull();
+    downloads.click();
+    await vi.waitFor(() =>
+      expect(
+        root
+          .querySelector('.export-destination-option.is-selected')
+          ?.getAttribute('data-destination-id')
+      ).toBe('downloads')
+    );
+    submit.click();
+    await expect(result).resolves.toMatchObject({
+      action: 'clip',
+      comment: 'Keep this comment',
+      destination: { kind: 'downloads' }
+    });
   });
 
   it('returns the selected destination when entering reader mode', async () => {
@@ -628,7 +754,11 @@ describe('ClipperDialog UI', () => {
     expect(result).toEqual({
       action: 'reader',
       comment: '',
-      destination: { kind: 'vault', vaultId: 'research' }
+      destination: {
+        kind: 'vault',
+        vaultId: 'research',
+        previewKey: manualPreviewKey
+      }
     });
     expect(result.destinationSelectionIsExplicit).toBe(true);
   });

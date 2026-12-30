@@ -1,3 +1,5 @@
+import { evaluateVaultUrls } from '../services/vaultUrlEvaluation';
+import { isUrlBatch } from '../../platform/shared/vaultUrlWorker';
 import {
   FETCH_AI_CHAT_IMAGE,
   isAIChatImageFetchRequest
@@ -179,6 +181,14 @@ export function registerRuntimeMessageListener(
 ): void {
   const addListener = dependencies.messaging.addListener.bind(dependencies.messaging);
   addListener(async (message, sender) => {
+    if (isObjectRecord(message) && message.type === 'ZENDIO_ROUTE_URL') {
+      if (!isUrlBatch(message)) return null;
+      try {
+        return await evaluateVaultUrls(message);
+      } catch {
+        return null;
+      }
+    }
     if (isObjectRecord(message) && message.type === FETCH_AI_CHAT_IMAGE) {
       if (!isAIChatImageFetchRequest(message) || !dependencies.fetchAIChatImage)
         throw new Error('AI_CHAT_IMAGE_REQUEST_INVALID');

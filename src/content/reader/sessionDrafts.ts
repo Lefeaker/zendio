@@ -7,7 +7,6 @@ import { restoreNotebook } from '@content/shared/panels/notebookStorage';
 import { readSessionExportAttempt } from '../../shared/sessionDrafts/exportAttempt';
 import { z } from 'zod';
 import {
-  createExportDestinationMetadata,
   parseExportDestinationMetadata,
   type ExportDestinationMetadata
 } from '@shared/exportDestination';
@@ -72,7 +71,8 @@ const ReaderDraftPayloadSchema = notebookPayloadSchema.extend({
   title: z.string(),
   destination: z
     .object({
-      kind: z.enum(['vault', 'downloads']),
+      kind: z.enum(['vault', 'downloads', 'primary-vault']),
+      previewKey: z.string().optional().catch(undefined),
       vaultId: z.string().optional()
     })
     .optional(),
@@ -198,8 +198,12 @@ async function loadReaderDraftCandidate(
     }
   }
 
-  const destinationSelection = parseExportDestinationMetadata(parsed.data.destination);
+  const destinationSelection: ExportDestinationMetadata | null = parseExportDestinationMetadata(
+    parsed.data.destination
+  );
   const exportAttempt = readSessionExportAttempt(parsed.data.exportAttempt);
+  if (destinationSelection && parsed.data.destination?.previewKey)
+    destinationSelection.previewKey = parsed.data.destination.previewKey;
   const payload: ReaderSessionDraftPayloadV1 = {
     mode: 'reader',
     ...(exportAttempt ? { exportAttempt } : {}),
@@ -208,9 +212,7 @@ async function loadReaderDraftCandidate(
     title: parsed.data.title,
     highlights: parsed.data.highlights,
     commentDrafts: parsed.data.commentDrafts,
-    ...(destinationSelection
-      ? { destination: createExportDestinationMetadata(destinationSelection) }
-      : {})
+    ...(destinationSelection ? { destination: destinationSelection } : {})
   };
   const { lease, legacyCleanup, ...baseEnvelope } = stored;
   const envelope: ReaderSessionDraftEnvelope = {

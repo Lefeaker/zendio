@@ -377,14 +377,12 @@ export async function finishVideoSession(
       }
     });
     if (!context.state.exportDispatched) {
+      const target = await context.requireExportTarget?.();
       const attempt =
         recoveryAction === 'continue' && previousAttempt
           ? previousAttempt
           : {
-              ...createSessionExportAttempt(
-                videoExportSnapshotId(context),
-                context.getExportTargetPreview?.()
-              ),
+              ...createSessionExportAttempt(videoExportSnapshotId(context), target),
               rebuild: 'video-v1' as const
             };
       const exportInput = {
@@ -413,7 +411,9 @@ export async function finishVideoSession(
         platform: context.state.platform,
         messages: context.messages,
         storageKey: context.state.storageKey,
-        ...(exportDestination ? { exportDestination: { ...exportDestination } } : {})
+        ...(exportDestination
+          ? { exportDestination: { ...(target?.dispatchDestination ?? exportDestination) } }
+          : {})
       };
       const frozenPayload = recoveryAction === 'continue' && context.state.frozenExportPayload;
       if (frozenPayload) await exportInput.onPrepared(frozenPayload);

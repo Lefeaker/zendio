@@ -165,6 +165,22 @@ describe('AI configuration contract', () => {
   ])('rejects unsafe or invalid changes: %j', (changes) => {
     expect(() => reviewAiConfiguration(config(changes), current())).toThrow(AiConfigInputError);
   });
+  it('checks the URL rule limit during configuration review, before applying a patch', () => {
+    const incoming = config({
+      'vaultRouter.rules': [
+        {
+          id: 'url',
+          vaultId: '$default',
+          type: 'url-pattern',
+          pattern: 'x'.repeat(4097),
+          enabled: true,
+          priority: 1
+        }
+      ]
+    });
+    expect(() => reviewAiConfiguration(incoming, current())).toThrow(AiConfigInputError);
+  });
+
   it('rejects unknown versions, multiple candidates and prototype keys', () => {
     for (const text of [
       '{"format":"zendio-ai-config","version":2,"changes":{}}',

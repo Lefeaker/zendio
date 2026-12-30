@@ -12,8 +12,7 @@ import { toRoutingRules } from './productionStitchStateMapper';
 import type { SectionInvalidationScope } from '@ui/stitch-runtime/render/sectionInvalidation';
 
 type ProductionStitchActions = ActionRegistry<PreviewStoreState, PreviewContent>;
-interface ProductionStitchActionGroupContext {
-  getAppData(): PreviewContent;
+export interface ProductionStitchActionGroupContext {
   getDraft(): CompleteOptions;
   getMessages(): Messages | null;
   getState(): PreviewStoreState;
@@ -33,55 +32,6 @@ interface ProductionStitchActionGroupContext {
   syncDomainEntries(entries: Array<[string, string]>): void;
   syncRoutingRulesToDraft(): void;
   updateVaultField(index: number, field: string, value: unknown): void;
-}
-
-export function createProductionRoutingActions(
-  context: ProductionStitchActionGroupContext
-): ProductionStitchActions {
-  return {
-    'routing:add': () => {
-      const state = context.getState();
-      state.routingRules = [
-        ...state.routingRules,
-        {
-          type: 'Domain',
-          pattern: '',
-          target: context.ensureVaultRouter().defaultVaultId ?? context.getDraft().rest.vault,
-          priority: 50,
-          enabled: true
-        }
-      ];
-      context.syncRoutingRulesToDraft();
-      context.scheduleDraftSave();
-      context.render('storage');
-    },
-    'routing:remove': ({ args }) => {
-      const index = Number(args[0] ?? -1);
-      const state = context.getState();
-      state.routingRules = state.routingRules.filter((_, ruleIndex) => ruleIndex !== index);
-      context.syncRoutingRulesToDraft();
-      context.scheduleDraftSave();
-      context.render('storage');
-    },
-    'routing:updateField': ({ args, value }) => {
-      const state = context.getState();
-      const rule = state.routingRules[Number(args[0] ?? -1)];
-      const field = String(args[1] ?? '');
-      if (rule && field) {
-        (rule as unknown as Record<string, unknown>)[field] = value;
-        context.syncRoutingRulesToDraft();
-        context.scheduleDraftSave();
-      }
-    },
-    'routing:updatePriority': ({ args, value }) => {
-      const rule = context.getState().routingRules[Number(args[0] ?? -1)];
-      if (rule) {
-        rule.priority = typeof value === 'number' || value === '' ? value : Number(value);
-        context.syncRoutingRulesToDraft();
-        context.scheduleDraftSave();
-      }
-    }
-  };
 }
 
 export function createProductionStorageActions(

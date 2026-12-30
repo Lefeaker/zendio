@@ -10,10 +10,10 @@ import { persistTheme } from './productionStitchStateMapper';
 import { isHighlightTheme } from './stateMapper/themeStateMapper';
 import {
   createProductionDomainActions,
-  createProductionRoutingActions,
   createProductionStorageActions,
   updateExperimentalBoolean
 } from './productionStitchActionGroups';
+import { createProductionRoutingActions } from './productionStitchRoutingActions';
 import { createProductionSelectionTriggerActions } from './productionStitchSelectionTriggerActions';
 import type { ClassifierFieldUpdateResult } from './productionStitchShellState';
 import type { SectionInvalidationRequest } from '@ui/stitch-runtime/render/sectionInvalidation';

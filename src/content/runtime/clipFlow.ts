@@ -93,6 +93,30 @@ export function initClipFlow(options: InitClipFlowOptions): ClipFlowHandlers {
         const saveResult = await sendClipResult(messaging, result, url);
         if (saveResult.success) break;
         showSupportProgress?.({ value: 100, variant: 'failure', message: saveResult.message });
+        if (clipMode !== 'selection' && saveResult.code === 'FOLDER_REVIEW' && !reopen) {
+          const { createClipperDialogPromptGateway } = await import('./clipFlowSelection');
+          const page: ClipFlowResult & { markdown: string } = {
+            ...result,
+            markdown: result.markdown ?? ''
+          };
+          let comment = '';
+          reopen = async (): Promise<ClipFlowResult | null> => {
+            const choice = await createClipperDialogPromptGateway().requestSelectionAction({
+              selectedText: doc.title,
+              readerModeBehavior: 'start',
+              allowReaderMode: false,
+              initialComment: comment,
+              pagePayload: { ...page, meta: page.meta ?? {} }
+            });
+            if (choice.action !== 'clip' || !choice.destination) return null;
+            comment = choice.comment;
+            return {
+              ...page,
+              markdown: comment ? page.markdown + '\n\n' + comment : page.markdown,
+              meta: { ...page.meta, exportDestination: choice.destination }
+            };
+          };
+        }
         if (!reopen) break;
         // Reopen the editor, never send again without another explicit submission.
         result = (await reopen()) ?? undefined;

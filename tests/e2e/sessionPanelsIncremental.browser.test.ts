@@ -470,9 +470,13 @@ async function openB10Clipper(page: Page, extensionPage: Page): Promise<void> {
   await expect(page.locator('[data-stitch-surface="clipper"]')).toBeVisible();
 }
 
-async function updateB10Vault(extensionPage: Page, vaultName: string): Promise<void> {
+async function updateB10Vault(
+  extensionPage: Page,
+  vaultName: string,
+  folderId = 'live-runtime-folder'
+): Promise<void> {
   const result = await extensionPage.evaluate(
-    async ({ vaultId, nextName }) =>
+    async ({ vaultId, nextName, folderId }) =>
       chrome.runtime.sendMessage<object, B10MutationResponse>({
         type: 'ZENDIO_OPTIONS_MUTATION',
         requestId: `live-runtime-${crypto.randomUUID()}`,
@@ -488,7 +492,7 @@ async function updateB10Vault(extensionPage: Page, vaultName: string): Promise<v
                     id: vaultId,
                     name: nextName,
                     vault: nextName,
-                    localFolderId: 'live-runtime-folder',
+                    localFolderId: folderId,
                     localFolderName: nextName,
                     httpsUrl: 'https://127.0.0.1:27124',
                     httpUrl: 'http://127.0.0.1:27123',
@@ -503,7 +507,7 @@ async function updateB10Vault(extensionPage: Page, vaultName: string): Promise<v
           ]
         }
       }),
-    { vaultId: B10_VAULT_ID, nextName: vaultName }
+    { vaultId: B10_VAULT_ID, nextName: vaultName, folderId }
   );
   expect(result).toMatchObject({ success: true });
 }
@@ -703,6 +707,19 @@ testWithExtension(
     await expect(clipperDownloads).toBeFocused();
 
     await updateB10Vault(extensionPage, B10_RENAMED_VAULT_NAME);
+    // Reusing the old handle after a rename requires review on every surface.
+    for (const page of [clipper.page, reader.page, video.page]) {
+      await expect(page.locator('.export-destination-label')).toContainText('previous folder');
+      await expect(page.locator('.export-destination-option.is-selected')).toHaveCount(0);
+    }
+    await updateB10Vault(extensionPage, B10_RENAMED_VAULT_NAME, 'newly-picked-folder');
+    // Even after a fresh grant, each open editor must confirm the new target.
+    for (const page of [clipper.page, reader.page, video.page]) {
+      const option = page.locator(`[data-destination-id="${B10_VAULT_VIEW_ID}"]`);
+      await expect(option).toContainText(B10_RENAMED_VAULT_NAME);
+      if (!(await option.isVisible())) await page.locator('.export-destination-summary').click();
+      await option.click();
+    }
     await Promise.all([
       expectB10Destination(clipper.page, 'clipper-row', B10_RENAMED_VAULT_NAME),
       expectB10Destination(reader.page, 'reader-row', B10_RENAMED_VAULT_NAME),

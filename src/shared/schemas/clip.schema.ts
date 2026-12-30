@@ -78,14 +78,36 @@ export const ClipAttachmentsSchema = z
     });
   });
 
+const previewKey = z
+  .string()
+  .regex(/^(?:auto|manual):[a-f0-9]{64}$/u)
+  .optional();
+export const PreviewRoutingInputSchema = z
+  .object({
+    url: z.string().max(65536),
+    domain: BoundedMetaStringSchema,
+    title: z.string().max(65536),
+    content: z.string().max(2000),
+    type: z.enum(['article', 'ai_chat'])
+  })
+  .strip();
+const confirmation = {
+  previewKey,
+  directoryKey: z
+    .string()
+    .regex(/^[0-9a-f]{64}$/u)
+    .optional(),
+  routingInput: PreviewRoutingInputSchema.optional()
+};
 const ExportDestinationSchema = z
   .discriminatedUnion('kind', [
     z.object({ kind: z.literal('downloads') }).strip(),
-    z.object({ kind: z.literal('primary-vault') }).strip(),
+    z.object({ kind: z.literal('primary-vault'), ...confirmation }).strip(),
     z
       .object({
         kind: z.literal('vault'),
-        vaultId: z.string().min(1).max(256).optional()
+        vaultId: z.string().min(1).max(256).optional(),
+        ...confirmation
       })
       .strip()
   ])

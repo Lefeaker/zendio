@@ -1,9 +1,15 @@
+import {
+  prepareVaultForClip,
+  FolderReviewRequired,
+  checkedDestination
+} from '../services/vaultRouterService';
 import { REST_WRITE_TIMEOUT_MS } from '../../shared/interfaces/restClient';
 import { withRequestDeadline } from '../../shared/utils/requestDeadline';
 import { downloadPreparedClip } from './downloadClip';
 import { runBestEffortEffect } from '../../shared/errors/bestEffortEffect';
 import {
   createClipSaveFailure,
+  folderReviewFailure,
   isClipFailureCategory,
   type ClipSaveFailure,
   type ClipAttachmentProgress
@@ -208,9 +214,13 @@ export async function processClipPayload(
       message: createClipProgressMessage('supportProgressReadingSettings')
     });
     const options = await getOptions();
+    const automatic = await prepareVaultForClip(options, payload);
     const classification = await completeStage('classify', () =>
-      classifyForClipSave(options, payload, requestOptions)
+      classifyForClipSave(options, payload, requestOptions, automatic)
     );
+    // Classification can span a sync update. Recheck the grant and any
+    // manually confirmed endpoint before opening a writer.
+    if (options.classifier?.enabled) checkedDestination(await getOptions(), payload);
     const finalizeMarkdown = classifiedNoteWriter(options, payload, classification);
 
     const routed = await completeStage('route', async () => {
@@ -219,6 +229,7 @@ export async function processClipPayload(
         message: createClipProgressMessage('supportProgressSelectingVault')
       });
       return resolveClipRoute({
+        automatic,
         ...requestOptions,
         options,
         payload,
@@ -479,6 +490,7 @@ function resolveClipWriteFailure(
   storageTarget: StorageTarget,
   progress: ClipAttachmentProgress | undefined
 ): ClipSaveFailure {
+  if (error instanceof FolderReviewRequired && !progress) return folderReviewFailure();
   const category = resolveFailureCategory(error, currentStage, storageTarget);
   const stage =
     currentStage === 'write_attachments'

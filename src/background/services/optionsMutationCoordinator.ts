@@ -1,3 +1,5 @@
+import { cloneValue as clone } from '../../shared/utils/cloneValue';
+import { fitsPortableOptions, IncompleteRoutingError } from '../../shared/config/routingStorage';
 import {
   applyStoredOptionsPatch,
   decodeStoredOptions,
@@ -13,14 +15,15 @@ import { composeDeviceLocalPrivacy } from '../../shared/config/deviceLocalPrivac
 import { optionsPatchPreconditionsMatch } from '../../shared/config/optionsPatchPreconditions';
 import {
   executeDeviceLocalVaultBindingMutation,
+  normalizeRaw,
+  resolveVaultContext,
   optionsRawSignature,
   optionsValuesEqual,
+  readOptionsPath,
   optionsVerificationMatches
 } from '../../shared/config/deviceLocalVaultBindings';
-import { optionsEnvelopeBytes } from '../../infrastructure/repositories/ChromeOptionsRepository';
 import type {
   DeviceLocalPrivacyCommitter,
-  DeviceLocalVaultBindingRepository,
   OptionsMutationVerification,
   OptionsRawStorageRepository
 } from '../../infrastructure/repositories/ChromeOptionsRepository';
@@ -49,8 +52,6 @@ export interface BackgroundOptionsReader {
 }
 const isObject = (value: PlainStructuredValue | undefined): value is PlainStructuredObject =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
-const clone = <T>(value: T): T =>
-  value === undefined || value === null ? value : globalThis.structuredClone(value);
 const createDefaultOperationId = (): string =>
   typeof globalThis.crypto?.randomUUID === 'function'
     ? `options-${globalThis.crypto.randomUUID()}`
@@ -62,14 +63,6 @@ function resolveQuotaBytesPerItem(configured?: number): number {
   );
   return Math.min(...candidates);
 }
-const readPath = (
-  raw: PlainStructuredObject,
-  path: readonly string[]
-): PlainStructuredValue | undefined =>
-  path.reduce<PlainStructuredValue | undefined>(
-    (current, part) => (isObject(current) ? current[part] : undefined),
-    raw
-  );
 function expectedPatchValues(
   raw: PlainStructuredObject,
   patches: readonly OptionsPatch[]
@@ -78,49 +71,20 @@ function expectedPatchValues(
   for (const patch of patches) paths.set(JSON.stringify(patch.path), patch.path);
   return {
     kind: 'paths',
-    expected: [...paths.values()].map((path) => ({ path, value: readPath(raw, path) }))
+    expected: [...paths.values()].map((path) => ({ path, value: readOptionsPath(raw, path) }))
   };
 }
 function migrationVerification(
-  raw: PlainStructuredObject
+  decoded: DecodedStoredOptions
 ): Extract<OptionsMutationVerification, { kind: 'paths' }> {
-  const decoded = decodeStoredOptions(raw);
   const sections = new Set(decoded.migrations.map((migration) => migration.section));
   return {
     kind: 'paths',
     expected: [...sections].map((section) => ({
       path: [section],
-      value: readPath(decoded.normalizedRaw, [section])
+      value: decoded.normalizedRaw[section]
     }))
   };
-}
-function normalizeRaw(value: PlainStructuredValue | null): PlainStructuredObject {
-  if (value === null) return {};
-  const snapshot = snapshotPlainStructuredData(value);
-  if (!snapshot.ok || !isObject(snapshot.value))
-    throw new OptionsMutationError('OPTIONS_MUTATION_REJECTED');
-  return snapshot.value;
-}
-const hasVaultBindings = (
-  repository: OptionsRawStorageRepository
-): repository is OptionsRawStorageRepository & DeviceLocalVaultBindingRepository =>
-  'readVaultBindings' in repository &&
-  typeof repository.readVaultBindings === 'function' &&
-  'writeVaultBindings' in repository &&
-  typeof repository.writeVaultBindings === 'function';
-function resolveVaultContext(
-  repository: OptionsRawStorageRepository,
-  command: OptionsMutationCommand
-): { repository: DeviceLocalVaultBindingRepository; source: 'rest' | 'vaultRouter' } | null {
-  if (!hasVaultBindings(repository)) return null;
-  if (
-    command.kind === 'patch' &&
-    !command.patches.some(({ path }) => path[0] === 'rest' || path[0] === 'vaultRouter')
-  )
-    return null;
-  const source =
-    command.kind === 'replace' && !('vaultRouter' in command.replacement) ? 'rest' : 'vaultRouter';
-  return { repository, source };
 }
 export class OptionsMutationCoordinator {
   private tail: Promise<void> = Promise.resolve();
@@ -146,12 +110,26 @@ export class OptionsMutationCoordinator {
       return result;
     });
   }
+  async resolveRouting(choice: import('../../shared/config/routingCopies').RoutingChoice) {
+    await this.initialize();
+    return this.enqueue(async () => {
+      const owner = this.options.deviceLocalPrivacyCommitter;
+      if (!owner?.resolveRouting) throw new OptionsMutationError('OPTIONS_STORAGE_FAILURE');
+      await owner.resolveRouting(choice, this.quotaBytesPerItem);
+    });
+  }
   initialize(): Promise<void> {
     if (this.initialization) return this.initialization;
     const pending = this.enqueue(async () => {
       await this.options.deviceLocalPrivacyCommitter?.recover?.();
       await this.options.deviceLocalVaultCleanupJournal?.recover();
-      await this.executeQueued({ kind: 'migrate' }, false);
+      try {
+        await this.executeQueued({ kind: 'migrate' }, false);
+      } catch (error) {
+        // A torn legacy snapshot cannot migrate. Keep the queue available for
+        // explicit backup restoration. All ordinary reads still fail closed.
+        if (!(error instanceof IncompleteRoutingError)) throw error;
+      }
     });
     return (this.initialization = pending.catch((error) => {
       this.initialization = undefined;
@@ -251,23 +229,26 @@ export class OptionsMutationCoordinator {
     }
     if (command.kind === 'replace') {
       const encoded = encodeStoredOptionsReplacement(command.replacement);
-      if (!encoded.success) throw new OptionsMutationError('OPTIONS_REPLACEMENT_REJECTED');
+      if (!encoded.success || command.recoverySnapshot !== undefined)
+        throw new OptionsMutationError('OPTIONS_REPLACEMENT_REJECTED');
       const snapshot = snapshotPlainStructuredData(encoded.value);
       if (!snapshot.ok || !isObject(snapshot.value)) {
         throw new OptionsMutationError('OPTIONS_REPLACEMENT_REJECTED');
       }
-      return {
-        next: snapshot.value,
-        verification: { kind: 'full', expected: snapshot.value }
-      };
+      const next = snapshot.value;
+      return { next, verification: { kind: 'full', expected: next } };
     }
     const decoded = decodeStoredOptions(raw);
-    if (!decoded.automaticWritebackIsLossless || decoded.migrations.length === 0) {
+    if (
+      !decoded.automaticWritebackIsLossless ||
+      decoded.migrations.length === 0 ||
+      !fitsPortableOptions(raw, this.quotaBytesPerItem)
+    ) {
       return { next: raw, verification: { kind: 'full', expected: raw } };
     }
     return {
       next: decoded.normalizedRaw,
-      verification: migrationVerification(raw)
+      verification: migrationVerification(decoded)
     };
   }
   private async deleteLegacyUsageStatsRootQueued(): Promise<OptionsMutationSuccessResult> {
@@ -297,7 +278,9 @@ export class OptionsMutationCoordinator {
     for (let attempt = 0; attempt <= this.maxExternalDriftRetries; attempt += 1) {
       let raw: PlainStructuredObject;
       try {
-        raw = normalizeRaw(await this.repository.readRaw());
+        const snapshot = await this.repository.readForMutation?.();
+        if (snapshot?.pages) throw new OptionsMutationError('OPTIONS_QUOTA_EXCEEDED');
+        raw = normalizeRaw(snapshot ? snapshot.raw : await this.repository.readRaw());
       } catch (error) {
         if (error instanceof OptionsMutationError) throw error;
         throw new OptionsMutationError('OPTIONS_STORAGE_FAILURE');
@@ -311,7 +294,7 @@ export class OptionsMutationCoordinator {
           didWrite: false
         };
       }
-      if (optionsEnvelopeBytes(next) > this.quotaBytesPerItem) {
+      if (!fitsPortableOptions(next, this.quotaBytesPerItem)) {
         throw new OptionsMutationError('OPTIONS_QUOTA_EXCEEDED');
       }
       try {

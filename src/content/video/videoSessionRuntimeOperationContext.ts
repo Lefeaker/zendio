@@ -125,7 +125,8 @@ export function createVideoSessionRuntimeOperationContext({
     getSelectionForNode: (node: Node | null) => getSelectionForVideoNode(doc, node),
     highlightFragmentText: (text: string) => highlightVideoFragmentText({ doc, state, text }),
     getExportDestinationMetadata: () => destinationState.metadata,
-    getExportTargetPreview: () => destinationState.currentPreview,
+    requireExportTarget: () =>
+      destinationState.checkedTarget((preview) => dom.updateDestination(preview)),
     drafts,
     playbackEditLease,
     screenshots

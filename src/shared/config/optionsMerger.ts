@@ -316,6 +316,12 @@ export function mergeOptions(stored?: StoredOptions | null): CompleteOptions {
   return CompleteOptionsSchema.parse(options);
 }
 
+export function mergeExportOptions(runtime: CompleteOptions): CompleteOptions {
+  const merged = mergeOptions(runtime);
+  if (runtime.localFolderReview) merged.localFolderReview = true;
+  return merged;
+}
+
 export const optionsMerger = {
   merge: (stored?: StoredOptions | null) => mergeOptions(stored)
 };

@@ -596,6 +596,7 @@ export function createSessionContext(
 
   return {
     session: createSession('https://example.com/article'),
+    optionsRepository: dependencies.optionsRepository,
     createSession,
     view,
     storageLocal: localStorageArea,

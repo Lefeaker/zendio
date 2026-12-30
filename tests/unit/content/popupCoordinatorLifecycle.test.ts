@@ -318,6 +318,28 @@ describe('content popup coordinator lifecycle', () => {
     expect(video.element.hidden).toBe(false);
   }
 
+  it('lets a full-page destination choice replace both active and delayed save progress', async () => {
+    const support = new SupportPrompt(document);
+    await support.show({ status: 'progress' });
+    expect(document.getElementById('aiob-support-prompt')).toBeTruthy();
+    const choice = createClipperDialogPromptGateway().requestSelectionAction({
+      selectedText: 'Review destination',
+      pagePayload: { markdown: 'Original page' },
+      allowReaderMode: false,
+      readerModeBehavior: 'start'
+    });
+    await flushPromises();
+    await flushPromises();
+    expect(document.getElementById('obsidian-clipper-dialog')).toBeTruthy();
+    expect(document.getElementById('aiob-support-prompt')).toBeNull();
+    await support.show({ status: 'progress' });
+    expect(document.getElementById('aiob-support-prompt')).toBeNull();
+    getContentService<PopupCoordinator>(TOKENS.dialogRegistry).closeTransient();
+    await expect(choice).resolves.toMatchObject({ action: 'cancel' });
+    await support.show({ status: 'success' });
+    expect(document.getElementById('aiob-support-prompt')).toBeTruthy();
+  });
+
   it('transient-closes clipper and support prompt while preserving reader and video panels on visibilitychange', async () => {
     const { reader, video, popupCoordinator } = await openAllPopups();
 

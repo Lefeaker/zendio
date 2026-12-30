@@ -117,6 +117,15 @@ test('binding after another Options page renamed the vault preserves the committ
   await expect.poll(storedName).toBe('After');
   await expect(first.name).toHaveValue('After');
   await first.page.evaluate(() => window.dispatchEvent(new Event('complete-picker')));
+  // The first selection belonged to Before. Do not silently grant it to After.
+  await expect(first.page.locator('[data-panel-id="storage"] .notice')).toHaveClass(/warning/);
+  await expect(first.folder).not.toHaveClass(/is-selected/);
+  await expect(first.name).toHaveValue('After');
+  expect(await storedName()).toBe('After');
+  await first.page.evaluate(() => delete document.body.dataset.picker);
+  await first.folder.click();
+  await expect(first.page.locator('body')).toHaveAttribute('data-picker', 'waiting');
+  await first.page.evaluate(() => window.dispatchEvent(new Event('complete-picker')));
   await expect(first.folder).toContainText('ConcurrentFolder');
   const fresh = await open();
   await expect(fresh.folder).toContainText('ConcurrentFolder');

@@ -115,6 +115,12 @@ const schema: SettingsSchema = {
                   label: translate('schemaMaintenanceTransferImportButton', t),
                   variant: 'secondary',
                   action: { id: 'maintenance:importConfig' }
+                },
+                {
+                  kind: 'button',
+                  label: translate('routingBackup', t),
+                  variant: 'secondary',
+                  action: { id: 'maintenance:reviewRouting' }
                 }
               ],
               body: [

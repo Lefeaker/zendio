@@ -1,4 +1,6 @@
-import type { ClipResultResponse, VaultRouterConfig } from '../../src/shared/types';
+import { legacyRoutingPages } from '../utils/legacyRoutingPages';
+import { openRecoveryReader } from './utils/sessionRecoveryHarness';
+import type { ClipResultResponse, RoutingRule, VaultRouterConfig } from '../../src/shared/types';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { testWithDownloads as test } from './utils/extensionFixture';
@@ -87,6 +89,91 @@ destinations.forEach((destination) => {
     }
   });
 });
+
+for (const failure of ['oversize', 'preview']) {
+  test(`blocked Reader routing requires manual selection after ${failure} failure`, async ({
+    page,
+    extensionPage
+  }, testInfo) => {
+    const sink = await configureSink(extensionPage, 'rest', testInfo.outputPath('downloads'));
+    try {
+      const tabId = await openRecoveryReader(page, extensionPage, 'https://example.test/routing');
+      const panel = page.locator('#aiob-reader-panel');
+      await expect(panel.locator('.export-destination-label')).toHaveText('Title Test');
+      if (failure === 'preview') {
+        // Only this tab's first preview fails. The background worker stays fully functional.
+        await extensionPage.evaluate(async (id) => {
+          await chrome.scripting.executeScript({
+            target: { tabId: id },
+            func: () => {
+              const original = chrome.runtime.sendMessage;
+              Object.defineProperty(chrome.runtime, 'sendMessage', {
+                configurable: true,
+                value: (message: { type?: string }, reply: (result: unknown) => void) => {
+                  if (message?.type !== 'ZENDIO_ROUTE_URL') return original(message, reply);
+                  Object.defineProperty(chrome.runtime, 'sendMessage', {
+                    configurable: true,
+                    value: original
+                  });
+                  queueMicrotask(() => reply(null));
+                }
+              });
+            }
+          });
+        }, tabId);
+      }
+      const router = await extensionPage.evaluate(async () => {
+        const { options } = await chrome.storage.sync.get<{
+          options: StoredOptionsFixture & { vaultRouter: VaultRouterConfig };
+        }>('options');
+        return options.vaultRouter;
+      });
+      await patchSinkOptions(extensionPage, [
+        {
+          path: ['vaultRouter'],
+          value: {
+            ...router,
+            rules: [
+              {
+                id: 'legacy',
+                type: 'url-pattern',
+                pattern: failure === 'preview' ? '^https://example' : 'x'.repeat(4097),
+                vaultId: 'default',
+                priority: 1,
+                enabled: true
+              }
+            ]
+          }
+        }
+      ]);
+      await expect(panel.locator('.export-destination-label')).toContainText(
+        'Choose another destination'
+      );
+      await expect(panel.locator('.export-destination-option.is-selected')).toHaveCount(0);
+      await panel.locator('[data-role="export-btn"]').click();
+      await expect(
+        page.getByText('Check the content and save destination, then try again.', { exact: true })
+      ).toBeVisible();
+      expect(sink.writeAttempts).toBe(0);
+      await expect(panel.locator('[data-role="highlight-item"]')).toHaveCount(1);
+      await page
+        .locator('#aiob-support-prompt .resource-modal-overlay')
+        .click({ position: { x: 3, y: 3 } });
+      await expect(page.locator('#aiob-support-prompt')).toHaveCount(0);
+      await panel.locator('.export-destination-summary').click();
+      await panel.locator('[data-destination-id="vault:default"]').click();
+      await expect(panel.locator('.export-destination-label')).toHaveText('Title Test');
+      await panel.locator('[data-role="export-btn"]').click();
+      expect(await sink.read('Reading/session-recovery-article.md', true)).toContain(
+        'A durable highlight'
+      );
+      expect(await sink.list('Reading')).toHaveLength(1);
+      expect(sink.writeAttempts).toBe(1);
+    } finally {
+      await sink.close();
+    }
+  });
+}
 
 for (const vaultId of ['default', 'default-vault', 'downloads', 'primary-vault']) {
   test(`removed explicit Reader vault ${vaultId} writes nowhere until the user reselects`, async ({
@@ -453,4 +540,713 @@ test('Downloads completes the real files and references uniquified screenshots o
   } finally {
     await sink.close();
   }
+});
+
+for (const count of [100, 300]) {
+  test(`paged routing survives reload and a worker selects rule ${count} before default`, async ({
+    page,
+    extensionPage
+  }, testInfo) => {
+    const sink = await configureSink(extensionPage, 'rest', testInfo.outputPath('downloads'));
+    try {
+      const router = await extensionPage.evaluate(async () => {
+        const { options } = await chrome.storage.sync.get<{
+          options: StoredOptionsFixture & { vaultRouter: VaultRouterConfig };
+        }>('options');
+        return options.vaultRouter;
+      });
+      const base = router.vaults[0];
+      if (!base) throw new Error('Missing routing test vault');
+      const rules: RoutingRule[] = Array.from({ length: count }, (_, i) => ({
+        id: 'routing-' + i,
+        vaultId: 'special',
+        priority: count - i,
+        enabled: true,
+        type: 'url-pattern',
+        pattern: i === count - 1 ? '^https?://example[.]test/docs/[0-9]+$' : '/other/' + i + '/'
+      }));
+      const legacy = await legacyRoutingPages({
+        ...router,
+        vaults: [
+          base,
+          { ...base, id: 'special', isDefault: false, name: 'Research', vault: 'Research', rules }
+        ]
+      });
+      await extensionPage.evaluate(async ({ vaultRouter, pages }) => {
+        const { options } = await chrome.storage.sync.get<{ options: StoredOptionsFixture }>(
+          'options'
+        );
+        await chrome.storage.sync.set({ ...pages, options: { ...options, vaultRouter } });
+      }, legacy);
+      await extensionPage.reload();
+      const sizes = await extensionPage.evaluate(async () => {
+        const all = await chrome.storage.sync.get(null);
+        return Object.keys(all)
+          .filter((k) => k.startsWith('zendio.vaultRules.v1.') && all[k])
+          .map((k) => new TextEncoder().encode(JSON.stringify({ [k]: all[k] })).length);
+      });
+      expect(sizes.length).toBeGreaterThan(1);
+      expect(Math.max(...sizes)).toBeLessThanOrEqual(8192);
+      await openRecoveryReader(
+        page,
+        extensionPage,
+        count === 100 ? 'http://example.test/docs/123' : 'https://example.test/docs/123'
+      );
+      const label = page.locator('#aiob-reader-panel .export-destination-label');
+      await expect(label).toHaveText('Research');
+      await patchSinkOptions(extensionPage, [{ path: ['vaultRouter'], value: router }]);
+      await expect(label).toHaveText('Title Test');
+      await expect
+        .poll(() =>
+          extensionPage.evaluate(
+            async () =>
+              (await chrome.storage.sync.get('zendio.vaultRules.v1.0'))['zendio.vaultRules.v1.0']
+          )
+        )
+        .toBeNull();
+      expect(sink.writeAttempts).toBe(0);
+    } finally {
+      await sink.close();
+    }
+  });
+}
+
+for (const race of ['none', 'inline', 'damaged']) {
+  test(`a missing legacy routing page allows an explicit backup only for the original snapshot (${race})`, async ({
+    extensionPage
+  }, testInfo) => {
+    const sink = await configureSink(extensionPage, 'rest', testInfo.outputPath('downloads'));
+    try {
+      const backup = await extensionPage.evaluate(async () => {
+        const { options } = await chrome.storage.sync.get<{
+          options: StoredOptionsFixture & { vaultRouter: VaultRouterConfig };
+        }>('options');
+        return options;
+      });
+      const legacy = await legacyRoutingPages({
+        ...backup.vaultRouter,
+        rules: Array.from({ length: 100 }, (_, index) => ({
+          type: 'domain',
+          id: 'rule-' + index,
+          pattern: 'old' + index + '.test',
+          enabled: true,
+          priority: index,
+          vaultId: 'default'
+        }))
+      });
+      const first = 'zendio.vaultRules.v1.0';
+      await extensionPage.evaluate(
+        async ({ options, legacy, first }) => {
+          const { vaultRouter, pages } = legacy;
+          await chrome.storage.sync.set({ ...pages, options: { ...options, vaultRouter } });
+          await chrome.storage.sync.remove(first);
+        },
+        { options: backup, legacy, first }
+      );
+      await extensionPage.addInitScript(
+        (text) => {
+          Object.defineProperty(navigator, 'clipboard', {
+            configurable: true,
+            value: { readText: () => Promise.resolve(text) }
+          });
+        },
+        JSON.stringify({ version: 1, options: backup })
+      );
+      await extensionPage.goto(new URL('/options/index.html', extensionPage.url()).href);
+      const restore = extensionPage.locator('[data-role="restore-routing-backup"]');
+      await expect(restore).toBeVisible();
+      expect(
+        await extensionPage.evaluate(async () =>
+          JSON.stringify((await chrome.storage.sync.get('options')).options)
+        )
+      ).toContain('__zendioVaultRulesV1');
+      if (race !== 'none') {
+        await extensionPage.evaluate(
+          ({ race, backup, legacy }) => {
+            const original = chrome.runtime.sendMessage.bind(chrome.runtime);
+            Object.defineProperty(chrome.runtime, 'sendMessage', {
+              configurable: true,
+              value: (message: { command?: { kind?: string } }, reply: (value: object) => void) => {
+                if (message.command?.kind !== 'replace') return original(message, reply);
+                const incoming = {
+                  ...backup,
+                  interfaceTheme: 'dark',
+                  vaultRouter: race === 'inline' ? backup.vaultRouter : legacy.vaultRouter
+                };
+                const first = incoming.vaultRouter.vaults[0];
+                if (!first) throw Error('Expected vault');
+                first.name = 'Remote change';
+                void chrome.storage.sync
+                  .set({ options: incoming })
+                  .then(() => original(message, reply));
+              }
+            });
+          },
+          { race, backup, legacy }
+        );
+        await restore.click();
+        await expect(extensionPage.getByRole('alert')).not.toBeEmpty();
+        await expect(restore).toBeDisabled();
+        const state = await extensionPage.evaluate(async () => {
+          const { options } = await chrome.storage.sync.get<{
+            options: { vaultRouter: VaultRouterConfig; interfaceTheme: string };
+          }>('options');
+          return {
+            theme: options.interfaceTheme,
+            name: options.vaultRouter.vaults[0]?.name,
+            archived: Object.keys(
+              await chrome.storage.local.get('zendio.damagedRoutingSnapshot.v1')
+            )
+          };
+        });
+        expect(state).toEqual({ theme: 'dark', name: 'Remote change', archived: [] });
+        expect(sink.writeAttempts).toBe(0);
+        return;
+      }
+      await restore.click();
+      await expect(restore).toHaveCount(0);
+      await extensionPage.evaluate(
+        async ({ first, page }) => chrome.storage.sync.set({ [first]: page }),
+        { first, page: legacy.pages[first] }
+      );
+      const result = await extensionPage.evaluate(async () => {
+        const data = await chrome.storage.sync.get<{ options: { vaultRouter: VaultRouterConfig } }>(
+          'options'
+        );
+        return data.options;
+      });
+      expect(result.vaultRouter).toMatchObject(backup.vaultRouter);
+      expect(JSON.stringify(result)).not.toContain('__zendioVaultRulesV1');
+      expect(sink.writeAttempts).toBe(0);
+    } finally {
+      await sink.close();
+    }
+  });
+}
+
+for (const duplicate of [false, true]) {
+  test(`recovering a changed target cannot reuse an unrelated local folder (duplicate=${duplicate})`, async ({
+    extensionPage,
+    page
+  }, testInfo) => {
+    const sink = await configureSink(extensionPage, 'local', testInfo.outputPath('downloads'));
+    try {
+      const backup = await extensionPage.evaluate(async () => {
+        const { options } = await chrome.storage.sync.get<{
+          options: StoredOptionsFixture & { vaultRouter: VaultRouterConfig; rest: object };
+        }>('options');
+        return options;
+      });
+      const old = backup.vaultRouter.vaults[0];
+      if (!old) throw new Error('Expected original vault');
+      const replacement = { ...old, name: 'New Team', vault: 'Team-B', apiKey: 'fixture-only' };
+      const source = { ...backup.vaultRouter, vaults: [duplicate ? old : replacement] };
+      const legacy = await legacyRoutingPages({
+        ...source,
+        rules: Array.from({ length: 100 }, (_, i) => ({
+          id: 'r' + i,
+          vaultId: old.id,
+          type: 'domain',
+          pattern: 'z' + i + '.example',
+          enabled: true,
+          priority: i
+        }))
+      });
+      await extensionPage.evaluate(
+        async ({ backup, legacy }) => {
+          await chrome.storage.sync.set({
+            options: { ...backup, vaultRouter: legacy.vaultRouter },
+            ...legacy.pages
+          });
+          await chrome.storage.sync.remove('zendio.vaultRules.v1.0');
+        },
+        { backup, legacy }
+      );
+      const options = {
+        ...backup,
+        rest: { ...backup.rest, vault: 'Team-B', apiKey: 'fixture-only' },
+        vaultRouter: { ...source, vaults: duplicate ? [old, replacement] : [replacement] }
+      };
+      await extensionPage.addInitScript(
+        (text) =>
+          Object.defineProperty(navigator, 'clipboard', {
+            configurable: true,
+            value: { readText: () => Promise.resolve(text) }
+          }),
+        JSON.stringify({ version: 1, options })
+      );
+      await extensionPage.goto(new URL('/options/index.html', extensionPage.url()).href);
+      const restore = extensionPage.locator('[data-role="restore-routing-backup"]');
+      await restore.click();
+      await expect(restore).toHaveCount(0);
+      await openRecoveryReader(page, extensionPage, 'https://example.test/routing');
+      const panel = page.locator('#aiob-reader-panel');
+      const label = panel.locator('.export-destination-label');
+      await expect(label).toContainText('previous folder');
+      await expect(panel.locator('.export-destination-option.is-selected')).toHaveCount(0);
+      await panel.locator('[data-role="export-btn"]').click();
+
+      await expect(
+        page.getByText('Check the content and save destination, then try again.', { exact: true })
+      ).toBeVisible();
+      expect(sink.writeAttempts).toBe(0);
+      await expect(panel.locator('[data-role="highlight-item"]')).toHaveCount(1);
+      if (!duplicate) {
+        await page
+          .locator('#aiob-support-prompt .resource-modal-overlay')
+          .click({ position: { x: 3, y: 3 } });
+        await panel.locator('.export-destination-summary').click();
+        await panel.locator('[data-destination-id="vault:default"]').click();
+        await expect(label).toContainText('New Team');
+        await panel.locator('[data-role="export-btn"]').click();
+        await expect.poll(() => sink.writeAttempts).toBe(1);
+        expect([...sink.files.values()][0]).toContain('A durable highlight');
+      }
+      expect(await sink.list('Reading')).toEqual([]);
+    } finally {
+      await sink.close();
+    }
+  });
+}
+
+test('a failed Reader settings read cannot send highlighted text to a switched vault', async ({
+  page,
+  extensionPage
+}, testInfo) => {
+  const sink = await configureSink(extensionPage, 'rest', testInfo.outputPath('downloads'));
+  try {
+    const tabId = await openRecoveryReader(page, extensionPage, 'https://example.test/routing');
+    const panel = page.locator('#aiob-reader-panel');
+    await expect(panel.locator('.export-destination-label')).toHaveText('Title Test');
+    await extensionPage.evaluate(async (id) => {
+      await chrome.scripting.executeScript({
+        target: { tabId: id },
+        func: () => {
+          const get = chrome.storage.sync.get.bind(chrome.storage.sync);
+          Object.defineProperty(chrome.storage.sync, 'get', {
+            configurable: true,
+            value: (keys: string | string[], reply: (data: Record<string, object>) => void) => {
+              if (keys === 'options' || (Array.isArray(keys) && keys.includes('options')))
+                throw new Error('simulated settings read failure');
+              return get(keys, reply);
+            }
+          });
+        }
+      });
+      const { options } = await chrome.storage.sync.get<{
+        options: StoredOptionsFixture & { vaultRouter: VaultRouterConfig };
+      }>('options');
+      const current = options.vaultRouter.vaults[0];
+      if (!current) throw new Error('Expected original vault');
+      Object.assign(current, { name: 'New Team', vault: 'Team-B' });
+      await chrome.storage.sync.set({ options });
+    }, tabId);
+    await panel.locator('[data-role="export-btn"]').click();
+    await expect(
+      page.getByText('Check the content and save destination, then try again.', { exact: true })
+    ).toBeVisible();
+    await expect(panel.locator('[data-role="highlight-item"]')).toHaveCount(1);
+    expect(sink.writeAttempts).toBe(0);
+    expect(sink.files.size).toBe(0);
+  } finally {
+    await sink.close();
+  }
+});
+
+test('full page clip with an unverified folder requires a fresh choice and sends the original body once', async ({
+  context,
+  extensionPage
+}, testInfo) => {
+  const { page, tabId } = await openFixtureWithRuntime(
+    context,
+    extensionPage,
+    'https://example.com/review',
+    '<html><title>Review</title><article><p>' +
+      'Private fixture paragraph. '.repeat(80) +
+      '</p></article></html>',
+    createOptionsFixture({ selectionTriggerMode: 'disabled' })
+  );
+  const sink = await configureSink(extensionPage, 'local', testInfo.outputPath('downloads'));
+  try {
+    await extensionPage.evaluate(async () => {
+      const { options } = await chrome.storage.sync.get<{
+        options: { vaultRouter: VaultRouterConfig; rest: { apiKey: string } };
+      }>('options');
+      const first = options.vaultRouter.vaults[0];
+      if (!first) throw new Error('Missing target');
+      first.apiKey = options.rest.apiKey = 'changed-fixture';
+      await chrome.storage.sync.set({ options });
+    });
+    await extensionPage.evaluate(
+      (id) => chrome.tabs.sendMessage(id, { action: 'clipFull' }),
+      tabId
+    );
+    const clipper = page.locator('[data-stitch-surface="clipper"]');
+    await expect(clipper.locator('.export-destination-label')).toContainText('previous folder');
+    await expect(clipper.locator('.export-destination-option.is-selected')).toHaveCount(0);
+    const save = clipper.locator('[data-action-id="clip"]');
+    await save.click();
+    await expect(clipper.locator('.export-destination-options')).toBeVisible();
+    expect(sink.writeAttempts).toBe(0);
+    await page.locator('article').evaluate((node) => {
+      node.textContent = 'Replacement text';
+    });
+    await clipper.locator('[data-destination-id="vault:default"]').click();
+    await expect(clipper.locator('.export-destination-label')).toContainText('REST');
+    await save.click();
+    await expect.poll(() => [...sink.files.values()][0]).toContain('Private fixture paragraph.');
+    expect(sink.writeAttempts).toBe(1);
+    expect(await sink.list('Articles')).toEqual([]);
+    expect(
+      await extensionPage.evaluate(async () => (await chrome.downloads.search({})).length)
+    ).toBe(0);
+  } finally {
+    await sink.close();
+  }
+});
+
+test('reviewed legacy shrink preserves a recoverable local copy until explicit removal', async ({
+  extensionPage: p
+}) => {
+  const vaultRouter: VaultRouterConfig = {
+    defaultVaultId: 'main',
+    vaults: [
+      {
+        id: 'main',
+        name: 'Name',
+        vault: 'Notes',
+        apiKey: 'protected-marker',
+        httpUrl: '',
+        httpsUrl: ''
+      }
+    ],
+    rules: Array.from({ length: 100 }, (_, i) => ({
+      id: 'r' + i,
+      pattern: 'example' + i + '.test',
+      type: 'domain',
+      priority: i,
+      enabled: true,
+      vaultId: 'main'
+    }))
+  };
+  const legacy = await legacyRoutingPages(vaultRouter);
+  await p.evaluate(
+    async ({ pages, vaultRouter }) =>
+      chrome.storage.sync.set({ ...pages, options: { vaultRouter, interfaceTheme: 'light' } }),
+    legacy
+  );
+  await p.goto(new URL('/options/index.html', p.url()).href);
+  const dialog = p.locator('dialog.routing-review');
+  await expect(dialog).toBeVisible();
+  await expect(dialog).not.toContainText('protected-marker');
+  const choose = async (action: string) => {
+    p.once('dialog', (prompt) => {
+      void prompt.accept();
+    });
+    await Promise.all([
+      p.waitForEvent('load'),
+      dialog.locator('[data-action="' + action + '"]').click()
+    ]);
+  };
+  await expect(dialog.locator('[data-action="trim"]')).toHaveCount(0);
+  await dialog.locator('[data-action="select"]').click();
+  await expect(dialog.locator('input[data-position]:checked')).toHaveCount(100);
+  await expect(dialog.locator('[data-action="apply"]')).toBeDisabled();
+  await dialog.locator('[data-action="none"]').click();
+  await expect(dialog.locator('[data-action="apply"]')).toBeDisabled();
+  await dialog.locator('input[data-position="0"]').check();
+  await expect(dialog.locator('[data-action="apply"]')).toBeEnabled();
+  await choose('apply');
+  await p.locator('[data-nav-panel="maintenance"]').click();
+  await p.locator('[data-action-id="maintenance:reviewRouting"]').click();
+  await expect(dialog).toContainText('100');
+  const read = () =>
+    p.evaluate(async () => {
+      const key = 'zendio.damagedRoutingSnapshot.v1';
+      const { options } = await chrome.storage.sync.get<{
+        options: { vaultRouter: VaultRouterConfig };
+      }>('options');
+      const copy = await chrome.storage.local.get(key);
+      return {
+        backup: !!copy[key],
+        marker: '__zendioVaultRulesV1' in options.vaultRouter,
+        credential: options.vaultRouter.vaults[0]?.apiKey === 'protected-marker',
+        rules: options.vaultRouter.vaults[0]?.rules?.length ?? 0
+      };
+    });
+  expect(await read()).toEqual({ backup: true, marker: false, credential: true, rules: 1 });
+  p.once('dialog', (prompt) => {
+    void prompt.accept();
+  });
+  await dialog.locator('[data-action="delete"]').click();
+  await expect.poll(read).toEqual({ backup: false, marker: false, credential: true, rules: 1 });
+});
+
+test('a changed local folder keeps a video capture until a deliberate choice', async ({
+  context,
+  extensionPage
+}, testInfo) => {
+  const { page, tabId } = await openFixtureWithRuntime(
+    context,
+    extensionPage,
+    'https://www.youtube.com/watch?v=jNQXAC9IVRw',
+    youtubeFixtureHtml()
+  );
+  const sink = await configureSink(extensionPage, 'local', testInfo.outputPath('downloads'));
+  try {
+    await extensionPage.evaluate(async () => {
+      const { deviceLocalVaultBindings: b } = await chrome.storage.local.get<{
+        deviceLocalVaultBindings: { bindings: { default: { targetDigest?: string } } };
+      }>('deviceLocalVaultBindings');
+      delete b.bindings.default.targetDigest;
+      await chrome.storage.local.set({ deviceLocalVaultBindings: b });
+    });
+    await page.reload();
+    await injectContentRuntime(extensionPage, tabId);
+    await installPlaybackFixture(extensionPage, tabId, true);
+    await startVideoMode(extensionPage, tabId);
+    await expandVideoPanel(page);
+    await page.locator('[data-role="add-btn"]').click();
+    await expect(page.locator('.export-destination-label')).toContainText('previous folder');
+    await page.locator('[data-role="finish-btn"]').click();
+    await expect(page.locator('[data-role="capture-item"]')).toHaveCount(1);
+    expect(sink.writeAttempts).toBe(0);
+    expect(await sink.list('Video')).toEqual([]);
+    expect(
+      await extensionPage.evaluate(async () => (await chrome.downloads.search({})).length)
+    ).toBe(0);
+  } finally {
+    await sink.close();
+  }
+});
+
+test('settings compare and remove only the reviewed conflict copy after a second sync', async ({
+  extensionPage: p
+}) => {
+  const key = 'zendio.conflictingRoutingSnapshot.v1';
+  const seed = async (second: boolean) =>
+    p.evaluate(
+      async ({ key, second }) => {
+        const backup = (theme: string) => ({
+          incoming: {
+            options: {
+              interfaceTheme: theme,
+              vaultRouter: {
+                defaultVaultId: 'main',
+                vaults: [
+                  {
+                    name: 'private-name',
+                    id: 'main',
+                    vault: 'private-name',
+                    apiKey: 'private-marker',
+                    httpsUrl: '',
+                    httpUrl: ''
+                  }
+                ]
+              }
+            }
+          }
+        });
+        if (!second) await chrome.storage.sync.set({ options: { interfaceTheme: 'light' } });
+        await chrome.storage.local.set({
+          [key]: second ? { ...backup('system'), olderCopies: [backup('dark')] } : backup('dark')
+        });
+      },
+      { key, second }
+    );
+  const read = () =>
+    p.evaluate(async (key) => {
+      const { options } = await chrome.storage.sync.get<{
+        options: { interfaceTheme: string; vaultRouter?: VaultRouterConfig };
+      }>('options');
+      const info =
+        await chrome.storage.local.get<
+          Record<
+            string,
+            { incoming: { options: { interfaceTheme: string } }; olderCopies?: object[] }
+          >
+        >(key);
+      return {
+        theme: options.interfaceTheme,
+        restored: options.vaultRouter?.vaults[0]?.apiKey === 'private-marker',
+        latest: info[key]?.incoming.options.interfaceTheme,
+        count: info[key]?.olderCopies?.length ?? 0
+      };
+    }, key);
+  await seed(false);
+  await p.goto(new URL('/options/index.html', p.url()).href);
+  const dialog = p.locator('dialog.routing-review');
+  await expect(dialog).toBeVisible();
+  await expect(dialog).not.toContainText('private-marker');
+  await expect(dialog).not.toContainText('private-name');
+  await expect(dialog.locator('[data-action="delete"]')).toHaveCount(0);
+  await seed(true);
+  const click = async (action: string, index: number) => {
+    p.once('dialog', (prompt) => {
+      void prompt.accept();
+    });
+    await dialog
+      .locator(
+        '[data-copy="' + key + '"][data-action="' + action + '"][data-index="' + index + '"]'
+      )
+      .click();
+  };
+  await click('restore', 0);
+  await expect(dialog.locator('[role="alert"]')).toBeVisible();
+  expect(await read()).toEqual({ theme: 'light', restored: false, latest: 'system', count: 1 });
+  await p.reload();
+  await Promise.all([p.waitForEvent('load'), click('restore', 1)]);
+  expect(await read()).toEqual({ theme: 'dark', restored: true, latest: 'system', count: 1 });
+  await p.locator('[data-nav-panel="maintenance"]').click();
+  await p.locator('[data-action-id="maintenance:reviewRouting"]').click();
+  await click('delete', 1);
+  await expect.poll(read).toEqual({ theme: 'dark', restored: true, latest: 'system', count: 0 });
+});
+
+test('restore a selected backup rule from an empty router and send only to its original vault', async ({
+  context,
+  extensionPage: p
+}, testInfo) => {
+  const url = 'https://example.test/docs/review';
+  const { tabId } = await openFixtureWithRuntime(
+    context,
+    p,
+    url,
+    '<html><title>Route</title><article><p>' +
+      'Recovered routing text. '.repeat(90) +
+      '</p></article></html>'
+  );
+  const get = () =>
+    p.evaluate(
+      async () =>
+        (
+          await chrome.storage.sync.get<{
+            options: StoredOptionsFixture & { vaultRouter: VaultRouterConfig };
+          }>('options')
+        ).options
+    );
+  const a = await configureSink(p, 'rest', testInfo.outputPath('downloads'));
+  try {
+    const options = await get();
+    const b = await configureSink(p, 'rest', testInfo.outputPath('downloads'));
+    try {
+      const row = (await get()).vaultRouter.vaults[0];
+      if (!row) throw Error('Missing destination');
+      const vaultRouter = {
+        ...options.vaultRouter,
+        vaults: [
+          ...options.vaultRouter.vaults,
+          { ...row, id: 'b', name: 'Team B', vault: 'Team B', isDefault: false }
+        ],
+        rules: []
+      };
+      const legacy = await legacyRoutingPages({
+        ...vaultRouter,
+        rules: Array.from({ length: 100 }, (_, priority) => ({
+          id: 'r' + priority,
+          priority,
+          enabled: true,
+          type: 'domain',
+          pattern: priority === 57 ? 'example.test' : 'other' + priority + '.test',
+          vaultId: 'b'
+        }))
+      });
+      await p.evaluate(
+        async ({ options, legacy }) => {
+          await chrome.storage.sync.set({ options });
+          await chrome.storage.local.set({
+            'zendio.damagedRoutingSnapshot.v1': {
+              options: { ...options, vaultRouter: legacy.vaultRouter },
+              ...legacy.pages
+            }
+          });
+        },
+        { options: { ...options, vaultRouter }, legacy }
+      );
+      await p.goto(new URL('/options/index.html', p.url()).href);
+      const dialog = p.locator('dialog.routing-review');
+      await dialog.locator('[data-action="select"]').click();
+      await expect(dialog).not.toContainText('example.test');
+      await dialog.locator('label > input:not([data-position])').check();
+      await expect(dialog).toContainText('example.test');
+      await dialog.locator('[data-action="none"]').click();
+      await dialog.locator('[data-position="57"]').check();
+      let confirmation = '';
+      p.once('dialog', (message) => {
+        confirmation = message.message();
+        void message.accept();
+      });
+      await Promise.all([p.waitForEvent('load'), dialog.locator('[data-action="apply"]').click()]);
+      expect(confirmation).toContain('Default vault A');
+      expect(confirmation).not.toContain('fixture-key');
+      expect((await get()).vaultRouter.vaults[1]?.rules).toMatchObject([
+        { id: 'r57', vaultId: 'b', pattern: 'example.test', priority: 57 }
+      ]);
+      await p.evaluate((id) => chrome.tabs.sendMessage(id, { action: 'clipFull' }), tabId);
+      await expect.poll(() => [...b.files.values()][0]).toContain('Recovered routing text.');
+      expect(a.writeAttempts).toBe(0);
+      expect(b.writeAttempts).toBe(1);
+    } finally {
+      await b.close();
+    }
+  } finally {
+    await a.close();
+  }
+});
+
+test('equal distributions show swapped destinations, order and a non-destructive keep choice', async ({
+  extensionPage: p
+}) => {
+  const key = 'zendio.conflictingRoutingSnapshot.v1';
+  await p.evaluate(async (key) => {
+    const vaults = ['a', 'b'].map((id) => ({
+      id,
+      name: 'hidden-' + id,
+      vault: 'private-' + id,
+      httpUrl: 'http://user:PASS@localhost',
+      httpsUrl: '',
+      apiKey: 'PRIVATE_KEY',
+      localFolderId: 'private-handle'
+    }));
+    function configuration(swap: boolean, reverse: boolean) {
+      const rules = vaults.map(({ id }, index) => ({
+        id,
+        type: 'domain',
+        priority: 1,
+        enabled: true,
+        pattern: index ? 'PRIVATE_KEY' : 'example.test',
+        vaultId: swap ? (index ? 'a' : 'b') : id
+      }));
+      return {
+        vaultRouter: { vaults, defaultVaultId: 'a', rules: reverse ? rules.reverse() : rules }
+      };
+    }
+    await chrome.storage.sync.set({ options: configuration(false, false) });
+    await chrome.storage.local.set({
+      [key]: {
+        incoming: { options: configuration(true, false) },
+        olderCopies: [{ incoming: { options: configuration(false, true) } }]
+      }
+    });
+  }, key);
+  await p.goto(new URL('/options/index.html', p.url()).href);
+  const dialog = p.locator('dialog.routing-review');
+  const swapped = dialog.locator('section').nth(1);
+  await expect(swapped).toContainText('A → B');
+  await expect(swapped).toContainText('B → A');
+  await expect(dialog.locator('section').nth(2)).toContainText('#2 → #1');
+  await expect(dialog).not.toContainText(/example\.test|hidden-|PRIVATE_KEY|PASS|private-handle/);
+  await swapped.locator('summary').click();
+  await expect(swapped).toContainText('example.test');
+  await expect(swapped).not.toContainText(/PRIVATE_KEY|PASS|private-handle/);
+  p.once('dialog', (prompt) => {
+    void prompt.accept();
+  });
+  await dialog.locator('[data-action="retain"]').click();
+  await expect(dialog).toHaveCount(0);
+  await p.reload();
+  await p.locator('[data-nav-panel="maintenance"]').click();
+  await p.locator('[data-action-id="maintenance:reviewRouting"]').click();
+  await expect(dialog.locator('[data-action="delete"]')).toHaveCount(2);
+  await expect(dialog.locator('section').nth(1)).toContainText('A → B');
 });

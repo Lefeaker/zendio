@@ -1,3 +1,4 @@
+import { getTestRestUrls } from '../../fixtures/configTestHelpers';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createProductionStitchStorageController } from '@options/app/productionStitchStorageController';
 import { createMemoryStorageService } from '@platform/preview/memoryStorage';
@@ -132,18 +133,42 @@ async function setup(mode: Mode = 'ok', native = false) {
 
 afterEach(() => vi.unstubAllGlobals());
 describe('folder selection and authoritative changes', () => {
-  it('uses stable identity after a rename and reorder and leaves other changes intact', async () => {
+  it('uses stable identity after reorder and leaves other changes intact', async () => {
     const f = await setup();
     const pending = f.controller.chooseVaultLocalFolder(0);
-    await f.rebase([other, { ...original, name: 'Renamed', vault: 'Renamed' }]);
+    await f.rebase([other, original]);
     f.release();
     await pending;
     expect((await f.repository.get()).vaultRouter?.vaults).toMatchObject([
       { id: 'two' },
-      { id: 'one', name: 'Renamed', localFolderId: selection.id }
+      { id: 'one', name: 'One', localFolderId: selection.id }
     ]);
     expect(f.draft().rest.localFolderId).toBe(selection.id);
   });
+  it.each([
+    { name: 'Renamed', vault: 'Renamed' },
+    { httpUrl: getTestRestUrls('changed.test').httpUrl },
+    { apiKey: 'rotated' },
+    { enabled: false }
+  ])(
+    'requires a new selection when a stable ID changes target during the picker %j',
+    async (change) => {
+      const f = await setup();
+      const pending = f.controller.chooseVaultLocalFolder(0);
+      await f.rebase([other, { ...original, ...change }]);
+      f.release();
+      await pending;
+      expect(f.requests).toHaveLength(0);
+      expect(f.remove).toHaveBeenCalledWith(selection.id);
+      expect((await f.repository.get()).vaultRouter?.vaults[1]).toMatchObject({
+        id: 'one',
+        ...change
+      });
+      expect(f.draft().vaultRouter?.vaults[1]?.localFolderId).toBeUndefined();
+      expect(f.draft().rest.localFolderId).toBeUndefined();
+      expect(f.notice).toHaveBeenCalled();
+    }
+  );
   it.each(['deleted', 'rebound', 'shared'] as const)(
     'abandons an obsolete selection when %s',
     async (mode) => {

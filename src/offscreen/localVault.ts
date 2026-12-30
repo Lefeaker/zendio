@@ -1,3 +1,5 @@
+import { OFFSCREEN_ROUTING, isUrlBatch, runUrlWorker } from '../platform/shared/vaultUrlWorker';
+import { isObjectRecord } from '../shared/guards/object';
 import {
   deserializeLocalVaultContent,
   isTrustedLocalVaultOffscreenSender,
@@ -42,6 +44,17 @@ function controlFor(control: LocalVaultWriteControl) {
 }
 
 runtime?.onMessage.addListener((rawMessage: unknown, sender, sendResponse) => {
+  if (isObjectRecord(rawMessage) && rawMessage.type === OFFSCREEN_ROUTING) {
+    if (
+      !isTrustedLocalVaultOffscreenSender(sender, runtime.id, getExtensionOrigin()) ||
+      !isUrlBatch(rawMessage)
+    )
+      return false;
+    void runUrlWorker(runtime.getURL('vault-url-worker.js'), rawMessage).then(sendResponse, () =>
+      sendResponse(null)
+    );
+    return true;
+  }
   const message = parseLocalVaultMessage(rawMessage);
   if (!message) {
     return false;

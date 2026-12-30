@@ -29,6 +29,7 @@ export function createOptionsAutoSaveNotificationCallbacks(
       const review = error instanceof OptionsMutationError && !!error.checkCommit;
       void showFailure(
         review,
+        error instanceof OptionsMutationError && error.code === 'EXTERNAL_SYNC_CONFLICT',
         error instanceof OptionsMutationError && error.code === 'OPTIONS_QUOTA_EXCEEDED',
         () => latestFailureGeneration === generation,
         () =>
@@ -62,6 +63,7 @@ export async function showAutoSaveNotice(source: string): Promise<void> {
 
 async function showFailure(
   review: boolean,
+  conflict: boolean,
   quotaExceeded: boolean,
   isCurrent: () => boolean,
   retry: () => Promise<void>
@@ -69,12 +71,14 @@ async function showFailure(
   const msgs = await getOptionsMessages();
   if (!isCurrent()) return;
   showAutoSaveFailure({
-    message: review
-      ? {
-          key: 'aiConfigSaveFailed',
-          text: msgs.aiConfigSaveFailed ?? DEFAULT_RUNTIME_MESSAGES.aiConfigSaveFailed
-        }
-      : { key: 'saveFailed', text: msgs.saveFailed ?? DEFAULT_RUNTIME_MESSAGES.saveFailed },
+    message: conflict
+      ? { key: 'aiConfigConflict', text: msgs.aiConfigConflict }
+      : review
+        ? {
+            key: 'aiConfigSaveFailed',
+            text: msgs.aiConfigSaveFailed ?? DEFAULT_RUNTIME_MESSAGES.aiConfigSaveFailed
+          }
+        : { key: 'saveFailed', text: msgs.saveFailed ?? DEFAULT_RUNTIME_MESSAGES.saveFailed },
     ...(quotaExceeded
       ? {
           guidance: {

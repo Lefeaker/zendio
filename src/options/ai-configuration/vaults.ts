@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { CompleteOptions } from '@shared/types/options';
 import { resolveCanonicalVaultId } from '@shared/config/vaultRouterIdentity';
 import { RoutingRuleSchema, VaultRouterConfigSchema } from '@shared/schemas/vault.schema';
+import { validRoutingPattern } from '@shared/vaultRouting';
 import { AiConfigInputError } from './types';
 
 export const AiVaultsSchema = z
@@ -80,15 +81,8 @@ export function mergeAiVaults(
     ...router.vaults.flatMap((vault) => vault.rules ?? [])
   ];
   for (const input of rules) {
-    if (!input.pattern.trim())
+    if (!validRoutingPattern(input.type, input.pattern))
       throw new AiConfigInputError('aiConfigInvalidField', 'vaultRouter.rules');
-    if (input.type === 'url-pattern') {
-      try {
-        new RegExp(input.pattern, 'i');
-      } catch {
-        throw new AiConfigInputError('aiConfigInvalidField', 'vaultRouter.rules');
-      }
-    }
     const { description, ...required } = input;
     const rule = {
       ...required,

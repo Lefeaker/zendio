@@ -1,11 +1,14 @@
 import type { PlainStructuredObject, PlainStructuredValue } from './losslessObjectBoundaryTypes';
 import type { PrivacyPreferencesOptions } from '../types/options';
 
+export const DEVICE_LOCAL_VAULT_BINDINGS_KEY = 'deviceLocalVaultBindings';
+export const FOLDER_REVIEW_KEY = 'zendio.folderReview.v1';
 export const DEVICE_LOCAL_VAULT_IDENTITY_ALGORITHM = 'sha256-canonical-plain-json-v1';
 export const DEVICE_LOCAL_VAULT_RECOVERY_PROTOCOL = 'forward-privacy-v1';
 export interface DeviceLocalVaultBinding {
   readonly folderId: string;
   readonly folderName: string;
+  readonly targetDigest?: string;
 }
 export interface DeviceLocalVaultBindingSnapshot {
   readonly version: 1;
@@ -111,15 +114,22 @@ export function decodeRecoveryBindings(value: Value): DeviceLocalVaultBindingSna
   const bindings: Record<string, DeviceLocalVaultBinding> = {};
   for (const [vaultId, candidate] of Object.entries(value.bindings)) {
     if (
-      !recoveryBounded(vaultId, 256) ||
+      // Vault IDs are opaque. Whitespace is significant, just as in the router.
+      !vaultId.trim() ||
+      vaultId.length > 256 ||
       !recoveryRecord(candidate) ||
-      !recoveryClosed(candidate, 'folderId folderName') ||
+      !recoveryClosed(candidate, 'folderId folderName targetDigest?') ||
+      (candidate.targetDigest !== undefined && !recoveryIdentity(candidate.targetDigest)) ||
       !recoveryBounded(candidate.folderId, 256) ||
       !recoveryBounded(candidate.folderName, 512)
     )
       return null;
     Object.defineProperty(bindings, vaultId, {
-      value: { folderId: candidate.folderId, folderName: candidate.folderName },
+      value: {
+        folderId: candidate.folderId,
+        folderName: candidate.folderName,
+        ...(candidate.targetDigest && { targetDigest: candidate.targetDigest })
+      },
       enumerable: true,
       configurable: true,
       writable: true

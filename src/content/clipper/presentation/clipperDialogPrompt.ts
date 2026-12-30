@@ -13,6 +13,7 @@ export function createClipperDialogPromptGateway(): ClipPromptGateway {
       const dialog = createClipperDialog();
       const dialogOptions: ClipperDialogOptions = {
         allowReaderMode: request.allowReaderMode,
+        ...(request.pagePayload && { pagePayload: request.pagePayload }),
         ...(request.initialDestination ? { initialDestination: request.initialDestination } : {}),
         readerModeBehavior: request.readerModeBehavior,
         ...(request.allowVideoMode === undefined ? {} : { allowVideoMode: request.allowVideoMode }),

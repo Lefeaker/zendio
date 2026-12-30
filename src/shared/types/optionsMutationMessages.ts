@@ -39,10 +39,8 @@ export class OptionsMutationError extends Error {
 
 export const OPTIONS_PATCH_RECEIPT = 'ZENDIO_OPTIONS_PATCH_RECEIPT';
 export const OPTIONS_REPLACE_RECEIPT = 'ZENDIO_OPTIONS_REPLACE_RECEIPT';
-
 type DeleteValue = Readonly<{ $zendio: 'delete' }>;
 type WritableValue<T> = Exclude<T, undefined> | DeleteValue;
-
 type WholeRootPatch =
   | { readonly path: readonly ['interfaceTheme']; readonly value: InterfaceTheme | DeleteValue }
   | {
@@ -107,13 +105,18 @@ export type OptionsMutationCommand =
       readonly patches: readonly OptionsPatch[];
       readonly expected?: readonly OptionsPatch[];
     }
-  | { readonly kind: 'replace'; readonly replacement: SchemaStoredOptions }
+  | {
+      readonly kind: 'replace';
+      readonly replacement: SchemaStoredOptions;
+      readonly recoverySnapshot?: string;
+    }
   | { readonly kind: 'migrate' };
 
 export interface OptionsMutationRequest {
   readonly type: typeof OPTIONS_MUTATION_MESSAGE_TYPE;
   readonly requestId: string;
   readonly command:
+    | import('./routingReview').RoutingChoice
     | OptionsMutationCommand
     | { readonly kind: 'clearAnalyticsData' }
     | { readonly kind: 'patchReceipt' }

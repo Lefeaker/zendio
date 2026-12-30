@@ -100,6 +100,14 @@ export function createClipSaveFailure(
   };
 }
 
+export function folderReviewFailure(): ClipSaveFailure {
+  return {
+    ...createClipSaveFailure('failed', 'validation', 'prepare'),
+    code: 'FOLDER_REVIEW',
+    message: { key: 'folderReview' }
+  };
+}
+
 /** Older backgrounds have only success; an absent reply is never proof of failure. */
 export function readClipSaveResult(value: unknown): ClipSaveResult {
   if (!isObjectRecord(value)) return createClipSaveFailure('unknown');
@@ -119,6 +127,13 @@ export function readClipSaveResult(value: unknown): ClipSaveResult {
     };
   }
   if (value.success !== false) return createClipSaveFailure('unknown');
+  if (
+    value.outcome === 'failed' &&
+    value.code === 'FOLDER_REVIEW' &&
+    value.stage === 'prepare' &&
+    !value.attachmentProgress
+  )
+    return folderReviewFailure();
   const progress = ClipAttachmentProgressSchema.safeParse(value.attachmentProgress);
   return createClipSaveFailure(
     value.outcome === 'failed' ? 'failed' : 'unknown',

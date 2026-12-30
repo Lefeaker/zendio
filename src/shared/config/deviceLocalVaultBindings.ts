@@ -1,15 +1,34 @@
-import { plainStructuredDataEqual } from './losslessObjectBoundary';
+import {
+  keepExistingVaultIds,
+  reconcileDeviceLocalVaultBindings,
+  retainVaultAuthorizations
+} from './deviceLocalVaultTargets';
+import {
+  composeRaw,
+  composeDeviceLocalVaultBindings,
+  captureDeviceLocalVaultBindings,
+  scrubDeviceLocalVaultBindings
+} from './deviceLocalVaultBindingProjection';
+export {
+  composeDeviceLocalVaultBindings,
+  captureDeviceLocalVaultBindings,
+  scrubDeviceLocalVaultBindings,
+  normalizeDeviceLocalVaultBindingSnapshot
+} from './deviceLocalVaultBindingProjection';
+export { reconcileDeviceLocalVaultBindings } from './deviceLocalVaultTargets';
+import { sameDeviceLocalVaultBindings } from './deviceLocalVaultBindingCommitter';
+import { fitsPortableOptions } from './routingStorage';
+import { plainStructuredDataEqual, snapshotPlainStructuredData } from './losslessObjectBoundary';
 import type { PlainStructuredObject, PlainStructuredValue } from './losslessObjectBoundaryTypes';
 import { decodeStoredOptions } from './storedOptionsCodec';
 import { composeDeviceLocalPrivacy } from './deviceLocalPrivacy';
-import { resolveCanonicalVaultId } from './vaultRouterIdentity';
 import type { DeviceLocalVaultCleanupJournal } from './deviceLocalVaultCleanupJournal';
 import {
   asOptionsMutationError,
   deviceLocalVaultRecoveryCode,
   type DeviceLocalPrivacyCommitter,
   type DeviceLocalVaultBindingRepository,
-  type DeviceLocalVaultBindingSnapshot,
+  type OptionsRawStorageRepository,
   type OptionsMutationVerification
 } from './deviceLocalVaultRecoveryTransaction';
 import {
@@ -17,9 +36,10 @@ import {
   type OptionsMutationCommand,
   type OptionsMutationSuccessResult
 } from '../types/optionsMutationMessages';
-import type { CompleteOptions, StoredOptions } from '../types/options';
-export const DEVICE_LOCAL_VAULT_BINDINGS_KEY = 'deviceLocalVaultBindings';
-type VaultBinding = { readonly folderId: string; readonly folderName: string };
+export {
+  DEVICE_LOCAL_VAULT_BINDINGS_KEY,
+  FOLDER_REVIEW_KEY
+} from './deviceLocalVaultRecoverySchema';
 type VaultBindingBoundary = PlainStructuredValue | object | undefined;
 export type { DeviceLocalVaultBindingSnapshot } from './deviceLocalVaultRecoveryTransaction';
 const record = (value: VaultBindingBoundary): value is PlainStructuredObject =>
@@ -38,7 +58,7 @@ export function optionsValuesEqual(
   const result = plainStructuredDataEqual(left, right);
   return result.ok && result.equal;
 }
-const readPath = (raw: PlainStructuredObject, path: readonly string[]) =>
+export const readOptionsPath = (raw: PlainStructuredObject, path: readonly string[]) =>
   path.reduce<PlainStructuredValue | undefined>(
     (current, part) => (record(current) ? current[part] : undefined),
     raw
@@ -50,112 +70,8 @@ export const optionsVerificationMatches = (
   verification.kind === 'full'
     ? optionsValuesEqual(raw, verification.expected)
     : verification.expected.every(({ path, value }) =>
-        optionsValuesEqual(readPath(raw, path), value)
+        optionsValuesEqual(readOptionsPath(raw, path), value)
       );
-const normalizeBinding = (value: VaultBindingBoundary): VaultBinding | null => {
-  if (!record(value)) return null;
-  const folderId = typeof value.folderId === 'string' ? value.folderId.trim() : '';
-  const folderName = typeof value.folderName === 'string' ? value.folderName.trim() : '';
-  return folderId && folderName ? { folderId, folderName } : null;
-};
-const folderBinding = (value: VaultBindingBoundary) =>
-  record(value)
-    ? normalizeBinding({ folderId: value.localFolderId, folderName: value.localFolderName })
-    : null;
-const applyBinding = <T extends object>(value: T, binding?: VaultBinding): T => {
-  const target = value as T &
-    Partial<Record<'localFolderId' | 'localFolderName', string | undefined>>;
-  delete target.localFolderId;
-  delete target.localFolderName;
-  if (binding)
-    Object.assign(target, { localFolderId: binding.folderId, localFolderName: binding.folderName });
-  return value;
-};
-export function normalizeDeviceLocalVaultBindingSnapshot(
-  value: VaultBindingBoundary
-): DeviceLocalVaultBindingSnapshot {
-  const bindings: Record<string, VaultBinding> = {};
-  if (record(value) && value.version === 1 && record(value.bindings)) {
-    for (const [id, candidate] of Object.entries(value.bindings)) {
-      const binding = normalizeBinding(candidate);
-      if (id.trim() && binding) bindings[id.trim()] = binding;
-    }
-  }
-  return { version: 1, bindings };
-}
-export function reconcileDeviceLocalVaultBindings(
-  options: CompleteOptions,
-  snapshot: DeviceLocalVaultBindingSnapshot
-): DeviceLocalVaultBindingSnapshot {
-  const ids = new Set(options.vaultRouter?.vaults.map(({ id }) => id) ?? ['default']);
-  return {
-    version: 1,
-    bindings: Object.fromEntries(Object.entries(snapshot.bindings).filter(([id]) => ids.has(id)))
-  };
-}
-export function captureDeviceLocalVaultBindings(
-  options: CompleteOptions,
-  source: 'rest' | 'vaultRouter'
-): DeviceLocalVaultBindingSnapshot {
-  const bindings: Record<string, VaultBinding> = {};
-  for (const vault of options.vaultRouter?.vaults ?? []) {
-    const binding = folderBinding(vault);
-    if (vault.id.trim() && binding) bindings[vault.id.trim()] = binding;
-  }
-  const rest = folderBinding(options.rest);
-  if (rest && source === 'rest') bindings[resolveCanonicalVaultId(options.vaultRouter)] = rest;
-  return reconcileDeviceLocalVaultBindings(options, { version: 1, bindings });
-}
-export function composeDeviceLocalVaultBindings(
-  options: CompleteOptions,
-  snapshot: DeviceLocalVaultBindingSnapshot
-): CompleteOptions {
-  const next = structuredClone(options);
-  if (next.vaultRouter) {
-    const seen = new Set<string>();
-    next.vaultRouter.vaults = next.vaultRouter.vaults.map((vault) => {
-      const binding = seen.has(vault.id) ? undefined : snapshot.bindings[vault.id];
-      seen.add(vault.id);
-      return applyBinding({ ...vault }, binding);
-    });
-  }
-  applyBinding(next.rest, snapshot.bindings[resolveCanonicalVaultId(next.vaultRouter)]);
-  return next;
-}
-export function scrubDeviceLocalVaultBindings(value: StoredOptions): StoredOptions;
-export function scrubDeviceLocalVaultBindings(value: PlainStructuredObject): PlainStructuredObject;
-export function scrubDeviceLocalVaultBindings(value: StoredOptions | PlainStructuredObject) {
-  const next = { ...value } as PlainStructuredObject;
-  if (record(next.rest)) {
-    next.rest = applyBinding({ ...next.rest });
-  }
-  if (record(next.vaultRouter) && Array.isArray(next.vaultRouter.vaults)) {
-    next.vaultRouter = {
-      ...next.vaultRouter,
-      vaults: next.vaultRouter.vaults.map((candidate) => {
-        if (!record(candidate)) return candidate;
-        return applyBinding({ ...candidate });
-      })
-    };
-  }
-  return next;
-}
-const composeRaw = (raw: PlainStructuredObject, snapshot: DeviceLocalVaultBindingSnapshot) => {
-  const next = scrubDeviceLocalVaultBindings(structuredClone(raw));
-  const binding =
-    snapshot.bindings[resolveCanonicalVaultId(decodeStoredOptions(raw).runtime.vaultRouter)];
-  if (record(next.rest)) applyBinding(next.rest, binding);
-  if (record(next.vaultRouter) && Array.isArray(next.vaultRouter.vaults)) {
-    const seen = new Set<string>();
-    next.vaultRouter.vaults = next.vaultRouter.vaults.map((candidate) => {
-      if (!record(candidate) || typeof candidate.id !== 'string') return candidate;
-      const binding = seen.has(candidate.id) ? undefined : snapshot.bindings[candidate.id];
-      seen.add(candidate.id);
-      return applyBinding(candidate, binding);
-    });
-  }
-  return next;
-};
 export async function executeDeviceLocalVaultBindingMutation(
   command: OptionsMutationCommand,
   context: {
@@ -178,11 +94,33 @@ export async function executeDeviceLocalVaultBindingMutation(
     .catch(() => Promise.reject(new OptionsMutationError('OPTIONS_STORAGE_FAILURE')));
   let next = previous;
   let bindingsChanged = false;
+  let lostGrant = false;
+  let freshGrant = false;
   const apply = (raw: PlainStructuredObject, queued: OptionsMutationCommand) => {
-    const mutation = applyCommand(composeRaw(raw, previous), queued);
-    next = captureDeviceLocalVaultBindings(decodeStoredOptions(mutation.next).runtime, source);
-    const equality = plainStructuredDataEqual(previous, next);
-    bindingsChanged = !equality.ok || !equality.equal;
+    const before = decodeStoredOptions(raw).runtime;
+    const active = reconcileDeviceLocalVaultBindings(before, previous);
+    const mutation = applyCommand(composeRaw(raw, active), queued);
+    const runtime = decodeStoredOptions(mutation.next).runtime;
+    next = retainVaultAuthorizations(
+      runtime,
+      previous,
+      active,
+      captureDeviceLocalVaultBindings(runtime, source),
+      queued.kind === 'patch' && queued.patches.some(({ path }) => path[0] === 'vaultRouter')
+        ? before
+        : undefined
+    );
+    bindingsChanged = !sameDeviceLocalVaultBindings(previous, next);
+    // Another valid directory cannot stand in for the one removed by sync.
+    // Record the reminder before cleanup, and clear it only after a fresh grant.
+    lostGrant = Object.keys(previous.bindings).some(
+      (id) =>
+        !Object.prototype.hasOwnProperty.call(next.bindings, id) &&
+        (!Object.prototype.hasOwnProperty.call(active.bindings, id) || queued.kind === 'replace')
+    );
+    freshGrant = Object.entries(next.bindings).some(
+      ([id, binding]) => binding.folderId !== previous.bindings[id]?.folderId
+    );
     const portable = scrubDeviceLocalVaultBindings(mutation.next);
     const verification: OptionsMutationVerification =
       mutation.verification.kind === 'full'
@@ -191,7 +129,7 @@ export async function executeDeviceLocalVaultBindingMutation(
             kind: 'paths',
             expected: mutation.verification.expected.map(({ path }) => ({
               path,
-              value: readPath(portable, path)
+              value: readOptionsPath(portable, path)
             }))
           };
     return { next: portable, verification };
@@ -202,7 +140,24 @@ export async function executeDeviceLocalVaultBindingMutation(
   try {
     result = await committer.execute(command, apply, quotaBytesPerItem, {
       beforePortableDecision: async (attempt) => {
-        if (!cleanupJournal || !bindingsChanged) return;
+        if (!bindingsChanged) return;
+        if (!fitsPortableOptions(attempt.portablePreimage, quotaBytesPerItem)) {
+          // The paged preimage cannot back a new journal. Defer only cleanup of
+          // IDs absent on both sides to the next ordinary migration. The shrink
+          // itself must not alter, reactivate or grant any directory authority.
+          const onlyOrphans = [attempt.portablePreimage, attempt.portableProposal].every((raw) =>
+            sameDeviceLocalVaultBindings(
+              next,
+              keepExistingVaultIds(decodeStoredOptions(raw).runtime, previous)
+            )
+          );
+          if (!attempt.writeRequired || !onlyOrphans)
+            throw new OptionsMutationError('OPTIONS_QUOTA_EXCEEDED');
+          bindingsChanged = false;
+          return;
+        }
+        if (lostGrant) await vaultRepository.setFolderReview?.(true);
+        if (!cleanupJournal) return;
         await cleanupJournal.prepare({
           ...attempt,
           transactionId: operationId,
@@ -221,10 +176,9 @@ export async function executeDeviceLocalVaultBindingMutation(
     try {
       const code = deviceLocalVaultRecoveryCode(error);
       const recovery = await cleanupJournal?.recover(false, code, true);
-      if (recovery) {
-        result = recovery;
-        recoveredCommit = true;
-      } else throw asOptionsMutationError(error);
+      if (!recovery) throw error;
+      result = recovery;
+      recoveredCommit = true;
     } catch (recoveryError) {
       throw asOptionsMutationError(recoveryError);
     }
@@ -238,10 +192,46 @@ export async function executeDeviceLocalVaultBindingMutation(
   }
   let snapshot = decodeStoredOptions(result.raw).runtime;
   if (result.privacy) snapshot = composeDeviceLocalPrivacy(snapshot, result.privacy);
+  const effective = result.restoredBindings ?? next;
+  snapshot = composeDeviceLocalVaultBindings(snapshot, effective);
+  if (await vaultRepository.readFolderReview?.()) {
+    if (freshGrant && !lostGrant && !snapshot.localFolderReview)
+      await vaultRepository.setFolderReview?.(false);
+    else snapshot.localFolderReview = true;
+  }
   return {
-    snapshot: composeDeviceLocalVaultBindings(snapshot, next),
+    snapshot,
     operationId,
     rawSignature: optionsRawSignature(result.raw),
     didWrite: result.didWrite || bindingsChanged
   };
+}
+
+export function normalizeRaw(value: PlainStructuredValue | null): PlainStructuredObject {
+  if (value === null) return {};
+  const snapshot = snapshotPlainStructuredData(value);
+  if (!snapshot.ok || !record(snapshot.value))
+    throw new OptionsMutationError('OPTIONS_MUTATION_REJECTED');
+  return snapshot.value;
+}
+const hasVaultBindings = (
+  repository: OptionsRawStorageRepository
+): repository is OptionsRawStorageRepository & DeviceLocalVaultBindingRepository =>
+  'readVaultBindings' in repository &&
+  typeof repository.readVaultBindings === 'function' &&
+  'writeVaultBindings' in repository &&
+  typeof repository.writeVaultBindings === 'function';
+export function resolveVaultContext(
+  repository: OptionsRawStorageRepository,
+  command: OptionsMutationCommand
+): { repository: DeviceLocalVaultBindingRepository; source: 'rest' | 'vaultRouter' } | null {
+  if (!hasVaultBindings(repository)) return null;
+  if (
+    command.kind === 'patch' &&
+    !command.patches.some(({ path }) => path[0] === 'rest' || path[0] === 'vaultRouter')
+  )
+    return null;
+  const source =
+    command.kind === 'replace' && !('vaultRouter' in command.replacement) ? 'rest' : 'vaultRouter';
+  return { repository, source };
 }

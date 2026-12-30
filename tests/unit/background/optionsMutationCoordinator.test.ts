@@ -1,3 +1,15 @@
+import {
+  archiveRoutingCopy,
+  readRoutingReview,
+  RECOVERY_KEY,
+  ROUTING_CONFLICT_KEY,
+  type RoutingChoice
+} from '@shared/config/routingCopies';
+import { getTestRestUrls } from '../../fixtures/configTestHelpers';
+import { IncompleteRoutingError, SyncedOptionsStorage } from '@shared/config/routingStorage';
+import { legacyRoutingPages } from '../../utils/legacyRoutingPages';
+import type { RoutingRule } from '@shared/types';
+import { normalizeOptionsForTransfer } from '@options/utils/optionsTransfer';
 import { describe, expect, it, vi } from 'vitest';
 import type { StorageAreaService } from '../../../src/platform/interfaces/storage';
 import {
@@ -47,6 +59,8 @@ import {
   type OptionsPatch
 } from '../../../src/shared/types/optionsMutationMessages';
 
+const expectedTargetDigest: unknown = expect.stringMatching(/^[0-9a-f]{64}$/u);
+
 const privacy0: PrivacyPreferencesOptions = {
   analytics: false,
   errorReporting: false,
@@ -61,6 +75,18 @@ function requirePlainStructuredObject(value: PlainStructuredValue | null): Plain
 
 function clone<T>(value: T): T {
   return structuredClone(value);
+}
+
+function authorizedFolder(
+  raw: PlainStructuredObject,
+  localFolderId: string,
+  localFolderName: string
+) {
+  const runtime = decodeStoredOptions(raw).runtime;
+  const vault = runtime.vaultRouter?.vaults[0];
+  if (!vault) throw new Error('missing test vault');
+  Object.assign(vault, { localFolderId, localFolderName });
+  return captureDeviceLocalVaultBindings(runtime, 'vaultRouter');
 }
 class RawRepository implements OptionsRawStorageRepository {
   writes: PlainStructuredObject[] = [];
@@ -384,7 +410,11 @@ describe('OptionsMutationCoordinator', () => {
       opaqueRoot: { keep: true }
     });
     expect(repository.bindings.bindings).toEqual({
-      primary: { folderId: 'folder-primary', folderName: 'Primary Folder' }
+      primary: {
+        folderId: 'folder-primary',
+        folderName: 'Primary Folder',
+        targetDigest: expectedTargetDigest
+      }
     });
     expect(result.snapshot.vaultRouter?.vaults[0]?.localFolderId).toBe('folder-primary');
     expect(result.snapshot.privacyPreferences).toEqual(privacy);
@@ -445,7 +475,8 @@ describe('OptionsMutationCoordinator', () => {
     expect(repository.raw).toEqual(portable);
     expect(repository.bindings.bindings.primary).toEqual({
       folderId: 'folder-new',
-      folderName: 'New Folder'
+      folderName: 'New Folder',
+      targetDigest: expectedTargetDigest
     });
     expect(prepare).toHaveBeenCalledWith(expect.objectContaining({ writeRequired: false }));
   });
@@ -784,7 +815,13 @@ describe('OptionsMutationCoordinator', () => {
     await expect(repository.readPrivacy()).resolves.toEqual({ ...privacy0, analytics: true });
     await expect(repository.readVaultBindings()).resolves.toEqual({
       version: 1,
-      bindings: { primary: { folderId: 'folder-new', folderName: 'New Folder' } }
+      bindings: {
+        primary: {
+          folderId: 'folder-new',
+          folderName: 'New Folder',
+          targetDigest: expectedTargetDigest
+        }
+      }
     });
     expect(result.snapshot.privacyPreferences.analytics).toBe(true);
     expect(bindingWrite).toHaveBeenCalledOnce();
@@ -878,10 +915,8 @@ describe('OptionsMutationCoordinator', () => {
       opaqueRoot: { keep: true }
     };
     const repository = new VaultRawRepository(originalRaw);
-    repository.bindings = {
-      version: 1,
-      bindings: { primary: { folderId: 'folder-old', folderName: 'Old Folder' } }
-    };
+    const authorized = authorizedFolder(originalRaw, 'folder-old', 'Old Folder');
+    repository.bindings = authorized;
     const storage = createMemoryStorageService();
     const removeDirectory = vi
       .fn<(folderId: string) => Promise<void>>()
@@ -977,10 +1012,8 @@ describe('OptionsMutationCoordinator', () => {
       opaqueRoot: { keep: true }
     };
     const repository = new VaultRawRepository(originalRaw);
-    repository.bindings = {
-      version: 1,
-      bindings: { primary: { folderId: 'folder-old', folderName: 'Old Folder' } }
-    };
+    const authorized = authorizedFolder(originalRaw, 'folder-old', 'Old Folder');
+    repository.bindings = authorized;
     const storage = createMemoryStorageService();
     const journal = createVaultJournal(storage, repository);
     const execute = vi.fn<DeviceLocalPrivacyCommitter['execute']>(commitPortable(repository));
@@ -1015,10 +1048,7 @@ describe('OptionsMutationCoordinator', () => {
 
     expect(execute).toHaveBeenCalledOnce();
     expect(repository.raw).toEqual(originalRaw);
-    expect(repository.bindings).toEqual({
-      version: 1,
-      bindings: { primary: { folderId: 'folder-old', folderName: 'Old Folder' } }
-    });
+    expect(repository.bindings).toEqual(authorized);
   });
 
   it('lets two fresh coordinator instances resume one durable cleanup transaction', async () => {
@@ -1180,7 +1210,13 @@ describe('OptionsMutationCoordinator', () => {
 
     expect(repository.bindings).toEqual({
       version: 1,
-      bindings: { primary: { folderId: 'folder-old', folderName: 'Old Folder' } }
+      bindings: {
+        primary: {
+          folderId: 'folder-old',
+          folderName: 'Old Folder',
+          targetDigest: expectedTargetDigest
+        }
+      }
     });
     await expect(
       storage.local.get(DEVICE_LOCAL_VAULT_CLEANUP_JOURNAL_KEY)
@@ -1473,4 +1509,724 @@ describe('OptionsMutationCoordinator', () => {
     unsubscribe();
     expect(stop).toHaveBeenCalledOnce();
   });
+});
+
+describe('synchronized routing pages', () => {
+  function router(count: number, prefix = '文档') {
+    const rules: RoutingRule[] = Array.from({ length: count }, (_, i) => ({
+      id: 'rule-' + i,
+      type: 'url-pattern',
+      pattern: prefix + '/section-' + i + '/',
+      vaultId: 'work',
+      priority: i,
+      enabled: true
+    }));
+    return {
+      defaultVaultId: 'work',
+      vaults: [
+        {
+          id: 'work',
+          vault: 'Work',
+          name: 'Work',
+          httpsUrl: '',
+          httpUrl: '',
+          apiKey: 'fixture',
+          rules: rules.slice(1)
+        }
+      ],
+      rules: rules.slice(0, 1)
+    };
+  }
+  function migrated(count: number, prefix = '文档') {
+    const { vaults, rules, defaultVaultId } = router(count, prefix);
+    return { defaultVaultId, vaults: vaults.map((v) => ({ ...v, rules: [...v.rules, ...rules] })) };
+  }
+  function client(storage: ReturnType<typeof createMemoryStorageService>) {
+    const repo = new ChromeOptionsRepository(storage);
+    const committer = createDeviceLocalPrivacyCommitter(storage, repo);
+    const coordinator = createCoordinator(repo, {
+      deviceLocalPrivacyCommitter: committer,
+      deviceLocalVaultCleanupJournal: createConcreteVaultJournal(
+        storage,
+        repo,
+        committer,
+        async () => {}
+      )
+    });
+    return {
+      repo,
+      coordinator,
+      save: (count: number, prefix?: string) =>
+        coordinator.patch([{ path: ['vaultRouter'], value: router(count, prefix) }])
+    };
+  }
+  const key = 'zendio.vaultRules.v1.0';
+  async function seed(
+    storage: ReturnType<typeof createMemoryStorageService>,
+    count: number,
+    prefix?: string
+  ) {
+    const { vaultRouter, pages } = await legacyRoutingPages(router(count, prefix));
+    await storage.sync.setMany({ ...pages, options: { interfaceTheme: 'dark', vaultRouter } });
+  }
+  it.each([' team ', 'team ', '\u3000team'])(
+    'round-trips a directory only on the exact vault ID %j',
+    async (id) => {
+      const storage = createMemoryStorageService();
+      const { coordinator, repo } = client(storage);
+      const row = {
+        name: 'Team',
+        vault: 'Team',
+        httpsUrl: '',
+        httpUrl: '',
+        apiKey: '',
+        enabled: true
+      };
+      const first = { ...row, id: 'team' };
+      const second = { ...row, id, name: 'Other', vault: 'Other' };
+      const vaultRouter = { defaultVaultId: first.id, vaults: [first, second], rules: [] };
+      await coordinator.replace({ vaultRouter });
+      const before = (await repo.get()).vaultRouter;
+      if (!before) throw new Error('missing test router');
+      const changed = {
+        ...vaultRouter,
+        vaults: [first, { ...second, localFolderId: 'second-only', localFolderName: 'Second Only' }]
+      };
+      const result = await coordinator.patch(
+        [{ path: ['vaultRouter'], value: changed }],
+        [{ path: ['vaultRouter'], value: before }]
+      );
+      const restarted = client(storage);
+      await restarted.coordinator.initialize();
+      for (const snapshot of [result.snapshot, await repo.get(), await restarted.repo.get()]) {
+        expect(snapshot.vaultRouter?.vaults[0]?.localFolderId).toBeUndefined();
+        expect(snapshot.vaultRouter?.vaults[1]?.localFolderId).toBe('second-only');
+        expect(snapshot.rest.localFolderId).toBeUndefined();
+      }
+      expect(Object.keys((await restarted.repo.readVaultBindings()).bindings)).toEqual([second.id]);
+      expect(await storage.local.get(DEVICE_LOCAL_VAULT_CLEANUP_JOURNAL_KEY)).toBeUndefined();
+    }
+  );
+
+  it('keeps an inline router intact when a theme change alone would cross the sync limit', async () => {
+    const storage = createMemoryStorageService();
+    const { coordinator } = client(storage);
+    const vaultRouter = router(1);
+    const before = { vaultRouter };
+    const bytes = new TextEncoder().encode(JSON.stringify({ options: before })).length;
+    const first = vaultRouter.rules[0];
+    if (!first) throw new Error('Missing first rule');
+    first.description = '';
+    const overhead = new TextEncoder().encode(JSON.stringify({ options: before })).length - bytes;
+    first.description = 'x'.repeat(8185 - bytes - overhead);
+    await storage.sync.set('options', before);
+    expect(new TextEncoder().encode(JSON.stringify({ options: before })).length).toBe(8185);
+    await expect(
+      coordinator.patch([{ path: ['interfaceTheme'], value: 'dark' }])
+    ).rejects.toMatchObject({ code: 'OPTIONS_QUOTA_EXCEEDED' });
+    expect(await storage.sync.get('options')).toEqual(before);
+    expect(await storage.sync.get(key)).toBeUndefined();
+  });
+  it('rejects new oversized rules and imports, but reads and shrinks old paged configurations', async () => {
+    const storage = createMemoryStorageService();
+    const one = client(storage);
+    await one.save(2);
+    const before = await storage.sync.get('options');
+    await expect(one.save(100)).rejects.toMatchObject({ code: 'OPTIONS_QUOTA_EXCEEDED' });
+    await expect(one.coordinator.replace({ vaultRouter: router(100) })).rejects.toMatchObject({
+      code: 'OPTIONS_QUOTA_EXCEEDED'
+    });
+    expect(await storage.sync.get('options')).toEqual(before);
+    expect(await storage.sync.get(key)).toBeUndefined();
+    await seed(storage, 180, '📓');
+    const second = client(storage);
+    const snapshot = await second.repo.get();
+    expect(snapshot.vaultRouter).toMatchObject(migrated(180, '📓'));
+    expect(snapshot.interfaceTheme).toBe('dark');
+    const backup = normalizeOptionsForTransfer(snapshot, { mode: 'fullBackup' });
+    const portable = normalizeOptionsForTransfer(snapshot, { mode: 'portable' });
+    expect(JSON.stringify(backup)).not.toContain('__zendioVaultRulesV1');
+    expect(portable.vaultRouter?.vaults[0]?.apiKey).toBe('');
+    expect(portable.vaultRouter?.vaults[0]?.rules).toEqual(snapshot.vaultRouter?.vaults[0]?.rules);
+    await second.save(1);
+    expect((await one.repo.get()).vaultRouter).toMatchObject(migrated(1));
+    expect(await storage.sync.get(key)).toBeNull();
+  });
+
+  it.each([false, true])(
+    'remembers a removed local target after restart even with another valid folder=%s',
+    async (another) => {
+      const storage = createMemoryStorageService();
+      await storage.sync.set('options', { vaultRouter: router(1) });
+      await storage.local.set(DEVICE_LOCAL_VAULT_BINDINGS_KEY, {
+        version: 1,
+        bindings: {
+          old: { folderId: 'original', folderName: 'Local' },
+          ...(another
+            ? authorizedFolder({ vaultRouter: router(1) }, 'second', 'Other').bindings
+            : {})
+        }
+      });
+      const { coordinator } = client(storage);
+      await coordinator.initialize();
+      const restart = client(storage);
+      await restart.coordinator.initialize();
+      expect((await restart.repo.get()).localFolderReview).toBe(true);
+      expect(await storage.sync.get('options')).not.toHaveProperty('localFolderReview');
+      if (another)
+        expect((await restart.repo.get()).vaultRouter?.vaults[0]?.localFolderId).toBe('second');
+      const target = router(1);
+      const picked = {
+        ...target,
+        vaults: target.vaults.map((row) => ({
+          ...row,
+          localFolderId: 'fresh',
+          localFolderName: 'New'
+        }))
+      };
+      await restart.coordinator.patch([{ path: ['vaultRouter'], value: picked }]);
+      const approved = await restart.repo.get();
+      expect(approved.localFolderReview).toBeUndefined();
+      expect(approved.vaultRouter?.vaults[0]?.localFolderId).toBe('fresh');
+    }
+  );
+  it('selects root and nested occurrences by position without losing order, owners, priority or disabled state', async () => {
+    const storage = createMemoryStorageService();
+    const { coordinator } = client(storage);
+    await coordinator.initialize();
+    const vaultRouter = router(100);
+    const first = vaultRouter.vaults[0];
+    if (!first) throw Error('Missing row');
+    const candidate = first.rules[1];
+    if (!candidate) throw Error('Missing rule');
+    const other = {
+      ...first,
+      id: 'other',
+      name: 'Other',
+      rules: [{ ...candidate, vaultId: 'other' }]
+    };
+    const root = vaultRouter.rules[0];
+    const nested = first.rules[0];
+    if (!nested || !root) throw Error('Missing rules');
+    nested.id = root.id;
+    nested.enabled = false;
+    const legacy = await legacyRoutingPages({ ...vaultRouter, vaults: [first, other] });
+    const original = { options: { vaultRouter: legacy.vaultRouter }, ...legacy.pages };
+    await storage.sync.setMany(original);
+    const view = await readRoutingReview(storage);
+    const request: RoutingChoice = {
+      kind: 'routingReview',
+      action: 'migrate',
+      key: RECOVERY_KEY,
+      expected: view.expected
+    };
+    for (const positions of [[], [0, 0], [2, 1], [101], [-1], [1.5]]) {
+      await expect(coordinator.resolveRouting({ ...request, positions })).rejects.toMatchObject({
+        code: 'OPTIONS_REPLACEMENT_REJECTED'
+      });
+      expect(await readRoutingReview(storage)).toEqual(view);
+    }
+    const stale = { ...request, positions: [0, 1, 3, 100] };
+    await storage.sync.set(key, null);
+    await expect(coordinator.resolveRouting(stale)).rejects.toMatchObject({
+      code: 'EXTERNAL_SYNC_CONFLICT'
+    });
+    await storage.sync.setMany(original);
+    await coordinator.resolveRouting(stale);
+    expect(await storage.sync.get('options')).toMatchObject({
+      vaultRouter: {
+        rules: [root],
+        vaults: [{ rules: [nested, first.rules[2]] }, { rules: other.rules }]
+      }
+    });
+    expect(await storage.local.get(RECOVERY_KEY)).toEqual(original);
+  });
+  it.each([DEVICE_LOCAL_VAULT_BINDINGS_KEY, 'zendio.folderReview.v1'])(
+    'rejects decisions predating a change to %s',
+    async (localKey) => {
+      const storage = createMemoryStorageService();
+      const { coordinator } = client(storage);
+      await coordinator.initialize();
+      const original = { vaultRouter: router(1) };
+      await storage.sync.set('options', original);
+      const incoming = { incoming: { options: { vaultRouter: router(3) } } };
+      await storage.local.set(ROUTING_CONFLICT_KEY, incoming);
+      const { expected } = await readRoutingReview(storage);
+      await storage.local.set(
+        localKey,
+        localKey === DEVICE_LOCAL_VAULT_BINDINGS_KEY ? { version: 1, bindings: {} } : true
+      );
+      await expect(
+        coordinator.resolveRouting({
+          kind: 'routingReview',
+          action: 'restore',
+          key: ROUTING_CONFLICT_KEY,
+          expected,
+          positions: [0, 2]
+        })
+      ).rejects.toMatchObject({ code: 'EXTERNAL_SYNC_CONFLICT' });
+      expect(await storage.sync.get('options')).toEqual(original);
+      expect(await storage.local.get(ROUTING_CONFLICT_KEY)).toEqual(incoming);
+      expect(await storage.local.get(RECOVERY_KEY)).toBeUndefined();
+    }
+  );
+  it('checks the reviewed copy through the final sync read and keeps the newer local version', async () => {
+    const storage = createMemoryStorageService();
+    const { coordinator } = client(storage);
+    await coordinator.initialize();
+    const original = { vaultRouter: router(1) };
+    const changed = { incoming: { options: { vaultRouter: router(3) } } };
+    await storage.sync.set('options', original);
+    const first = { incoming: { options: { vaultRouter: router(2) } } };
+    await storage.local.set(ROUTING_CONFLICT_KEY, first);
+    const { expected } = await readRoutingReview(storage);
+    const stop = vi.fn();
+    vi.spyOn(storage.local, 'watchAll').mockImplementationOnce((notify) => {
+      const get = storage.sync.getMany.bind(storage.sync);
+      vi.spyOn(storage.sync, 'getMany').mockImplementationOnce(async (keys) => {
+        const data = await get(keys);
+        await storage.local.set(ROUTING_CONFLICT_KEY, changed);
+        notify({ [ROUTING_CONFLICT_KEY]: { oldValue: first, newValue: changed } });
+        return data;
+      });
+      return stop;
+    });
+    await expect(
+      coordinator.resolveRouting({
+        kind: 'routingReview',
+        action: 'restore',
+        key: ROUTING_CONFLICT_KEY,
+        expected,
+        positions: [1]
+      })
+    ).rejects.toMatchObject({ code: 'EXTERNAL_SYNC_CONFLICT' });
+    expect(await storage.sync.get('options')).toEqual(original);
+    expect(await storage.local.get(ROUTING_CONFLICT_KEY)).toEqual(changed);
+    expect(stop).toHaveBeenCalledOnce();
+  });
+  it('keeps small legacy pages read-only until a reviewed migration and archives the preimage', async () => {
+    const storage = createMemoryStorageService();
+    await seed(storage, 2);
+    const { coordinator } = client(storage);
+    const before = await readRoutingReview(storage);
+    await coordinator.initialize();
+    await expect(
+      coordinator.patch([{ path: ['interfaceTheme'], value: 'light' }])
+    ).rejects.toMatchObject({ code: 'OPTIONS_QUOTA_EXCEEDED' });
+    expect(await readRoutingReview(storage)).toEqual(before);
+    await coordinator.resolveRouting({
+      kind: 'routingReview',
+      action: 'migrate',
+      key: RECOVERY_KEY,
+      expected: before.expected
+    });
+    expect(await storage.sync.get(key)).toBeNull();
+    expect(await storage.local.get(RECOVERY_KEY)).toEqual(before.current);
+  });
+
+  it('preserves both collisions on quota, stale review, pending transactions and failed writes; only pops one confirmed copy', async () => {
+    const storage = createMemoryStorageService();
+    const { coordinator } = client(storage);
+    await coordinator.initialize();
+    const setup = { vaultRouter: router(1), interfaceTheme: 'light' };
+    await storage.sync.set('options', setup);
+    const local = storage.local;
+    const older = { incoming: { options: { vaultRouter: router(2), interfaceTheme: 'dark' } } };
+    const latest = { incoming: { options: { vaultRouter: router(150) } } };
+    await archiveRoutingCopy(local, ROUTING_CONFLICT_KEY, older);
+    const choice = async (action: RoutingChoice['action']): Promise<RoutingChoice> => ({
+      kind: 'routingReview',
+      action,
+      key: ROUTING_CONFLICT_KEY,
+      expected: (await readRoutingReview(storage)).expected
+    });
+    const stale = await choice('retain');
+    await archiveRoutingCopy(local, ROUTING_CONFLICT_KEY, latest);
+    await expect(coordinator.resolveRouting(stale)).rejects.toMatchObject({
+      code: 'EXTERNAL_SYNC_CONFLICT'
+    });
+    await expect(coordinator.resolveRouting(await choice('restore'))).rejects.toMatchObject({
+      code: 'OPTIONS_QUOTA_EXCEEDED'
+    });
+    const pending = 'deviceLocalVaultCleanupJournal';
+    await local.set(pending, { phase: 'compensating' });
+    await expect(coordinator.resolveRouting(await choice('retain'))).rejects.toMatchObject({
+      code: 'OPTIONS_STORAGE_FAILURE'
+    });
+    await local.remove(pending);
+    expect(await local.get(ROUTING_CONFLICT_KEY)).toEqual({ ...latest, olderCopies: [older] });
+    await expect(
+      coordinator.resolveRouting({ ...(await choice('delete')), index: 1 })
+    ).rejects.toMatchObject({ code: 'EXTERNAL_SYNC_CONFLICT' });
+    const secondReview = await readRoutingReview(storage);
+    await coordinator.resolveRouting(await choice('retain'));
+    expect(await readRoutingReview(storage)).toEqual(secondReview);
+    await coordinator.resolveRouting({ ...(await choice('delete')), index: 1 });
+    expect(await local.get(ROUTING_CONFLICT_KEY)).toEqual(latest);
+    await archiveRoutingCopy(local, ROUTING_CONFLICT_KEY, older);
+    await expect(
+      coordinator.resolveRouting({ ...(await choice('delete')), index: 1 })
+    ).rejects.toMatchObject({ code: 'EXTERNAL_SYNC_CONFLICT' });
+    const pendingReview = await readRoutingReview(storage);
+    await coordinator.resolveRouting(await choice('retain'));
+    expect(await readRoutingReview(storage)).toEqual(pendingReview);
+    await coordinator.resolveRouting({ ...(await choice('delete')), index: 1 });
+    expect(await local.get(ROUTING_CONFLICT_KEY)).toEqual(older);
+    const first = await choice('restore');
+    await storage.sync.set('options', { ...setup, interfaceTheme: 'system' });
+    await expect(coordinator.resolveRouting(first)).rejects.toMatchObject({
+      code: 'EXTERNAL_SYNC_CONFLICT'
+    });
+    const failure = vi.spyOn(storage.sync, 'set').mockRejectedValueOnce(new Error('offline'));
+    await expect(coordinator.resolveRouting(await choice('restore'))).rejects.toMatchObject({
+      code: 'OPTIONS_STORAGE_FAILURE'
+    });
+    failure.mockRestore();
+    expect(await local.get(ROUTING_CONFLICT_KEY)).toEqual(older);
+    await coordinator.resolveRouting(await choice('restore'));
+    expect(await storage.sync.get('options')).toMatchObject({ interfaceTheme: 'dark' });
+    expect(await local.get(RECOVERY_KEY)).toMatchObject({ options: { interfaceTheme: 'system' } });
+    await coordinator.resolveRouting(await choice('delete'));
+    expect(await local.get(ROUTING_CONFLICT_KEY)).toBeUndefined();
+  });
+  it('rejects incomplete or mixed generations and recovers when the right page arrives', async () => {
+    const storage = createMemoryStorageService();
+    const { repo } = client(storage);
+    await seed(storage, 100);
+    const old = await storage.sync.get(key);
+    await seed(storage, 100, 'new');
+    const current = await storage.sync.get<PlainStructuredObject>(key);
+    if (!current) throw new Error('Page missing');
+    await storage.sync.set(key, { ...current, checksum: -1 });
+    await expect(repo.get()).rejects.toThrow();
+    await storage.sync.remove(key);
+    await expect(repo.readRaw()).rejects.toThrow();
+    await storage.sync.set(key, old);
+    await expect(repo.get()).rejects.toThrow();
+    await storage.sync.set(key, current);
+    expect((await repo.get()).vaultRouter).toMatchObject(migrated(100, 'new'));
+  });
+
+  it('publishes once when a delayed rules page completes a pending generation', async () => {
+    const storage = createMemoryStorageService();
+    const { repo } = client(storage);
+    await seed(storage, 100);
+    const page = await storage.sync.get(key);
+    await storage.sync.remove(key);
+    const watch = vi.spyOn(storage.sync, 'watchAll');
+    const failure = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const listener = vi.fn<(options: CompleteOptions) => void>();
+    const stop = repo.onChange(listener);
+    try {
+      await vi.waitFor(() =>
+        expect(failure).toHaveBeenCalledWith(
+          expect.stringContaining('Failed to emit initial state'),
+          expect.any(Error)
+        )
+      );
+      expect(listener).not.toHaveBeenCalled();
+      const notify = watch.mock.calls[0]?.[0];
+      if (!notify) throw new Error('Missing rules page observer');
+      await storage.sync.set(key, page);
+      notify({ [key]: { newValue: page } });
+      await vi.waitFor(() => expect(listener).toHaveBeenCalledTimes(1));
+      expect(listener.mock.calls[0]?.[0].vaultRouter).toMatchObject(migrated(100));
+    } finally {
+      stop();
+      watch.mockRestore();
+      failure.mockRestore();
+    }
+  });
+
+  it('rejects oversize proposals before any write and preserves the previous rules', async () => {
+    const storage = createMemoryStorageService();
+    const { repo, save, coordinator } = client(storage);
+    await seed(storage, 100);
+    const batch = vi.spyOn(storage.sync, 'setMany');
+    await expect(save(600)).rejects.toMatchObject({ code: 'OPTIONS_QUOTA_EXCEEDED' });
+    await expect(
+      coordinator.patch([{ path: ['templates', 'article'], value: 'x'.repeat(8300) }])
+    ).rejects.toMatchObject({ code: 'OPTIONS_QUOTA_EXCEEDED' });
+    expect(batch).not.toHaveBeenCalled();
+    expect((await repo.get()).vaultRouter).toMatchObject(migrated(100));
+  });
+
+  async function recoveryId(repo: ChromeOptionsRepository) {
+    try {
+      await repo.get();
+    } catch (error) {
+      if (error instanceof IncompleteRoutingError && error.snapshotId) return error.snapshotId;
+      throw error;
+    }
+    throw new Error('expected damaged routing snapshot');
+  }
+
+  async function recovery(
+    storage: ReturnType<typeof createMemoryStorageService>,
+    coordinator: OptionsMutationCoordinator
+  ) {
+    const recoverySnapshot = await recoveryId(new ChromeOptionsRepository(storage));
+    return (replacement: Parameters<OptionsMutationCoordinator['replace']>[0]) =>
+      coordinator.execute({ kind: 'replace', replacement, recoverySnapshot });
+  }
+
+  it.each(['missing', 'mixed'])(
+    'restores a verified inline backup over a %s page without publishing partial rules',
+    async (fault) => {
+      const storage = createMemoryStorageService();
+      await seed(storage, 100);
+      const original = await storage.sync.get(key);
+      if (fault === 'missing') await storage.sync.remove(key);
+      else await storage.sync.set(key, (await legacyRoutingPages(router(100, 'other'))).pages[key]);
+      const { repo, coordinator } = client(storage);
+      await expect(repo.get()).rejects.toThrow();
+      await expect(
+        coordinator.patch([{ path: ['interfaceTheme'], value: 'dark' }])
+      ).rejects.toMatchObject({ code: 'OPTIONS_STORAGE_FAILURE' });
+      const backup = { vaultRouter: router(2) };
+      const restore = await recovery(storage, coordinator);
+      await expect(coordinator.replace(backup)).rejects.toMatchObject({
+        code: 'OPTIONS_STORAGE_FAILURE'
+      });
+      await restore(backup);
+      expect((await repo.get()).vaultRouter).toMatchObject(migrated(2));
+      await storage.sync.set(key, original);
+      expect((await repo.get()).vaultRouter).toMatchObject(migrated(2));
+      await expect(restore(backup)).rejects.toMatchObject({ code: 'EXTERNAL_SYNC_CONFLICT' });
+      expect((await repo.get()).vaultRouter).toMatchObject(migrated(2));
+    }
+  );
+
+  it('preserves local privacy, folder bindings and a copy of the torn snapshot, even across a failed restore', async () => {
+    const storage = createMemoryStorageService();
+    const { coordinator } = client(storage);
+    const consent = { ...privacy0, timestamp: 100, version: '1.0' };
+    const bindings = authorizedFolder({ vaultRouter: router(2) }, 'stored', 'Local');
+    expect(bindings.bindings.work?.targetDigest).toBeDefined();
+    await storage.local.set(DEVICE_LOCAL_PRIVACY_CONSENT_KEY, consent);
+    await storage.local.set(DEVICE_LOCAL_VAULT_BINDINGS_KEY, bindings);
+    await seed(storage, 100);
+    await storage.sync.remove(key);
+    const original = await storage.sync.get('options');
+    const restore = await recovery(storage, coordinator);
+    const backup = { vaultRouter: router(2), privacyPreferences: { ...privacy0, analytics: true } };
+    await expect(restore({})).rejects.toMatchObject({
+      code: 'OPTIONS_REPLACEMENT_REJECTED'
+    });
+    await expect(restore({ vaultRouter: router(100) })).rejects.toMatchObject({
+      code: 'OPTIONS_QUOTA_EXCEEDED'
+    });
+    const failure = vi
+      .spyOn(storage.sync, 'setMany')
+      .mockRejectedValueOnce(new Error('interrupted'));
+    await expect(restore(backup)).rejects.toMatchObject({
+      code: 'OPTIONS_STORAGE_FAILURE'
+    });
+    expect(await storage.sync.get('options')).toEqual(original);
+    failure.mockRestore();
+    const result = await restore(backup);
+    expect(result.snapshot.privacyPreferences.analytics).toBe(false);
+    expect(await storage.local.get(DEVICE_LOCAL_PRIVACY_CONSENT_KEY)).toEqual(consent);
+    expect(await storage.local.get(DEVICE_LOCAL_VAULT_BINDINGS_KEY)).toEqual(bindings);
+    expect(await storage.local.get('zendio.damagedRoutingSnapshot.v1')).toMatchObject({
+      options: original
+    });
+    expect(JSON.stringify(await storage.sync.get('options'))).not.toContain('localFolderId');
+  });
+
+  it('keeps an ID-only legacy handle in the recovery archive without activating it even for identical rows', async () => {
+    const storage = createMemoryStorageService();
+    const { coordinator, repo } = client(storage);
+    const previous = {
+      version: 1,
+      bindings: { work: { folderId: 'unverified', folderName: 'Local' } }
+    };
+    await storage.local.set(DEVICE_LOCAL_VAULT_BINDINGS_KEY, previous);
+    await seed(storage, 100);
+    await storage.sync.remove(key);
+    const restore = await recovery(storage, coordinator);
+    const result = await restore({ vaultRouter: router(2) });
+    for (const snapshot of [result.snapshot, await repo.get()]) {
+      expect(snapshot.vaultRouter?.vaults[0]?.localFolderId).toBeUndefined();
+      expect(snapshot.rest.localFolderId).toBeUndefined();
+    }
+    expect(await storage.local.get('zendio.damagedRoutingSnapshot.v1')).toMatchObject({
+      previousBindings: previous
+    });
+  });
+
+  it.each(['root', 'page'])(
+    'detects %s drift during the last async recovery check',
+    async (part) => {
+      const storage = createMemoryStorageService();
+      const { coordinator } = client(storage);
+      await seed(storage, 100);
+      const page = await storage.sync.get(key);
+      await storage.sync.remove(key);
+      const restore = await recovery(storage, coordinator);
+      const read = storage.sync.getMany.bind(storage.sync);
+      const remote = { vaultRouter: migrated(1, 'remote'), interfaceTheme: 'light' };
+      let checks = 0;
+      const hook = vi.spyOn(storage.sync, 'getMany').mockImplementation(async (keys) => {
+        const damaged = await read(keys);
+        if (++checks === 3) {
+          if (part === 'root') await storage.sync.set('options', remote);
+          else await storage.sync.set(key, page);
+        }
+        return damaged;
+      });
+      try {
+        await expect(restore({ vaultRouter: router(2) })).rejects.toMatchObject({
+          code: 'EXTERNAL_SYNC_CONFLICT'
+        });
+        const expected =
+          part === 'root' ? remote : { vaultRouter: router(100), interfaceTheme: 'dark' };
+        expect(await new SyncedOptionsStorage(storage.sync).read()).toEqual(expected);
+      } finally {
+        hook.mockRestore();
+      }
+    }
+  );
+
+  it('preserves the overwritten sync preimage locally if an interleaved write was already dispatched', async () => {
+    const storage = createMemoryStorageService();
+    const { coordinator } = client(storage);
+    await seed(storage, 100);
+    await storage.sync.remove(key);
+    const restore = await recovery(storage, coordinator);
+    const remote = { vaultRouter: migrated(2, 'remote'), interfaceTheme: 'light' };
+    const set = storage.sync.setMany.bind(storage.sync);
+    const stop = vi.fn();
+    vi.spyOn(storage.sync, 'watchAll').mockImplementation((onChange) => {
+      vi.spyOn(storage.sync, 'setMany').mockImplementationOnce(async (entries) => {
+        await storage.sync.set('options', remote);
+        await set(entries);
+        onChange({ options: { oldValue: remote, newValue: entries.options } });
+      });
+      return stop;
+    });
+    await expect(restore({ vaultRouter: router(1) })).rejects.toMatchObject({
+      code: 'EXTERNAL_SYNC_CONFLICT'
+    });
+    expect(stop).toHaveBeenCalledOnce();
+    expect(await storage.local.get('zendio.conflictingRoutingSnapshot.v1')).toMatchObject({
+      incoming: { options: remote }
+    });
+  });
+
+  it('abandons restoration when a delayed page completes the generation before the write', async () => {
+    const storage = createMemoryStorageService();
+    const { repo, coordinator } = client(storage);
+    await seed(storage, 100);
+    const original = await storage.sync.get(key);
+    await storage.sync.remove(key);
+    const restore = await recovery(storage, coordinator);
+    const set = storage.local.set.bind(storage.local);
+    vi.spyOn(storage.local, 'set').mockImplementation(async (name, value) => {
+      await set(name, value);
+      if (name === 'zendio.damagedRoutingSnapshot.v1') await storage.sync.set(key, original);
+    });
+    await expect(restore({ vaultRouter: router(2) })).rejects.toMatchObject({
+      code: 'EXTERNAL_SYNC_CONFLICT'
+    });
+    expect((await repo.get()).vaultRouter).toMatchObject(migrated(100));
+  });
+
+  it.each(['inline', 'different-generation', 'same-generation-root-change', 'complete'])(
+    'rejects stale recovery before it can touch local state: %s',
+    async (drift) => {
+      const storage = createMemoryStorageService();
+      const { coordinator } = client(storage);
+      await seed(storage, 100);
+      const original = await storage.sync.get(key);
+      await storage.sync.remove(key);
+      const restore = await recovery(storage, coordinator);
+      if (drift === 'inline') await storage.sync.set('options', { vaultRouter: migrated(2) });
+      if (drift === 'different-generation') {
+        await seed(storage, 100, 'remote');
+        await storage.sync.remove(key);
+      }
+      if (drift === 'same-generation-root-change') {
+        const before = await storage.sync.get<PlainStructuredObject>('options');
+        await storage.sync.set('options', { ...before, interfaceTheme: 'light' });
+      }
+      if (drift === 'complete') await storage.sync.set(key, original);
+      const current = await storage.sync.get('options');
+      const consent = { ...privacy0, timestamp: 99, version: '1.0' };
+      const bindings = { version: 1, bindings: { work: { folderName: 'local', folderId: 'old' } } };
+      await storage.local.set(DEVICE_LOCAL_PRIVACY_CONSENT_KEY, consent);
+      await storage.local.set(DEVICE_LOCAL_VAULT_BINDINGS_KEY, bindings);
+      await expect(
+        restore({ vaultRouter: router(1), privacyPreferences: { ...privacy0, analytics: true } })
+      ).rejects.toMatchObject({ code: 'EXTERNAL_SYNC_CONFLICT' });
+      expect(await storage.sync.get('options')).toEqual(current);
+      expect(await storage.local.get('zendio.damagedRoutingSnapshot.v1')).toBeUndefined();
+      expect(await storage.local.get(DEVICE_LOCAL_PRIVACY_CONSENT_KEY)).toEqual(consent);
+      expect(await storage.local.get(DEVICE_LOCAL_VAULT_BINDINGS_KEY)).toEqual(bindings);
+    }
+  );
+
+  it.each(['default', 'work'])(
+    'quarantines an incompatible folder binding when a backup reuses %s',
+    async (id) => {
+      const storage = createMemoryStorageService();
+      const { repo, coordinator } = client(storage);
+      const { vaults } = router(100);
+      const prior = {
+        ...vaults[0],
+        id,
+        name: 'Original',
+        vault: 'Original',
+        httpsUrl: getTestRestUrls('original.test').httpsUrl,
+        httpUrl: '',
+        apiKey: 'fixture-only'
+      };
+      const rules = router(100).vaults.flatMap((v) => v.rules.map((r) => ({ ...r, vaultId: id })));
+      const legacy = await legacyRoutingPages({
+        vaults: [{ ...prior, rules }],
+        defaultVaultId: id
+      });
+      await storage.sync.setMany({ options: { vaultRouter: legacy.vaultRouter }, ...legacy.pages });
+      await storage.sync.remove(key);
+      const bindings = {
+        version: 1,
+        bindings: { [id]: { folderName: 'Original', folderId: 'old' } }
+      };
+      await storage.local.set(DEVICE_LOCAL_VAULT_BINDINGS_KEY, bindings);
+      const restore = await recovery(storage, coordinator);
+      const backup = {
+        vaultRouter: {
+          defaultVaultId: id,
+          vaults: [
+            {
+              ...prior,
+              rules: [],
+              name: 'Imported',
+              vault: 'Imported',
+              httpsUrl: getTestRestUrls('imported.test').httpsUrl
+            }
+          ]
+        }
+      };
+      const interrupted = vi
+        .spyOn(storage.sync, 'setMany')
+        .mockRejectedValueOnce(new Error('recovery interrupted'));
+      await expect(restore(backup)).rejects.toMatchObject({ code: 'OPTIONS_STORAGE_FAILURE' });
+      interrupted.mockRestore();
+      expect(await storage.local.get(DEVICE_LOCAL_VAULT_BINDINGS_KEY)).toEqual(bindings);
+      const result = await restore(backup);
+      for (const snap of [result.snapshot, await repo.get(), await client(storage).repo.get()]) {
+        expect(snap.vaultRouter?.vaults[0]?.name).toBe('Imported');
+        expect(snap.vaultRouter?.vaults[0]?.localFolderId).toBeUndefined();
+        expect(snap.rest.localFolderId).toBeUndefined();
+      }
+      expect(await storage.local.get(DEVICE_LOCAL_VAULT_BINDINGS_KEY)).toEqual({
+        version: 1,
+        bindings: {}
+      });
+      expect(await storage.local.get('zendio.damagedRoutingSnapshot.v1')).toMatchObject({
+        previousBindings: bindings
+      });
+    }
+  );
 });
