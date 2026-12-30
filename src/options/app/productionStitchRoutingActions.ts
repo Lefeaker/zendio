@@ -1,4 +1,3 @@
-import { showRoutingReview } from './routingReview';
 import { getService, TOKENS } from '@shared/di';
 import type { PlatformServices } from '@platform/types';
 import type { IOptionsRepository } from '@shared/repositories';
@@ -19,6 +18,7 @@ export function createProductionRoutingActions(
   return {
     'maintenance:reviewRouting': () =>
       context.runPersistenceTask('maintenance:reviewRouting', async () => {
+        const { showRoutingReview } = await import('./routingReview');
         const messages = context.getMessages();
         if (messages && context.isActive())
           await showRoutingReview(

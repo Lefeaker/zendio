@@ -1,5 +1,4 @@
 import { showRoutingRecovery } from './routingRecovery';
-import { showRoutingReview } from './routingReview';
 import type { FileSystemAccessService } from '@platform/interfaces/fileSystemAccess';
 import { applyElementLanguage } from '@i18n/elementLanguage';
 import {
@@ -175,6 +174,7 @@ export async function bootstrapOptionsApp(
 
   mountedShell.refreshOptions(controller.getSnapshot?.() ?? stored);
   await applyOptionsSnapshot();
+  const { showRoutingReview } = await import('./routingReview');
   registerCleanup(await showRoutingReview(storage, repository, await getOptionsMessages()));
   await trackInitialOptionsTelemetry();
 }

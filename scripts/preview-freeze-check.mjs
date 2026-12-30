@@ -34,7 +34,7 @@ const REQUIRED_EQUAL_COMPARISONS = new Set([
   'production source options/index.html vs latest built options/index.html'
 ]);
 const STANDALONE = 'current generated standalone preview';
-const STANDALONE_SHA256 = 'be2128a1be670bcb48d0e259ab071ad3acd1e0d9e36f2f3912aa52c08c2e8171';
+const STANDALONE_SHA256 = '44661b81cf76edf8d9713b534ec7b82f791c81489527b31c161fc0c491478ec1';
 const ALLOWED_PREVIEW_DRIFT = new Map([
   [
     'original reference index.html vs current generated preview index.html',
@@ -133,7 +133,9 @@ const ALLOWED_PREVIEW_DRIFT = new Map([
       // v0.4.1 updates the version label and adds a summary and three changelog bullets.
       // Multipart video adds four messages, grouped timestamps and part-specific
       // screenshot controls to both preview bundles and the embedded standalone page.
-      rightSha256: '023c43b826d33ea0bfeae983062591246c8de68ab4bb02139c6954b057dc4c0c'
+      // Routing adds the local backup action, recovery messages and destination
+      // metadata to both previews. The standalone page also embeds the dialog styles.
+      rightSha256: 'a1a57911a4266ac1284fb357ba89b456e888c6f18f504debe2435b4be21d15d1'
     }
   ]
 ]);
