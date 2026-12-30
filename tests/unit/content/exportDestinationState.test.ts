@@ -71,6 +71,8 @@ function requiredDetails(root: ParentNode, selector: string): HTMLDetailsElement
   return element;
 }
 
+const manualPreviewKey: unknown = expect.stringMatching(/^manual:[a-f0-9]{64}$/u);
+
 describe('real destination renderer event ownership', () => {
   it('dispatches newly inserted nested options exactly once through a stable container', () => {
     const seen: string[] = [];
@@ -255,6 +257,79 @@ function createRepository(initial: CompleteOptions) {
 }
 
 describe('ContentExportDestinationState live runtime projection', () => {
+  it('keeps the folder prompt through refresh and dispatches only a reviewed REST choice or Downloads', async () => {
+    const options = createOptions([createVault('default', 'Notes')]);
+    const row = options.vaultRouter?.vaults[0];
+    if (!row) throw new Error('Missing vault');
+    delete row.localFolderId;
+    delete row.localFolderName;
+    row.apiKey = 'fixture';
+    options.localFolderReview = true;
+    const state = new ContentExportDestinationState(
+      createRepository(options).repository,
+      createPayload
+    );
+    expect((await state.refresh())?.label).toContain('previous folder');
+    expect(await state.confirm(() => {})).toBe(false);
+    expect(state.dispatchMetadata).toBeUndefined();
+    expect(state.currentPreview?.setupUrl).toBeTruthy();
+    state.select('vault:default');
+    expect((await state.refresh())?.label).toContain('REST');
+    expect(await state.confirm(() => {})).toBe(true);
+    expect(state.dispatchMetadata?.previewKey).toMatch(/^manual:/);
+    state.select('downloads');
+    await state.refresh();
+    expect(await state.confirm(() => {})).toBe(true);
+    expect(state.dispatchMetadata).toEqual({ kind: 'downloads' });
+  });
+  it('clears a previous automatic choice when routing is blocked and allows a manual recovery', async () => {
+    const options = createOptions([
+      createVault('default', 'Notes'),
+      createVault('other', 'Research')
+    ]);
+    const fixture = createRepository(options);
+    const state = new ContentExportDestinationState(fixture.repository, createPayload);
+    expect((await state.refresh())?.id).toBe('vault:default');
+    if (!options.vaultRouter) throw new Error('Router fixture missing');
+    options.vaultRouter.rules = [
+      {
+        id: 'r',
+        type: 'url-pattern',
+        pattern: 'a'.repeat(4097),
+        vaultId: 'other',
+        enabled: true,
+        priority: 1
+      }
+    ];
+    const preview = await state.refresh();
+    expect(preview?.options.map((option) => option.selected)).toEqual([false, false, false]);
+    expect(preview?.label).toContain('Choose another destination');
+    expect(state.metadata).toBeUndefined();
+    expect(() => state.requireExportTarget()).toThrow('VAULT_ROUTING_LIMIT');
+    // A retry must not silently authorize the automatic target after recovery.
+    options.vaultRouter.rules = [];
+    expect((await state.refresh())?.id).toBe('');
+    const reopened = new ContentExportDestinationState(fixture.repository, createPayload);
+    expect((await reopened.refresh())?.id).toBe('vault:default');
+    const rollback = state.selectWithRollback('downloads');
+    expect((await state.refresh())?.id).toBe('downloads');
+    rollback();
+    expect(state.metadata).toBeUndefined();
+    expect(state.hasExplicitSelection).toBe(false);
+    expect(state.currentPreview?.id).toBe('');
+    expect((await state.refresh())?.id).toBe('');
+    state.select('vault:other');
+    expect((await state.refresh())?.id).toBe('vault:other');
+    expect(state.metadata).toEqual({
+      kind: 'vault',
+      vaultId: 'other',
+      previewKey: manualPreviewKey
+    });
+    state.select('downloads');
+    expect((await state.refresh())?.id).toBe('downloads');
+    expect(state.metadata).toEqual({ kind: 'downloads' });
+  });
+
   it('inserts and renames destination options without replacing the mounted row', () => {
     const root = document.createElement('div');
     root.innerHTML = `
@@ -342,6 +417,10 @@ describe('ContentExportDestinationState live runtime projection', () => {
       );
     });
     expect(state.metadata).toEqual({ kind: 'vault', vaultId: 'default' });
+    // Changing the actual vault under the same ID refreshes the label only.
+    expect(() => state.requireExportTarget()).toThrow('VAULT_ROUTING_LIMIT');
+    await state.refresh();
+    expect(() => state.requireExportTarget()).toThrow('VAULT_ROUTING_LIMIT');
   });
 
   it('keeps an explicit Downloads selection across later repository changes', async () => {
@@ -386,7 +465,10 @@ describe('ContentExportDestinationState live runtime projection', () => {
     fixture.emit(createOptions([]));
 
     await vi.waitFor(() => {
-      expect(state.metadata).toEqual({ kind: 'vault', vaultId: 'vault-a' });
+      expect(state.metadata).toEqual({
+        kind: 'vault',
+        vaultId: 'vault-a'
+      });
       expect(state.currentPreview).toMatchObject({ id: 'vault:vault-a', label: 'Vault A' });
       expect(state.hasExplicitSelection).toBe(true);
       expect(root.querySelector('[data-destination-id="vault:vault-a"]')).toBeNull();
@@ -568,5 +650,91 @@ describe('ContentExportDestinationState live runtime projection', () => {
 
     expect(fixture.unsubscribe).toHaveBeenCalledTimes(1);
     expect(updates).not.toHaveBeenCalled();
+  });
+
+  it.each([true, false])(
+    'blocks a stale choice after a read failure (manual=%s)',
+    async (manual) => {
+      const fixture = createRepository(createOptions([createVault('default', 'Original')]));
+      const state = new ContentExportDestinationState(fixture.repository, createPayload);
+      if (manual) state.select('vault:default');
+      await state.refresh();
+      vi.mocked(fixture.repository.get).mockRejectedValueOnce(new Error('read failed'));
+      await state.refresh();
+      expect(() => state.requireExportTarget()).toThrow('VAULT_ROUTING_LIMIT');
+      expect(state.currentPreview?.id).toBe('');
+      expect(state.metadata).toBeUndefined();
+      const reopened = new ContentExportDestinationState(fixture.repository, createPayload);
+      reopened.applyMetadata(state.metadata, true);
+      await reopened.refresh();
+      await expect(reopened.checkedTarget(vi.fn())).rejects.toThrow('VAULT_ROUTING_LIMIT');
+    }
+  );
+
+  it('requires a fresh choice for a destinationless draft even if a previous session already selected a vault', async () => {
+    const fixture = createRepository(createOptions([createVault('default', 'Original')]));
+    const state = new ContentExportDestinationState(fixture.repository, createPayload);
+    await state.refresh();
+    state.select('vault:default');
+    await state.refresh();
+    state.applyMetadata(undefined, true);
+    expect((await state.refresh())?.id).toBe('');
+    await expect(state.checkedTarget(vi.fn())).rejects.toThrow('VAULT_ROUTING_LIMIT');
+    expect(state.metadata).toBeUndefined();
+    state.select('vault:default');
+    await state.refresh();
+    expect((await state.checkedTarget(vi.fn()))?.id).toBe('vault:default');
+    const restored = new ContentExportDestinationState(fixture.repository, createPayload);
+    restored.applyMetadata(state.metadata, true);
+    await restored.refresh();
+    expect((await restored.checkedTarget(vi.fn()))?.id).toBe('vault:default');
+  });
+
+  it('pins a manual destination even when the same ID is reused', async () => {
+    const options = createOptions([createVault('default', 'Original')]);
+    const fixture = createRepository(options);
+    const state = new ContentExportDestinationState(fixture.repository, createPayload);
+    await state.refresh();
+    state.select('vault:default');
+    await state.refresh();
+    const saved = state.metadata;
+    if (!options.vaultRouter) throw new Error('Missing fixture');
+    options.vaultRouter.vaults[0].httpUrl = 'http://localhost:27197';
+    await state.refresh();
+    expect(() => state.requireExportTarget()).toThrow('VAULT_ROUTING_LIMIT');
+    const restored = new ContentExportDestinationState(fixture.repository, createPayload);
+    restored.applyMetadata(saved);
+    await restored.refresh();
+    expect(() => restored.requireExportTarget()).toThrow('VAULT_ROUTING_LIMIT');
+    restored.select('vault:default');
+    await restored.refresh();
+    expect(restored.requireExportTarget()?.id).toBe('vault:default');
+  });
+
+  it('requires reselection after an automatic preview changes during confirmation', async () => {
+    const options = createOptions([createVault('default', 'Original')]);
+    const fixture = createRepository(options);
+    const state = new ContentExportDestinationState(fixture.repository, createPayload);
+    await state.refresh();
+    if (!options.vaultRouter) throw new Error('Missing fixture');
+    options.vaultRouter.vaults[0].apiKey = 'different';
+    await expect(state.checkedTarget(vi.fn())).rejects.toThrow('VAULT_ROUTING_LIMIT');
+    await state.refresh();
+    expect(() => state.requireExportTarget()).toThrow('VAULT_ROUTING_LIMIT');
+    const restored = new ContentExportDestinationState(fixture.repository, createPayload);
+    restored.applyMetadata(state.metadata, true);
+    await restored.refresh();
+    await expect(restored.checkedTarget(vi.fn())).rejects.toThrow('VAULT_ROUTING_LIMIT');
+    restored.select('vault:default');
+    await restored.refresh();
+    expect((await restored.checkedTarget(vi.fn()))?.id).toBe('vault:default');
+  });
+
+  it('cannot turn a missing hand-picked vault into an unchecked queued request', async () => {
+    const fixture = createRepository(createOptions([]));
+    const state = new ContentExportDestinationState(fixture.repository, createPayload);
+    state.applyMetadata({ kind: 'vault', vaultId: 'missing' });
+    await state.refresh();
+    await expect(state.checkedTarget(vi.fn())).rejects.toThrow('VAULT_ROUTING_LIMIT');
   });
 });

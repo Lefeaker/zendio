@@ -247,7 +247,7 @@ export class VideoSession {
       this.applyHint('ready');
       return;
     }
-    await this.ensureControllers(options.destinationBootstrap !== undefined);
+    await this.ensureControllers(options.destinationBootstrap?.provenance === 'explicit');
     this.isCleaningUp = false;
     const assertRestorePage = () =>
       assertSessionDraftRestorePage(this.dependencies.initialClaimedDraft, this.doc.location.href);

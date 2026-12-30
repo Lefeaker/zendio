@@ -85,10 +85,30 @@ type ForwardBindings = {
   bindings: Record<string, { folderId: string; folderName: string }>;
 };
 type ForwardPrivacyMarker = 'prepared' | 'commit-ready';
+// Construct deployed binding records independently of the extension's reader.
+// Fixtures without this proof represent legacy, inactive handles.
+function primaryFolder(folderId: string, folderName: string) {
+  const targetDigest = createHash('sha256')
+    .update(
+      JSON.stringify([
+        'zendio.local-folder.v1',
+        'primary',
+        folderId,
+        'Primary',
+        'Primary',
+        '',
+        '',
+        '',
+        []
+      ])
+    )
+    .digest('hex');
+  return { folderId, folderName, targetDigest };
+}
 const forwardPreviousBindings: ForwardBindings = {
   version: 1,
   bindings: {
-    primary: { folderId: cleanupFolderId, folderName: 'Cleanup Journal Vault' }
+    primary: primaryFolder(cleanupFolderId, 'Cleanup Journal Vault')
   }
 };
 const forwardProposedBindings: ForwardBindings = { version: 1, bindings: {} };
@@ -2882,6 +2902,9 @@ test.describe('Options cross-context mutation authority', () => {
         options: {
           rest: {
             vault: 'Primary',
+            apiKey: '',
+            httpUrl: '',
+            httpsUrl: '',
             localFolderId: 'foreign-rest-folder',
             localFolderName: 'Foreign Rest Folder'
           },
@@ -2945,7 +2968,7 @@ test.describe('Options cross-context mutation authority', () => {
     expect(localBindings).toEqual({
       version: 1,
       bindings: {
-        primary: { folderId: 'folder-primary', folderName: 'Primary Folder' }
+        primary: primaryFolder('folder-primary', 'Primary Folder')
       }
     });
 
@@ -3008,7 +3031,63 @@ test.describe('Options cross-context mutation authority', () => {
     }
   });
 
-  test('F04 migrates duplicate Vault identity and canonical bindings across restart', async () => {
+  test('suspends a native directory after same-ID sync across restart and preserves unproven legacy handles', async () => {
+    await seedNativeCleanupDirectory(background);
+    const row = forwardPortablePreimage.vaultRouter.vaults[0];
+    const granted = await sendPatch(first, ['vaultRouter'], {
+      defaultVaultId: row.id,
+      vaults: [{ ...row, localFolderId: cleanupFolderId, localFolderName: 'Cleanup Journal Vault' }]
+    });
+    expect(granted).toMatchObject({
+      success: true,
+      result: {
+        snapshot: { vaultRouter: { vaults: [{ id: row.id, localFolderId: cleanupFolderId }] } }
+      }
+    });
+    const remote = { ...row, vault: 'Another Vault', httpUrl: 'http://127.0.0.1:27123' };
+    await second.evaluate(
+      (vault) =>
+        chrome.storage.sync.set({
+          options: { vaultRouter: { defaultVaultId: vault.id, vaults: [vault] } }
+        }),
+      remote
+    );
+    const expectInactive = async (stored: ForwardBindings) => {
+      const response = await sendOptionsMigration(first);
+      expect(response.success).toBe(true);
+      const router = response.result?.snapshot?.vaultRouter;
+      if (!isJsonRecord(router) || !Array.isArray(router.vaults))
+        throw new Error('Routing snapshot missing');
+      expect(router.vaults[0]).toMatchObject(remote);
+      expect(router.vaults[0]).not.toHaveProperty('localFolderId');
+      expect(response.result?.snapshot?.rest).not.toHaveProperty('localFolderId');
+      expect((await readForwardSemanticState(first)).bindings).toEqual(stored);
+      expect(await readNativeCleanupDirectory(background)).toEqual({
+        handlePresent: true,
+        nativeHandle: true,
+        sameDirectory: true,
+        contents: 'Vault contents survive registry cleanup.'
+      });
+    };
+    await expectInactive(forwardPreviousBindings);
+    await context.close();
+    const restarted = await launchRestartProfile(userDataDir);
+    context = restarted.context;
+    background = restarted.worker;
+    first = restarted.page;
+    await expectInactive(forwardPreviousBindings);
+    const legacy: ForwardBindings = {
+      version: 1,
+      bindings: { primary: { folderId: cleanupFolderId, folderName: 'Cleanup Journal Vault' } }
+    };
+    await first.evaluate(
+      (bindings) => chrome.storage.local.set({ deviceLocalVaultBindings: bindings }),
+      legacy
+    );
+    await expectInactive(legacy);
+  });
+
+  test('F04 migrates duplicate Vault identity without activating legacy bindings across restart', async () => {
     await Promise.all([first.close(), second.close()]);
     await seedF04DuplicateState(background);
 
@@ -3097,18 +3176,10 @@ test.describe('Options cross-context mutation authority', () => {
           { id: 'legacy-unique', vaultId: 'unique' }
         ],
         vaults: [
-          {
-            id: 'shared',
-            localFolderId: 'folder-canonical',
-            localFolderName: 'Canonical Folder'
-          },
+          { id: 'shared' },
           { id: 'shared~legacy-duplicate-2-2' },
           { id: 'shared~legacy-duplicate-2' },
-          {
-            id: 'unique',
-            localFolderId: 'folder-unique',
-            localFolderName: 'Unique Folder'
-          }
+          { id: 'unique' }
         ]
       }
     });
@@ -3116,8 +3187,12 @@ test.describe('Options cross-context mutation authority', () => {
     if (!isJsonRecord(snapshotVaults) || !Array.isArray(snapshotVaults.vaults)) {
       throw new Error('F04 migration snapshot missing.');
     }
-    expect(snapshotVaults.vaults[1]).not.toHaveProperty('localFolderId');
-    expect(snapshotVaults.vaults[2]).not.toHaveProperty('localFolderId');
+    // Legacy handles remain in local storage for recovery. Neither the first
+    // duplicate nor an unrelated ID may silently acquire the old authorization.
+    for (const vault of snapshotVaults.vaults) {
+      expect(vault).not.toHaveProperty('localFolderId');
+      expect(vault).not.toHaveProperty('localFolderName');
+    }
 
     await assertMigrated(background);
     const repeated = await sendOptionsMigration(first);
@@ -3135,10 +3210,10 @@ test.describe('Options cross-context mutation authority', () => {
     await expect(storageNav).toHaveClass(/is-active/u);
     await expect(
       first.locator('.local-folder-trigger').filter({ hasText: 'Canonical Folder' })
-    ).toHaveCount(1);
+    ).toHaveCount(0);
     await expect(
       first.locator('.local-folder-trigger').filter({ hasText: 'Unique Folder' })
-    ).toHaveCount(1);
+    ).toHaveCount(0);
     await expect(first.getByText('Orphan Folder', { exact: true })).toHaveCount(0);
     await expect(first.locator('.storage-vault-table-scroll tbody tr')).toHaveCount(4);
     const routingRows = first.locator('.routing-rules-table-scroll tbody tr');
@@ -3310,7 +3385,7 @@ test.describe('Options cross-context mutation authority', () => {
       opaqueRoot: { keep: ['failure-atomic', 1] }
     };
     await first.evaluate(
-      ({ options }) =>
+      ({ options, binding }) =>
         Promise.all([
           chrome.storage.sync.set({ options }),
           chrome.storage.local.set({
@@ -3324,12 +3399,12 @@ test.describe('Options cross-context mutation authority', () => {
             deviceLocalVaultBindings: {
               version: 1,
               bindings: {
-                primary: { folderId: 'folder-old', folderName: 'Old Folder' }
+                primary: binding
               }
             }
           })
         ]),
-      { options: portablePrestate }
+      { options: portablePrestate, binding: primaryFolder('folder-old', 'Old Folder') }
     );
     await Promise.all([
       first.reload({ waitUntil: 'domcontentloaded' }),
@@ -3412,7 +3487,7 @@ test.describe('Options cross-context mutation authority', () => {
     expect(stateAfterFailure.local.analytics_config).toMatchObject({ debugMode: false });
     expect(stateAfterFailure.local.deviceLocalVaultBindings).toEqual({
       version: 1,
-      bindings: { primary: { folderId: 'folder-old', folderName: 'Old Folder' } }
+      bindings: { primary: primaryFolder('folder-old', 'Old Folder') }
     });
     const publishedChanges = await observation.evaluate(({ state, listener }) => {
       chrome.storage.onChanged.removeListener(listener);
@@ -3776,22 +3851,17 @@ test.describe('Options cross-context mutation authority', () => {
       opaqueRoot: { keep: ['b09', 1] }
     } satisfies JsonRecord;
     await first.evaluate(
-      ({ cleanupKey, folderId, portable }) =>
+      ({ cleanupKey, bindings, portable }) =>
         Promise.all([
           chrome.storage.sync.set({ options: portable }),
           chrome.storage.local.set({
-            deviceLocalVaultBindings: {
-              version: 1,
-              bindings: {
-                primary: { folderId, folderName: 'Cleanup Journal Vault' }
-              }
-            }
+            deviceLocalVaultBindings: bindings
           }),
           chrome.storage.local.remove(cleanupKey)
         ]),
       {
         cleanupKey: cleanupJournalKey,
-        folderId: cleanupFolderId,
+        bindings: forwardPreviousBindings,
         portable: cleanupPortablePreimage
       }
     );
@@ -4045,13 +4115,13 @@ const forwardRows: ForwardRecoveryRow[] = [
     privacy: privacyForward,
     bindings: {
       version: 1,
-      bindings: { primary: { folderId: 'third-folder', folderName: 'Third Folder' } }
+      bindings: { primary: primaryFolder('third-folder', 'Third Folder') }
     },
     expectedPortable: forwardPortablePreimage,
     expectedPrivacy: privacyRestore,
     expectedBindings: {
       version: 1,
-      bindings: { primary: { folderId: 'third-folder', folderName: 'Third Folder' } }
+      bindings: { primary: primaryFolder('third-folder', 'Third Folder') }
     },
     expectedHandle: true,
     success: false,
@@ -4234,11 +4304,11 @@ const restartRows: RestartRow[] = [
     privacy: privacyRestore,
     bindings: {
       version: 1,
-      bindings: { primary: { folderId: 'third-folder', folderName: 'Third Folder' } }
+      bindings: { primary: primaryFolder('third-folder', 'Third Folder') }
     },
     expectedBindings: {
       version: 1,
-      bindings: { primary: { folderId: 'third-folder', folderName: 'Third Folder' } }
+      bindings: { primary: primaryFolder('third-folder', 'Third Folder') }
     },
     journalOptions: {
       recovery: {

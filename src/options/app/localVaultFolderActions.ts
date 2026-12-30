@@ -1,3 +1,4 @@
+import { sameVaultTarget } from '@shared/config/deviceLocalVaultTargets';
 import { routerFromRest } from './productionStitchStorageLoad';
 import type { LocalVaultDirectorySelection } from '@platform/interfaces/fileSystemAccess';
 import {
@@ -67,6 +68,7 @@ export function createVaultFolderBinding(
       const current = uniqueVault(router, id);
       if (
         !current ||
+        !sameVaultTarget(original, current) ||
         (current.localFolderId !== previous && current.localFolderId !== selection?.id)
       )
         return;
@@ -87,7 +89,15 @@ export function createVaultFolderBinding(
       const base = stored.vaultRouter;
       const router = structuredClone(base?.vaults.length ? base : routerFromRest(stored));
       const target = uniqueVault(router, id);
-      if (!live || !target || live.localFolderId !== previous || target.localFolderId !== previous)
+      if (
+        !live ||
+        !target ||
+        !sameVaultTarget(original, live) ||
+        !sameVaultTarget(original, target) ||
+        (selection && target.enabled === false) ||
+        live.localFolderId !== previous ||
+        target.localFolderId !== previous
+      )
         throw conflict();
       target.localFolderId = selection?.id;
       target.localFolderName = selection?.name;

@@ -96,6 +96,7 @@ describe('device local vault authoritative publication', () => {
         resolveDeviceLocalVaultAuthoritativePublication(await transaction(phase))
       ).resolves.toMatchObject({
         kind: 'preimage',
+        recovering: phase === 'compensating' || phase === 'portable-privacy-restored',
         portableRaw: { revision: 0 },
         privacy: privacy0,
         bindings: bindings0

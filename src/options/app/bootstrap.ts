@@ -1,3 +1,5 @@
+import { showRoutingRecovery } from './routingRecovery';
+import { showRoutingReview } from './routingReview';
 import type { FileSystemAccessService } from '@platform/interfaces/fileSystemAccess';
 import { applyElementLanguage } from '@i18n/elementLanguage';
 import {
@@ -13,6 +15,7 @@ import { resolveRepository } from '../../shared/di/serviceRegistry';
 import type { IOptionsRepository, IMessagingRepository } from '../../shared/repositories';
 import type { RuntimeService } from '../../platform/interfaces/runtime';
 import type { StorageService } from '../../platform/interfaces/storage';
+import { IncompleteRoutingError } from '@shared/config/routingStorage';
 import { showStatusMessage } from '../components/messages';
 import { createOptionsFormAdapter } from '../components/optionsFormAdapter';
 import { chromeOptionsPersistence } from '../services/persistence';
@@ -131,7 +134,13 @@ export async function bootstrapOptionsApp(
   const i18nController = await ensureDeclarativeI18nController();
   const resource = applyOptionsI18n(i18nController);
   const controller = await initializeOptionsController();
-  const stored = await controller.loadInitialState();
+  const repository = resolveRepository<IOptionsRepository>(DI_TOKENS.IOptionsRepository);
+  const stored = await controller.loadInitialState().catch(async (error: unknown) => {
+    if (!(error instanceof IncompleteRoutingError)) throw error;
+    registerCleanup(showRoutingRecovery(await getOptionsMessages(), repository, error.snapshotId));
+    return null;
+  });
+  if (!stored) return;
   const { getFooterMeta, getFooterView, getSettingsView, previewContent } =
     await import('./productionStitchAssets');
 
@@ -148,7 +157,7 @@ export async function bootstrapOptionsApp(
     ...(runtime ? { runtime } : {}),
     ...(usageStatsClient ? { usageStatsClient } : {}),
     storage,
-    optionsRepository: resolveRepository<IOptionsRepository>(DI_TOKENS.IOptionsRepository),
+    optionsRepository: repository,
     messagingRepository: resolveRepository<IMessagingRepository>(DI_TOKENS.IMessagingRepository),
     changeLanguage: async (language) => {
       await i18nController.changeLanguage(language);
@@ -166,6 +175,7 @@ export async function bootstrapOptionsApp(
 
   mountedShell.refreshOptions(controller.getSnapshot?.() ?? stored);
   await applyOptionsSnapshot();
+  registerCleanup(await showRoutingReview(storage, repository, await getOptionsMessages()));
   await trackInitialOptionsTelemetry();
 }
 

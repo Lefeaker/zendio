@@ -3,10 +3,7 @@ import path from 'node:path';
 import prettier from 'prettier';
 import type { CompiledCatalog } from './compileCatalog';
 import { emitGeneratedChromeLocales } from './emitGeneratedChromeLocales';
-import {
-  emitGeneratedRuntimeAssets,
-  emitGeneratedSchemaAssets
-} from './emitGeneratedI18nAssets';
+import { emitGeneratedRuntimeAssets, emitGeneratedSchemaAssets } from './emitGeneratedI18nAssets';
 import {
   emitGeneratedLocaleModules,
   emitGeneratedPseudoLocaleModule
@@ -51,23 +48,17 @@ export async function buildGeneratedArtifacts(
   const { runtime, schema } =
     'runtime' in compiledOrCatalogs ? compiledOrCatalogs : { runtime: compiledOrCatalogs };
   const rawArtifacts = new Map<string, string>([
-    ['src/i18n/generated/messages.generated.ts', emitGeneratedTypes(runtime)],
+    ['src/i18n/generated/messages.generated.ts', emitGeneratedTypes(runtime, schema)],
     ['src/i18n/generated/localeRegistry.generated.ts', emitGeneratedLocales(runtime)],
     ['src/i18n/generated/staticRegistry.generated.ts', emitGeneratedStaticRegistry(runtime)],
     ...emitGeneratedLocaleModules(runtime),
-    [
-      'src/i18n/generated/locales/qps-ploc.generated.ts',
-      emitGeneratedPseudoLocaleModule()
-    ],
+    ['src/i18n/generated/locales/qps-ploc.generated.ts', emitGeneratedPseudoLocaleModule()],
     ...emitGeneratedChromeLocales(runtime),
     ...emitGeneratedRuntimeAssets(runtime)
   ]);
 
   if (schema) {
-    rawArtifacts.set(
-      'src/i18n/generated/schemaCore.generated.ts',
-      emitGeneratedSchemaCore(schema)
-    );
+    rawArtifacts.set('src/i18n/generated/schemaCore.generated.ts', emitGeneratedSchemaCore(schema));
     for (const entry of emitGeneratedSchemaLocaleModules(schema)) {
       rawArtifacts.set(entry.path, entry.content);
     }

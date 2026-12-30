@@ -1,3 +1,5 @@
+import { directoryKey } from '../../shared/exportDestinationIdentity';
+import type { AutomaticVault } from '../../shared/vaultRouting';
 import { resolvePath } from '../pathResolver';
 import type { RequestDeadlineOptions } from '../../shared/utils/requestDeadline';
 import { createVaultWriteSession, type VaultWriteSession } from '../services/obsidianWriter';
@@ -38,16 +40,21 @@ export type ResolvedClipRoute =
     };
 
 export interface ResolveClipRouteParams extends RequestDeadlineOptions {
+  automatic?: AutomaticVault | undefined;
   options: Options;
   payload: ClipPayload;
   classification: ClassificationResult;
   requestLocalVaultPermission?: VaultWriteSessionOptions['requestLocalVaultPermission'];
 }
 
-export function resolveClipDestination(options: Options, payload: ClipPayload) {
+export function resolveClipDestination(
+  options: Options,
+  payload: ClipPayload,
+  automatic?: AutomaticVault
+) {
   const selection = parseExportDestinationMetadata(payload.meta?.exportDestination);
   if (selection?.kind === 'downloads') return { destination: 'downloads' } as const;
-  const { vault, restConfig } = selectVaultForClip(options, payload);
+  const { vault, restConfig } = selectVaultForClip(options, payload, automatic);
   if (hasVaultWriteTarget(restConfig)) return { destination: 'vault', vault, restConfig } as const;
   if (selection?.kind === 'primary-vault' || (selection?.kind === 'vault' && selection.vaultId))
     throw new VaultDestinationUnavailableError();
@@ -58,12 +65,22 @@ export async function resolveClipRoute({
   options,
   payload,
   classification,
+  automatic,
   signal,
   deadlineAt,
   requestLocalVaultPermission
 }: ResolveClipRouteParams): Promise<ResolvedClipRoute> {
   const filePath = resolvePath(options.templates, payload, classification, options.domainMappings);
-  const selected = resolveClipDestination(options, payload);
+  const destination = payload.meta?.exportDestination;
+  if (
+    destination &&
+    typeof destination === 'object' &&
+    'directoryKey' in destination &&
+    destination.directoryKey !== directoryKey(filePath)
+  ) {
+    throw new VaultDestinationUnavailableError();
+  }
+  const selected = resolveClipDestination(options, payload, automatic);
   if (selected.destination === 'downloads')
     return createDownloadsClipRoute(options, payload, filePath);
   const { vault, restConfig } = selected;

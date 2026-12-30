@@ -25,6 +25,8 @@ import {
   settleReaderMutation
 } from './readerSessionTestHarness';
 
+const manualPreviewKey: unknown = expect.stringMatching(/^manual:[a-f0-9]{64}$/u);
+
 describe('ReaderSession mutations', () => {
   beforeEach(() => {
     document.body.innerHTML = '';
@@ -839,6 +841,7 @@ describe('ReaderSession mutations', () => {
     }
     expect(destinationDraft.payload.destination).toEqual({
       kind: 'vault',
+      previewKey: manualPreviewKey,
       vaultId: 'research'
     });
     warnSpy.mockRestore();

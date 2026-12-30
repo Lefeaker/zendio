@@ -1,3 +1,4 @@
+import { captureDeviceLocalVaultBindings } from '@shared/config/deviceLocalVaultBindings';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ChromeOptionsRepository } from '../../../src/infrastructure/repositories/ChromeOptionsRepository';
 import { DEFAULT_OPTIONS } from '@shared/config/defaultOptions';
@@ -31,14 +32,27 @@ const publicationPrivacy0: PrivacyPreferencesOptions = {
   debugMode: false
 };
 const publicationPrivacy1: PrivacyPreferencesOptions = { ...publicationPrivacy0, analytics: true };
-const publicationBindings0: DeviceLocalVaultBindingSnapshot = {
-  version: 1,
-  bindings: { default: { folderId: 'folder-old', folderName: 'Old Folder' } }
-};
-const publicationBindings1: DeviceLocalVaultBindingSnapshot = {
-  version: 1,
-  bindings: { default: { folderId: 'folder-new', folderName: 'New Folder' } }
-};
+const publicationBindings = (id: string, name: string) =>
+  captureDeviceLocalVaultBindings(
+    {
+      ...DEFAULT_COMPLETE_OPTIONS,
+      rest: {
+        ...DEFAULT_COMPLETE_OPTIONS.rest,
+        vault: 'Primary',
+        localFolderId: id,
+        localFolderName: name
+      }
+    },
+    'rest'
+  );
+const publicationBindings0: DeviceLocalVaultBindingSnapshot = publicationBindings(
+  'folder-old',
+  'Old Folder'
+);
+const publicationBindings1: DeviceLocalVaultBindingSnapshot = publicationBindings(
+  'folder-new',
+  'New Folder'
+);
 const publicationPortable0: PlainStructuredObject = {
   interfaceTheme: 'system',
   rest: { vault: 'Primary' }
@@ -209,7 +223,7 @@ describe('ChromeOptionsRepository', () => {
     mockStorage.sync.get.mockReset();
     mockStorage.sync.set.mockReset();
     mockStorage.sync.watchKey.mockReset();
-    mockStorage.sync.watchAll.mockReset();
+    mockStorage.sync.watchAll.mockReset().mockReturnValue(vi.fn());
     mockStorage.local.get.mockReset();
     mockStorage.local.set.mockReset();
     mockStorage.local.setMany.mockReset();
@@ -993,7 +1007,7 @@ describe('ChromeOptionsRepository', () => {
       });
     });
 
-    it('composes device-local vault bindings over synchronized folder mirrors', async () => {
+    it('keeps legacy local IDs dormant and never trusts synchronized folder mirrors', async () => {
       mockStorage.sync.get.mockResolvedValue({
         rest: {
           vault: 'Primary',
@@ -1030,10 +1044,14 @@ describe('ChromeOptionsRepository', () => {
 
       const result = await repo.get();
 
-      expect(result.rest.localFolderId).toBe('folder-local');
-      expect(result.rest.localFolderName).toBe('Local Folder');
-      expect(result.vaultRouter?.vaults[0]?.localFolderId).toBe('folder-local');
-      expect(result.vaultRouter?.vaults[0]?.localFolderName).toBe('Local Folder');
+      expect(result.rest.localFolderId).toBeUndefined();
+      expect(result.rest.localFolderName).toBeUndefined();
+      expect(result.vaultRouter?.vaults[0]?.localFolderId).toBeUndefined();
+      expect(result.vaultRouter?.vaults[0]?.localFolderName).toBeUndefined();
+      expect((await repo.readVaultBindings()).bindings.primary).toEqual({
+        folderId: 'folder-local',
+        folderName: 'Local Folder'
+      });
     });
 
     it('should still load old stored options with legacy rootDir while stripping it', async () => {

@@ -1,51 +1,43 @@
+import { VaultRoutingLimitError } from '@shared/vaultRoutingLimits';
 import {
-  buildExportDestinationPreview,
   createExportDestinationMetadata,
   parseExportDestinationMetadata,
   parseExportDestinationId,
-  exportDestinationId,
   type ExportDestinationMetadata,
   type ExportDestinationSelection
 } from '@shared/exportDestination';
 import type { IOptionsRepository } from '@shared/repositories/IOptionsRepository';
 import type { ClipPayload, CompleteOptions } from '@shared/types';
 import type { ExportDestinationSurfacePreview } from '@ui/stitch-runtime';
-import { mergeOptions } from '@shared/config/optionsMerger';
-import { patchExportDestinationRow } from './exportDestinationDom';
-
+import { mergeExportOptions } from '@shared/config/optionsMerger';
+import { buildClipContext } from '@shared/exportDestination';
+import { destinationPreviewKey } from '@shared/exportDestinationIdentity';
+import {
+  DestinationWatch,
+  dispatchSelection,
+  previewMatches,
+  blockedPreview,
+  projectDestination,
+  markSelectionActivation
+} from './exportDestinationPreview';
+export { reconcileLiveExportDestinationRow } from './exportDestinationPreview';
+const UNCONFIRMED = 'unconfirmed';
 interface DestinationRefreshResult {
   applied: boolean;
   preview: ExportDestinationSurfacePreview | undefined;
 }
 
-const selectionActivationPreviews = new WeakSet<ExportDestinationSurfacePreview>();
-
-function markSelectionActivation(
-  preview: ExportDestinationSurfacePreview | undefined,
-  selectionActivated: boolean
-): ExportDestinationSurfacePreview | undefined {
-  if (!preview || !selectionActivated) return preview;
-  const renderAttemptPreview = { ...preview };
-  selectionActivationPreviews.add(renderAttemptPreview);
-  return renderAttemptPreview;
-}
-
-export function reconcileLiveExportDestinationRow(
-  root: ParentNode,
-  destination: ExportDestinationSurfacePreview | undefined
-): boolean {
-  const selectionActivated = destination ? selectionActivationPreviews.delete(destination) : false;
-  return patchExportDestinationRow(root, destination, selectionActivated);
-}
-
 export class ContentExportDestinationState {
   private selection: ExportDestinationSelection | null = null;
+  private ready = false;
+  private previewKey: string | undefined;
+  private routingInput: ExportDestinationMetadata['routingInput'];
+  private lastOptions: CompleteOptions | undefined;
   private selectionIsExplicit = false;
   private preview: ExportDestinationSurfacePreview | undefined;
   private refreshTail: Promise<void> = Promise.resolve();
   private latestRefreshRevision = 0;
-  private activeWatchRevision = 0;
-  private stopOptionsWatch: (() => void) | null = null;
+  private readonly observer = new DestinationWatch((load) => this.scheduleRefresh(load));
   private selectionRenderPending = false;
 
   constructor(
@@ -58,10 +50,26 @@ export class ContentExportDestinationState {
     return this.preview;
   }
 
-  get metadata(): ExportDestinationMetadata | undefined {
-    return this.selection ? createExportDestinationMetadata(this.selection) : undefined;
+  get requiresSelection(): boolean {
+    return !this.ready;
   }
 
+  requireExportTarget(): ExportDestinationSurfacePreview | undefined {
+    if (this.requiresSelection) throw new VaultRoutingLimitError();
+    return this.preview;
+  }
+
+  get metadata(): ExportDestinationMetadata | undefined {
+    if (!this.selection || (this.preview?.id === '' && !this.selectionRenderPending))
+      return undefined;
+    const value = createExportDestinationMetadata(this.selection);
+    return this.previewKey && this.previewKey !== UNCONFIRMED
+      ? { ...value, previewKey: this.previewKey }
+      : value;
+  }
+  get dispatchMetadata() {
+    return dispatchSelection(this.metadata, this.preview, this.ready, this.routingInput);
+  }
   get hasExplicitSelection(): boolean {
     return this.selectionIsExplicit;
   }
@@ -70,48 +78,39 @@ export class ContentExportDestinationState {
     return (await this.scheduleRefresh(() => this.optionsRepository.get())).preview;
   }
 
-  async startWatching(
-    listener: (preview: ExportDestinationSurfacePreview | undefined) => void
-  ): Promise<void> {
-    this.watch(listener);
-    const watchRevision = this.activeWatchRevision;
+  // A click must still refer to the destination that was visible before the
+  // async reload. Any change requires a new action on the updated preview.
+  async confirm(render: (preview: ExportDestinationSurfacePreview | undefined) => void) {
+    const before = this.preview;
+    const key = this.previewKey;
     const result = await this.scheduleRefresh(() => this.optionsRepository.get());
-    if (result.applied && this.activeWatchRevision === watchRevision) {
-      this.notify(listener, result.preview);
+    const ok =
+      result.applied &&
+      this.ready &&
+      key === this.previewKey &&
+      previewMatches(before, this.preview);
+    if (result.applied && !ok) {
+      this.preview = blockedPreview(this.preview);
+      this.ready = false;
+      if (this.selection?.kind !== 'downloads') this.previewKey = UNCONFIRMED;
     }
+    render(this.preview);
+    return ok;
+  }
+  async checkedTarget(render: (preview: ExportDestinationSurfacePreview | undefined) => void) {
+    if (!(await this.confirm(render))) throw new VaultRoutingLimitError();
+    const target = this.requireExportTarget();
+    return target && { ...target, dispatchDestination: this.dispatchMetadata };
   }
 
-  watch(listener: (preview: ExportDestinationSurfacePreview | undefined) => void): () => void {
-    this.stopWatching();
-    const watchRevision = ++this.activeWatchRevision;
-    const stopRepositoryWatch = this.optionsRepository.onChange((options) => {
-      void this.scheduleRefresh(() => Promise.resolve(options)).then((result) => {
-        if (result.applied && this.activeWatchRevision === watchRevision) {
-          this.notify(listener, result.preview);
-        }
-      });
-    });
-    let stopped = false;
-    const stop = (): void => {
-      if (stopped) return;
-      stopped = true;
-      stopRepositoryWatch();
-      if (this.activeWatchRevision === watchRevision) {
-        this.activeWatchRevision += 1;
-        this.stopOptionsWatch = null;
-      }
-    };
-    this.stopOptionsWatch = stop;
-    return stop;
+  startWatching(listener: Parameters<DestinationWatch['start']>[1]) {
+    return this.observer.start(this.optionsRepository, listener);
   }
-
-  dispose(): void {
-    this.stopWatching();
+  watch(listener: Parameters<DestinationWatch['watch']>[1]) {
+    return this.observer.watch(this.optionsRepository, listener);
   }
-
-  private stopWatching(): void {
-    this.stopOptionsWatch?.();
-    this.stopOptionsWatch = null;
+  dispose() {
+    this.observer.stop();
   }
 
   private scheduleRefresh(
@@ -120,51 +119,77 @@ export class ContentExportDestinationState {
     const revision = ++this.latestRefreshRevision;
     const selectionActivated = this.selectionRenderPending;
     this.selectionRenderPending = false;
+    const result = (applied: boolean): DestinationRefreshResult => ({
+      applied,
+      preview: markSelectionActivation(this.preview, selectionActivated)
+    });
+    const block = () => {
+      if (revision !== this.latestRefreshRevision) return result(false);
+      this.preview = blockedPreview(this.preview);
+      if (!this.selectionIsExplicit && this.selection) this.previewKey = UNCONFIRMED;
+      this.ready = false;
+      return result(true);
+    };
+    this.ready = false;
     const operation = this.refreshTail.then(async (): Promise<DestinationRefreshResult> => {
       let options: CompleteOptions;
       try {
-        options = mergeOptions(await loadOptions());
+        options = mergeExportOptions(await loadOptions());
       } catch (error) {
         if (revision === this.latestRefreshRevision) {
           console.warn('[ExportDestination] Failed to refresh destination preview:', error);
         }
-        return {
-          applied: false,
-          preview: markSelectionActivation(this.preview, selectionActivated)
-        };
+        return block();
       }
-      if (revision !== this.latestRefreshRevision) {
-        return {
-          applied: false,
-          preview: markSelectionActivation(this.preview, selectionActivated)
-        };
-      }
+      if (revision !== this.latestRefreshRevision) return result(false);
 
       try {
         const requestedSelection = this.selectionIsExplicit ? this.selection : null;
-        const preview = buildExportDestinationPreview({
+
+        const payload = this.createPayload();
+        const preview = await projectDestination(
           options,
-          payload: this.createPayload(),
-          selection: requestedSelection,
-          ...(this.preview &&
-          requestedSelection &&
-          this.preview.id === exportDestinationId(requestedSelection)
-            ? { selectionLabel: this.preview.label }
-            : {}),
-          ...(this.setupUrl ? { setupUrl: this.setupUrl } : {})
-        });
+          payload,
+          requestedSelection,
+          this.preview,
+          this.setupUrl
+        );
+        if (revision !== this.latestRefreshRevision) return result(false);
+        const selection = preview.id ? parseExportDestinationId(preview.id) : null;
+        const key =
+          selection && destinationPreviewKey(options, selection, this.selectionIsExplicit);
+        this.lastOptions = options;
+        this.routingInput = buildClipContext(payload);
+        if (
+          !this.preview &&
+          selection &&
+          key &&
+          this.previewKey?.startsWith('auto:') &&
+          this.previewKey === destinationPreviewKey(options, selection, false, true)
+        )
+          this.previewKey = key;
+        // Keep a missing or replaced draft/manual destination visible, but never
+        // authorize a send until the user confirms it from the current list.
+        if (
+          this.previewKey &&
+          (this.selectionIsExplicit ||
+            !this.preview ||
+            this.preview.id === preview.id ||
+            this.previewKey === UNCONFIRMED) &&
+          key !== this.previewKey
+        ) {
+          this.preview = this.preview?.id === '' ? blockedPreview(preview) : preview;
+          this.previewKey = UNCONFIRMED;
+          return result(true);
+        }
+        this.previewKey = key || undefined;
+        this.ready = selection?.kind === 'downloads' || !!key;
         this.preview = preview;
-        this.selection = parseExportDestinationId(preview.id);
-        return {
-          applied: true,
-          preview: markSelectionActivation(preview, selectionActivated)
-        };
+        this.selection = selection;
+        return result(true);
       } catch (error) {
         console.warn('[ExportDestination] Failed to build destination preview:', error);
-        return {
-          applied: false,
-          preview: markSelectionActivation(this.preview, selectionActivated)
-        };
+        return block();
       }
     });
     this.refreshTail = operation.then(
@@ -174,28 +199,52 @@ export class ContentExportDestinationState {
     return operation;
   }
 
-  private notify(
-    listener: (preview: ExportDestinationSurfacePreview | undefined) => void,
-    preview: ExportDestinationSurfacePreview | undefined
-  ): void {
-    try {
-      listener(preview);
-    } catch (error) {
-      console.warn('[ExportDestination] Destination listener failed:', error);
-    }
+  // A failed draft write must also restore an unresolved automatic choice.
+  // An absent destination in a restored draft is never a new automatic choice.
+  selectWithRollback(id: string): () => void {
+    const { selection, selectionIsExplicit, preview, previewKey, ready } = this;
+    this.select(id);
+    return () => {
+      this.previewKey = previewKey;
+      this.ready = ready;
+      this.latestRefreshRevision++;
+      this.selection = selection;
+      this.selectionIsExplicit = selectionIsExplicit;
+      this.selectionRenderPending = false;
+      this.preview = preview;
+    };
   }
 
   select(id: string): void {
+    this.latestRefreshRevision++;
+    this.ready = false;
     this.selection = parseExportDestinationId(id);
+    this.previewKey =
+      this.lastOptions && destinationPreviewKey(this.lastOptions, this.selection, true);
     this.selectionIsExplicit = true;
     this.selectionRenderPending = true;
   }
 
-  applyMetadata(metadata: ExportDestinationMetadata | undefined): void {
+  applyMetadata(metadata: ExportDestinationMetadata | undefined, fromDraft = false): void {
     const selection = parseExportDestinationMetadata(metadata);
+    if (fromDraft && !selection) {
+      this.latestRefreshRevision++;
+      this.selection = null;
+      this.selectionIsExplicit = false;
+      this.previewKey = UNCONFIRMED;
+      this.preview = blockedPreview(this.preview);
+      this.ready = false;
+      return;
+    }
     if (selection) {
+      if (fromDraft) this.preview = undefined;
       this.selection = selection;
-      this.selectionIsExplicit = true;
+      this.previewKey =
+        metadata?.previewKey ||
+        (fromDraft && selection.kind !== 'downloads' ? UNCONFIRMED : undefined);
+      this.selectionIsExplicit = !this.previewKey?.startsWith('auto:');
+      this.latestRefreshRevision++;
+      this.ready = false;
     }
   }
 }

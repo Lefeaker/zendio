@@ -68,6 +68,39 @@ export class OptionsMutationClient implements IOptionsRepository {
     return clone((await this.send({ kind: 'replace', replacement: encoded.value })).snapshot);
   }
 
+  async resolveRouting(choice: import('../../shared/config/routingCopies').RoutingChoice) {
+    const id = requestId();
+    const response = await this.messaging.send<MutationResponseValue>(
+      createOptionsMutationRequest(id, choice)
+    );
+    if (isOptionsMutationResponse(response) && response.requestId === id && !response.success)
+      throw new OptionsMutationError(response.errorCode);
+    if (
+      !response ||
+      typeof response !== 'object' ||
+      !('type' in response) ||
+      response.type !== 'ROUTING_REVIEW_SAVED' ||
+      !('requestId' in response) ||
+      response.requestId !== id
+    )
+      throw new OptionsMutationError('OPTIONS_STORAGE_FAILURE');
+  }
+
+  async restoreRouting(options: StoredOptions, snapshotId: string): Promise<CompleteOptions> {
+    const encoded = encodeStoredOptionsReplacement(options);
+    if (!encoded.success || !snapshotId)
+      throw new OptionsMutationError('OPTIONS_REPLACEMENT_REJECTED');
+    return clone(
+      (
+        await this.send({
+          kind: 'replace',
+          replacement: encoded.value,
+          recoverySnapshot: snapshotId
+        })
+      ).snapshot
+    );
+  }
+
   onChange(...args: Parameters<IOptionsRepository['onChange']>): () => void {
     return this.reader.onChange(...args);
   }

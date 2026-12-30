@@ -49,7 +49,10 @@ export interface VideoSessionOperationContext {
   getSelectionForNode: (node: Node | null) => Selection | null;
   highlightFragmentText: (text: string) => void;
   getExportDestinationMetadata?: () => ExportDestinationMetadata | undefined;
-  getExportTargetPreview?: () => { label: string; path: string } | undefined;
+  requireExportTarget?: () => Promise<
+    | { label: string; path: string; dispatchDestination?: ExportDestinationMetadata | undefined }
+    | undefined
+  >;
   drafts: VideoSessionDraftRuntimePort;
   playbackEditLease: VideoSessionPlaybackEditLeasePort;
   screenshots: VideoSessionScreenshotsPort;
@@ -93,7 +96,7 @@ export function createVideoSessionOperationContext(
     ensureCaptureHighlight: args.ensureCaptureHighlight,
     getSelectionForNode: args.getSelectionForNode,
     highlightFragmentText: args.highlightFragmentText,
-    ...(args.getExportTargetPreview ? { getExportTargetPreview: args.getExportTargetPreview } : {}),
+    ...(args.requireExportTarget ? { requireExportTarget: args.requireExportTarget } : {}),
     ...(args.getExportDestinationMetadata
       ? { getExportDestinationMetadata: args.getExportDestinationMetadata }
       : {})

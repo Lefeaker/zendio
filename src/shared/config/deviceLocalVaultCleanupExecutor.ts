@@ -3,6 +3,7 @@ import type { PlainStructuredObject } from './losslessObjectBoundaryTypes';
 import { sameDeviceLocalVaultBindings } from './deviceLocalVaultBindingCommitter';
 import {
   DEVICE_LOCAL_VAULT_CLEANUP_JOURNAL_KEY,
+  DEVICE_LOCAL_VAULT_RECOVERY_PROTOCOL,
   DeviceLocalVaultRecoveryError,
   decodeDeviceLocalVaultRecoveryTransaction,
   portableOptionsIdentity,
@@ -30,8 +31,20 @@ export class DeviceLocalVaultRecoveryStorage {
   ) {}
 
   readonly readRecord = async () => {
-    const raw = await this.storage.get(DEVICE_LOCAL_VAULT_CLEANUP_JOURNAL_KEY);
-    return raw === undefined ? null : decodeDeviceLocalVaultRecoveryTransaction(raw);
+    const raw = await this.storage.get<PlainStructuredObject>(
+      DEVICE_LOCAL_VAULT_CLEANUP_JOURNAL_KEY
+    );
+    if (raw === undefined) return null;
+    const decoded = await decodeDeviceLocalVaultRecoveryTransaction(raw);
+    // A corrupt live compensation may hold the only copy of the previous options.
+    if (
+      decoded.kind === 'invalid' &&
+      raw?.version === 3 &&
+      raw.protocol === DEVICE_LOCAL_VAULT_RECOVERY_PROTOCOL &&
+      raw.phase === 'compensating'
+    )
+      throw new DeviceLocalVaultRecoveryError('OPTIONS_STORAGE_FAILURE');
+    return decoded;
   };
 
   readonly remove = (): Promise<void> =>

@@ -21,7 +21,10 @@ export interface ReaderSessionOperationContext {
   dependencies: ReaderSessionDependencies;
   getExportDestinationMetadata?: () => ExportDestinationMetadata | undefined;
   refreshDestinationPreview?: () => Promise<void>;
-  getExportTargetPreview?: () => { label: string; path: string } | undefined;
+  requireExportTarget?: () => Promise<
+    | { label: string; path: string; dispatchDestination?: ExportDestinationMetadata | undefined }
+    | undefined
+  >;
   persistDraftMutation?: () => Promise<void>;
   persistExportAttempt?: () => Promise<void>;
   resumeExport?: (action: SessionExportRecoveryAction) => void;

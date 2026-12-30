@@ -10,7 +10,7 @@ import {
 import { REST_WRITE_TIMEOUT_MS } from '../../shared/interfaces/restClient';
 import { withRequestDeadline, RequestInterruptedError } from '../../shared/utils/requestDeadline';
 
-type OffscreenReason = 'LOCAL_STORAGE';
+type OffscreenReason = 'LOCAL_STORAGE' | 'WORKERS';
 
 interface OffscreenApi {
   hasDocument?(): Promise<boolean>;
@@ -41,7 +41,7 @@ interface ChromeOffscreenApi {
 }
 
 const OFFSCREEN_JUSTIFICATION =
-  'Keep the granted local vault directory handle available for user-triggered Obsidian exports.';
+  'Keep the granted directory handle for exports and run URL routing expressions in a terminable worker.';
 
 interface Discovery {
   controller: AbortController;
@@ -94,7 +94,7 @@ async function ensureDocument(
   try {
     await offscreen.createDocument({
       url: LOCAL_VAULT_OFFSCREEN_PATH,
-      reasons: ['LOCAL_STORAGE'],
+      reasons: ['LOCAL_STORAGE', 'WORKERS'],
       justification: OFFSCREEN_JUSTIFICATION
     });
     if (current()) createdHere.add(offscreen);

@@ -137,7 +137,12 @@ export function createRuntimeMessageListenerDependencies(
         : {})
     }),
     handleOptionsMutationMessage: (message, sender) =>
-      handleOptionsMutationMessage(cacheOptions.optionsMutationCoordinator, message, sender),
+      handleOptionsMutationMessage(
+        cacheOptions.optionsMutationCoordinator,
+        message,
+        sender,
+        runtime.getURL('options/index.html')
+      ),
     handleUsageStatsMessage: createUsageStatsRequestHandler(),
     async openOptionsPage(section) {
       const optionsUrl = runtime.getURL('options/index.html');

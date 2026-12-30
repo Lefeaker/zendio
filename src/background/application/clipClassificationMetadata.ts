@@ -1,3 +1,4 @@
+import type { AutomaticVault } from '../../shared/vaultRouting';
 import { z } from 'zod';
 import type { Options } from '../store';
 import type { ClipPayload } from '../../shared/types/clip';
@@ -46,23 +47,28 @@ function readGeneratedHeader(markdown: string) {
 export function classifyForClipSave(
   options: Options,
   payload: ClipPayload,
-  requestOptions: RequestDeadlineOptions
+  requestOptions: RequestDeadlineOptions,
+  automatic?: AutomaticVault
 ): Promise<ClassificationResult> {
   const willUseResult =
     Boolean(options.classifier?.enabled) &&
     (readGeneratedHeader(payload.markdown) !== undefined ||
-      usesClassifiedPlatform(options, payload));
+      usesClassifiedPlatform(options, payload, automatic));
   return classifyClip(options, payload, requestOptions, willUseResult);
 }
 
-function usesClassifiedPlatform(options: Options, payload: ClipPayload): boolean {
+function usesClassifiedPlatform(
+  options: Options,
+  payload: ClipPayload,
+  automatic?: AutomaticVault
+): boolean {
   const key = resolveTemplateKeyForPayloadType(payload);
   const existingPlatform = payload.meta?.platform;
   if (existingPlatform || (key !== 'ai' && existingPlatform === '')) return false;
   const template = getNotePathTemplate(options.templates, key);
   if (!template.includes('{platform}')) return false;
   return (
-    resolveClipDestination(options, payload).destination === 'vault' ||
+    resolveClipDestination(options, payload, automatic).destination === 'vault' ||
     toDownloadsFilename(template).includes('{platform}')
   );
 }

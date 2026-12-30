@@ -380,15 +380,13 @@ export async function finishReaderSession(
   });
 
   try {
-    let exportDestination = context.getExportDestinationMetadata?.();
+    const exportDestination = context.getExportDestinationMetadata?.();
     if (!context.state.exportDispatched) {
       let attempt = previousAttempt;
       let payload = context.state.frozenExportPayload;
+      const targetPreview = await context.requireExportTarget?.();
+      if (recoveryAction !== 'continue') applyReadingConfig(await loadReadingConfig());
       if (recoveryAction !== 'continue') {
-        applyReadingConfig(await loadReadingConfig());
-        await context.refreshDestinationPreview?.();
-        exportDestination = context.getExportDestinationMetadata?.();
-        const targetPreview = context.getExportTargetPreview?.();
         const exportTarget = targetPreview
           ? { label: targetPreview.label, path: targetPreview.path }
           : undefined;
@@ -455,7 +453,7 @@ export async function finishReaderSession(
         if (exportDestination) {
           payload.meta = {
             ...payload.meta,
-            exportDestination
+            exportDestination: targetPreview?.dispatchDestination ?? exportDestination
           };
         }
 

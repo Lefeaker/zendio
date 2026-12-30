@@ -325,6 +325,85 @@ describe('mountProductionStitchShell storage', () => {
     expect(capture.mock.calls.at(-1)?.[0]?.()?.vaultRouter).toEqual(collected.vaultRouter);
   });
 
+  it('only adds a rule to the saved draft once its pattern is valid, even with two open rows', async () => {
+    const controller = createController();
+    const mounted = mountProductionStitchShell({
+      controller: asOptionsController(controller),
+      initialOptions: { rest: { vault: 'Research' } },
+      messages: null,
+      language: 'en'
+    });
+    vi.mocked(controller.scheduleAutoSave).mockClear();
+    findButton('Add Rule').click();
+    await flushPromises();
+    findButton('Add Rule').click();
+    await flushPromises();
+    const inputs = document.querySelectorAll<HTMLInputElement>(
+      '.routing-rules-table-scroll tbody input[type="text"]'
+    );
+    expect(inputs).toHaveLength(2);
+    const second = inputs.item(1);
+    expect(mounted.collectDraft().vaultRouter?.rules ?? []).toEqual([]);
+    expect(controller.scheduleAutoSave).not.toHaveBeenCalled();
+    second.value = 'research.org';
+    second.dispatchEvent(new Event('change', { bubbles: true }));
+    await flushPromises();
+    expect(mounted.collectDraft().vaultRouter?.rules).toEqual([
+      expect.objectContaining({ pattern: 'research.org', enabled: true })
+    ]);
+    expect(controller.scheduleAutoSave).toHaveBeenCalled();
+  });
+
+  it('rejects invalid URL patterns before autosave and lets the next valid edit through', async () => {
+    const controller = createController();
+    const mounted = mountProductionStitchShell({
+      controller: asOptionsController(controller),
+      initialOptions: {
+        vaultRouter: {
+          defaultVaultId: 'research',
+          vaults: [
+            {
+              id: 'research',
+              name: 'Research',
+              vault: 'Research',
+              httpsUrl: LOCAL_HTTPS_URL,
+              httpUrl: '',
+              apiKey: '',
+              enabled: true,
+              isDefault: true
+            }
+          ],
+          rules: [
+            {
+              id: 'url',
+              vaultId: 'research',
+              type: 'url-pattern',
+              pattern: '/articles/',
+              enabled: true,
+              priority: 5
+            }
+          ]
+        }
+      },
+      messages: null,
+      language: 'en'
+    });
+    vi.mocked(controller.scheduleAutoSave).mockClear();
+    for (const bad of ['[', 'a'.repeat(4097), '', '   ']) {
+      input('/articles/', bad, 'change');
+      await flushPromises();
+      expect(mounted.collectDraft().vaultRouter?.rules?.[0]?.pattern).toBe('/articles/');
+      expect(findInputByValue('/articles/').value).toBe('/articles/');
+      expect(document.querySelector('.is-general.is-error')?.textContent).toContain(
+        'Match Pattern'
+      );
+      expect(controller.scheduleAutoSave).not.toHaveBeenCalled();
+    }
+    input('/articles/', '/docs/', 'change');
+    expect(mounted.collectDraft().vaultRouter?.rules?.[0]?.pattern).toBe('/docs/');
+    expect(controller.scheduleAutoSave).toHaveBeenCalled();
+  });
+
   it('keeps storage controller draft sync delegated through the vault router helpers', () => {
     const draft = mergeOptions({
       rest: {

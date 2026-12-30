@@ -68,7 +68,8 @@ const ensureContentI18nMock = vi.hoisted(() =>
 );
 const getContentI18nResourceMock = vi.hoisted(() =>
   vi.fn(() => ({
-    messages: readerMessages
+    messages: readerMessages,
+    get: (key: keyof typeof readerMessages) => readerMessages[key]
   }))
 );
 const getContentMessagesMock = vi.hoisted(() => vi.fn().mockResolvedValue(readerMessages));

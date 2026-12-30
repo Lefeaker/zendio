@@ -7,6 +7,7 @@ import type { IOptionsRepository } from '@shared/repositories/IOptionsRepository
 import type { ClipPayload } from '@shared/types';
 import { DEFAULT_SETUP_URL } from '@shared/exportDestination';
 import type { ClipPromptResponse } from '../application/clipPromptGateway';
+import { clipPromptResult, confirmClip } from './clipperDialogDestination';
 import { ensureContentI18n, getContentI18nBinder } from '../../i18n/context';
 import {
   createClipperDialogDependencies,
@@ -73,6 +74,7 @@ import {
 export type ClipperDialogAction = 'clip' | 'cancel' | 'reader' | 'video';
 export type ClipperDialogResult = ClipPromptResponse;
 export interface ClipperDialogOptions extends DialogSessionOptions {
+  pagePayload?: ClipPayload;
   initialDestination?: import('@shared/exportDestination').ExportDestinationMetadata;
   dialogRegistry?: PopupCoordinator;
   storageService?: StorageService;
@@ -155,7 +157,7 @@ export class ClipperDialog {
     this.exportIdentity = createClipperExportIdentity();
     this.destinationState = new ContentExportDestinationState(
       this.optionsRepository,
-      () => this.createDestinationPayload(),
+      () => options?.pagePayload ?? this.createDestinationPayload(),
       this.runtimeService.getURL(DEFAULT_SETUP_URL)
     );
     if (options?.initialDestination)
@@ -410,20 +412,19 @@ export class ClipperDialog {
     }
   };
   private finalize(action: ClipperDialogAction, comment: string): void {
+    const state = this.destinationState;
+    if (action === 'clip' && state && this.shadowRoot) {
+      void confirmClip(state, this.shadowRoot, this.textarea, () => {
+        if (state === this.destinationState) this.complete(action, comment);
+      });
+      return;
+    }
+    this.complete(action, comment);
+  }
+  private complete(action: ClipperDialogAction, comment: string): void {
     const resolver = this.resolve;
     this.resolve = null;
-    const destination = this.destinationState?.metadata;
-    const result: ClipperDialogResult = {
-      action,
-      comment,
-      ...(action === 'clip' && this.exportIdentity ? { exportIdentity: this.exportIdentity } : {}),
-      ...(destination ? { destination } : {})
-    };
-    if (destination && action !== 'clip' && action !== 'cancel')
-      Object.defineProperty(result, 'destinationSelectionIsExplicit', {
-        value: this.destinationState?.hasExplicitSelection ?? false
-      });
-    resolver?.(result);
+    resolver?.(clipPromptResult(action, comment, this.destinationState, this.exportIdentity));
     this.remove();
   }
   private readonly onViewportChange = () => this.updatePosition(0, 0, true);

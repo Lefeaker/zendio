@@ -31,7 +31,6 @@ import type { ReaderPanelCoordinator } from '../../src/content/reader/panelCoord
 import type { ReaderPanelEditingSnapshot } from '../../src/content/reader/application/readerSessionView';
 import type { ReaderEnvironmentController } from '../../src/content/reader/environmentController';
 import type { ReaderSessionLifecycle } from '../../src/content/reader/sessionLifecycle';
-import type { IOptionsRepository } from '../../src/shared/repositories/IOptionsRepository';
 import { createMemoryStorageService } from '../../src/platform/preview/memoryStorage';
 import type { PlatformServices } from '../../src/platform/types';
 import type { SessionCommentDraftSnapshot } from '../../src/content/shared/panels/sessionCommentDrafts';
@@ -471,7 +470,7 @@ function createReaderSessionHarness(overrides?: Partial<ReaderSessionDependencie
     viewFactory:
       overrides?.viewFactory ??
       ({ createView: vi.fn() } as ReaderSessionDependencies['viewFactory']),
-    optionsRepository: overrides?.optionsRepository ?? ({} as IOptionsRepository),
+    optionsRepository: overrides?.optionsRepository ?? new MockOptionsRepository(),
     storage,
     sessionDraftSender:
       overrides?.sessionDraftSender ??
@@ -560,6 +559,8 @@ describe('Content scripts repository integration (Reader)', () => {
 
   it('sends highlights through ReaderRepository when finishing session', async () => {
     const context = createReaderSessionHarness();
+    await context.session.initialize();
+    expect(context.panelCoordinatorMocks.updateDestination).toHaveBeenCalled();
     injectTestHighlights(context.session, [createHighlight('note-1')]);
     overrideReadingConfig(context.session, {
       exportMode: 'highlights',
@@ -577,6 +578,8 @@ describe('Content scripts repository integration (Reader)', () => {
 
   it('surfaces repository errors as panel hints when export fails', async () => {
     const context = createReaderSessionHarness();
+    await context.session.initialize();
+    expect(context.panelCoordinatorMocks.updateDestination).toHaveBeenCalled();
     context.readerRepositoryMocks.setMockResult({ success: false, error: 'boom' });
     injectTestHighlights(context.session, [createHighlight('fail')]);
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);

@@ -152,6 +152,7 @@ export function createProductionStitchMutator(options: {
 
 const PERSISTENCE_TASK_INVALIDATION: Record<string, SectionInvalidationRequest> = {
   'maintenance:copy': 'maintenance',
+  'maintenance:reviewRouting': 'maintenance',
   'options:import': 'maintenance',
   'options:language': 'locale-schema',
   'options:reload': 'maintenance',
@@ -169,7 +170,13 @@ export function resolveProductionStitchTaskInvalidation(key: string): SectionInv
 
 export function resolveProductionStitchTaskOwner(key: string): string {
   if (key.startsWith('privacy:')) return 'privacy';
-  return ['maintenance:copy', 'options:import', 'options:repair', 'options:reload'].includes(key)
+  return [
+    'maintenance:copy',
+    'maintenance:reviewRouting',
+    'options:import',
+    'options:repair',
+    'options:reload'
+  ].includes(key)
     ? 'maintenance'
     : key;
 }

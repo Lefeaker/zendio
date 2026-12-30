@@ -226,3 +226,50 @@ describe('handleOptionsMutationMessage', () => {
     );
   });
 });
+
+describe('routing recovery request validation', () => {
+  it('rejects malformed recovery snapshots before any replacement reaches the coordinator', async () => {
+    const coordinator = createCoordinator();
+    const execute = vi.spyOn(coordinator, 'execute');
+    for (const recoverySnapshot of ['', 'a'.repeat(63), 'b'.repeat(65), 'Z'.repeat(64)]) {
+      const request = createOptionsMutationRequest('restore-test', {
+        kind: 'replace',
+        replacement: {},
+        recoverySnapshot
+      });
+      await expect(handleOptionsMutationMessage(coordinator, request)).resolves.toMatchObject({
+        success: false,
+        errorCode: 'INVALID_OPTIONS_MUTATION'
+      });
+    }
+    expect(execute).not.toHaveBeenCalled();
+    await expect(
+      coordinator.execute({ kind: 'replace', replacement: {}, recoverySnapshot: 'a'.repeat(64) })
+    ).rejects.toMatchObject({ code: 'OPTIONS_REPLACEMENT_REJECTED' });
+  });
+});
+
+it.each(['trim', 'trimCopy', 'keep', 'unknown'])(
+  'rejects retired routing action %s without reaching the writer',
+  async (action) => {
+    const owner = createCoordinator();
+    const spy = vi.spyOn(owner, 'resolveRouting');
+    const result = await handleOptionsMutationMessage(
+      owner,
+      {
+        type: 'ZENDIO_OPTIONS_MUTATION',
+        requestId: 'old',
+        command: {
+          kind: 'routingReview',
+          key: 'zendio.damagedRoutingSnapshot.v1',
+          expected: 'a'.repeat(64),
+          action
+        }
+      },
+      { url: 'chrome-extension://test/options/index.html' },
+      'chrome-extension://test/options/index.html'
+    );
+    expect(result).toMatchObject({ errorCode: 'INVALID_OPTIONS_MUTATION' });
+    expect(spy).not.toHaveBeenCalled();
+  }
+);

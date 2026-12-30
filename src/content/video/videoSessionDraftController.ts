@@ -181,7 +181,7 @@ export class VideoSessionDraftController implements VideoSessionDraftRuntimePort
       const hydrated = hydrateVideoSessionDraft(payload, this.options.doc.location.href);
       telemetryCaptures = hydrated.captures;
       applyRestoredVideoDraft(this.options, payload, hydrated);
-      this.options.destinationState.applyMetadata(hydrated.destination);
+      this.options.destinationState.applyMetadata(hydrated.destination, true);
       // An editor mounted from a claim owns that exact revision. A new
       // runtime is not a new draft, even on the first edit after restore.
       this.activeDraftPageUrl = draft.pageUrl;

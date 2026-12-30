@@ -84,7 +84,7 @@ function installOptionsRepository(
 
 async function seedRestorableDraft(
   deps: ReturnType<typeof createDependencies>,
-  destination: { kind: 'downloads' } | { kind: 'vault'; vaultId: string }
+  destination?: { kind: 'downloads' } | { kind: 'vault'; vaultId: string }
 ): Promise<void> {
   const draft = createVideoSessionDraftEnvelope({
     draftId: 'restored-destination',
@@ -104,7 +104,7 @@ async function seedRestorableDraft(
         }
       ],
       commentDrafts: { 'restored-capture': 'restored comment draft' },
-      destination,
+      ...(destination ? { destination } : {}),
       platform: 'bilibili',
       videoId: 'BV1xx411c7mD',
       videoTitle: 'Restored title',
@@ -120,6 +120,10 @@ function createDestinationView() {
   view.updateDestination = vi.fn();
   return view;
 }
+
+const manualPreviewKey: unknown = expect.stringMatching(/^manual:[a-f0-9]{64}$/u);
+const expectedDirectory: unknown = expect.stringMatching(/^[a-f0-9]{64}$/u);
+const autoPreviewKey: unknown = expect.stringMatching(/^auto:[a-f0-9]{64}$/u);
 
 describe('VideoSession destination bootstrap', () => {
   beforeEach(() => {
@@ -178,56 +182,156 @@ describe('VideoSession destination bootstrap', () => {
       expect(createViewMock.mock.calls[0]?.[2]?.initialDestination).toMatchObject(fixture.expected);
       session.ingestTextCapture('<p>Selected</p>', 'Selected', 'note');
       await toDraftControllerTestApi(session).flushNow('active');
-      expect(readVideoDraftPayload(await loadLatestVideoDraft(deps))?.destination).toEqual(
-        fixture.bootstrap.destination
-      );
+      const saved = readVideoDraftPayload(await loadLatestVideoDraft(deps))?.destination;
+      expect(saved).toEqual({
+        ...fixture.bootstrap.destination,
+        ...(fixture.bootstrap.destination.kind === 'vault' ? { previewKey: manualPreviewKey } : {})
+      });
       await toSessionTestApi(session).finish();
-      expect(exportMock).toHaveBeenCalledWith(
-        expect.objectContaining({ exportDestination: fixture.bootstrap.destination })
-      );
+      expect(exportMock.mock.calls[0]?.[0]).toMatchObject({
+        exportDestination: {
+          ...saved,
+          ...(saved?.kind === 'vault' ? { directoryKey: expectedDirectory } : {})
+        }
+      });
     }
   );
 
-  it('keeps implicit bootstrap live while preserving restored capture and comment state', async () => {
+  it('retains a blocked video draft across retries and exports only after a manual choice', async () => {
     const deps = createDependencies();
-    const repository = installOptionsRepository(deps, createOptions([]));
-    await seedRestorableDraft(deps, { kind: 'vault', vaultId: 'restored' });
+    const options = createOptions([createVault('target', 'Research')]);
+    if (!options.vaultRouter) throw new Error('Missing fixture');
+    options.vaultRouter.rules = [
+      {
+        id: 'over-limit',
+        type: 'url-pattern',
+        pattern: 'a'.repeat(4097),
+        enabled: true,
+        priority: 1,
+        vaultId: 'target'
+      }
+    ];
+    const repository = installOptionsRepository(deps, options);
     const view = createDestinationView();
     const updateDestination = vi.spyOn(view, 'updateDestination');
-    const createViewMock = vi.fn((_callbacks, _texts, _options?: VideoSessionViewOptions) => view);
-    deps.viewFactory.createView = createViewMock;
+    const create = vi.fn<typeof deps.viewFactory.createView>(() => view);
+    deps.viewFactory.createView = create;
     const session = new VideoSession(document, deps);
-    const sessionApi = toSessionTestApi(session);
-
-    await session.start({ destinationBootstrap: { provenance: 'implicit-default' } });
-
-    expect(createViewMock.mock.calls[0]?.[2]?.initialDestination).toMatchObject({
-      kind: 'downloads',
-      id: 'downloads'
-    });
-    expect(sessionApi.state.captures).toEqual([
-      expect.objectContaining({ id: 'restored-capture', comment: 'restored note' })
-    ]);
-    expect(sessionApi.state.commentDrafts).toEqual({
-      'restored-capture': 'restored comment draft'
-    });
-
-    repository.emit(createOptions([createVault('live', 'Live Vault')], 'live'));
+    await session.start();
+    session.ingestTextCapture('<p>Selected</p>', 'Selected', 'note');
+    await toDraftControllerTestApi(session).flushNow('active');
+    const api = toSessionTestApi(session);
+    await api.finish();
+    expect(exportMock).not.toHaveBeenCalled();
+    const draft = readVideoDraftPayload(await loadLatestVideoDraft(deps));
+    expect(draft?.captures).toHaveLength(1);
+    expect(draft?.destination).toBeUndefined();
+    expect(draft?.exportAttempt).toBeUndefined();
+    repository.emit(createOptions([createVault('target', 'Renamed research')]));
     await vi.waitFor(() => {
-      expect(updateDestination).toHaveBeenLastCalledWith(
-        expect.objectContaining({ kind: 'vault', id: 'vault:live', label: 'Live Vault' })
-      );
+      const updated = updateDestination.mock.calls.at(-1)?.[0];
+      expect(updated?.id).toBe('');
+      expect(updated?.options.map((choice) => choice.label)).toContain('Renamed research');
     });
+    await api.finish();
+    expect(exportMock).not.toHaveBeenCalled();
+    await create.mock.calls[0]?.[0].onSelectDestination?.('downloads');
+    await toDraftControllerTestApi(session).flushNow('active');
+    expect(readVideoDraftPayload(await loadLatestVideoDraft(deps))?.destination).toEqual({
+      kind: 'downloads'
+    });
+    await api.finish();
+    expect(exportMock).toHaveBeenCalledTimes(1);
+    expect(exportMock).toHaveBeenCalledWith(
+      expect.objectContaining({ exportDestination: { kind: 'downloads' } })
+    );
+  });
+
+  it.each(['no-bootstrap', 'implicit-default'])(
+    'keeps a destinationless restored video draft pending across %s',
+    async (mode) => {
+      const deps = createDependencies();
+      const repository = installOptionsRepository(deps, createOptions([]));
+      await seedRestorableDraft(deps);
+      const view = createDestinationView();
+      const updateDestination = vi.spyOn(view, 'updateDestination');
+      const create = vi.fn<typeof deps.viewFactory.createView>(() => view);
+      deps.viewFactory.createView = create;
+      const session = new VideoSession(document, deps);
+      const api = toSessionTestApi(session);
+      await session.start(
+        mode === 'implicit-default'
+          ? { destinationBootstrap: { provenance: 'implicit-default' } }
+          : {}
+      );
+      expect(api.state.captures).toEqual([
+        expect.objectContaining({ id: 'restored-capture', comment: 'restored note' })
+      ]);
+      expect(api.state.commentDrafts).toEqual({ 'restored-capture': 'restored comment draft' });
+      await api.finish();
+      expect(exportMock).not.toHaveBeenCalled();
+      repository.emit(createOptions([createVault('live', 'Live Vault')], 'live'));
+      await vi.waitFor(() => {
+        const updated = updateDestination.mock.calls.at(-1)?.[0];
+        expect(updated?.id).toBe('');
+        expect(updated?.options.map((v) => v.id)).toContain('vault:live');
+      });
+      await api.finish();
+      expect(exportMock).not.toHaveBeenCalled();
+      await create.mock.calls[0]?.[0].onSelectDestination?.('vault:live');
+      await toDraftControllerTestApi(session).flushNow('active');
+      const saved = readVideoDraftPayload(await loadLatestVideoDraft(deps));
+      expect(saved?.destination).toEqual({
+        kind: 'vault',
+        vaultId: 'live',
+        previewKey: manualPreviewKey
+      });
+      expect(saved?.commentDrafts).toEqual({ 'restored-capture': 'restored comment draft' });
+      expect(saved?.captures[0]).toMatchObject({
+        id: 'restored-capture',
+        comment: 'restored comment draft'
+      });
+      await api.finish();
+      expect(exportMock).toHaveBeenCalledOnce();
+      expect(exportMock.mock.calls[0]?.[0]).toMatchObject({
+        exportDestination: { ...saved?.destination, directoryKey: expectedDirectory }
+      });
+    }
+  );
+  it('keeps a fresh implicit video session live when a vault is added', async () => {
+    const deps = createDependencies();
+    const repository = installOptionsRepository(deps, createOptions([]));
+    const view = createDestinationView();
+    const updateDestination = vi.spyOn(view, 'updateDestination');
+    deps.viewFactory.createView = vi.fn(() => view);
+    const session = new VideoSession(document, deps);
+    await session.start({ destinationBootstrap: { provenance: 'implicit-default' } });
+    expect(updateDestination).toHaveBeenLastCalledWith(
+      expect.objectContaining({ id: 'downloads' })
+    );
+    repository.emit(createOptions([createVault('live', 'Live Vault')], 'live'));
+    await vi.waitFor(() =>
+      expect(updateDestination).toHaveBeenLastCalledWith(
+        expect.objectContaining({ id: 'vault:live' })
+      )
+    );
     session.ingestTextCapture('<p>Selected</p>', 'Selected', 'note');
     await toDraftControllerTestApi(session).flushNow('active');
     expect(readVideoDraftPayload(await loadLatestVideoDraft(deps))?.destination).toEqual({
       kind: 'vault',
-      vaultId: 'live'
+      vaultId: 'live',
+      previewKey: autoPreviewKey
     });
-    await sessionApi.finish();
-    expect(exportMock).toHaveBeenCalledWith(
-      expect.objectContaining({ exportDestination: { kind: 'vault', vaultId: 'live' } })
-    );
+    await toSessionTestApi(session).finish();
+    expect(exportMock.mock.calls[0]?.[0]).toMatchObject({
+      exportDestination: {
+        kind: 'vault',
+        vaultId: 'live',
+        directoryKey: expectedDirectory,
+        routingInput: { type: 'article' },
+        previewKey: autoPreviewKey
+      }
+    });
   });
 
   it('keeps explicit Downloads pinned across later default-vault insertion', async () => {
@@ -276,7 +380,12 @@ describe('VideoSession destination bootstrap', () => {
         destination: { kind: 'vault', vaultId: 'selected' }
       }
     });
-    repository.emit(createOptions([createVault('selected', 'Renamed Vault')], 'selected'));
+    repository.emit(
+      createOptions(
+        [{ ...createVault('selected', 'Original Name'), name: 'Renamed Vault' }],
+        'selected'
+      )
+    );
 
     await vi.waitFor(() => {
       expect(updateDestination).toHaveBeenLastCalledWith(
@@ -287,7 +396,8 @@ describe('VideoSession destination bootstrap', () => {
     await toDraftControllerTestApi(session).flushNow('active');
     expect(readVideoDraftPayload(await loadLatestVideoDraft(deps))?.destination).toEqual({
       kind: 'vault',
-      vaultId: 'selected'
+      vaultId: 'selected',
+      previewKey: manualPreviewKey
     });
     toSessionTestApi(session).cleanup();
   });
@@ -315,6 +425,9 @@ describe('VideoSession destination bootstrap', () => {
       kind: 'vault',
       vaultId: 'restored'
     });
+    await toSessionTestApi(session).finish();
+    expect(exportMock).not.toHaveBeenCalled();
+    expect(updateDestination).toHaveBeenLastCalledWith(expect.objectContaining({ id: '' }));
     toSessionTestApi(session).cleanup();
   });
 

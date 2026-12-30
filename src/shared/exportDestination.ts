@@ -2,20 +2,30 @@ import { configProvider } from './config/provider';
 import type { ClipPayload } from './types';
 import type { ClassificationResult } from './schemas/classification.schema';
 import type { OptionsState, TemplateOptions } from './types/options';
+import type {
+  ExportDestinationKind,
+  ExportDestinationSelection,
+  ExportDestinationMetadata
+} from './exportDestinationIdentity';
+export type {
+  ExportDestinationKind,
+  ExportDestinationSelection,
+  ExportDestinationMetadata
+} from './exportDestinationIdentity';
 import type { ClipContext, VaultConfig } from './types/vault';
-import { getDefaultRoutingVault, selectMatchingVault } from './vaultRouting';
+import {
+  automaticVault,
+  type EvaluateUrls,
+  type AutomaticVault,
+  getDefaultRoutingVault,
+  selectMatchingVault,
+  VaultRoutingLimitError
+} from './vaultRouting';
 import { toDownloadsFilename } from './downloadsFilename';
 import { tryParseUrl } from './url';
 import { truncateFileNamePart } from './paths/fileName';
 import { populateNotePathTemplate } from './paths/notePathTemplate';
 import { hasVaultWriteTarget, resolveVaultRestOptions } from './vaultConnection';
-
-export type ExportDestinationKind = 'vault' | 'downloads';
-
-export interface ExportDestinationSelection {
-  kind: ExportDestinationKind | 'primary-vault';
-  vaultId?: string;
-}
 
 export interface ExportDestinationOption {
   id: string;
@@ -35,27 +45,28 @@ export interface ExportDestinationPreview {
   options: ExportDestinationOption[];
 }
 
-export type ExportDestinationMetadata = ExportDestinationSelection;
-
 export type TemplateKey = 'article' | 'video' | 'fragment' | 'reading' | 'ai';
 
 const TEMPLATE_DEFAULTS = configProvider.getTemplates();
 
-export const DOWNLOADS_DESTINATION_ID = 'downloads';
-export const PRIMARY_VAULT_DESTINATION_ID = 'primary-vault';
 export const VAULT_SETTINGS_SECTION = 'section-storage';
 export const DEFAULT_SETUP_URL = `options/index.html#${VAULT_SETTINGS_SECTION}`;
 
+import {
+  exportDestinationId,
+  requiresFolderReview,
+  PRIMARY_VAULT_DESTINATION_ID,
+  DOWNLOADS_DESTINATION_ID
+} from './exportDestinationIdentity';
+export {
+  parseExportDestinationId,
+  exportDestinationId,
+  requiresFolderReview,
+  PRIMARY_VAULT_DESTINATION_ID,
+  DOWNLOADS_DESTINATION_ID
+} from './exportDestinationIdentity';
+export { createExportDestinationMetadata } from './exportDestinationIdentity';
 export { toDownloadsFilename };
-
-export function createExportDestinationMetadata(
-  selection: ExportDestinationSelection
-): ExportDestinationMetadata {
-  return selection.kind === 'vault'
-    ? { kind: 'vault', ...(selection.vaultId ? { vaultId: selection.vaultId } : {}) }
-    : { kind: selection.kind };
-}
-
 export function parseExportDestinationMetadata(value: unknown): ExportDestinationSelection | null {
   if (typeof value !== 'object' || value === null) {
     return null;
@@ -75,27 +86,14 @@ export function parseExportDestinationMetadata(value: unknown): ExportDestinatio
   return null;
 }
 
-export function parseExportDestinationId(id: string): ExportDestinationSelection {
-  if (id === DOWNLOADS_DESTINATION_ID) {
-    return { kind: 'downloads' };
-  }
-  if (id === PRIMARY_VAULT_DESTINATION_ID) return { kind: 'primary-vault' };
-  if (id.startsWith('vault:')) return { kind: 'vault', vaultId: decodeURIComponent(id.slice(6)) };
-  // Legacy UI ids denote actual vaults; an unavailable id must never become primary REST.
-  return { kind: 'vault', vaultId: id };
-}
-
-export function exportDestinationId(selection: ExportDestinationSelection): string {
-  return selection.kind === 'vault'
-    ? `vault:${encodeURIComponent(selection.vaultId ?? '')}`
-    : selection.kind;
-}
-
 export function buildExportDestinationPreview(args: {
   options: OptionsState;
   payload: ClipPayload;
   selection?: ExportDestinationSelection | null;
   selectionLabel?: string;
+  routingLimitLabel?: string;
+  folderReviewLabel?: string;
+  automatic?: AutomaticVault | 'blocked' | undefined;
   setupUrl?: string;
 }): ExportDestinationPreview {
   const configuredVaults = getConfiguredVaults(args.options);
@@ -115,22 +113,39 @@ export function buildExportDestinationPreview(args: {
   );
   const downloadsPath = toDownloadsFilename(fallbackPath);
 
-  const routedVault = selectVaultForPreview(args.options, args.payload);
-  const requestedSelection = args.selection ?? null;
+  // Explicit destinations take precedence even when automatic matching is unavailable.
+  const requestedSelection =
+    args.selection?.kind === 'vault' && !args.selection.vaultId ? null : args.selection;
+  let routedVault: VaultConfig | null = null;
+  const review = requiresFolderReview(args.options, !!requestedSelection);
+  let blocked = review;
+  if (!requestedSelection && !review) {
+    try {
+      if (args.automatic === 'blocked') blocked = true;
+      else
+        routedVault = args.automatic
+          ? args.automatic.vault
+          : selectVaultForPreview(args.options, args.payload);
+    } catch (error) {
+      if (!(error instanceof VaultRoutingLimitError)) throw error;
+      blocked = true;
+    }
+  }
   const selected: ExportDestinationSelection =
-    requestedSelection && (requestedSelection.kind !== 'vault' || requestedSelection.vaultId)
-      ? requestedSelection
-      : routedVault && configuredVaults.some((vault) => vault.id === routedVault.id)
-        ? { kind: 'vault', vaultId: routedVault.id }
-        : !routedVault && hasVaultWriteTarget(args.options.rest)
-          ? { kind: 'primary-vault' }
-          : { kind: 'downloads' };
+    requestedSelection ??
+    (routedVault && configuredVaults.some((vault) => vault.id === routedVault.id)
+      ? { kind: 'vault', vaultId: routedVault.id }
+      : !routedVault && hasVaultWriteTarget(args.options.rest)
+        ? { kind: 'primary-vault' }
+        : { kind: 'downloads' });
   const selectedId = exportDestinationId(selected);
 
   const vaultOptions: ExportDestinationOption[] = configuredVaults.map((vault) => ({
     id: exportDestinationId({ kind: 'vault', vaultId: vault.id }),
     kind: 'vault',
-    label: vault.name || vault.vault,
+    label:
+      (vault.name || vault.vault) +
+      (args.options.localFolderReview && !vault.localFolderId ? ' · REST' : ''),
     path: fallbackPath,
     selected: selected.kind === 'vault' && selected.vaultId === vault.id
   }));
@@ -141,7 +156,9 @@ export function buildExportDestinationPreview(args: {
       ? {
           id: PRIMARY_VAULT_DESTINATION_ID,
           kind: 'vault',
-          label: args.options.rest.vault,
+          label:
+            args.options.rest.vault +
+            (args.options.localFolderReview && !args.options.rest.localFolderId ? ' · REST' : ''),
           path: fallbackPath,
           selected: selected.kind === 'primary-vault'
         }
@@ -160,6 +177,18 @@ export function buildExportDestinationPreview(args: {
     ...(defaultRestOption ? [defaultRestOption] : []),
     downloadsOption
   ];
+  if (blocked) {
+    // An unresolved choice must never be serialized as the previous vault or Downloads.
+    return {
+      kind: 'vault',
+      id: '',
+      label: (review ? args.folderReviewLabel : args.routingLimitLabel) ?? '⚠',
+      path: '',
+      hasConfiguredVault: !review && hasConfiguredVault,
+      ...(review && { setupUrl: args.setupUrl ?? DEFAULT_SETUP_URL }),
+      options: options.map((option) => ({ ...option, selected: false }))
+    };
+  }
   const selectedOption =
     options.find((option) => option.selected) ??
     (selected.kind !== 'downloads'
@@ -257,6 +286,20 @@ export function hasConfiguredVaultTarget(
   return vaults.length > 0 || hasVaultWriteTarget(options.rest);
 }
 
+export async function prepareVaultPreview(
+  options: OptionsState,
+  payload: ClipPayload,
+  evaluate: EvaluateUrls
+) {
+  if (!options.vaultRouter) return undefined;
+  try {
+    return await automaticVault(options.vaultRouter, buildClipContext(payload), evaluate);
+  } catch (error) {
+    if (error instanceof VaultRoutingLimitError) return 'blocked' as const;
+    throw error;
+  }
+}
+
 export function selectVaultForPreview(
   options: OptionsState,
   payload: ClipPayload,
@@ -275,7 +318,7 @@ function enabledVaults(options: OptionsState): VaultConfig[] {
   return (options.vaultRouter?.vaults ?? []).filter((vault) => vault.enabled !== false);
 }
 
-function buildClipContext(payload: ClipPayload): ClipContext {
+export function buildClipContext(payload: ClipPayload): ClipContext {
   return {
     url: payload.meta?.url ?? '',
     domain: payload.meta?.domain ?? deriveDomain(payload.meta?.url),

@@ -179,6 +179,18 @@ export function resolveCanonicalVaultId(
   );
 }
 
+// A compatibility rename preserves old rows, but cannot prove which one
+// an ID-based rule was intended to select. Require an explicit selection.
+export function ambiguousAutomaticTarget(router: DefaultIdentityRouter, targetId: string): boolean {
+  const prefix = targetId + COMPATIBILITY_MARKER;
+  let matches = 0;
+  return router.vaults.some(
+    ({ id }) =>
+      (id === targetId && ++matches > 1) ||
+      (id.startsWith(prefix) && /^\d+(?:-\d+)?$/u.test(id.slice(prefix.length)))
+  );
+}
+
 function compatibilityId(oldId: string, ordinal: number, occupied: Set<string>): string {
   const base = `${oldId}${COMPATIBILITY_MARKER}${ordinal}`;
   let candidate = base;

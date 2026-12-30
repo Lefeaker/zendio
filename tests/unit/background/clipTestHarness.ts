@@ -89,7 +89,8 @@ vi.mock('../../../src/background/store', () => ({
   getOptions: getOptionsMock
 }));
 
-vi.mock('../../../src/background/services/vaultRouterService', () => ({
+vi.mock(import('../../../src/background/services/vaultRouterService'), async (original) => ({
+  ...(await original()),
   selectVaultForClip: selectVaultMock
 }));
 

@@ -21,6 +21,7 @@ type RuntimeFallbackMessageKey =
   | 'saveFailureExtraction'
   | 'saveFailureWrite'
   | 'saveFailureTimeout'
+  | 'folderReview'
   | 'saveFailureUnsupported'
   | 'saveFailureGeneric'
   | 'saveResultUnknown'
@@ -142,6 +143,7 @@ export const RUNTIME_FALLBACK_MESSAGES = {
   saveFailureExtraction: 'Content could not be prepared. Keep your edits and try again.',
   saveFailureWrite: 'The file could not be written. Check the destination and try again.',
   saveFailureTimeout: 'The request timed out. Keep your edits and check the destination.',
+  folderReview: 'Check the previous folder or choose a destination',
   saveFailureUnsupported: 'This save method is unavailable. Choose another destination.',
   saveFailureGeneric: 'Saving failed. Your draft is kept; you can edit it and try again.',
   saveResultUnknown:

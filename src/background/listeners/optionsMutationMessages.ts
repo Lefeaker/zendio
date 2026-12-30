@@ -1,3 +1,5 @@
+import { validPositions } from '../../shared/config/routingSelection';
+import { copyKeys } from '../../shared/config/routingCopies';
 import type { MessagePayload, MessageSenderInfo } from '../../platform/interfaces/messaging';
 import { clearBackgroundAnalyticsData } from '../services/analyticsEvents';
 import type { OptionsMutationCoordinator } from '../services/optionsMutationCoordinator';
@@ -49,6 +51,30 @@ function isOptionsMutationCommand(
   value: UntrustedValue
 ): value is OptionsMutationRequest['command'] {
   if (!isObject(value) || typeof value.kind !== 'string') return false;
+  if (value.kind === 'routingReview') {
+    const keys = ['kind', 'action', 'key', 'expected'];
+    if (value.index !== undefined) {
+      if (typeof value.index !== 'number' || !Number.isSafeInteger(value.index) || value.index < 0)
+        return false;
+      keys.push('index');
+    }
+    if (value.positions !== undefined) {
+      if (
+        (value.action !== 'restore' && value.action !== 'migrate') ||
+        !validPositions(value.positions)
+      )
+        return false;
+      keys.push('positions');
+    }
+    return (
+      hasExactKeys(value, keys) &&
+      copyKeys.some((k) => k === value.key) &&
+      typeof value.expected === 'string' &&
+      /^[a-f0-9]{64}$/.test(value.expected) &&
+      typeof value.action === 'string' &&
+      ['retain', 'delete', 'restore', 'migrate'].includes(value.action)
+    );
+  }
   if (value.kind === 'patch') {
     return (
       hasExactKeys(
@@ -68,7 +94,10 @@ function isOptionsMutationCommand(
   }
   if (value.kind === 'replace') {
     return (
-      hasExactKeys(value, ['kind', 'replacement']) &&
+      (hasExactKeys(value, ['kind', 'replacement']) ||
+        (hasExactKeys(value, ['kind', 'replacement', 'recoverySnapshot']) &&
+          typeof value.recoverySnapshot === 'string' &&
+          /^[a-f0-9]{64}$/.test(value.recoverySnapshot))) &&
       encodeStoredOptionsReplacement(value.replacement).success
     );
   }
@@ -134,7 +163,8 @@ function mutationReceipt(
 export async function handleOptionsMutationMessage(
   coordinator: OptionsMutationCoordinator | undefined,
   message: UntrustedValue,
-  sender: MessageSenderInfo = {}
+  sender: MessageSenderInfo = {},
+  settingsUrl?: string
 ): Promise<MessagePayload | undefined> {
   const snapshot = snapshotPlainStructuredData(message);
   if (!snapshot.ok || !isObject(snapshot.value)) return undefined;
@@ -164,6 +194,15 @@ export async function handleOptionsMutationMessage(
       ? mutationReceipt(coordinator, sender, requestId, kind)
       : undefined;
   try {
+    if (candidate.command.kind === 'routingReview') {
+      const url = sender.url?.split(/[?#]/u)[0];
+      if (!url || url !== settingsUrl)
+        return toMessagePayload(
+          createOptionsMutationFailureResponse(requestId, 'INVALID_OPTIONS_MUTATION')
+        );
+      await coordinator.resolveRouting(candidate.command);
+      return { requestId, type: 'ROUTING_REVIEW_SAVED' };
+    }
     const result =
       candidate.command.kind === 'clearAnalyticsData'
         ? await coordinator.execute(

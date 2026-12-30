@@ -1,3 +1,9 @@
+import { cloneValue as clone } from '../../shared/utils/cloneValue';
+import {
+  IncompleteRoutingError,
+  SyncedOptionsStorage,
+  isRulePage
+} from '../../shared/config/routingStorage';
 import type { StorageService } from '../../platform/interfaces/storage';
 import {
   decodeStoredOptions,
@@ -17,8 +23,8 @@ import {
 import {
   composeDeviceLocalVaultBindings,
   DEVICE_LOCAL_VAULT_BINDINGS_KEY,
+  FOLDER_REVIEW_KEY,
   normalizeDeviceLocalVaultBindingSnapshot,
-  reconcileDeviceLocalVaultBindings,
   type DeviceLocalVaultBindingSnapshot
 } from '../../shared/config/deviceLocalVaultBindings';
 import { readDeviceLocalVaultAuthoritativePublication } from '../../shared/config/deviceLocalVaultAuthoritativePublication';
@@ -43,21 +49,9 @@ import type { CompleteOptions, PrivacyPreferencesOptions } from '../../shared/ty
 
 export const OPTIONS_STORAGE_KEY = 'options';
 
-function clone<T>(value: T): T {
-  if (typeof globalThis.structuredClone === 'function') {
-    return globalThis.structuredClone(value);
-  }
-  return JSON.parse(JSON.stringify(value)) as T;
-}
+export { optionsEnvelopeBytes } from '../../shared/config/routingStorage';
 
-export function optionsEnvelopeBytes(raw: PlainStructuredObject): number {
-  return new TextEncoder().encode(JSON.stringify({ options: raw })).byteLength;
-}
-
-/**
- * Local Options reads and storage observation. Raw writes are intentionally
- * exposed only to the background mutation coordinator, never through DI.
- */
+// Only the background mutation coordinator receives raw write access.
 export class ChromeOptionsRepository
   implements OptionsRawStorageRepository, DeviceLocalVaultBindingRepository
 {
@@ -67,20 +61,25 @@ export class ChromeOptionsRepository
   >();
   private storageChangePending = false;
   private stopWatchingOptions: (() => void) | null = null;
-  private stopWatchingPrivacy: Array<() => void> = [];
+  private stopWatchingRelated: Array<() => void> = [];
   private notificationTail: Promise<void> = Promise.resolve();
+  private readonly synced: SyncedOptionsStorage;
   private notificationGeneration = 0;
   private readonly privacyStore: DeviceLocalPrivacyStore;
 
   constructor(private readonly storage: StorageService) {
     this.privacyStore = new DeviceLocalPrivacyStore(storage.local);
+    this.synced = new SyncedOptionsStorage(storage.sync);
   }
 
   async readRaw(): Promise<PlainStructuredValue | null> {
+    return (await this.readForMutation()).raw;
+  }
+  async readForMutation() {
     try {
-      const stored = await this.storage.sync.get<PlainStructuredValue | null>(OPTIONS_STORAGE_KEY);
-      return stored === undefined ? null : clone(stored);
+      return clone(await this.synced.readSnapshot());
     } catch (error) {
+      if (error instanceof IncompleteRoutingError) throw error;
       throw new StorageError('Failed to read raw options from chrome.storage', {
         cause: error,
         context: { storageKey: OPTIONS_STORAGE_KEY }
@@ -89,17 +88,14 @@ export class ChromeOptionsRepository
   }
 
   async readDecoded(): Promise<DecodedStoredOptions> {
-    return this.readAuthoritativeDecoded(() => this.readPhysicalDecoded());
-  }
-
-  private async readAuthoritativeDecoded(
-    readPhysical: () => Promise<DecodedStoredOptions>
-  ): Promise<DecodedStoredOptions> {
     return readDeviceLocalVaultAuthoritativePublication({
       readJournal: () => this.storage.local.get(DEVICE_LOCAL_VAULT_CLEANUP_JOURNAL_KEY),
-      readPhysical,
-      composePreimage: ({ portableRaw, privacy, bindings }) =>
-        this.composeDecoded(portableRaw, privacy, bindings)
+      readPhysical: () => this.readPhysicalDecoded(),
+      // Don't enqueue a second recovery from a compensation notification.
+      composePreimage: ({ portableRaw, privacy, bindings, recovering }) => {
+        const decoded = this.composeDecoded(portableRaw, privacy, bindings);
+        return recovering ? { ...decoded, automaticWritebackIsLossless: false } : decoded;
+      }
     });
   }
 
@@ -109,7 +105,7 @@ export class ChromeOptionsRepository
 
   async writeRaw(value: PlainStructuredObject): Promise<void> {
     try {
-      await this.storage.sync.set(OPTIONS_STORAGE_KEY, clone(value));
+      await this.synced.write(clone(value));
     } catch (error) {
       throw new StorageError('Failed to write raw options to chrome.storage', {
         cause: error,
@@ -131,6 +127,12 @@ export class ChromeOptionsRepository
     }
   }
 
+  readFolderReview() {
+    return this.storage.local.get<boolean>(FOLDER_REVIEW_KEY);
+  }
+  setFolderReview(needed: boolean) {
+    return this.storage.local.set(FOLDER_REVIEW_KEY, needed);
+  }
   async readVaultBindings(): Promise<DeviceLocalVaultBindingSnapshot> {
     return normalizeDeviceLocalVaultBindingSnapshot(
       await this.storage.local.get(DEVICE_LOCAL_VAULT_BINDINGS_KEY)
@@ -158,8 +160,8 @@ export class ChromeOptionsRepository
         this.storageChangePending = false;
         this.stopWatchingOptions?.();
         this.stopWatchingOptions = null;
-        for (const stopWatching of this.stopWatchingPrivacy) stopWatching();
-        this.stopWatchingPrivacy = [];
+        for (const stopWatching of this.stopWatchingRelated) stopWatching();
+        this.stopWatchingRelated = [];
       }
     };
   }
@@ -175,7 +177,11 @@ export class ChromeOptionsRepository
     const emitLocalPrivacyChange = (): void => {
       this.requestNotification('local privacy change');
     };
-    this.stopWatchingPrivacy = [
+    this.stopWatchingRelated = [
+      this.storage.sync.watchAll((changes) => {
+        if (!(OPTIONS_STORAGE_KEY in changes) && Object.keys(changes).some(isRulePage))
+          this.requestNotification('sync options change');
+      }),
       this.storage.local.watchKey(DEVICE_LOCAL_PRIVACY_CONSENT_KEY, emitLocalPrivacyChange),
       this.storage.local.watchKey(DEVICE_LOCAL_PRIVACY_CONFIG_KEY, emitLocalPrivacyChange),
       this.storage.local.watchKey(DEVICE_LOCAL_PRIVACY_TRANSACTION_KEY, emitLocalPrivacyChange),
@@ -185,17 +191,15 @@ export class ChromeOptionsRepository
   }
 
   private async readPhysicalDecoded(): Promise<DecodedStoredOptions> {
-    return this.readPhysicalStored(await this.readRaw());
-  }
-
-  private async readPhysicalStored(
-    raw: PlainStructuredValue | null
-  ): Promise<DecodedStoredOptions> {
-    const [privacy, storedBindings] = await Promise.all([
+    const { raw, pages } = await this.readForMutation();
+    const [privacy, storedBindings, review] = await Promise.all([
       this.readPrivacy(raw),
-      this.readVaultBindings()
+      this.readVaultBindings(),
+      this.readFolderReview()
     ]);
-    return this.composeDecoded(raw, privacy, storedBindings);
+    const decoded = this.composeDecoded(raw, privacy, storedBindings);
+    if (review) decoded.runtime.localFolderReview = true;
+    return pages ? { ...decoded, automaticWritebackIsLossless: false } : decoded;
   }
 
   private composeDecoded(
@@ -205,8 +209,7 @@ export class ChromeOptionsRepository
   ): DecodedStoredOptions {
     const decoded = decodeStoredOptions(stored);
     const runtime = composeDeviceLocalPrivacy(decoded.runtime, privacy);
-    const bindings = reconcileDeviceLocalVaultBindings(runtime, storedBindings);
-    return { ...decoded, runtime: composeDeviceLocalVaultBindings(runtime, bindings) };
+    return { ...decoded, runtime: composeDeviceLocalVaultBindings(runtime, storedBindings) };
   }
 
   private requestNotification(

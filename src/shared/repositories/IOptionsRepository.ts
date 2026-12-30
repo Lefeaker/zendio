@@ -24,6 +24,10 @@ export interface IOptionsRepository {
 
   replace: (options: StoredOptions | CompleteOptions) => Promise<CompleteOptions>;
 
+  /** Only available when the writer can verify the exact damaged sync snapshot. */
+  resolveRouting?: (choice: import('../config/routingCopies').RoutingChoice) => Promise<void>;
+  restoreRouting?: (options: StoredOptions, snapshotId: string) => Promise<CompleteOptions>;
+
   /**
    * 订阅配置变更
    * @param callback 配置变更时的回调函数

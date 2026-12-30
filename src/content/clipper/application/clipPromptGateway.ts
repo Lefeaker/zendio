@@ -5,6 +5,7 @@ export type ClipPromptAction = 'clip' | 'cancel' | 'reader' | 'video';
 
 export interface ClipPromptRequest {
   selectedText: string;
+  pagePayload?: import('@shared/types').ClipPayload;
   allowReaderMode: boolean;
   readerModeBehavior: 'start' | 'append';
   allowVideoMode?: boolean;

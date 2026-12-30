@@ -195,6 +195,7 @@ export class DeviceLocalVaultCleanupJournal {
     }
     const conflict =
       recovery.outcomeCode === 'EXTERNAL_SYNC_CONFLICT' ||
+      observation.observedConflict ||
       observation.portableState === 'third' ||
       observation.privacyState === 'third';
     const restored = withDeviceLocalVaultRecoveryPhase(compensating, {

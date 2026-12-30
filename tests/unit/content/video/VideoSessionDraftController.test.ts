@@ -741,7 +741,7 @@ describe('VideoSessionDraftController', () => {
     ]);
     expect(harness.state.commentDrafts).toEqual({ 'ts-1': 'draft note' });
     expect(harness.dom.setCommentDrafts).toHaveBeenCalledWith({ 'ts-1': 'draft note' });
-    expect(harness.destinationState.applyMetadata).toHaveBeenCalledWith(destination);
+    expect(harness.destinationState.applyMetadata).toHaveBeenCalledWith(destination, true);
     expect(harness.destinationState.getCurrent()).toEqual(destination);
   });
 

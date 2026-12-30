@@ -214,6 +214,104 @@ Options mutation rules:
 - Usage statistics are not an Options root. `UsageStatsClient.get()` / `reset()` message the serialized
   background usage owner; forward writes use only local `usageStats`.
 
+### Vault routing storage and matching
+
+New sync writes keep the original single `options` item. Check the complete
+envelope against 8192 bytes or the smaller platform quota before writing. A change
+to an unrelated preference must never move rules into a format that older clients
+silently discard. Reject oversize saves and leave the last compatible state intact.
+
+Existing experimental profiles can still read up to nine rule pages and a 48 KiB
+logical snapshot. Each part must agree on generation, position, checksum and vault
+identity. Privileged contexts also verify the full digest. Keep incomplete data out
+of normal reads and edits. A late page triggers another read. Back up intact
+experimental profiles and shrink rules to inline size before rebinding folders.
+Automatic migration leaves all paged configurations read-only, even small ones.
+A reviewed migration, explicit router edit or replacement retains a local preimage
+before publishing a single inline item. Ordinary edits cannot convert pages. Defer orphan cleanup until the next normal migration after shrinking.
+
+When a page remains missing or corrupt, Settings offers reload and an explicit
+backup import. The recovery request binds the observed root and all page slots
+to a digest. A different or already repaired snapshot stops the operation and
+requires reload. Ordinary replacement cannot repair damaged data. The writer
+checks the observed state before saving recovery material and again before
+publishing a validated inline replacement. After asynchronous verification, it
+reads the physical root and every slot again and compares them synchronously.
+Browser sync lacks atomic conditional writes. Watch changes through readback and
+report a conflict if another write is observed. A competing preimage observed
+during dispatch is retained locally in `zendio.conflictingRoutingSnapshot.v1`.
+Treat this snapshot as private because it can include credentials.
+
+Recovery preserves consent and backs up the damaged data and prior folder
+references locally under `zendio.damagedRoutingSnapshot.v1`. This private record
+can contain credentials. A folder remains active only for a unique matching ID,
+name, enabled vault and connection with a matching local target digest recorded
+when the user chose that folder. Keep ID-only records inactive. A user must
+select the directory again if the association cannot be established.
+A dormant grant projects `localFolderReview` only in the runtime schema.
+If sync retires a reference, `zendio.folderReview.v1` remembers the
+need to review without storing a credential or granting access. Even full-page
+actions require a manual selection before classification or export. A fresh
+picker grant can clear the reminder. Never infer ownership from an ID.
+No directory handle is deleted by the repair. A late rule page cannot override
+an inline root.
+
+Both private keys keep the latest copy plus any unresolved prior versions.
+The Settings dialog assigns consistent vault labels across all versions.
+It compares rule destinations, priority, order, enabled state and the default.
+Names and patterns are opt-in. The separate rule export omits credentials and
+folder handles. The review command contains an action, known archive key,
+version position and digest of both archives and the physical sync snapshot.
+For oversized snapshots the user may select a nonempty ordered subset by
+position in the original root list followed by each vault list. Never filter
+by reusable rule IDs. The same codec validates and measures the scrubbed
+proposal in the picker and the writer. Compute the source order after legacy
+folding and compare retained occurrences with the encoded subset. A reversed
+tie can use an integer priority gap within adjacent priorities, disclosed
+before confirmation. Reject a changed duplicate winner or an unsafe tie.
+The preview projects the local folder binding onto each snapshot and shows
+automatic downloads independently of the abbreviated diff. A connection
+label describes configuration only. The review digest and final local watch
+cover both the binding snapshot and the folder review flag.
+
+The background queue verifies both versions and pending transactions before
+publishing. Retaining settings records a local digest without deleting anything.
+A successful restore retains its preimage. The maintenance page reopens the
+archive even after the prompt has been handled. Deletion needs a matching
+decision and separate confirmation for the exact version. Closing the dialog
+leaves all copies available.
+The sync listener can preserve a competing write seen during dispatch. Process
+death before local persistence and invisible remote writes cannot be covered
+by the browser storage API.
+
+Only a verified, already compensating V3 transaction with an oversized preimage
+may replay the old page format. The durable journal and current proposal must
+match before replay. For both inline and paged rollback, derive the proposal
+identity from a single physical snapshot. After checking the journal, compare
+all slots synchronously immediately before dispatch. Preserve competing bytes
+and the transaction locally when a collision is observed. On restart report the
+conflict even if the dispatched batch landed. A compensation view must never trigger
+automatic migration. Keep ordinary forward migration retries available. Normal saves, new transactions and backup imports still
+require inline storage. Finish recovery and shrink the configuration before
+returning to an older client.
+
+Automatic previews and saves reuse a priority-ordered plan only while the rule fields,
+owners and enabled state match. They resolve current vault credentials on each request.
+For 32 or more keywords within the index budget, the shared keyword matcher selects
+the highest-priority hit across the whole text. Only URL strings and expressions are
+sent for isolated matching. Chromium uses the extension offscreen document and Firefox
+uses its background page. A worker timeout or transport failure requires manual selection before export, even if a later automatic match would succeed.
+
+Before export, re-read settings and compare the destination to the displayed
+preview. The background checks its target digest and reruns automatic routing
+with the original matching input before classification. Compare the final
+parent directory with the preview before opening a write session. Filename
+deduplication and unrelated rules do not invalidate confirmation. Keep the
+matching input on the outgoing request only. Preserve draft content on failure
+and require a new choice for missing or unverifiable vault targets.
+Migrated duplicate IDs cannot silently authorize the original automatic target.
+Only valid patterns move newly added rule rows into the persisted draft.
+
 ## Yaml Repository 示例
 
 ```ts

@@ -1,3 +1,4 @@
+import { fitsLegacyRoutingSnapshot, ROUTED_OPTIONS_BYTES, SYNC_ITEM_BYTES } from './routingStorage';
 import { snapshotPlainStructuredData } from './losslessObjectBoundary';
 import type { PlainStructuredObject, PlainStructuredValue } from './losslessObjectBoundaryTypes';
 import {
@@ -32,8 +33,13 @@ function canonicalJson(value: PlainStructuredValue): string {
   );
 }
 export async function portableOptionsIdentity(raw: PlainStructuredObject): Promise<string> {
-  const snapshot = snapshotPlainStructuredData(raw, { maxUtf8Bytes: 8_192 });
-  if (!snapshot.ok || !record(snapshot.value)) throw new Error('PORTABLE_IDENTITY_INVALID');
+  const snapshot = snapshotPlainStructuredData(raw, { maxUtf8Bytes: ROUTED_OPTIONS_BYTES });
+  if (
+    !snapshot.ok ||
+    !record(snapshot.value) ||
+    (snapshot.measurement.utf8Bytes > SYNC_ITEM_BYTES && !fitsLegacyRoutingSnapshot(snapshot.value))
+  )
+    throw new Error('PORTABLE_IDENTITY_INVALID');
   if (!globalThis.crypto?.subtle) throw new Error('PORTABLE_IDENTITY_UNAVAILABLE');
   const digest = await globalThis.crypto.subtle.digest(
     'SHA-256',
@@ -49,8 +55,13 @@ function decodePortableV2(value: PlainStructuredValue | undefined) {
 function decodePortableV3(value: PlainStructuredValue | undefined) {
   if (!record(value) || !closed(value, portableShape + ' preimage')) return null;
   const fields = decodeRecoveryPortableFields(value);
-  const snapshot = snapshotPlainStructuredData(value.preimage, { maxUtf8Bytes: 8_192 });
-  return fields && snapshot.ok && record(snapshot.value)
+  const snapshot = snapshotPlainStructuredData(value.preimage, {
+    maxUtf8Bytes: ROUTED_OPTIONS_BYTES
+  });
+  return fields &&
+    snapshot.ok &&
+    record(snapshot.value) &&
+    (snapshot.measurement.utf8Bytes <= SYNC_ITEM_BYTES || fitsLegacyRoutingSnapshot(snapshot.value))
     ? { ...fields, preimage: snapshot.value }
     : null;
 }

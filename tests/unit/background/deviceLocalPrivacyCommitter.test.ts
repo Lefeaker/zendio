@@ -10,7 +10,10 @@ import {
   type DeviceLocalPrivacyTransactionSnapshot,
   resolveDeviceLocalPrivacy
 } from '@shared/config/deviceLocalPrivacy';
-import { createPreparedDeviceLocalVaultRecoveryTransaction } from '@shared/config/deviceLocalVaultRecoveryTransaction';
+import {
+  createPreparedDeviceLocalVaultRecoveryTransaction,
+  type DeviceLocalVaultRecoveryTransactionV3
+} from '@shared/config/deviceLocalVaultRecoveryTransaction';
 import type {
   PlainStructuredObject,
   PlainStructuredValue
@@ -43,30 +46,23 @@ async function seedPrivacy(
   });
 }
 
-function createHarness(raw: PlainStructuredObject) {
+async function harness(raw: PlainStructuredObject) {
   const storage = createMemoryStorageService();
-  let current = structuredClone(raw);
-  const writeRaw = vi.fn((next: PlainStructuredObject) => {
-    current = structuredClone(next);
-    return Promise.resolve();
-  });
+  await storage.sync.set('options', structuredClone(raw));
+  await storage.local.set('deviceLocalVaultCleanupJournal', await transaction());
+  const writeRaw = vi.spyOn(storage.sync, 'set');
+  const current = async () => (await storage.sync.get<PlainStructuredObject>('options')) ?? {};
   const committer = createDeviceLocalPrivacyCommitter(storage, {
-    readRaw: () => Promise.resolve(structuredClone(current)),
-    writeRaw
+    readRaw: current,
+    writeRaw: (next) => storage.sync.set('options', next)
   });
-  return { storage, committer, writeRaw, current: () => current };
+  return { storage, committer, writeRaw, current };
 }
 
-function harness(raw: PlainStructuredObject) {
-  return new Promise<ReturnType<typeof createHarness>>((resolve) => {
-    resolve(createHarness(raw));
-  });
-}
-
-async function transaction() {
+async function transaction(): Promise<DeviceLocalVaultRecoveryTransactionV3> {
   const portablePreimage = { nested: { a: 1, b: 2 }, revision: 0 };
   const portableProposal = { revision: 1 };
-  return createPreparedDeviceLocalVaultRecoveryTransaction({
+  const entry = await createPreparedDeviceLocalVaultRecoveryTransaction({
     transactionId: 'operation-1',
     previousBindings: { version: 1, bindings: {} },
     proposedBindings: { version: 1, bindings: {} },
@@ -77,6 +73,11 @@ async function transaction() {
     privacyForwardTarget: privacy1,
     privacyWriteRequired: true
   });
+  return {
+    ...entry,
+    phase: 'compensating',
+    recovery: { outcomeCode: 'OPTIONS_STORAGE_FAILURE', bindingWriteMayHaveOccurred: true }
+  };
 }
 
 const interruptedPhases: readonly DeviceLocalPrivacyTransactionSnapshot['phase'][] = [
@@ -123,7 +124,7 @@ describe('createDeviceLocalPrivacyCommitter compensation', () => {
     await seedPrivacy(state.storage, privacy0);
     const warning = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const originalRemove = state.storage.local.remove.bind(state.storage.local);
-    state.storage.local.remove = vi.fn((key) =>
+    state.storage.local.remove = vi.fn((key: string | string[]) =>
       key === DEVICE_LOCAL_PRIVACY_TRANSACTION_KEY
         ? Promise.reject(new Error('marker cleanup unavailable'))
         : originalRemove(key)
@@ -155,12 +156,12 @@ describe('createDeviceLocalPrivacyCommitter compensation', () => {
       privacyState: 'restore'
     });
 
-    expect(state.current()).toEqual({ nested: { a: 1, b: 2 }, revision: 0 });
+    expect(await state.current()).toEqual({ nested: { a: 1, b: 2 }, revision: 0 });
     expect(state.writeRaw).toHaveBeenCalledOnce();
     const local = resolveDeviceLocalPrivacy(
       await state.storage.local.get(DEVICE_LOCAL_PRIVACY_CONSENT_KEY),
       await state.storage.local.get(DEVICE_LOCAL_PRIVACY_CONFIG_KEY),
-      state.current()
+      await state.current()
     );
     expect(local.preferences).toEqual(privacy0);
   });
@@ -180,7 +181,7 @@ describe('createDeviceLocalPrivacyCommitter compensation', () => {
     await expect(state.committer.compensate?.(await transaction())).resolves.toMatchObject({
       portableState: 'third'
     });
-    expect(state.current()).toEqual({ external: true });
+    expect(await state.current()).toEqual({ external: true });
     expect(state.writeRaw).not.toHaveBeenCalled();
   });
 
@@ -203,7 +204,9 @@ describe('createDeviceLocalPrivacyCommitter compensation', () => {
       await state.committer.recover?.();
       await state.committer.compensate?.(await transaction());
 
-      const restored = await new DeviceLocalPrivacyStore(state.storage.local).read(state.current());
+      const restored = await new DeviceLocalPrivacyStore(state.storage.local).read(
+        await state.current()
+      );
       expect(restored.preferences).toEqual(privacy0);
       await expect(
         state.storage.local.get(DEVICE_LOCAL_PRIVACY_TRANSACTION_KEY)
@@ -216,7 +219,7 @@ describe('createDeviceLocalPrivacyCommitter compensation', () => {
     await seedPrivacy(state.storage);
     const originalSetMany = state.storage.local.setMany.bind(state.storage.local);
     let failed = false;
-    state.storage.local.setMany = vi.fn(async (values) => {
+    state.storage.local.setMany = vi.fn(async (values: Record<string, unknown>) => {
       if (!failed) {
         failed = true;
         throw new Error('privacy write unavailable');
@@ -227,12 +230,14 @@ describe('createDeviceLocalPrivacyCommitter compensation', () => {
     await expect(state.committer.compensate?.(await transaction())).rejects.toMatchObject({
       code: 'OPTIONS_STORAGE_FAILURE'
     });
-    expect(state.current()).toEqual({ nested: { a: 1, b: 2 }, revision: 0 });
+    expect(await state.current()).toEqual({ nested: { a: 1, b: 2 }, revision: 0 });
     expect(state.writeRaw).toHaveBeenCalledOnce();
 
     await state.committer.recover?.();
     await state.committer.compensate?.(await transaction());
-    const restored = await new DeviceLocalPrivacyStore(state.storage.local).read(state.current());
+    const restored = await new DeviceLocalPrivacyStore(state.storage.local).read(
+      await state.current()
+    );
     expect(restored.preferences).toEqual(privacy0);
     expect(state.writeRaw).toHaveBeenCalledOnce();
   });

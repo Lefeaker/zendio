@@ -19,6 +19,7 @@ export type DeviceLocalVaultAuthoritativePublication =
   | { readonly kind: 'physical' }
   | {
       readonly kind: 'preimage';
+      readonly recovering: boolean;
       readonly portableRaw: PlainStructuredObject;
       readonly privacy: PrivacyPreferencesOptions;
       readonly bindings: DeviceLocalVaultBindingSnapshot;
@@ -36,6 +37,7 @@ export async function resolveDeviceLocalVaultAuthoritativePublication<T>(
   }
   return {
     kind: 'preimage',
+    recovering: decoded.transaction.recovery !== undefined,
     portableRaw: structuredClone(decoded.transaction.portable.preimage),
     privacy: structuredClone(decoded.transaction.privacy.restoreTarget),
     bindings: structuredClone(decoded.transaction.previousBindings)

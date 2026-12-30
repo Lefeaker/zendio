@@ -46,6 +46,8 @@ export interface VaultRecord {
 }
 
 export interface RoutingRule {
+  /** A newly added editor row is not a stored rule until its pattern is valid. */
+  pending?: true;
   type: string;
   pattern: string;
   target: string;
